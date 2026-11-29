@@ -9,7 +9,7 @@ A task names its parameters model in its pyproject.toml:
 
 `python -m open_rigs.rigs.check_task <task file>` prints the file's problems (exit 1 on any). With no file it serves:
 its first line says {"model": ...} (or {"error": ...} and it exits), then each stdin line {"taskParameters": {...}} gets
-one stdout line {"problems": [...]}, [] when the values fit (a line may add "zapitBank", a ZapitDaq session's
+one stdout line {"problems": [...]}, [] when the values fit (a line may add "zapitBank", a ZapitDaq experiment's
 Settings_ZapitBank_<DateTime>.json once built, for its longest ramp-down), so one process answers every check (importing a model
 takes seconds, a check milliseconds)."""
 
@@ -37,9 +37,9 @@ def model() -> type[BaseModel]:
 
 def context(parameters: dict, bank: str | None = None) -> dict:
     """The validation context from files the task names, where they are (the rig): with optogenetics on, the largest
-    ramp-down (RAMP_DOWN_CONTEXT) of the ZapitDaq session's bank when given, else of its Zapit conditions file. None
+    ramp-down (RAMP_DOWN_CONTEXT) of the ZapitDaq experiment's bank when given, else of its Zapit conditions file. None
     readable: {}, and the workflow checks at Go. Optogenetics is on with the lab's enabled, or with either box of a task that
-    chooses its Zapit per session (decision-making's zapitBonsai and zapitMatlab)."""
+    chooses its Zapit per experiment (decision-making's zapitBonsai and zapitMatlab)."""
     opto = parameters.get("optogenetics") or {}
     if not (opto.get("enabled") or opto.get("zapitBonsai") or opto.get("zapitMatlab")):
         return {}

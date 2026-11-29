@@ -23,7 +23,7 @@ _REQUIRED = ("device", "galvoXChannel", "galvoYChannel", "laserChannel", "ledCha
 _OPTIONAL = ("invertXScanner", "invertYScanner", "blankingTimesMs")
 _LEGACY = ("host", "port", "hardwareTriggered")
 MATLAB_BLANKING_MS = (0.3, -0.12, 0.25)
-_CAMERA = ("serialNumber", "sessionPfsPath", "calibrationPfsPath")
+_CAMERA = ("serialNumber", "experimentPfsPath", "calibrationPfsPath")
 _CAMERA_FLAGS = ("recordCrop",)
 
 
@@ -34,7 +34,7 @@ class ZapitConfigError(ValueError):
 @dataclass(frozen=True)
 class ZapitCamera:
     serial_number: str
-    session_pfs_path: str = "calibration/Zapit-Session.pfs"          # relative to rig.yml's folder
+    experiment_pfs_path: str = "calibration/Zapit-Experiment.pfs"          # relative to rig.yml's folder
     calibration_pfs_path: str = "calibration/Zapit-Calibration.pfs"
     record_crop: bool = True        # the crop cuts the recording too, so it is fixed from Go; False: the live view only
 

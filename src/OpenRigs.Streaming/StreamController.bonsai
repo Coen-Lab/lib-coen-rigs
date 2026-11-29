@@ -23,7 +23,7 @@
         <Selector>Value</Selector>
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
-        <Property Name="Value" DisplayName="SubjectId" Description="The subject identifier, matching the logging session directory." />
+        <Property Name="Value" DisplayName="SubjectId" Description="The subject identifier, matching the logging experiment directory." />
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="StringProperty">
@@ -31,7 +31,7 @@
         </Combinator>
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
-        <Property Name="Value" DisplayName="SessionId" Description="The session identifier, matching the logging session directory." />
+        <Property Name="Value" DisplayName="SessionId" Description="The session identifier, matching the logging experiment directory." />
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="StringProperty">

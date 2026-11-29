@@ -115,9 +115,9 @@ namespace OpenRigs.Logging.Tests
 
         /// <summary>
         /// Checks that a path sits below the subject and session folders laid out by LogController,
-        /// and returns the segments of the path below the session folder.
+        /// and returns the segments of the path below the experiment folder.
         /// </summary>
-        protected string[] AssertSessionFolders(string path, BonsaiWorkflowResult result)
+        protected string[] AssertExperimentFolders(string path, BonsaiWorkflowResult result)
         {
             var relativePath = path.Substring(LogRoot.Length).TrimStart(Path.DirectorySeparatorChar);
             var segments = relativePath.Split(Path.DirectorySeparatorChar);
@@ -130,28 +130,28 @@ namespace OpenRigs.Logging.Tests
                 segments[0],
                 $"Expected the subject folder to be named sub-<subject>.{result.Describe()}");
 
-            // LogController lays out the session folder as ses-<session>_<datetime> (ucl-open/roadmap#37), where the
+            // LogController lays out the experiment folder as ses-<session>_<datetime> (ucl-open/roadmap#37), where the
             // datetime is this machine's local time and UTC offset (FormatDate).
-            var sessionFolder = segments[1];
-            var sessionMatch = Regex.Match(
-                sessionFolder,
+            var experimentFolder = segments[1];
+            var experimentMatch = Regex.Match(
+                experimentFolder,
                 $@"^ses-{Regex.Escape(SessionId)}_(\d{{4}}-\d{{2}}-\d{{2}}T\d{{2}}-\d{{2}}-\d{{2}}[+-]\d{{2}}-\d{{2}})$");
             Assert.IsTrue(
-                sessionMatch.Success,
-                $"Expected the session folder to match ses-{SessionId}_<datetime> but found " +
-                $"'{sessionFolder}'.{result.Describe()}");
+                experimentMatch.Success,
+                $"Expected the experiment folder to match ses-{SessionId}_<datetime> but found " +
+                $"'{experimentFolder}'.{result.Describe()}");
 
-            var sessionDate = OpenRigs.Core.FormatDate.Parse(sessionMatch.Groups[1].Value);
+            var experimentDate = OpenRigs.Core.FormatDate.Parse(experimentMatch.Groups[1].Value);
             Assert.AreEqual(
-                OpenRigs.Core.FormatDate.Format(sessionDate, TimeZoneInfo.Local),
-                sessionMatch.Groups[1].Value,
-                $"Expected the session time to be this machine's local time and offset.{result.Describe()}");
+                OpenRigs.Core.FormatDate.Format(experimentDate, TimeZoneInfo.Local),
+                experimentMatch.Groups[1].Value,
+                $"Expected the experiment time to be this machine's local time and offset.{result.Describe()}");
 
-            // Guards against the session folder picking up a fixed epoch rather than the run time.
-            var age = DateTime.UtcNow - sessionDate;
+            // Guards against the experiment folder picking up a fixed epoch rather than the run time.
+            var age = DateTime.UtcNow - experimentDate;
             Assert.IsTrue(
                 age > TimeSpan.FromMinutes(-10) && age < TimeSpan.FromMinutes(10),
-                $"Expected the session date '{sessionDate:O}' to be close to the time of the run " +
+                $"Expected the experiment date '{experimentDate:O}' to be close to the time of the run " +
                 $"({DateTime.UtcNow:O}).{result.Describe()}");
 
             return segments.Skip(2).ToArray();

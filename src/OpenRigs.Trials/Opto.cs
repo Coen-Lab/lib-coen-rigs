@@ -236,7 +236,7 @@ namespace OpenRigs.Trials
     }
 
     /// <summary>
-    /// An opto system's Go limits for a session, from its adapter: the least time from Arm to trigger and how long the system stays busy
+    /// An opto system's Go limits for an experiment, from its adapter: the least time from Arm to trigger and how long the system stays busy
     /// after a light's end. A task's Go check is one rule for every system: the lead plus ArmLeadSeconds fits in the shortest interval
     /// (<see cref="LeadProblem"/>), and each light's duration leaves OverheadSeconds before the next trigger.
     /// </summary>

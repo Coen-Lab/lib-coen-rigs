@@ -94,8 +94,8 @@ git commit -m "Deploy new open-rigs rig"
 ## Creating Configurations
 We can use our schemas to now generate configuration `.json` files that will be loaded by Bonsai to run our experiment. The template provides 3 example scripts to generate these configurations in the `examples` folder. 
 
-### Session
-`session.py` holds metadata about an experiment session not specific to a given rig or task, including subject id and git repository state. An example valid `session.py` could look like:
+### Experiment
+`experiment.py` holds metadata about an experiment not specific to a given rig or task, including subject id and git repository state. An example valid `experiment.py` could look like:
 
 ```
 import datetime
@@ -104,7 +104,7 @@ import git
 
 from open_rigs.rigs.experiment import Experiment
 
-session = Experiment(
+experiment = Experiment(
     subject_id="Plimbo",
     workflow="main.bonsai",
     commit=git.Repo(search_parent_directories=True).head.object.hexsha,
@@ -113,7 +113,7 @@ session = Experiment(
 
 def main(path_seed: str = "./local/{schema}.json"):
     os.makedirs(os.path.dirname(path_seed), exist_ok=True)
-    models = [session]
+    models = [experiment]
 
     for model in models:
         with open(path_seed.format(schema=model.__class__.__name__), "w", encoding="utf-8") as f:
@@ -127,7 +127,7 @@ if __name__ == "__main__":
 Here we mostly populate fields directly with values (e.g. "Plimbo" for the `subject_id`). In other cases, we automate these fields as in the case of `commit` which uses the `git` library to automatically assign the current commit id of the repository. Geneate a settings file from this script with:
 
 ```
-uv run .\examples\session.py
+uv run .\examples\experiment.py
 ```
 
 ### Rig

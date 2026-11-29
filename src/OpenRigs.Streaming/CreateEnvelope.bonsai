@@ -51,7 +51,7 @@
         <Combinator xsi:type="rx:Zip" />
       </Expression>
       <Expression xsi:type="Format">
-        <Format>{{"rigId":"{0}","sessionKey":"{1}","stream":"{2}","index":{3},"enc":"{4}","type":"{5}"}}</Format>
+        <Format>{{"rigId":"{0}","experimentKey":"{1}","stream":"{2}","index":{3},"enc":"{4}","type":"{5}"}}</Format>
         <Selector>Item1,Item2,Item3,Item4,Item5,Item6</Selector>
       </Expression>
       <Expression xsi:type="Combinator">

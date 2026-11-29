@@ -430,7 +430,7 @@ namespace OpenRigs.Trials.Tests
         }
 
         // Rules with no laser: no Zapit command, and the trigger line left alone even at a Trigger event, so a workflow can include
-        // ZapitTrials and ZapitDaqTrials and give its rules to one per session (26 Nov 2026; it was written at every Trigger).
+        // ZapitTrials and ZapitDaqTrials and give its rules to one per experiment (26 Nov 2026; it was written at every Trigger).
         [TestMethod]
         public void ZapitTrialsWithoutALaserSendsNoCommand()
         {

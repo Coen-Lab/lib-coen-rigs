@@ -11,7 +11,7 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 - Tightening Go's laser limit to the laser rounded up to whole cycles (decision-making's TrialDraw adds a whole scan cycle through ZapitDaqTrial.FreeAfterLaserSeconds, up to one cycle more than a trial plays): not done, as the limit errs safe and C# is the one rule; the rig app's Python matches it, held by the shared Data\zapit-laser-limit-vectors.json (ZapitLaserLimitVectorTests), so a change here changes that file in both repos.
 
-- Catching device errors in IgnoreCompletion (or swallowing them): not done, as a failed camera or board must stop the session with its message, and in Bonsai the device's own branch errors first anyway.
+- Catching device errors in IgnoreCompletion (or swallowing them): not done, as a failed camera or board must stop the experiment with its message, and in Bonsai the device's own branch errors first anyway.
 - Replacing IgnoreCompletion with stock operators, or moving it into LiveViewPlan generation or the sink side: not done, as Bonsai.Reactive has no Never source and one node per template at the source is the minimum.
 - Gating IgnoreCompletion to Camera-Zapit only, or wrapping Report, LoggedRows and StreamController: not done, as wrapping every device is the general rule and those sources never complete.
 - Reporting ended devices in `liveview`: not done, as a frozen tile is enough for a rare case and a report adds surface.
@@ -27,7 +27,7 @@ Changes considered and not made, with the reason, so they are not proposed again
 - Dropping the Thread.Sleep(500) before the negative assert in ZapitSetupTests: left, as it can only false-pass.
 - Another mW clamp, or a C# `CappedPowerMw` check, in ZapitPlay: not done, as ZapitDaq's per-sample volts check, LoadBank and Arm already bound the laser.
 - Per-channel galvo or LED limits beyond NI's range: not done, as nothing needs them.
-- Making ZapitPlay refusals errors: not done, as steps keep the setup session alive, which is right.
+- Making ZapitPlay refusals errors: not done, as steps keep the setup experiment alive, which is right.
 - Zeroing from inside ConditionPlay on a killed workflow: not done, as the app's backstop already zeroes the lines.
 - A TakeUntil on LaserOff's Zero: not done, as it must stay open after Go.
 - Refusing Trigger on in the workflow unless a play is armed, or having Go clear the line with nothing armed: not done, as the agent gates it and sends LaserOff before Go, and a high line with the AO at 0 V drives nothing.
@@ -61,7 +61,7 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 - Raising the teardown watchdog's 10 s or 60 s: not done, as the rig's stop to exit measured at most 4.7 s on a rig's runs (20 to 28 Nov) and 60 s is over twice ffmpeg's 26 s and the manifest's 25 s closes; only its message now says "slow or held up".
 - Exiting with the intended code (TerminateProcess) when the watchdog's 3 s kill fires: not done, as Process.Kill's -1 only says the end was cut short, and the reason is already on stderr.
-- Moving ZapitDaq's `Live.Remove` after Dispose's zeroing: not done, as a Dispose held on the session's gate is held by a command in an NI call, which the exit's zeroing could not get past either.
+- Moving ZapitDaq's `Live.Remove` after Dispose's zeroing: not done, as a Dispose held on the experiment's gate is held by a command in an NI call, which the exit's zeroing could not get past either.
 - Looser runner match for the watchdog (any `WorkflowRunner`): not done, as a false begin ends a healthy experiment and a missed one only delays the end.
 
 ## Re-audit 28 Nov 2026 night, ending headless Bonsai (not recommended)
@@ -83,7 +83,7 @@ The real B2 pair (`tests/zapit/data`, the two skull stills) registers on 33 to 3
 
 ## Streamed early stop, 26 Nov 2026 (open)
 
-- One hang after a streamed trial ran dry, cause unknown: on B2's USB-6453 (Dev1), a trial cut short ran out of samples at its ramp's end, but NI's count of samples generated stayed short of the samples written, so nothing ended the trial (no Stopped in 6 s). Patched, not explained: with all its samples written, ZapitDaq's feeder asks the card whether the task is done (`IsDone`, which reports the run-out), and `ACutTrialEndsThoughTheDaqsCountStaysShortOfItsEnd` holds that. Seen once in the first idle hardware run, not in the 80 trials after the patch or in the 42-trial Bonsai session. Keep the patch; find the cause if a Stopped is ever late again.
+- One hang after a streamed trial ran dry, cause unknown: on B2's USB-6453 (Dev1), a trial cut short ran out of samples at its ramp's end, but NI's count of samples generated stayed short of the samples written, so nothing ended the trial (no Stopped in 6 s). Patched, not explained: with all its samples written, ZapitDaq's feeder asks the card whether the task is done (`IsDone`, which reports the run-out), and `ACutTrialEndsThoughTheDaqsCountStaysShortOfItsEnd` holds that. Seen once in the first idle hardware run, not in the 80 trials after the patch or in the 42-trial Bonsai experiment. Keep the patch; find the cause if a Stopped is ever late again.
 
 ## Opto port, 26 Nov 2026 (open)
 

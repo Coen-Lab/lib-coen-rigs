@@ -92,7 +92,7 @@ namespace OpenRigs.Devices.Tests
             CollectionAssert.AreEqual(new[] { Now + 0.8, Now + 3 }, run.Item1);
         }
 
-        // P1R-H1 (audit 22 Nov 2026): after Go a session already recording is worth more than its clock, so a
+        // P1R-H1 (audit 22 Nov 2026): after Go an experiment already recording is worth more than its clock, so a
         // drift warns once each time the device falls out and never stops the workflow.
         [TestMethod]
         public void DriftAfterGo_WarnsOnceAndGoesOn()

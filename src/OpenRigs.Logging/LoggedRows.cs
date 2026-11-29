@@ -19,7 +19,7 @@ namespace OpenRigs.Logging
         /// Gets or sets the experiment the row was written into, as its folder's last two names
         /// (sub-&lt;SubjectId&gt;/ses-&lt;SessionId&gt;_&lt;DateTime&gt;), the key OpenRigs.Streaming's messages carry.
         /// </summary>
-        public string Session { get; set; }
+        public string Experiment { get; set; }
 
         /// <summary>Gets or sets the log's name, such as WorkflowData_Trials: its file name without the time or extension.</summary>
         public string Log { get; set; }
@@ -98,7 +98,7 @@ namespace OpenRigs.Logging
                 Counts[key] = row + 1;
                 Rows.OnNext(new LoggedRow
                 {
-                    Session = Path.GetFileName(subject) + "/" + Path.GetFileName(experiment),
+                    Experiment = Path.GetFileName(subject) + "/" + Path.GetFileName(experiment),
                     Log = log,
                     Row = row,
                     Header = header ?? string.Empty,

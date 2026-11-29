@@ -27,7 +27,7 @@ A message whose header cannot be parsed is marked `Valid = false` and passed thr
 
 ## Selecting the payload type
 
-`ReceiveStream` alone gives raw bytes. Follow it with `SelectStreamPayload` and set `Type` to what the publisher sent, and the output reduces to three useful fields — `SessionKey`, `Index` and `Value` — with `Value` already the right type.
+`ReceiveStream` alone gives raw bytes. Follow it with `SelectStreamPayload` and set `Type` to what the publisher sent, and the output reduces to three useful fields — `ExperimentKey`, `Index` and `Value` — with `Value` already the right type.
 
 :::workflow
 ![StreamingReceive](~/workflows/StreamingReceive.bonsai)

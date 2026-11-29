@@ -1,6 +1,6 @@
 # Zapit setup protocol
 
-Zapit's setup phase runs inside the session workflow, between launch and Go, on a rig whose rig.yml `zapit` block names ZapitDaq's NI device (`zapit.device`). The workflow side is the Zapit-Bonsai adapter's `ConnectForTaskZapitDaq` (`OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai`; `OpenRigs.Devices:` until .26), which includes `ZapitSetup` and `ZapitCamera` (the adapter's too). The agent is the launching app. Both use only the existing channels: ControlServer commands and status (port 5561), and StreamDevices (data port 5556, video port 5558).
+Zapit's setup phase runs inside the experiment workflow, between launch and Go, on a rig whose rig.yml `zapit` block names ZapitDaq's NI device (`zapit.device`). The workflow side is the Zapit-Bonsai adapter's `ConnectForTaskZapitDaq` (`OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai`; `OpenRigs.Devices:` until .26), which includes `ZapitSetup` and `ZapitCamera` (the adapter's too). The agent is the launching app. Both use only the existing channels: ControlServer commands and status (port 5561), and StreamDevices (data port 5556, video port 5558).
 
 ## Channels
 
@@ -35,7 +35,7 @@ Every path the agent sends must be inside `RigConfigs\<RIG>\pending\`, the folde
 
 | File | Writer | Content |
 | --- | --- | --- |
-| `pending\ZapitScanner\Frames_<DT>\grid.json` | agent | `{"volts": [[x, y], ...], "laserVolts": v, "skipFrames": 3, "backgrounds": 4, "camera": {"exposureUs": 2000, "gainDb": 0}}`. The values come from open_rigs.zapit `calibration_plan` (volts, and laser volts capped at `ceilingMw`). `camera` is optional: the Zapit camera takes that exposure and gain, auto exposure and auto gain off, from the run's first point, and its session settings back once the run ends or is refused; without it the session's settings stay. |
+| `pending\ZapitScanner\Frames_<DT>\grid.json` | agent | `{"volts": [[x, y], ...], "laserVolts": v, "skipFrames": 3, "backgrounds": 4, "camera": {"exposureUs": 2000, "gainDb": 0}}`. The values come from open_rigs.zapit `calibration_plan` (volts, and laser volts capped at `ceilingMw`). `camera` is optional: the Zapit camera takes that exposure and gain, auto exposure and auto gain off, from the run's first point, and its experiment settings back once the run ends or is refused; without it the experiment's settings stay. |
 | `pending\ZapitScanner\Frames_<DT>\point_NNNN.png`, `background_K.png` | workflow | One lossless frame per plan point (a 4-digit, 0-based index), then the laser-off backgrounds. This is open_rigs.zapit's frame folder. |
 | `pending\ZapitScanner\Accuracy_<DT>\` | both | The same layout, from `accuracy_plan`, for Measure Accuracy. |
 | `pending\<any>.png` | workflow | A sample still, taken with the laser off. |
@@ -43,7 +43,7 @@ Every path the agent sends must be inside `RigConfigs\<RIG>\pending\`, the folde
 
 ## Order
 
-1. **Launch.** The workflow opens ZapitDaq and the Zapit camera, then reports Ready. A missing or unreadable .pfs stops the camera before it is opened, naming the file and rig.yml's `zapit.camera.sessionPfsPath`; a camera that refuses the file's values is reported as such, and one that cannot be opened names the Zapit camera and its serial. Before step 2, the agent waits until `Zapit-Main.Setup` appears in `status.commands` and Camera-Zapit frames arrive in live view.
+1. **Launch.** The workflow opens ZapitDaq and the Zapit camera, then reports Ready. A missing or unreadable .pfs stops the camera before it is opened, naming the file and rig.yml's `zapit.camera.experimentPfsPath`; a camera that refuses the file's values is reported as such, and one that cannot be opened names the Zapit camera and its serial. Before step 2, the agent waits until `Zapit-Main.Setup` appears in `status.commands` and Camera-Zapit frames arrive in live view.
 2. **Still.** The agent sends `Zapit-Main.Still <new png>`. The workflow zeroes the lines, saves the next frame and reports `StillSaved <png>`. The scanner settings come from the still's size, so the still comes first. The agent may take a new still as often as needed.
 3. **Scanner grid.** The agent writes `grid.json` into a new `Frames_<DT>` folder and sends `Zapit-Main.Setup <folder>`.
    - For each point, the workflow points the galvos with the laser on (ZapitDaq `Point`), waits for `Pointed`, skips `skipFrames` frames and saves the next one.
@@ -63,7 +63,7 @@ Every path the agent sends must be inside `RigConfigs\<RIG>\pending\`, the folde
    - nothing was refused after them.
 
    At Go, if optogenetics is on, the workflow checks the loaded bank against the task: its conditions SHA-256 must match `optogenetics.zapitConditionsPath`, and every condition must hold `laserPowerMw`. If the rig has no `zapit` block, or the check fails, the workflow stops and names the reason. With no bank loaded, the first Arm stops it.
-8. **After Go.** Once the workflow's experiment folder exists, the agent moves the session's files into it, before the first trial:
+8. **After Go.** Once the workflow's experiment folder exists, the agent moves the experiment's files into it, before the first trial:
    - `pending\Settings_ZapitBank_<DT>.*`, the laser curve it was built from (`Settings_ZapitLaserCurve_<DT>.json`) and the conditions copy go to `Settings\`.
    - The agent writes `Settings\Settings_ZapitSample_<DT>.json` and `.png`, `Settings_ZapitScannerFit_<DT>.json` and `Settings_ZapitAccuracy_<DT>.json`.
    - `pending\ZapitScanner\Frames_<DT>\` and `Accuracy_<DT>\` go to `ZapitScanner\`, each with its `grid.json`.
@@ -108,7 +108,7 @@ Once the bank is loaded and the sample accepted, before Go, the agent can play o
 2. Once `Armed`, `Zapit-Main.Trigger on` raises the ZapitTrigger line (the masking light with it), which starts the trial on ZapitDaq's trigger terminal, as a trial's trigger does (the simulated twin gets its `Trigger` with it).
 3. After the trial with its ramp, `Zapit-Main.Trigger off` clears the line and `Zapit-Main.LaserOff` zeroes every output.
 
-`Zapit-Main.LaserOff` before Go also clears the line, and so does the play's own end (`Ended`: its end, a stop or a Zero), whatever the agent does; every Go clears the line (a play still armed is zeroed too: `Off Go`), and if the workflow dies with the line high the board ends it after its pulse width (`ZapitTriggerLine`). ZapitDaq answers a `Point`, `Staircase` or `LoadBank` while the play is armed with `Refused` (the session runs on), and after it aiming stays open: only a task's trial (trial 1 on) closes `Point`. After Go the workflow ignores `Play` and `Trigger`.
+`Zapit-Main.LaserOff` before Go also clears the line, and so does the play's own end (`Ended`: its end, a stop or a Zero), whatever the agent does; every Go clears the line (a play still armed is zeroed too: `Off Go`), and if the workflow dies with the line high the board ends it after its pulse width (`ZapitTriggerLine`). ZapitDaq answers a `Point`, `Staircase` or `LoadBank` while the play is armed with `Refused` (the experiment runs on), and after it aiming stays open: only a task's trial (trial 1 on) closes `Point`. After Go the workflow ignores `Play` and `Trigger`.
 
 ## Refusals
 

@@ -30,7 +30,7 @@ namespace OpenRigs.Zapit
         /// <summary>LoadBank: the bank's index, <c>Settings_ZapitBank_&lt;DateTime&gt;.json</c>.</summary>
         public string? Path { get; set; }
 
-        /// <summary>LoadBank: the session's conditions file copy, whose SHA-256 the bank must carry (unchecked when empty).</summary>
+        /// <summary>LoadBank: the experiment's conditions file copy, whose SHA-256 the bank must carry (unchecked when empty).</summary>
         public string? ConditionsPath { get; set; }
 
         /// <summary>LoadBank: the scanner fit hash the bank must carry (unchecked when empty).</summary>
@@ -108,11 +108,11 @@ namespace OpenRigs.Zapit
         Pointed,
         /// <summary>A staircase played; <see cref="ZapitDaqEvent.AnalogIn"/> holds the photodiode, one value per AO sample.</summary>
         StaircaseRead,
-        /// <summary>A command was refused and nothing written; the session runs on (<see cref="ZapitDaqEvent.Detail"/> says why).</summary>
+        /// <summary>A command was refused and nothing written; the experiment runs on (<see cref="ZapitDaqEvent.Detail"/> says why).</summary>
         Refused,
         /// <summary>A streamed trial's DAQ ran out of samples, or failed, before its ramp's end: every line was zeroed at once,
         /// so the laser ended without its ramp (from 0 V: every write ends on a laser sample at 0 V, which the DAQ held). This
-        /// is the trial's last event. After an underflow the session runs on, unless it is the session's
+        /// is the trial's last event. After an underflow the experiment runs on, unless it is the experiment's
         /// <see cref="ZapitDaq.UnderflowLimit"/>th (<see cref="ZapitDaqEvent.Underflows"/>) or the DAQ failed otherwise: then
         /// the workflow's error follows. <see cref="ZapitDaqEvent.Detail"/> says which, and what the DAQ reported.</summary>
         Underflowed,
@@ -171,7 +171,7 @@ namespace OpenRigs.Zapit
         /// <summary>Stopped by an early stop of a streamed trial: the sample its ramp starts at, a scan-cycle boundary (-1 otherwise).</summary>
         public long RampFrom { get; set; } = -1;
 
-        /// <summary>The session's underflows so far, an Underflowed event's own included; the
+        /// <summary>The experiment's underflows so far, an Underflowed event's own included; the
         /// <see cref="ZapitDaq.UnderflowLimit"/>th stops the workflow.</summary>
         public int Underflows { get; set; }
 
@@ -181,7 +181,7 @@ namespace OpenRigs.Zapit
         /// <summary>StaircaseRead: the photodiode volts, one per AO sample.</summary>
         public double[]? AnalogIn { get; set; }
 
-        /// <summary>Refused: why. Underflowed: what the DAQ reported, and whether the session runs on.</summary>
+        /// <summary>Refused: why. Underflowed: what the DAQ reported, and whether the experiment runs on.</summary>
         public string? Detail { get; set; }
 
         /// <inheritdoc/>

@@ -13,7 +13,7 @@ namespace OpenRigs.Devices
     /// would be logged on that timebase with nothing said. Passes each agreeing heartbeat once <see cref="Beats"/> in a row
     /// have agreed (the device's ready stage announces at the first). <see cref="Beats"/> in a row that disagree by more than
     /// <see cref="ToleranceSeconds"/> stop the workflow before Go; after Go they only write a warning, once each time the device
-    /// falls out, as a session already recording is worth more than its clock. On a rig whose clock is this device, the two
+    /// falls out, as an experiment already recording is worth more than its clock. On a rig whose clock is this device, the two
     /// always agree.
     /// </summary>
     [Combinator]
@@ -70,7 +70,7 @@ namespace OpenRigs.Devices
                 var what = string.Format(CultureInfo.InvariantCulture,
                     "{0}'s Harp clock is {1:0.###} s from the rig's clock (Timestamp) on {2} heartbeats in a row, so its data is logged on its own time", Name, apart, Beats);
                 if (!started) throw new InvalidOperationException(what + ": check its clock-sync cable to the clock device, then start again.");
-                Console.Error.WriteLine("HarpClockAgrees: warning: " + what + " while it is off; the session goes on: check its clock-sync cable to the clock device after it.");
+                Console.Error.WriteLine("HarpClockAgrees: warning: " + what + " while it is off; the experiment goes on: check its clock-sync cable to the clock device after it.");
                 return null;
             }
         }

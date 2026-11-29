@@ -1,9 +1,9 @@
 import os
 
 import git
-from open_rigs.core.experiment import ExperimentSession
+from open_rigs.core.experiment import ExperimentRun
 
-session = ExperimentSession(
+experiment = ExperimentRun(
     subject_id="Plimbo",
     session_id="001",
     workflow="main.bonsai",
@@ -13,7 +13,7 @@ session = ExperimentSession(
 
 def main(path_seed: str = "./local/{schema}.json"):
     os.makedirs(os.path.dirname(path_seed), exist_ok=True)
-    models = [session]
+    models = [experiment]
 
     for model in models:
         with open(path_seed.format(schema=model.__class__.__name__), "w", encoding="utf-8") as f:

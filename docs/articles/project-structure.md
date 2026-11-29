@@ -32,7 +32,7 @@ my-experiment/
 │   └── dotnet-tools.json           # Pinned dotnet tool versions (e.g. Bonsai.Sgen)
 ├── examples/                       # Example JSON parameter files
 │   ├── rig.py                      # Example rig schema instantiation
-│   ├── session.py                  # Example session schema instantiation
+│   ├── experiment.py                  # Example experiment schema instantiation
 │   └── task.py                     # Example task schema instantiation
 ├── local_packages/                 # Local NuGet packages (open-rigs C# libraries)
 ├── scripts/

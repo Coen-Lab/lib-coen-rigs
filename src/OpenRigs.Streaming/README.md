@@ -7,11 +7,11 @@ named stream and returns them in their original types.
 
 | Operator | Role |
 |----------|------|
-| `StreamController` | Opens the sockets, declares data and video `Subjects` and defines and publishes rig/session identity. |
+| `StreamController` | Opens the sockets, declares data and video `Subjects` and defines and publishes rig/experiment identity. |
 | `PackDataMessage` | Serializes a value and packs it into a message with Topic, JSON header and payload. |
 | `PackVideoMessage` | Decimates, resizes, encodes and packs video frames into ZeroMQ messages. |
 | `ReceiveStream` | Subscribes to a named stream and unpacks to a `StreamMessage`. |
-| `SelectStreamPayload` | Deserializes the payload into `SessionKey`, `Index` and `Value`. |
+| `SelectStreamPayload` | Deserializes the payload into `ExperimentKey`, `Index` and `Value`. |
 | `ReceiveVideo` | As `ReceiveStream`, but decodes frames to an image. |
 
 ## Getting started
@@ -20,7 +20,7 @@ Put a `StreamController` at the top of a workflow and set its `RigId`. Send any 
 
 On the receiving machine, subscribe to a stream by adding a `ReceiveStream` node with the correct name.
 
-`SelectStreamPayload` parses each message to `SessionKey`, `Index` and `Value`, where `Value` has the type the publisher sent rather than a JSON string. `Index` increments per stream, so gaps can be used to determine if messages were dropped.
+`SelectStreamPayload` parses each message to `ExperimentKey`, `Index` and `Value`, where `Value` has the type the publisher sent rather than a JSON string. `Index` increments per stream, so gaps can be used to determine if messages were dropped.
 
 Message format is ZeroMQ and JSON, so a consumer need not be Bonsai. Any language with a ZeroMQ binding — Python, for example — can subscribe by topic prefix.
 

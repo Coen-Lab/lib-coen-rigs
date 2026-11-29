@@ -11,7 +11,7 @@ using System.Xml;
 namespace OpenRigs.Devices.Tests
 {
     /// <summary>
-    /// Both Zapits in one task workflow, chosen per session by the task file (26 Nov 2026: decision-making's Zapit-Bonsai and
+    /// Both Zapits in one task workflow, chosen per experiment by the task file (26 Nov 2026: decision-making's Zapit-Bonsai and
     /// Zapit-MATLAB boxes): Pieces\DualZapit.bonsai gives ConnectForTask, ZapitLogs and ConnectForTaskZapitDaq each its own
     /// switch on a task whose optogenetics block has no Enabled, ConnectForTask's subject another name and
     /// ConnectForTaskZapitDaq its OpenedBy; built, never run.
@@ -58,7 +58,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // 26 Nov 2026: ZapitRig, which opens ZapitDaq, the Zapit camera and the setup phase, gets rig.yml's zapit block only when
-        // it names the NI device and OpenedBy is true; a session whose task file leaves the box unticked or out leaves them closed.
+        // it names the NI device and OpenedBy is true; an experiment whose task file leaves the box unticked or out leaves them closed.
         [TestMethod]
         public void ZapitDaqOpensOnlyWhenOpenedByIsTrue()
         {

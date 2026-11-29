@@ -11,7 +11,7 @@
                  xmlns:t="clr-namespace:OpenRigs.Devices.Tests;assembly=OpenRigs.Devices.Tests"
                  xmlns:beh="clr-namespace:Harp.Behavior;assembly=Harp.Behavior"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>Both Zapits in one task workflow, chosen per session by the task file (decision-making's Zapit-Bonsai and Zapit-MATLAB): ConnectForTask and ZapitLogs on TaskParameters.Optogenetics.ZapitMatlab, ConnectForTask's switch published as OptogeneticsMatlab, and ConnectForTaskZapitDaq on TaskParameters.Optogenetics.ZapitBonsai, opened only for a session whose task file says optogenetics.zapitBonsai at launch (OpenedBy). DualZapitTests sets CONFIG_ROOT and builds it, never runs it.</Description>
+  <Description>Both Zapits in one task workflow, chosen per experiment by the task file (decision-making's Zapit-Bonsai and Zapit-MATLAB): ConnectForTask and ZapitLogs on TaskParameters.Optogenetics.ZapitMatlab, ConnectForTask's switch published as OptogeneticsMatlab, and ConnectForTaskZapitDaq on TaskParameters.Optogenetics.ZapitBonsai, opened only for an experiment whose task file says optogenetics.zapitBonsai at launch (OpenedBy). DualZapitTests sets CONFIG_ROOT and builds it, never runs it.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadLabRig.bonsai">

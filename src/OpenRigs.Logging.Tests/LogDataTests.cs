@@ -53,11 +53,11 @@ namespace OpenRigs.Logging.Tests
             var result = RunWorkflow(LogName, count: 3);
             var logFile = GetSingleLogFile("*.csv", result);
 
-            var segments = AssertSessionFolders(logFile, result);
+            var segments = AssertExperimentFolders(logFile, result);
             Assert.AreEqual(
                 2,
                 segments.Length,
-                $"Expected the log to sit one folder below the session folder, but found " +
+                $"Expected the log to sit one folder below the experiment folder, but found " +
                 $"'{string.Join(Path.DirectorySeparatorChar.ToString(), segments)}'.{result.Describe()}");
 
             Assert.AreEqual(

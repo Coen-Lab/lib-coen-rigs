@@ -138,7 +138,7 @@ zapit:
   port: 1488
   hardwareTriggered: true
 
-# Default absolute stage position at session start (steps)
+# Default absolute stage position at experiment start (steps)
 lickSpoutDefaultPosition:   # mean of the two-spout mice on this rig
   baseTransverse: 3800
   radialLeft: 9450
