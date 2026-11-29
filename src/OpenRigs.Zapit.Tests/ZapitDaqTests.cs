@@ -852,18 +852,56 @@ namespace OpenRigs.Zapit.Tests
             AssertZeros(h.Device.OnDemandWrites.Last());
         }
 
+        // The one live session's device gate, the lock every device call is made under.
+        static object DeviceGate()
+        {
+            var gateField = typeof(ZapitDaq).GetNestedType("Session", System.Reflection.BindingFlags.NonPublic)
+                .GetField("deviceGate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var live = (System.Collections.IEnumerable)typeof(ZapitDaq).GetField("Live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
+            return live.Cast<object>().Select(s => gateField.GetValue(s)).Single();
+        }
+
         // A Point already past Handle's disposed check, waiting for the device gate as Bonsai exits, wrote its volts after
-        // ZeroAtExit's zeros (the audit of 28 Nov 2026): it looks again under the device gate, and writes nothing.
+        // ZeroAtExit's zeros (the audit of 28 Nov 2026): it looks again under the device gate (Open), and writes nothing.
+        // ZeroAtExit takes the gate within its wait here, so no re-zeroing (ZeroIfExiting) follows to hide a late write: the
+        // test's thread holds the gate and runs the exit's zeroing itself (the gate is reentrant), so the Point can enter
+        // only after the zeros.
         [TestMethod]
-        public void APointInFlightAtExitIsNotWrittenAfterTheZeros()
+        public void APointPastHandlesCheckWritesNothingAfterTheExitsZeros()
         {
             using var h = new Harness();
             h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 0.1, GalvoYVolts = 0.1, LaserVolts = 0 });
             h.Next(ZapitDaqEventKind.Pointed);
-            var gateField = typeof(ZapitDaq).GetNestedType("Session", System.Reflection.BindingFlags.NonPublic)
-                .GetField("deviceGate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var live = (System.Collections.IEnumerable)typeof(ZapitDaq).GetField("Live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
-            var g = live.Cast<object>().Select(s => gateField.GetValue(s)).Single();
+            var g = DeviceGate();
+            Thread pointer;
+            Monitor.Enter(g);
+            try
+            {
+                pointer = new Thread(() => h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 })) { IsBackground = true };
+                pointer.Start();
+                // Past Handle's check, waiting for the device gate.
+                for (var w = System.Diagnostics.Stopwatch.StartNew(); (pointer.ThreadState & ThreadState.WaitSleepJoin) == 0 && w.ElapsedMilliseconds < 5000;) Thread.Sleep(10);
+                Assert.IsTrue((pointer.ThreadState & ThreadState.WaitSleepJoin) != 0, "the Point waits for the device gate");
+                ZapitDaq.ZeroUndisposed();   // as at the process's exit, the gate entered within the wait
+                AssertZeros(h.Device.OnDemandWrites.Last());
+            }
+            finally { Monitor.Exit(g); }
+            Assert.IsTrue(pointer.Join(5000));
+            AssertZeros(h.Device.OnDemandWrites.Last());
+            Assert.IsNull(h.Error, h.Error?.Message);
+            h.NothingNext();
+        }
+
+        // The same Point with the gate held past the exit's 1 s wait, as by a thread held up in a device call: ZeroAtExit zeroes
+        // without the gate, and the lines are at 0 V once the Point is let go (Open refuses it; were it written, ZeroIfExiting
+        // would zero the lines again as it left the gate).
+        [TestMethod]
+        public void APointInFlightPastTheExitsWaitLeavesTheLinesAtZero()
+        {
+            using var h = new Harness();
+            h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 0.1, GalvoYVolts = 0.1, LaserVolts = 0 });
+            h.Next(ZapitDaqEventKind.Pointed);
+            var g = DeviceGate();
             var holding = new ManualResetEventSlim();
             var release = new ManualResetEventSlim();
             // A thread in a device call (a held-up teardown's, or a slow NI write), holding the device gate.

@@ -80,6 +80,13 @@ namespace OpenRigs.Control.Tests
             // 2 s, so it is the one that ends Bonsai.
             if (fault == "eas-exit-zero-hangs")
                 branches.Add(Observable.Create<Unit>(_ => EndAfterStop.Start(1.0, 0.5)));
+            // EndAfterStop as a rig's workflow has it (grace 2 s, hold 1 s), and a device that takes 1 s to close its port, so
+            // the port still answers a second stop.
+            if (fault == "two-stops")
+            {
+                branches.Add(Observable.Create<Unit>(_ => EndAfterStop.Start(2.0, 1.0)));
+                branches.Add(Observable.Create<Unit>(_ => Disposable.Create(() => Thread.Sleep(1000))));
+            }
             if (fault == "teardown-hangs" || fault == "teardown-hangs-stop" || fault == "stderr-blocks" || fault == "exit-zero-hangs" || fault == "eas-exit-zero-hangs")
                 branches.Add(Observable.Create<Unit>(_ => Disposable.Create(() => Thread.Sleep(Timeout.Infinite))));
             // A subscriber that throws back from OnNext at Go, its error not sent through OnError.
@@ -222,6 +229,16 @@ namespace OpenRigs.Control.Tests
                 Console.WriteLine("stop reason after it: " + (state.StopReason ?? "none"));
             }
             if (fault == "go-hangs" || fault.StartsWith("stop") || fault == "resubscribe") Console.WriteLine("stop: " + ask(new { cmd = "stop", why = "fault test" }));
+            // A person pressing Stop twice, with EndAfterStop in the workflow: the second is answered and changes nothing, the
+            // stop's reason or EndAfterStop's hold (a second could outlast the grace and end a clean exit as a held-up one).
+            if (fault == "two-stops")
+            {
+                Console.WriteLine("stop: " + ask(new { cmd = "stop", why = "first" }));
+                var hold = EndAfterStop.LastHold;
+                Console.WriteLine("second stop: " + ask(new { cmd = "stop", why = "second" }));
+                Console.WriteLine("stop reason after it: " + state.StopReason);
+                Console.WriteLine(hold != null && EndAfterStop.LastHold == hold ? "one hold" : "not one hold");
+            }
         }
 
         static string Run(string fault, int port, string mode, int seconds, out int code, out double elapsed)
@@ -317,6 +334,8 @@ namespace OpenRigs.Control.Tests
                 "go-throws", "layout", 5652, EndSeconds + 3, 1, "torn down", "port closed");
             Case("a stop with nothing wrong: headless, exit code 0 at once, the port closed",
                 "stop", "layout", 5653, EndSeconds + 3, 0, "ended: ExperimentStoppedException", "torn down", "port closed");
+            Case("... and two stops in a workflow with EndAfterStop: the second is answered and changes nothing, one hold, exit code 0",
+                "two-stops", "layout", 5675, EndSeconds + 3, 0, "stop: {\"ok\":true}", "second stop: {\"ok\":true}", "stop reason after it: first", "one hold", "torn down", "port closed", "!EndAfterStop: Bonsai was still", "!ControlServer: Bonsai was still");
             Case("a device's teardown that throws at the stop does not crash Bonsai: exit code 0",
                 "stop-throws", "layout", 5654, EndSeconds + 3, 0, "ended: ExperimentStoppedException", "ControlServer: an exception came back out of the workflow", "torn down", "port closed");
             // The camera's error holds Sample's gate as it tears the workflow down, which waits for the BehaviorSubject's lock

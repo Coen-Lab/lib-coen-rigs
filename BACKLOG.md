@@ -71,6 +71,12 @@ Changes considered and not made, with the reason, so they are not proposed again
 - Bounding ZapitDaq's NI calls at exit with threads of their own: not done, as an NI call that never returns cannot be zeroed past, and the 3 s kill must stay; a device call that returns after the exit's 1 s gate wait now zeroes the lines again itself.
 - The 60 s message's wording ("held up by a thread that never ended", also printed for a slow close): not changed in this pass.
 
+## Independent audit 29 Nov 2026, #17 (known limit)
+
+- After Bonsai dies mid-trial the Zapit trigger line (DO3, with the masking light) stays high up to its rig.yml FixedPulse width (10 s on the domes; B2, 29 Nov 2026); the laser and galvo lines are zeroed within a second by the agent. Dropping it sooner needs the agent to clear DO3 over the Behavior board's port once Bonsai has exited (app-rig-control), or a per-trial pulse width written before each trigger in place of the fixed width.
+- `ZapitDaq.Open()`'s guard (a Point past Handle's check writes nothing after the exit's zeros) is held by `APointPastHandlesCheckWritesNothingAfterTheExitsZeros`; the older test of that name is now `APointInFlightPastTheExitsWaitLeavesTheLinesAtZero`, which holds the end state after `ZeroIfExiting`.
+- The shared laser-limit vectors grew from 205 to 261 (sample rates other than 100 kHz, per-condition laserToStimulus and response windows, a lead of 0 or below, a weight-0 laser over its own limit, every tail 0 at 50 kHz): Python and C# agreed on every one.
+
 ## Sample registration margin, 26 Nov 2026 (open)
 
 The real B2 pair (`tests/zapit/data`, the two skull stills) registers on 33 to 36 ORB inliers on Windows and 32 on Linux CI, against `MIN_INLIERS` 30; its round trip is 19 um on Windows and 56 um on Linux (limit 25), with the same opencv lock. So a small change in the matched set moves the rigid fit by a few pixels, and `test_the_real_pair_registers_both_ways_and_the_round_trip_lands_within_25_um` is Windows-only until this is fixed. Candidates: more ORB features, or a subpixel refinement (ECC on the contrast-equalised stills) after the rigid refit. Either changes rig behaviour, so test it on B2 before merging, then drop the skip.
