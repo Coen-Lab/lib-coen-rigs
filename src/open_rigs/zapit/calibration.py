@@ -243,6 +243,8 @@ def flicker_floor(frames: list[np.ndarray], smooth_sigma: float = 2.0, percentil
 
     The ``percentile`` of the per-pixel range, not its maximum (MATLAB Zapit's choice): one small glint that
     flickers fully would otherwise set a floor no beam reaches, while the per-pixel maximum background already
-    cancels that glint where it is."""
+    cancels that glint where it is. Frames all alike have none, found without smoothing them."""
+    if all(np.array_equal(frames[0], f) for f in frames[1:]):
+        return 0.0
     stack = np.stack([ndimage.gaussian_filter(np.asarray(f, dtype=np.float32), smooth_sigma) for f in frames])
     return float(np.percentile(stack.max(axis=0) - stack.min(axis=0), percentile))

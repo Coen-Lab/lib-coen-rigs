@@ -193,3 +193,12 @@ def test_the_window_around_the_spot_finds_exactly_what_the_whole_frame_does(plan
     _same(*_both(two.astype(np.uint8), base))
     dim = np.clip(base + spot(base.shape, (300, 300), amp=4.0) + noise, 0, 255).astype(np.uint8)
     _same(*_both(dim, base, floor))
+
+
+def test_backgrounds_all_alike_have_no_flicker():
+    still = np.full((40, 50), 20.0)
+    still[10, 10] = 200.0
+    assert calib.flicker_floor([still] * 4) == 0.0
+    moved = still.copy()
+    moved[10, 10] = 100.0
+    assert calib.flicker_floor([still, moved, still, still], percentile=100) > 0
