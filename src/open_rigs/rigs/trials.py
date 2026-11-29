@@ -180,7 +180,7 @@ CONDITIONS_COLUMNS: List[Column] = [
      "weight, pairs and condition-level values (set), from which its trialType is derived at Go. A repeat keeps the condition of "
      "the trial it repeats."),
     ("trialCombinationId", "int", None,
-     "The trial's row in the experiment's Settings_Combinations (0-based, session-wide): the combination it was drawn from, one "
+     "The trial's row in the experiment's Settings_Combinations (0-based, experiment-wide): the combination it was drawn from, one "
      "pick of every list (pairs zipped), whose values that differ between combinations or from Settings_Task are the row's "
      "values; the row's trialConditionId and trialType are this trial's. A repeat keeps the combination of the trial it repeats."),
 ]
