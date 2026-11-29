@@ -118,12 +118,12 @@ namespace OpenRigs.Zapit.Tests
                 return Error.Message;
             }
 
-            // A refusal as an event (Refused): the session runs on.
+            // A refusal as an event (Refused): the experiment runs on.
             public string Refusal(ZapitDaqCommand command)
             {
                 Send(command);
                 var detail = Next(ZapitDaqEventKind.Refused).Detail;
-                Assert.IsNull(Error, $"{command} stopped the session: {Error?.Message}");
+                Assert.IsNull(Error, $"{command} stopped the experiment: {Error?.Message}");
                 return detail;
             }
 
@@ -343,10 +343,10 @@ namespace OpenRigs.Zapit.Tests
 
         // An underflow (the DAQ's generation catches up with the feeder: NI stops it, the lines holding the last sample written,
         // which has the laser at 0 V) zeroes every line at once and is logged as the trial's Underflowed event, its last; the
-        // session runs on (26 Nov 2026: zero, log, carry on), and the next trials arm and play. The session's third
+        // experiment runs on (26 Nov 2026: zero, log, carry on), and the next trials arm and play. The experiment's third
         // underflow (ZapitDaq.UnderflowLimit) stops the workflow.
         [TestMethod]
-        public void AnUnderflowZeroesTheLinesAndTheSessionRunsOnUntilTheThird()
+        public void AnUnderflowZeroesTheLinesAndTheExperimentRunsOnUntilTheThird()
         {
             Assert.AreEqual(3, ZapitDaq.UnderflowLimit);
             using var h = new Harness(onboardSamples: 4095);
@@ -380,12 +380,12 @@ namespace OpenRigs.Zapit.Tests
             {
                 var underflowed = Underflow();
                 Assert.AreEqual(n, underflowed.Underflows);
-                StringAssert.Contains(underflowed.Detail, $"and the session runs on (underflow {n} of the 3 that stop it)");
+                StringAssert.Contains(underflowed.Detail, $"and the experiment runs on (underflow {n} of the 3 that stop it)");
                 h.NothingNext();
-                Assert.IsNull(h.Error, $"underflow {n} stopped the session: {h.Error?.Message}");
+                Assert.IsNull(h.Error, $"underflow {n} stopped the experiment: {h.Error?.Message}");
                 Assert.AreEqual(n, h.Device.Underflows);
             }
-            // The session ran on: a timed trial and a streamed one play to their ends, the count carried on their events.
+            // The experiment ran on: a timed trial and a streamed one play to their ends, the count carried on their events.
             h.Send(Arm(++trial, 2, false, 0, 0.1));
             Assert.AreEqual(2, h.Next(ZapitDaqEventKind.Armed).Underflows);
             h.Device.Trigger();
@@ -403,7 +403,7 @@ namespace OpenRigs.Zapit.Tests
 
             var third = Underflow();
             Assert.AreEqual(3, third.Underflows);
-            StringAssert.Contains(third.Detail, "and the workflow stopped at the session's underflow 3 (ZapitDaq.UnderflowLimit)");
+            StringAssert.Contains(third.Detail, "and the workflow stopped at the experiment's underflow 3 (ZapitDaq.UnderflowLimit)");
             for (int i = 0; i < 500 && h.Error == null; i++) Thread.Sleep(10);
             Assert.IsNotNull(h.Error, "the third underflow was not an error");
             Assert.AreEqual(third.Detail, h.Error.Message);
@@ -683,7 +683,7 @@ namespace OpenRigs.Zapit.Tests
             Assert.IsTrue(kinds.TryTake(out var first, 5000));
             Assert.IsTrue(kinds.TryTake(out var second, 5000));
             CollectionAssert.AreEqual(new[] { ZapitDaqEventKind.Zeroed, ZapitDaqEventKind.Pointed }, new[] { first, second }, "in the order ZapitDaq did them");
-            subscription.Dispose();   // only once the threads are free: a deadlocked session would hold its lock for ever
+            subscription.Dispose();   // only once the threads are free: a deadlocked experiment would hold its lock for ever
         }
 
         // The monitor delivers a trial's Started to a subscriber waiting on a lock the disposing thread holds (as a node
@@ -798,10 +798,10 @@ namespace OpenRigs.Zapit.Tests
             AssertZeros(device.Twin.OnDemandWrites.Last());
         }
 
-        // A teardown held up never disposes the session, and ControlServer's watchdog ends Bonsai: at its exit, a grid run's
-        // Point (the laser on) and a session armed with a trial are zeroed, though a thread held up holds the device gate.
+        // A teardown held up never disposes the experiment, and ControlServer's watchdog ends Bonsai: at its exit, a grid run's
+        // Point (the laser on) and an experiment armed with a trial are zeroed, though a thread held up holds the device gate.
         [TestMethod]
-        public void BonsaiExitingZeroesASessionNeverDisposed()
+        public void BonsaiExitingZeroesAnExperimentNeverDisposed()
         {
             using var pointing = new Harness();
             pointing.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 });
@@ -812,10 +812,10 @@ namespace OpenRigs.Zapit.Tests
             armed.Send(Arm(1, 1, true, 2.0, 0.05));
             armed.Next(ZapitDaqEventKind.Armed);
             Assert.IsTrue(armed.Device.HasClockedTask);
-            var gate = typeof(ZapitDaq).GetNestedType("Session", System.Reflection.BindingFlags.NonPublic)
+            var gate = typeof(ZapitDaq).GetNestedType("Experiment", System.Reflection.BindingFlags.NonPublic)
                 .GetField("deviceGate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-            var sessions = (System.Collections.IEnumerable)typeof(ZapitDaq).GetField("Live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
-            var held = sessions.Cast<object>().Select(s => gate.GetValue(s)).ToList();
+            var experiments = (System.Collections.IEnumerable)typeof(ZapitDaq).GetField("Live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
+            var held = experiments.Cast<object>().Select(s => gate.GetValue(s)).ToList();
             var holding = new ManualResetEventSlim();
             var release = new ManualResetEventSlim();
             var holder = new Thread(() =>
@@ -831,7 +831,7 @@ namespace OpenRigs.Zapit.Tests
             ZapitDaq.ZeroUndisposed();
             release.Set();
             // .NET Framework gives every process-exit handler 2 s together: the two held gates are waited on 1 s in all, not 1 s
-            // each, and again 0.7 s in all for the zeros under them: 1.7 s nominal (per session it would be 3.4 s), loose
+            // each, and again 0.7 s in all for the zeros under them: 1.7 s nominal (per experiment it would be 3.4 s), loose
             // above for a loaded runner.
             Assert.IsTrue(watch.Elapsed.TotalSeconds < 2.5, $"the exit waited {watch.Elapsed.TotalSeconds:0.0} s on the held device gates");
             AssertZeros(pointing.Device.OnDemandWrites.Last());
@@ -841,9 +841,9 @@ namespace OpenRigs.Zapit.Tests
 
         // ControlServer's watchdog and EndAfterStop (OpenRigs.Control) end Bonsai with Environment.Exit, after which the
         // process-exit handlers share 2 s: they first run the AppDomain's "OpenRigs.BeforeExit" Action, with no such limit,
-        // which zeroes every session not disposed.
+        // which zeroes every experiment not disposed.
         [TestMethod]
-        public void TheWatchdogsZeroASessionNeverDisposedBeforeTheyEndBonsai()
+        public void TheWatchdogsZeroAnExperimentNeverDisposedBeforeTheyEndBonsai()
         {
             using var h = new Harness();
             h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 });
@@ -854,10 +854,10 @@ namespace OpenRigs.Zapit.Tests
             AssertZeros(h.Device.OnDemandWrites.Last());
         }
 
-        // The one live session's device gate, the lock every device call is made under.
+        // The one live experiment's device gate, the lock every device call is made under.
         static object DeviceGate()
         {
-            var gateField = typeof(ZapitDaq).GetNestedType("Session", System.Reflection.BindingFlags.NonPublic)
+            var gateField = typeof(ZapitDaq).GetNestedType("Experiment", System.Reflection.BindingFlags.NonPublic)
                 .GetField("deviceGate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             var live = (System.Collections.IEnumerable)typeof(ZapitDaq).GetField("Live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
             return live.Cast<object>().Select(s => gateField.GetValue(s)).Single();
@@ -1082,9 +1082,9 @@ namespace OpenRigs.Zapit.Tests
 
         // B2, 28 Nov 2026: a bank at 0.15 mW (below the laser curve's threshold on B2's laserMinMaxControlVolts [-0.04, 5])
         // holds laser samples at -0.04 V; LoadBank stopped the workflow and the person saw only that the waveforms were not
-        // loaded. Any bank ZapitDaq will not take is Refused with why, the session running on, a good bank loading after it.
+        // loaded. Any bank ZapitDaq will not take is Refused with why, the experiment running on, a good bank loading after it.
         [TestMethod]
-        public void ABankZapitDaqWillNotTakeIsRefusedWithWhyAndTheSessionRunsOn()
+        public void ABankZapitDaqWillNotTakeIsRefusedWithWhyAndTheExperimentRunsOn()
         {
             var path = Unpack();
             var index = JObject.Parse(File.ReadAllText(path));
@@ -1413,7 +1413,7 @@ namespace OpenRigs.Zapit.Tests
             {
                 h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, LaserVolts = 0 });
                 h.Next(ZapitDaqEventKind.Pointed);
-                // Audit C R6: the bank is Refused (an event), the session runs on, and a trial then has no bank.
+                // Audit C R6: the bank is Refused (an event), the experiment runs on, and a trial then has no bank.
                 StringAssert.Contains(h.Refusal(Load(Unpack())), "above the ceiling's 0 V");
                 StringAssert.Contains(h.ErrorMessage(Arm(1, 1, true, 2.0, 0.05)), "no Zapit bank is loaded");
             }

@@ -71,7 +71,7 @@ namespace OpenRigs.LiveView.Tests
                 Check("liveView enabled false is skipped", plan.Skipped.Any(s => s.StartsWith("Camera-Side: liveView enabled is false")), string.Join(" | ", plan.Skipped));
                 Check("a kind with no recipe is skipped", plan.Skipped.Any(s => s.StartsWith("Lickometer-Left: no live-view recipe")), string.Join(" | ", plan.Skipped));
                 Check("settings that are not devices (rootPath, version) are not devices", !plan.Skipped.Any(s => s.StartsWith("RootPath") || s.StartsWith("Version")), string.Join(" | ", plan.Skipped));
-                Check("a string PathPrefix gives the session key and elapsed", plan.HasExperimentFolder, "no experiment folder");
+                Check("a string PathPrefix gives the experiment key and elapsed", plan.HasExperimentFolder, "no experiment folder");
                 Check("nothing to note in a good rig.yml", plan.Notes.Count == 0, string.Join(" | ", plan.Notes));
                 Check("an experiment folder's rows are streamed as logs", plan.StreamsLoggedRows, "not streamed");
                 // An older Logging without LoggedRows was handled, and noted; there is none now.
@@ -172,10 +172,10 @@ namespace OpenRigs.LiveView.Tests
                 var tag = new TagRegister { RepeatXml = "PT2S" };
                 Check("Repeat is read from the workflow file's duration", tag.Repeat == TimeSpan.FromSeconds(2), tag.Repeat.ToString());
 
-                Console.WriteLine("Session key:");
-                Check("the experiment folder's last two names", SessionKey.FromPathPrefix(@"C:\data\sub-TC002\ses-003B1_2026-10-30T19-57-12\") == "sub-TC002/ses-003B1_2026-10-30T19-57-12", SessionKey.FromPathPrefix(@"C:\data\sub-TC002\ses-003B1_2026-10-30T19-57-12\"));
+                Console.WriteLine("Experiment key:");
+                Check("the experiment folder's last two names", ExperimentKey.FromPathPrefix(@"C:\data\sub-TC002\ses-003B1_2026-10-30T19-57-12\") == "sub-TC002/ses-003B1_2026-10-30T19-57-12", ExperimentKey.FromPathPrefix(@"C:\data\sub-TC002\ses-003B1_2026-10-30T19-57-12\"));
                 var refused = false;
-                try { SessionKey.FromPathPrefix(@"C:\data\TC002\003B1"); } catch (ArgumentException) { refused = true; }
+                try { ExperimentKey.FromPathPrefix(@"C:\data\TC002\003B1"); } catch (ArgumentException) { refused = true; }
                 Check("a folder not named sub-/ses- is refused", refused, "taken");
 
                 Console.WriteLine("A camera's frame cut to its tile's shape:");

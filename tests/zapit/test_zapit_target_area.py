@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 
 from open_rigs.zapit import calibration as calib, scanner as sc
-from test_zapit_scanner_session import LASER, TRUE, render
+from test_zapit_scanner_experiment import LASER, TRUE, render
 
 DATA = Path(__file__).parent / "data"
 SIZE = (900, 700)

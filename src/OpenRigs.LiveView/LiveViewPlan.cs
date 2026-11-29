@@ -201,7 +201,7 @@ namespace OpenRigs.LiveView
             var pathPrefix = publishedType("PathPrefix");
             plan.HasExperimentFolder = pathPrefix == typeof(string);
             if (pathPrefix != null && pathPrefix != typeof(string))
-                plan.Notes.Add("PathPrefix is " + pathPrefix.Name + ", not a path: the session key stays ready and elapsed is not sent");
+                plan.Notes.Add("PathPrefix is " + pathPrefix.Name + ", not a path: the experiment key stays ready and elapsed is not sent");
             // An experiment folder is OpenRigs.Logging's ExperimentLogs, whose logs publish their rows (LoggedRows).
             plan.StreamsLoggedRows = plan.HasExperimentFolder;
 

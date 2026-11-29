@@ -150,10 +150,10 @@ namespace OpenRigs.LiveView
                 { "DataPort", DataPort.ToString() },
                 { "VideoPort", VideoPort.ToString() },
             });
-            if (!plan.HasExperimentFolder) RemoveSessionKey(controller);
+            if (!plan.HasExperimentFolder) RemoveExperimentKey(controller);
             workflow.Add(Group("StreamController", plan.HasExperimentFolder
-                ? "Opens the data and video publishers and declares DataMessage, VideoMessage and StreamIdentity (RigId, session key). The key is \"ready\" until PathPrefix names the experiment folder, then that folder's last two names."
-                : "Opens the data and video publishers and declares DataMessage, VideoMessage and StreamIdentity (RigId, session key). The workflow publishes no PathPrefix, so the key stays \"ready\".",
+                ? "Opens the data and video publishers and declares DataMessage, VideoMessage and StreamIdentity (RigId, experiment key). The key is \"ready\" until PathPrefix names the experiment folder, then that folder's last two names."
+                : "Opens the data and video publishers and declares DataMessage, VideoMessage and StreamIdentity (RigId, experiment key). The workflow publishes no PathPrefix, so the key stays \"ready\".",
                 controller));
 
             if (plan.HasExperimentFolder)
@@ -188,11 +188,11 @@ namespace OpenRigs.LiveView
             return new GroupWorkflowBuilder(workflow) { Name = name, Description = description };
         }
 
-        // Without an experiment folder the key is only "ready": drop PathPrefix and SessionKey, which
+        // Without an experiment folder the key is only "ready": drop PathPrefix and ExperimentKey, which
         // would otherwise stop the build looking for a subject the workflow does not have, and the
         // Merge after them. A Merge left with one string input takes Rx's flattening overload and
         // sends the key one character at a time ("y" last), so "ready" goes straight on instead.
-        static void RemoveSessionKey(ExpressionBuilderGraph controller)
+        static void RemoveExperimentKey(ExpressionBuilderGraph controller)
         {
             var subscribe = controller.First(n => n.Value is SubscribeSubject s && s.Name == "PathPrefix");
             var key = subscribe.Successors.Single().Target;

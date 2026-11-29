@@ -27,7 +27,7 @@ def test_a_blue_rig_carries_both():
     zapit = LabRig.model_validate(load("B2-both")).zapit
     assert zapit is not None and zapit.has_daq
     assert (zapit.host, zapit.port, zapit.hardware_triggered) == ("127.0.0.1", 1488, True)
-    assert (zapit.device, zapit.trigger_channel, zapit.camera.session_pfs_path) == ("Dev1", "PFI0", "calibration/Zapit-Session.pfs")
+    assert (zapit.device, zapit.trigger_channel, zapit.camera.experiment_pfs_path) == ("Dev1", "PFI0", "calibration/Zapit-Experiment.pfs")
 
 
 def test_zapit_daq_s_fields_alone_load():

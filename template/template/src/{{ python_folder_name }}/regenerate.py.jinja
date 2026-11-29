@@ -4,7 +4,7 @@ import json
 import pydantic
 import os
 
-from open_rigs.core import ExperimentSession
+from open_rigs.core import ExperimentRun
 import {{ python_folder_name }}.rig
 import {{ python_folder_name }}.task
 
@@ -16,7 +16,7 @@ def main():
     models = [
         {{ python_folder_name }}.task.{{ python_class_prefix }}TaskLogic,
         {{ python_folder_name }}.rig.{{ python_class_prefix }}Rig,
-        ExperimentSession
+        ExperimentRun
     ]
     model = pydantic.RootModel[Union[tuple(models)]]
     schema = model.model_json_schema(by_alias=True, mode="serialization", union_format="primitive_type_array")

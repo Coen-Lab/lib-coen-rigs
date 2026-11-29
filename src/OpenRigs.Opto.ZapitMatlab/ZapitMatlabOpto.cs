@@ -97,7 +97,7 @@ namespace OpenRigs.Opto.ZapitMatlab
                 stoppedTrialNumber, trialNumber, StopReplyMarginSeconds, freeAtSeconds, triggerSeconds));
         }
 
-        /// <summary>MATLAB Zapit's Go limits for a session whose conditions file ramps down for <paramref name="rampDownSeconds"/> at most
+        /// <summary>MATLAB Zapit's Go limits for an experiment whose conditions file ramps down for <paramref name="rampDownSeconds"/> at most
         /// (ZapitConditionsFile.MaxRampDownSeconds): its <see cref="ZapitTrial.ReplyMarginSeconds"/> reply margin before each trigger, and
         /// the ramp-down after a laser's end.</summary>
         public static OptoLimits Limits(double rampDownSeconds)

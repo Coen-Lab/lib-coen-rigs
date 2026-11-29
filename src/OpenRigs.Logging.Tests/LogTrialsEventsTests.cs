@@ -29,12 +29,12 @@ namespace OpenRigs.Logging.Tests
             });
             var logFile = GetSingleLogFile("*.csv", result);
 
-            var below = AssertSessionFolders(logFile, result);
+            var below = AssertExperimentFolders(logFile, result);
             // FormatFileName names the folder by the log name up to its first underscore, so both files share WorkflowData.
             Assert.AreEqual("WorkflowData", below[0], $"Expected the WorkflowData folder.{result.Describe()}");
             // One file for the experiment, named by the experiment folder's start time.
-            var session = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(logFile)));
-            Assert.AreEqual("WorkflowData_Trials_" + session.Substring(session.LastIndexOf('_') + 1) + ".csv", Path.GetFileName(logFile), result.Describe());
+            var experiment = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(logFile)));
+            Assert.AreEqual("WorkflowData_Trials_" + experiment.Substring(experiment.LastIndexOf('_') + 1) + ".csv", Path.GetFileName(logFile), result.Describe());
 
             var rows = ReadCsvLog(logFile, ExpectedHeader, Count, result);
             for (var trial = 0; trial < Count; trial++)
@@ -62,7 +62,7 @@ namespace OpenRigs.Logging.Tests
             var result = RunWorkflow(new Dictionary<string, string>());
             var logFile = GetSingleLogFile("*.csv", result);
 
-            var below = AssertSessionFolders(logFile, result);
+            var below = AssertExperimentFolders(logFile, result);
             Assert.AreEqual("WorkflowData", below[0], $"Expected the WorkflowData folder.{result.Describe()}");
             StringAssert.StartsWith(Path.GetFileName(logFile), "WorkflowData_Events_", result.Describe());
 
@@ -254,7 +254,7 @@ namespace OpenRigs.Logging.Tests
         string experiment;
 
         [TestInitialize]
-        public void MakeSession()
+        public void MakeExperiment()
         {
             experiment = Path.Combine(Path.GetTempPath(), "OpenRigs.Logging.Tests", Guid.NewGuid().ToString("N"),
                 "sub-test", "ses-001D1_2026-11-05T08-53-26");
@@ -262,7 +262,7 @@ namespace OpenRigs.Logging.Tests
         }
 
         [TestCleanup]
-        public void RemoveSession()
+        public void RemoveExperiment()
         {
             try { Directory.Delete(Path.GetDirectoryName(Path.GetDirectoryName(experiment)), true); }
             catch (IOException) { }
@@ -309,7 +309,7 @@ namespace OpenRigs.Logging.Tests
         }
 
         [TestMethod]
-        public void PublishRows_NamesTheSessionAndLog_AndNumbersRowsAcrossALogsFiles()
+        public void PublishRows_NamesTheExperimentAndLog_AndNumbersRowsAcrossALogsFiles()
         {
             var rows = new List<LoggedRow>();
             using (new LoggedRows().Generate().Subscribe(rows.Add))
@@ -336,7 +336,7 @@ namespace OpenRigs.Logging.Tests
             }
 
             Assert.AreEqual(4, rows.Count);
-            Assert.IsTrue(rows.All(r => r.Session == "sub-test/ses-001D1_2026-11-05T08-53-26"), rows[0].Session);
+            Assert.IsTrue(rows.All(r => r.Experiment == "sub-test/ses-001D1_2026-11-05T08-53-26"), rows[0].Experiment);
             CollectionAssert.AreEqual(new[] { "Wheel_Rows", "Wheel_Rows", "WorkflowData_Events", "Wheel_Rows" }, rows.Select(r => r.Log).ToArray());
             // The hourly log's rows go on from 0 to 2 across its two files; the events log counts its own.
             CollectionAssert.AreEqual(new long[] { 0, 1, 0, 2 }, rows.Select(r => r.Row).ToArray());

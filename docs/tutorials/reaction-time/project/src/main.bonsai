@@ -16,7 +16,7 @@
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
-        <Property Name="SessionPath" />
+        <Property Name="ExperimentPath" />
         <Property Name="RigPath" />
         <Property Name="TaskPath" />
       </Expression>
@@ -25,15 +25,15 @@
         <Workflow>
           <Nodes>
             <Expression xsi:type="ExternalizedMapping">
-              <Property Name="Path" DisplayName="SessionPath" />
+              <Property Name="Path" DisplayName="ExperimentPath" />
             </Expression>
             <Expression xsi:type="Combinator">
               <Combinator xsi:type="io:ReadAllText">
-                <io:Path>..\local\ExperimentSession.json</io:Path>
+                <io:Path>..\local\ExperimentRun.json</io:Path>
               </Combinator>
             </Expression>
             <Expression xsi:type="rx:AsyncSubject">
-              <Name>RawSessionSchema</Name>
+              <Name>RawExperimentSchema</Name>
             </Expression>
             <Expression xsi:type="ExternalizedMapping">
               <Property Name="Path" DisplayName="RigPath" />
@@ -81,10 +81,10 @@
         <Workflow>
           <Nodes>
             <Expression xsi:type="SubscribeSubject">
-              <Name>RawSessionSchema</Name>
+              <Name>RawExperimentSchema</Name>
             </Expression>
             <Expression xsi:type="p1:DeserializeFromJson">
-              <p1:Type xsi:type="TypeMapping" TypeArguments="p1:ExperimentSession" />
+              <p1:Type xsi:type="TypeMapping" TypeArguments="p1:ExperimentRun" />
             </Expression>
             <Expression xsi:type="Combinator">
               <Combinator xsi:type="rx:Take">
@@ -92,7 +92,7 @@
               </Combinator>
             </Expression>
             <Expression xsi:type="rx:AsyncSubject">
-              <Name>SessionSchema</Name>
+              <Name>ExperimentSchema</Name>
             </Expression>
             <Expression xsi:type="SubscribeSubject">
               <Name>RawRigSchema</Name>
@@ -700,7 +700,7 @@
         <Workflow>
           <Nodes>
             <Expression xsi:type="SubscribeSubject">
-              <Name>SessionSchema</Name>
+              <Name>ExperimentSchema</Name>
             </Expression>
             <Expression xsi:type="MemberSelector">
               <Selector>SubjectId</Selector>
@@ -711,7 +711,7 @@
               </PropertyMappings>
             </Expression>
             <Expression xsi:type="SubscribeSubject">
-              <Name>SessionSchema</Name>
+              <Name>ExperimentSchema</Name>
             </Expression>
             <Expression xsi:type="MemberSelector">
               <Selector>SessionId</Selector>
@@ -766,7 +766,7 @@
               <Name>TaskSchema</Name>
             </Expression>
             <Expression xsi:type="SubscribeSubject">
-              <Name>SessionSchema</Name>
+              <Name>ExperimentSchema</Name>
             </Expression>
             <Expression xsi:type="Combinator">
               <Combinator xsi:type="p1:SerializeToJson">
@@ -774,7 +774,7 @@
               </Combinator>
             </Expression>
             <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Logging:LogDataSchema.bonsai">
-              <Name>SessionSchema</Name>
+              <Name>ExperimentSchema</Name>
             </Expression>
           </Nodes>
           <Edges>

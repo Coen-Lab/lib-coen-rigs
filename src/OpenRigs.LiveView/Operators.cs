@@ -15,17 +15,17 @@ using OpenRigs.Shared;
 namespace OpenRigs.LiveView
 {
     /// <summary>
-    /// The live view's session key, sub-&lt;SubjectId&gt;/ses-&lt;SessionId&gt;_&lt;start&gt;, taken from the
+    /// The live view's experiment key, sub-&lt;SubjectId&gt;/ses-&lt;SessionId&gt;_&lt;start&gt;, taken from the
     /// experiment folder OpenRigs.Logging made (PathPrefix), so the key names that folder.
     /// OpenRigs.Streaming's StreamController stamps its own date at Start, about a second before
     /// LogController stamps the folder's, so a key made from its own date can name no folder.
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Transform)]
-    [Description("The live view's session key, sub-<SubjectId>/ses-<SessionId>_<start>, from the experiment folder's path.")]
-    public class SessionKey
+    [Description("The live view's experiment key, sub-<SubjectId>/ses-<SessionId>_<start>, from the experiment folder's path.")]
+    public class ExperimentKey
     {
-        /// <summary>Turns each experiment folder's path into its session key.</summary>
+        /// <summary>Turns each experiment folder's path into its experiment key.</summary>
         /// <param name="source">The experiment folder's path, from PathPrefix.</param>
         /// <returns>The key, sub-&lt;SubjectId&gt;/ses-&lt;SessionId&gt;_&lt;start&gt;.</returns>
         public IObservable<string> Process(IObservable<string> source)
@@ -42,7 +42,7 @@ namespace OpenRigs.LiveView
             if (!subject.StartsWith("sub-", StringComparison.Ordinal) || !experiment.StartsWith("ses-", StringComparison.Ordinal))
             {
                 throw new ArgumentException(string.Format(
-                    "The experiment folder '{0}' does not end in sub-<SubjectId>\\ses-<SessionId>_<start>, so the live view has no session key. A / or \\ in SubjectId or SessionId does this: remove it and Start again.",
+                    "The experiment folder '{0}' does not end in sub-<SubjectId>\\ses-<SessionId>_<start>, so the live view has no experiment key. A / or \\ in SubjectId or SessionId does this: remove it and Start again.",
                     pathPrefix));
             }
             return subject + "/" + experiment;
@@ -86,7 +86,7 @@ namespace OpenRigs.LiveView
     /// <summary>
     /// Passes on a device's data and any error, but not its end. Each stream ends in a
     /// MulticastSubject into the shared DataMessage or VideoMessage, which passes an end on too:
-    /// a device whose data ends (Camera-Zapit.Data in a session that opens no Zapit) would close
+    /// a device whose data ends (Camera-Zapit.Data in an experiment that opens no Zapit) would close
     /// that subject, and every other device's stream on its port with it.
     /// </summary>
     [Combinator]

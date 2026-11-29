@@ -98,14 +98,14 @@ namespace OpenRigs.Opto.ZapitBonsai
             return ZapitDaqTrial.StartedBeforeTrigger(trialNumber);
         }
 
-        /// <summary>ZapitDaq's Go limits for a session: its <see cref="ZapitDaqTrial.ArmSeconds"/> arm time before each trigger, and
+        /// <summary>ZapitDaq's Go limits for an experiment: its <see cref="ZapitDaqTrial.ArmSeconds"/> arm time before each trigger, and
         /// <paramref name="busyAfterEndSeconds"/> after a laser's end (<see cref="BusyAfterEndSeconds"/>).</summary>
         public static OptoLimits Limits(double busyAfterEndSeconds)
         {
             return new OptoLimits("Zapit", ZapitDaqTrial.ArmSeconds, "arm time", busyAfterEndSeconds);
         }
 
-        /// <summary>ZapitDaq's Go limits for a session on <paramref name="bank"/>: as <see cref="Limits(double)"/> with
+        /// <summary>ZapitDaq's Go limits for an experiment on <paramref name="bank"/>: as <see cref="Limits(double)"/> with
         /// <see cref="BusyAfterEndSeconds"/>.</summary>
         public static OptoLimits Limits(ZapitBank bank, bool earlyStop)
         {

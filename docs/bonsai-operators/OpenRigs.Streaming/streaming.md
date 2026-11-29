@@ -9,11 +9,11 @@ This can be useful for remote monitoring and control of an ongoing experiment, a
 
 | Operator | Role |
 |----------|------|
-| `StreamController` | Opens the sockets, declares data and video `Subjects` and defines and publishes rig/session identity. |
+| `StreamController` | Opens the sockets, declares data and video `Subjects` and defines and publishes rig/experiment identity. |
 | `PackDataMessage` | Serializes a value and packs it into a message with Topic, JSON header and payload. |
 | `PackVideoMessage` | Decimates, resizes, encodes and packs video frames into ZeroMQ messages. |
 | `ReceiveStream` | Subscribes to a named stream and unpacks to a `StreamMessage`. |
-| `SelectStreamPayload` | Deserializes the payload into `SessionKey`, `Index` and `Value`. |
+| `SelectStreamPayload` | Deserializes the payload into `ExperimentKey`, `Index` and `Value`. |
 | `ReceiveVideo` | As `ReceiveStream`, but decodes frames to an image. |
 
 Sending is `value` -> `PackDataMessage` -> `MulticastSubject`, with `StreamController` owning the
@@ -40,7 +40,7 @@ again:
 ![StreamingReceive](~/workflows/StreamingReceive.bonsai)
 :::
 
-`SelectStreamPayload` parses each message to `SessionKey`, `Index` and `Value`, where `Value` has the type the publisher sent rather than a JSON string.
+`SelectStreamPayload` parses each message to `ExperimentKey`, `Index` and `Value`, where `Value` has the type the publisher sent rather than a JSON string.
 
 ---
 
@@ -59,13 +59,13 @@ The header carries six fields:
 | Field | Description |
 |-------|-------------|
 | `rigId` | Identifier of the publishing rig |
-| `sessionKey` | Session the message belongs to, ideally matching the logging directory |
+| `experimentKey` | Experiment the message belongs to, ideally matching the logging directory |
 | `stream` | Stream name |
 | `index` | Per-stream message counter |
 | `enc` | Payload encoding: typically `json` or `jpeg` |
 | `type` | The payload type, so a receiver knows what to deserialize into |
 
-`sessionKey` should match the directory created by the logging package, so a streamed record traces back to the data on disk. `index` increments per stream, allowing the receiver to detect dropped frames. `type` names the payload type.
+`experimentKey` should match the directory created by the logging package, so a streamed record traces back to the data on disk. `index` increments per stream, allowing the receiver to detect dropped frames. `type` names the payload type.
 
 Message format is ZeroMQ and JSON, so a consumer need not be Bonsai. Any language with a ZeroMQ binding — Python, for example — can subscribe by topic prefix.
 

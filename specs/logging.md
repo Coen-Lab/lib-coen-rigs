@@ -8,7 +8,7 @@ Requirement keywords (MUST, SHOULD, MAY) are used in the RFC 2119 sense.
 
 ## 1. Directory structure
 
-All data for one session MUST be written under a single session directory:
+All data for one experiment MUST be written under a single experiment directory:
 
 ```
 <Root>/
@@ -26,10 +26,10 @@ All data for one session MUST be written under a single session directory:
 |---|---|
 | `<Root>` | Rig-local data root, configured on `LogController` (`Path`). |
 | `sub-<Subject>` | Subject identifier (`SubjectId`). |
-| `ses-<Session>_<DateTime>` | Session identifier (`SessionId`) plus the session start time. `<Session>` is the lab's own, set by its launcher; this spec does not define it. `<DateTime>` is defined below. |
+| `ses-<Session>_<DateTime>` | Session identifier (`SessionId`) plus the experiment start time. `<Session>` is the lab's own, set by its launcher; this spec does not define it. `<DateTime>` is defined below. |
 | `<Device>` | One directory per logged device or data stream. The name is the logger's `Name` property, up to the first underscore. |
 
-The session directory is the unit of a dataset. Everything needed to interpret the data MUST live inside it (see sections 5 and 6).
+The experiment directory is the unit of a dataset. Everything needed to interpret the data MUST live inside it (see sections 5 and 6).
 
 `<DateTime>`, here and in every file name (section 2), is the rig's local wall-clock time plus its UTC offset at that instant, ISO 8601 with `:` replaced by `-`, seconds resolution: `yyyy-MM-ddTHH-mm-ss±HH-MM` (for example `2026-11-20T14-32-56+00-00`, `2026-07-20T15-32-56+01-00`, `2026-11-20T07-32-56-07-00`). Local means the machine's Windows time zone (`TimeZoneInfo.Local`). `OpenRigs.Core`'s `FormatDate` writes it from a UTC instant and `FormatDate.Parse` reads it back. The offset makes every name an exact instant, so names from rigs in different zones, or either side of a clock change, compare correctly.
 
@@ -56,7 +56,7 @@ Rules:
 - `<Channel>` MUST only be present for genuinely multi-channel devices. Single-stream devices MUST NOT emit a placeholder channel such as `0`.
 - `<DateTime>` MUST be the start of the chunk the file covers (section 3), formatted as in section 1 with the offset in force at that chunk's own start.
 
-Examples (a London rig in summer; the first chunk's time is the session directory's):
+Examples (a London rig in summer; the first chunk's time is the experiment directory's):
 
 ```
 sub-Algernon/ses-001_2026-09-10T13-27-15+01-00/Behavior/Behavior_2026-09-10T13-27-15+01-00.bin
@@ -68,15 +68,15 @@ sub-Algernon/ses-001_2026-09-10T13-27-15+01-00/LickSpout/LickSpout_2026-09-10T14
 
 ## 3. Chunking (GroupByTime)
 
-Every logger MUST split its output into time chunks using `GroupByTime`. The default chunk size is one hour. Chunks count from the experiment start, the session directory's time: chunk k starts at start + k × `ChunkSize` hours, by the record's timestamp. A new file is opened for each chunk and named after the chunk start (section 2), so the first chunk's name equals the session directory's time. A record timed before the start (such as a Harp register dump at port open) goes into chunk 0, never a chunk before it. Each chunk's name carries the offset in force at its own start: a chunk starting after the October clock change carries `+00-00` where the directory carries `+01-00`. `GroupByTime` reads the start from `PathPrefix`, the session directory, its last input.
+Every logger MUST split its output into time chunks using `GroupByTime`. The default chunk size is one hour. Chunks count from the experiment start, the experiment directory's time: chunk k starts at start + k × `ChunkSize` hours, by the record's timestamp. A new file is opened for each chunk and named after the chunk start (section 2), so the first chunk's name equals the experiment directory's time. A record timed before the start (such as a Harp register dump at port open) goes into chunk 0, never a chunk before it. Each chunk's name carries the offset in force at its own start: a chunk starting after the October clock change carries `+00-00` where the directory carries `+01-00`. `GroupByTime` reads the start from `PathPrefix`, the experiment directory, its last input.
 
-Rationale: a single file per device per session does not scale to video or electrophysiology. The cost of working with split files is paid once, in the Open Rigs analysis API.
+Rationale: a single file per device per experiment does not scale to video or electrophysiology. The cost of working with split files is paid once, in the Open Rigs analysis API.
 
 Loggers MAY expose `ChunkSize` so that a rig can choose a different whole-hour chunk size. They MUST NOT offer an option to disable chunking.
 
 Exception in this fork: `ChunkSize` 0 is one chunk for the whole run, every record keyed to the start, so each device writes one file named as chunk 0 is, `<Device>_<start>`. It is the default of every logger here (`LogHarp`, `LogHarpDemux`, `LogData`, `LogVideo`, `LogVideoFfmpeg`, `LogRawVideo`); a workflow can still give 1. A video cut short by a crash keeps what was written (`LogVideoFfmpeg`'s Matroska all but its last cluster, about a second; an `.avi` all but its last frame), but has no index: read it frame by frame, or remux it (`ffmpeg -i in.mkv -c copy out.mkv`) before seeking to a frame.
 
-Exception in this fork: the workflow's own logs, a row per trial or event, are small, so they are one file per experiment. They are written by `LogWorkflowData` (`GroupByExperiment` in place of `GroupByTime`) into `WorkflowData/WorkflowData_<What>_<DateTime>.csv`, where `<DateTime>` is the session directory's own start time, not a chunk's: `WorkflowData_Trials` (`LogTrials`), `WorkflowData_Events` (`LogEvents`) and a task's own, such as `WorkflowData_StimulusState`.
+Exception in this fork: the workflow's own logs, a row per trial or event, are small, so they are one file per experiment. They are written by `LogWorkflowData` (`GroupByExperiment` in place of `GroupByTime`) into `WorkflowData/WorkflowData_<What>_<DateTime>.csv`, where `<DateTime>` is the experiment directory's own start time, not a chunk's: `WorkflowData_Trials` (`LogTrials`), `WorkflowData_Events` (`LogEvents`) and a task's own, such as `WorkflowData_StimulusState`.
 
 ## 4. Timestamps
 
@@ -90,15 +90,15 @@ The column is named for its clock, so a file itself says which clock its times a
 
 For every multi-channel device (section 2), Harp or otherwise, the logger MUST save the device schema as a YAML file in the device directory, named `<Device>/<Device>.yml`. The schema MUST describe every channel that appears in the `<Channel>` position of that device's file names. For Harp devices this is the device's `device.yml`, which gives the register map needed to decode `<Device>_<Register>_<DateTime>.bin` files.
 
-## 6. Session settings (JSON)
+## 6. Experiment settings (JSON)
 
-Every complete dataset MUST include the settings the workflow ran with, saved as JSON inside the session directory. Settings files are written once per session and are not chunked.
+Every complete dataset MUST include the settings the workflow ran with, saved as JSON inside the experiment directory. Settings files are written once per experiment and are not chunked.
 
 For a standard OpenRigs experiment there are usually three settings files, one per configuration passed to the workflow at start:
 
 | Settings | Content |
 |---|---|
-| ExperimentSession | Who and what was run: subject, session, experimenter, notes. |
+| ExperimentRun | Who and what was run: subject, session, experimenter, notes. |
 | Rig | Hardware configuration of the rig: devices, ports, calibrations. |
 | TaskLogic | Parameters of the task or protocol. |
 

@@ -317,7 +317,7 @@ namespace OpenRigs.Manifest.Tests
             var completed = Json.Serialize(records["completed"]);
             var topKeys = string.Join(",", records["completed"].Select(p => p.Key));
             var fileKeys = string.Join(",", ((JsonObject)((List<object>)records["completed"].First(p => p.Key == "files").Value)[0]).Select(p => p.Key));
-            Check("version 6 has experiment, not session, no status, completed or ingest, and a file no sha256 or expected", Field(completed, "version") == "6"
+            Check("version 6 has experiment, not experiment, no status, completed or ingest, and a file no sha256 or expected", Field(completed, "version") == "6"
                 && topKeys == "version,created,ingest_scripts,writer,rig,experiment,source,launch,control,config_files,spout_positions,trial_columns,stream_columns,run,expected,notes,files"
                 && fileKeys == "path,size,mtime,closed", topKeys + " | " + fileKeys);
             Check("control.launch_id is the LaunchId the controller passed", Field(completed, "control.launch_id") == "rig-AM006-004B1-20261112T101500Z", Field(completed, "control.launch_id"));
@@ -358,20 +358,20 @@ namespace OpenRigs.Manifest.Tests
             foreach (var name in names)
             {
                 var started = DateTime.Parse(value(name, "started"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
-                var made = string.Format(CultureInfo.InvariantCulture, format, "", value(name, "subject"), value(name, "session"), formatDate(started)).TrimStart('\\').Replace('\\', '/');
+                var made = string.Format(CultureInfo.InvariantCulture, format, "", value(name, "subject"), value(name, "experiment"), formatDate(started)).TrimStart('\\').Replace('\\', '/');
                 var offset = Regex.IsMatch(value(name, "folder"), @"[+-]\d{2}-\d{2}$");
                 if (!offset) Check(value(name, "folder") + " with +00-00 is what the format makes", made == value(name, "folder") + "+00-00", made);
                 foreach (var folder in new[] { value(name, "folder"), made })
                 {
                     var read = Json.Serialize(ManifestWriter.ExperimentSection(@"C:\Data\" + folder.Replace('/', '\\')));
-                    Check("... " + folder + " reads back to its subject, session and start", Field(read, "subject") == value(name, "subject") && Field(read, "id") == value(name, "session") && Field(read, "started") == value(name, "started"), read);
+                    Check("... " + folder + " reads back to its subject, session and start", Field(read, "subject") == value(name, "subject") && Field(read, "id") == value(name, "experiment") && Field(read, "started") == value(name, "started"), read);
                 }
             }
             var refused = entries("refused");
             Check("it has IDs to refuse", refused.Count >= 5, refused.Count.ToString());
             foreach (var entry in refused)
             {
-                Check("refused: " + value(entry, "why"), !ManifestWriter.IdValid(value(entry, "subject")) || !ManifestWriter.IdValid(value(entry, "session")), value(entry, "subject") + " " + value(entry, "session"));
+                Check("refused: " + value(entry, "why"), !ManifestWriter.IdValid(value(entry, "subject")) || !ManifestWriter.IdValid(value(entry, "experiment")), value(entry, "subject") + " " + value(entry, "experiment"));
             }
             var notNames = Regex.Matches(list("notNames"), @"""((?:[^""\\]|\\.)*)""").Cast<Match>().Select(m => Regex.Unescape(m.Groups[1].Value)).ToList();
             Check("it has names that are not one", notNames.Count >= 5, notNames.Count.ToString());
@@ -394,7 +394,7 @@ namespace OpenRigs.Manifest.Tests
                 Console.WriteLine("How the run ended, with no run input:");
                 var finishedThenStopped = RunExperiment(root, "a", Controller(), c => { c.SetPhase(ExperimentPhase.Finished); Stop(c, "run finished"); });
                 Check("a run that finished, then was stopped by the controller, is completed", Field(finishedThenStopped, "run.outcome") == "completed", Field(finishedThenStopped, "run.outcome"));
-                Check("... in a folder named ses-<Session>_<DateTime>, its session read from the name", Field(finishedThenStopped, "experiment.id") == "a" && Field(finishedThenStopped, "experiment.subject") == "TC002" && Field(finishedThenStopped, "experiment.started") == "2026-10-30T19:57:12Z", Field(finishedThenStopped, "experiment.id") + " " + Field(finishedThenStopped, "experiment.started"));
+                Check("... in a folder named ses-<Session>_<DateTime>, its experiment read from the name", Field(finishedThenStopped, "experiment.id") == "a" && Field(finishedThenStopped, "experiment.subject") == "TC002" && Field(finishedThenStopped, "experiment.started") == "2026-10-30T19:57:12Z", Field(finishedThenStopped, "experiment.id") + " " + Field(finishedThenStopped, "experiment.started"));
                 Check("... with no stop reason", Field(finishedThenStopped, "run.stop_reason") == "null", Field(finishedThenStopped, "run.stop_reason"));
                 var finished = RunExperiment(root, "b", Controller(), c => c.SetPhase(ExperimentPhase.Finished));
                 Check("a run that finished is completed", Field(finished, "run.outcome") == "completed", Field(finished, "run.outcome"));
@@ -536,7 +536,7 @@ namespace OpenRigs.Manifest.Tests
                     path.OnNext(folder);
                     var text = File.ReadAllText(Path.Combine(folder, ManifestWriter.FileName));
                     Check("... and is written completed, with its items, when the folder appears", Field(text, "run.outcome") == "completed" && Field(text, "run.items") == "2", Field(text, "run.outcome") + " " + Field(text, "run.items"));
-                    Check("... and its session is read from the folder's name", Field(text, "experiment.id") == "f" && Field(text, "experiment.started") == "2026-10-30T19:57:12Z", Field(text, "experiment.id") + " " + Field(text, "experiment.started"));
+                    Check("... and its experiment is read from the folder's name", Field(text, "experiment.id") == "f" && Field(text, "experiment.started") == "2026-10-30T19:57:12Z", Field(text, "experiment.id") + " " + Field(text, "experiment.started"));
                     Check("... and the node completes", completed, "no OnCompleted");
                     // A run that fails before the folder exists: nothing to record, and the error goes
                     // on at once, so the workflow does not stand at Ready with a dead run.
@@ -565,7 +565,7 @@ namespace OpenRigs.Manifest.Tests
                         control.SetPhase(ExperimentPhase.Recording);
                         path.OnNext(folder);
                         if (finishedFirst) control.SetPhase(ExperimentPhase.Finished); else Stop(control, "mouse unwell");
-                        run.OnError(new InvalidOperationException("the session was stopped"));
+                        run.OnError(new InvalidOperationException("the experiment was stopped"));
                         Finished(subscription);
                         Set(null, "Current", null);
                         var text = File.ReadAllText(Path.Combine(folder, ManifestWriter.FileName));

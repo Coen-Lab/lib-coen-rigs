@@ -27,7 +27,7 @@ from open_rigs.core.calibration import (
     DispenseSample,
     DispenseProcedure,
 )
-from open_rigs.core.experiment import ExperimentSession
+from open_rigs.core.experiment import ExperimentRun
 from open_rigs.core.task import AutoReward, Iti, LickQuietWait, Optogenetics, Penalty, PenaltyCost, PenaltyFlash, PenaltySound, ResponseWindow, ResponseWindowAlwaysFull, Reward, RewardTone, Spouts, StimulusTiming, Task, TaskParameters, WheelQuietWait
 
 __all__ = [
@@ -57,7 +57,7 @@ __all__ = [
     "LinearFit",
     "DispenseSample",
     "DispenseProcedure",
-    "ExperimentSession",
+    "ExperimentRun",
     "Task",
     "TaskParameters",
     "LickQuietWait",

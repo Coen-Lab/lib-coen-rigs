@@ -12,7 +12,7 @@
 
 - **DecodeImage** - decodes the JPEG payload into an image.
 - **SelectStreamValue** - zips the decoded image back with the message it came from and attaches
-  `SessionKey` and `Index`.
+  `ExperimentKey` and `Index`.
 
 ### Externalized properties
 

@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import Union
 
 import pydantic
-from open_rigs.core import ExperimentSession
+from open_rigs.core import ExperimentRun
 
 import open_rigs_reaction_time.rig
 import open_rigs_reaction_time.task
@@ -17,7 +17,7 @@ def main():
     models = [
         open_rigs_reaction_time.task.OpenRigsReactionTimeTaskLogic,
         open_rigs_reaction_time.rig.OpenRigsReactionTimeRig,
-        ExperimentSession
+        ExperimentRun
     ]
     model = pydantic.RootModel[Union[tuple(models)]]
     schema = model.model_json_schema(by_alias=True, mode="serialization", union_format="primitive_type_array")

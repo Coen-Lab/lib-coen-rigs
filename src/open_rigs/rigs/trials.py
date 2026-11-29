@@ -48,7 +48,7 @@ laserTriggerTime (no trigger), which is not checked. `summarise-experiment <expe
 note and failed check, exiting 1 when a check fails.
 
 With videos (`summarise-experiment --videos`), each camera video is also checked against its CSV, its frames counted
-from the file (open_rigs.rigs.video_frames): minutes for a long session, so it is asked for, not done by default. A killed
+from the file (open_rigs.rigs.video_frames): minutes for a long experiment, so it is asked for, not done by default. A killed
 run's last frame with no CSV row is printed as a NOTE, not a problem (see video_frames).
 """
 

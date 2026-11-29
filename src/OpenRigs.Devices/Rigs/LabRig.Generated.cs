@@ -4882,7 +4882,7 @@ namespace OpenRigs.Devices.Rigs
     
         private string _serialNumber;
     
-        private string _sessionPfsPath;
+        private string _experimentPfsPath;
     
         private string _calibrationPfsPath;
     
@@ -4890,7 +4890,7 @@ namespace OpenRigs.Devices.Rigs
     
         public ZapitCamera()
         {
-            _sessionPfsPath = "calibration/Zapit-Session.pfs";
+            _experimentPfsPath = "calibration/Zapit-Experiment.pfs";
             _calibrationPfsPath = "calibration/Zapit-Calibration.pfs";
             _recordCrop = true;
         }
@@ -4898,7 +4898,7 @@ namespace OpenRigs.Devices.Rigs
         protected ZapitCamera(ZapitCamera other)
         {
             _serialNumber = other._serialNumber;
-            _sessionPfsPath = other._sessionPfsPath;
+            _experimentPfsPath = other._experimentPfsPath;
             _calibrationPfsPath = other._calibrationPfsPath;
             _recordCrop = other._recordCrop;
         }
@@ -4922,21 +4922,21 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// The session's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.
+        /// The experiment's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.
         /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("sessionPfsPath")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="sessionPfsPath")]
-        [System.ComponentModel.DescriptionAttribute("The session\'s camera settings (hardware triggered, ROI, ExposureAuto), relative t" +
-            "o rig.yml\'s folder, from the camera set-up calibration.")]
-        public string SessionPfsPath
+        [Newtonsoft.Json.JsonPropertyAttribute("experimentPfsPath")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="experimentPfsPath")]
+        [System.ComponentModel.DescriptionAttribute("The experiment\'s camera settings (hardware triggered, ROI, ExposureAuto), relativ" +
+            "e to rig.yml\'s folder, from the camera set-up calibration.")]
+        public string ExperimentPfsPath
         {
             get
             {
-                return _sessionPfsPath;
+                return _experimentPfsPath;
             }
             set
             {
-                _sessionPfsPath = value;
+                _experimentPfsPath = value;
             }
         }
     
@@ -4992,7 +4992,7 @@ namespace OpenRigs.Devices.Rigs
         protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
         {
             stringBuilder.Append("SerialNumber = " + _serialNumber + ", ");
-            stringBuilder.Append("SessionPfsPath = " + _sessionPfsPath + ", ");
+            stringBuilder.Append("ExperimentPfsPath = " + _experimentPfsPath + ", ");
             stringBuilder.Append("CalibrationPfsPath = " + _calibrationPfsPath + ", ");
             stringBuilder.Append("RecordCrop = " + _recordCrop);
             return true;

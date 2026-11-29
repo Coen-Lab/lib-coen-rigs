@@ -1,4 +1,4 @@
-"""Per-session scanner calibration from saved frames, and Measure Accuracy.
+"""Per-experiment scanner calibration from saved frames, and Measure Accuracy.
 
 The workflow steps through ``calibration_plan`` (beam volts per point, laser at the calibration power, 3 frames
 skipped, 1 lossless frame saved per point, 4 laser-off backgrounds); ``fit_scanner`` finds the beam in each frame and
@@ -35,7 +35,7 @@ MISS_FRAME = "no frame saved"
 
 @dataclass(frozen=True)
 class ScannerSettings:
-    """What the per-session fit needs about the camera image and the grid (rig settings, not the fit)."""
+    """What the per-experiment fit needs about the camera image and the grid (rig settings, not the fit)."""
     microns_per_pixel: float
     volts_per_pixel: float
     image_size: tuple[int, int]               # (width, height) of the saved frames, pixels
@@ -163,7 +163,7 @@ def accuracy_points_mm(settings: ScannerSettings) -> np.ndarray:
 
 
 def accuracy_plan(settings: ScannerSettings, fit: "ScannerFit", laser: LaserCalibration, ceiling_mw: float) -> ScanPlan:
-    """The between-grid points aimed through the session's fit."""
+    """The between-grid points aimed through the experiment's fit."""
     if not fit.ok or fit.mapping is None:
         raise ValueError("Measure Accuracy needs an accepted scanner fit")
     mm = accuracy_points_mm(settings)
@@ -263,7 +263,7 @@ class ScannerFit:
     warnings: list = field(default_factory=list)
 
     def to_dict(self) -> dict:
-        """The record saved with the session: JSON-safe, with the mapping the bank was aimed through and its
+        """The record saved with the experiment: JSON-safe, with the mapping the bank was aimed through and its
         bank.scanner_fit_hash, so ``mapping_from_record`` rebuilds it from this record alone."""
         from open_rigs.zapit.bank import scanner_fit_hash
         t, m = self.transform, self.mapping
@@ -283,7 +283,7 @@ class ScannerFit:
 
 
 def mapping_from_record(record: dict) -> ScannerMapping:
-    """The mapping a ScannerFit record (``ScannerFit.to_dict``, as filed with a session) was saved with."""
+    """The mapping a ScannerFit record (``ScannerFit.to_dict``, as filed with an experiment) was saved with."""
     fit, m = record["fit"], record["mapping"]
     if fit is None:
         transform = None

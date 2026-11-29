@@ -14,7 +14,7 @@ namespace OpenRigs.Devices.Tests
 {
     /// <summary>
     /// A device whose data ends leaves the other devices streamed: on a rig whose rig.yml names zapit.device,
-    /// StreamDevices streams Camera-Zapit, whose data ends at once in a session that opens no Zapit. Its end must not reach
+    /// StreamDevices streams Camera-Zapit, whose data ends at once in an experiment that opens no Zapit. Its end must not reach
     /// the shared VideoMessage and close it, or no camera's video is sent. The same for the data port: a board whose data ends
     /// must not close DataMessage for the other streams. Run here, on ports of their own, with stand-in devices.
     /// </summary>
@@ -120,7 +120,7 @@ namespace OpenRigs.Devices.Tests
     /// <summary>A camera's data on a desk: a small black frame every 50 ms, or, when Ends, none and an end at once.</summary>
     public class StandInCamera : Source<IplImage>
     {
-        /// <summary>Whether the data ends at once, as Camera-Zapit.Data does in a session that opens no Zapit.</summary>
+        /// <summary>Whether the data ends at once, as Camera-Zapit.Data does in an experiment that opens no Zapit.</summary>
         public bool Ends { get; set; }
 
         /// <summary>The frames, or an end at once.</summary>
@@ -144,7 +144,7 @@ namespace OpenRigs.Devices.Tests
         public override IObservable<Bonsai.Harp.HarpMessage> Generate() => Observable.Empty<Bonsai.Harp.HarpMessage>();
     }
 
-    /// <summary>The experiment folder's name, sent once and never ended, as a running session's PathPrefix is.</summary>
+    /// <summary>The experiment folder's name, sent once and never ended, as a running experiment's PathPrefix is.</summary>
     public class StandInPathPrefix : Source<string>
     {
         /// <summary>One folder name at once (published as a BehaviorSubject, so a later subscriber gets it), then nothing.</summary>
