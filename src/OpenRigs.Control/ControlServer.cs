@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Threading;
@@ -261,6 +263,23 @@ namespace OpenRigs.Control
         /// <summary>The reason the controller's stop gave; null unless the controller stopped the experiment.</summary>
         public string StopReason { get; internal set; }
 
+        /// <summary>Whether the workflow began to end with no stop before it (an error, or its teardown reaching
+        /// ControlServer): a stop after that is answered and changes nothing, so the run stays one that ended on an error,
+        /// headless Bonsai's exit code 1 and the manifest's record included. Set under the lock.</summary>
+        internal bool EndedOnError { get { return endedOnError; } }
+        volatile bool endedOnError;
+
+        // The workflow began to end: on an error, unless the controller's stop came first. Kept from then on.
+        internal void EndOnError()
+        {
+            lock (gate) { if (StopReason == null) endedOnError = true; }
+        }
+
+        // Whether the run ended on the controller's stop, not an error: headless Bonsai exits 0 then, else 1. Read with no
+        // lock, as Bonsai exits: a thread held up may hold it. The stop and the error exclude each other (both are set
+        // under the lock, each only without the other), so a read between them can only see the first.
+        internal bool EndedOnStop { get { return !endedOnError && StopReason != null; } }
+
         /// <summary>Who launched the experiment, as the controller's Go named them; null if it named nobody.</summary>
         public Person LaunchedBy { get; internal set; }
 
@@ -280,6 +299,9 @@ namespace OpenRigs.Control
         // orders them with ControlServer's Start: a piece may subscribe before or after it.
         static readonly object pieceGate = new object();
         static readonly List<PieceDeclaration> pieces = new List<PieceDeclaration>();
+
+        // How many ControlServers have ended in this process, under pieceGate (Reporting).
+        static int endings;
         readonly Dictionary<string, string> parameterOwners = new Dictionary<string, string>();
         readonly Dictionary<string, string> commandOwners = new Dictionary<string, string>();
 
@@ -303,6 +325,47 @@ namespace OpenRigs.Control
                 Current = state;
                 return state;
             }
+        }
+
+        // The running ControlServer ends, as the teardown reaches it: Current is null from then on.
+        internal static void End(ControlState state)
+        {
+            lock (pieceGate)
+            {
+                if (Current != state) return;
+                Current = null;
+                endings++;
+            }
+        }
+
+        /// <summary>
+        /// Reports each element to the running ControlServer's state (ParameterDefault, ReportPhase, ReportMetric, ...).
+        /// A report that comes after this workflow's ControlServer ended, as the rest of the teardown goes on (a camera
+        /// frame's metric on the camera's thread), goes nowhere: thrown, it was a second error raised on a device's thread
+        /// that holds the locks of the operators it passed through, into the teardown, which holds the workflow's merge
+        /// while it waits for those locks (a Zapit rig, 28 Nov 2026: an error at Go hung Bonsai until it was killed). With
+        /// no ControlServer in the workflow it is the error <see cref="Require"/> throws.
+        /// </summary>
+        internal static IObservable<T> Reporting<T>(string operatorName, IObservable<T> source, Action<ControlState, T> report)
+        {
+            return Observable.Defer(() =>
+            {
+                // A ControlServer that ended before this subscription is another run's (the editor's last).
+                int seen;
+                lock (pieceGate) seen = endings;
+                return source.Do(value =>
+                {
+                    ControlState state;
+                    bool ended;
+                    lock (pieceGate)
+                    {
+                        state = Current;
+                        ended = endings != seen;
+                    }
+                    if (state == null && ended) return;
+                    report(state ?? Require(operatorName), value);
+                });
+            });
         }
 
         // A piece's declarations, for as long as it runs: added to the running ControlServer's and to any
@@ -544,7 +607,10 @@ namespace OpenRigs.Control
         /// <returns>Go, once, and each declared command as the controller sends it.</returns>
         public IObservable<ControlEvent> Generate()
         {
-            return Observable.Create<ControlEvent>(observer =>
+            // The observer as it was given, not Rx's auto-detaching wrapper (Observable.Create): a subscriber that throws
+            // back from OnNext is sent the error (Events), so the workflow ends through its error path. The wrapper detached
+            // on that throw, ending only ControlServer's own subscription: its port closed while the workflow ran on.
+            return new Source(observer =>
             {
                 // The second of two with one name was shadowed by the first in set and command.
                 var twice = Twice("parameters", Parameters.Select(p => p.Name)) ?? Twice("commands", Commands.Select(c => c.Name));
@@ -563,24 +629,180 @@ namespace OpenRigs.Control
                 }
                 var cancel = new CancellationTokenSource();
                 var endpoint = ConnectionString ?? "";
-                var thread = new Thread(() => Serve(endpoint, state, observer, cancel.Token))
+                // Headless, a teardown held up can no longer keep Bonsai running, its port deaf, until it is killed.
+                var watchdog = TeardownWatchdog.ArmHeadless(state);
+                var events = new Events(observer, state, watchdog, cancel.Cancel);
+                Thread thread = null;
+                var subscription = Disposable.Create(() =>
+                {
+                    // The teardown has reached this node: the workflow is ending, whatever began it, and with no stop
+                    // before it, on an error (or by itself): a stop from now on changes nothing.
+                    state.EndOnError();
+                    if (watchdog != null) watchdog.Began("the workflow began to end");
+                    events.Close();
+                    // A teardown an event began (the stop, an error at Go) runs on the events thread, and the port closes
+                    // once it returns (Events), as when it ran on the socket's: a controller reads a closed port as a
+                    // workflow that has ended. Any other: at once, the socket's thread letting go within 100 ms.
+                    if (events.OnItsThread) events.TeardownHere();
+                    else
+                    {
+                        cancel.Cancel();
+                        thread.Join(2000);
+                    }
+                    ControlState.End(state);
+                });
+                events.Detach = subscription.Dispose;
+                thread = new Thread(() => Serve(endpoint, state, events, watchdog, cancel.Token))
                 {
                     IsBackground = true,
                     Name = "OpenRigs.Control"
                 };
                 thread.Start();
-                return Disposable.Create(() =>
-                {
-                    cancel.Cancel();
-                    // A stop, or an error opening the socket, ends the sequence on the server's
-                    // own thread, and Rx disposes it there: a Join would only wait out its timeout.
-                    if (Thread.CurrentThread != thread) thread.Join(2000);
-                    if (ControlState.Current == state) ControlState.Current = null;
-                });
+                return subscription;
             });
         }
 
-        static void Serve(string endpoint, ControlState state, IObserver<ControlEvent> observer, CancellationToken cancel)
+        sealed class Source : IObservable<ControlEvent>
+        {
+            readonly Func<IObserver<ControlEvent>, IDisposable> subscribe;
+
+            public Source(Func<IObserver<ControlEvent>, IDisposable> subscribe) { this.subscribe = subscribe; }
+
+            public IDisposable Subscribe(IObserver<ControlEvent> observer) { return subscribe(observer); }
+        }
+
+        // The events, sent to the workflow in order on a thread of their own, never the socket's: everything downstream of
+        // Go, a set or a command (the experiment folder, file writers, an error there and the teardown it starts) runs on
+        // it, so status and stop are answered whatever it does. On the socket's thread, an error at Go whose teardown held
+        // up left the port deaf until Bonsai was killed (a Zapit rig, 28 Nov 2026).
+        sealed class Events
+        {
+            readonly IObserver<ControlEvent> observer;
+            readonly ControlState state;
+            readonly TeardownWatchdog watchdog;
+            readonly Action ended;
+            readonly BlockingCollection<Notification<ControlEvent>> queue = new BlockingCollection<Notification<ControlEvent>>();
+            readonly Thread thread;
+            int stops;              // the stop or an error, queued or being sent
+            volatile bool tearing;  // the event being sent began the teardown (it reached ControlServer on this thread)
+            volatile bool closed;   // the teardown has reached ControlServer
+
+            /// <summary>Disposes ControlServer's subscription, as Rx's wrapper did once the sequence ended.</summary>
+            internal Action Detach = () => { };
+
+            // ended: called on this thread as it ends, after the stop or an error, or once closed.
+            public Events(IObserver<ControlEvent> observer, ControlState state, TeardownWatchdog watchdog, Action ended)
+            {
+                this.observer = observer;
+                this.state = state;
+                this.watchdog = watchdog;
+                this.ended = ended;
+                if (watchdog != null) watchdog.TeardownOnEvents = () => Volatile.Read(ref stops) > 0 || tearing;
+                thread = new Thread(Send) { IsBackground = true, Name = "OpenRigs.Control events" };
+                thread.Start();
+            }
+
+            public bool OnItsThread { get { return Thread.CurrentThread == thread; } }
+
+            // The teardown reached ControlServer on this thread, inside the event being sent: done once it returns.
+            public void TeardownHere() { tearing = true; }
+
+            public void OnNext(ControlEvent value) { Post(Notification.CreateOnNext(value)); }
+
+            public void OnError(Exception error)
+            {
+                Interlocked.Increment(ref stops);
+                if (!Post(Notification.CreateOnError<ControlEvent>(error))) Interlocked.Decrement(ref stops);
+            }
+
+            // Once the teardown has reached ControlServer, nothing more is sent, what was queued included.
+            public void Close()
+            {
+                closed = true;
+                queue.CompleteAdding();
+            }
+
+            bool Post(Notification<ControlEvent> notification)
+            {
+                try
+                {
+                    queue.Add(notification);
+                    return true;
+                }
+                catch (InvalidOperationException) { return false; }   // closed: the workflow is ending
+            }
+
+            void Send()
+            {
+                try
+                {
+                    foreach (var notification in queue.GetConsumingEnumerable())
+                    {
+                        if (closed) return;
+                        var last = notification.Kind != NotificationKind.OnNext;
+                        var detached = false;
+                        try
+                        {
+                            try { notification.Accept(observer); }
+                            catch (Exception error) when (!last)
+                            {
+                                // Whether the teardown has reached ControlServer is asked here, not in the filter: .NET runs
+                                // a filter before the finally blocks between it and the throw, and an Rx operator's
+                                // SafeObserver disposes its subscriber, ControlServer's subscription with it, in one.
+                                if (tearing && watchdog != null && !watchdog.RunnerErrored)
+                                {
+                                    // Headless, with no error from Bonsai's player before it: ControlServer alone was
+                                    // detached from the workflow by the subscriber's throw (an Rx operator between them).
+                                    // The error reaches nothing, and the rest of the workflow runs on, its port closed. There
+                                    // is no teardown to wait for, so the watchdog ends Bonsai after its Seconds, saying so.
+                                    detached = true;
+                                    Console.Error.WriteLine("ControlServer: a subscriber threw back from " + notification.Value + " and was detached from ControlServer as it threw, so its error reaches nothing and the rest of the workflow may run on with the port closed; Bonsai is ended " + watchdog.SecondsText + " s after it: " + error);
+                                    state.EndOnError();
+                                    watchdog.Detached("a subscriber's exception detached ControlServer from the workflow");
+                                    return;
+                                }
+                                // The teardown reached ControlServer inside the event: an exception thrown back out of it
+                                // (below; in the editor, a detached subscriber's too: there is no watchdog to tell).
+                                if (tearing) throw;
+                                // A subscriber threw back from the event, its error sent nowhere: the workflow is sent it,
+                                // so it ends through its error path, every device closed. Left there, only ControlServer
+                                // ended, its port closed while the workflow ran on with nothing to stop it.
+                                last = true;
+                                Console.Error.WriteLine("ControlServer: a subscriber threw back from " + notification.Value + ", so the workflow is ended through its error path: " + error);
+                                state.EndOnError();
+                                if (watchdog != null) watchdog.Began("a subscriber's exception");
+                                observer.OnError(error);
+                            }
+                            finally
+                            {
+                                // The sequence has ended: its subscription is disposed, here, as Rx's wrapper did.
+                                if (last) Detach();
+                            }
+                        }
+                        catch (Exception error)
+                        {
+                            // Thrown back out of the workflow: a device's disposal in a teardown an error or the stop began
+                            // here, or a subscriber's own throw from OnError. Unhandled on this thread it ended Bonsai at
+                            // once, its other devices never closed. Nothing more is sent, and the port closes (ended).
+                            Console.Error.WriteLine("ControlServer: an exception came back out of the workflow, so it is sent nothing more: " + error);
+                            state.EndOnError();
+                            if (watchdog != null) watchdog.Began("an exception came back out of the workflow");
+                            return;
+                        }
+                        finally
+                        {
+                            // Rx disposes on the thread that ends the sequence, before OnError returns: the teardown is done.
+                            // Not once ControlServer alone was detached: the workflow's teardown has not even begun.
+                            if (watchdog != null && (tearing || last) && !detached) watchdog.Done();
+                        }
+                        if (last) return;
+                    }
+                }
+                finally { ended(); }
+            }
+        }
+
+        static void Serve(string endpoint, ControlState state, Events events, TeardownWatchdog watchdog, CancellationToken cancel)
         {
             ResponseSocket socket = null;
             try
@@ -594,10 +816,12 @@ namespace OpenRigs.Control
             {
                 // A socket left open holds NetMQ's context, so its cleanup never returns.
                 if (socket != null) socket.Dispose();
-                observer.OnError(error);
+                state.EndOnError();
+                events.OnError(error);
                 return;
             }
 
+            // Until the teardown reaches ControlServer, a stop's too, so status says Stopping while the workflow ends.
             using (socket)
             {
                 while (!cancel.IsCancellationRequested)
@@ -608,8 +832,7 @@ namespace OpenRigs.Control
                     JObject reply;
                     // The socket's own errors end the sequence through the observer, as the
                     // bind does: unhandled on this thread they would end Bonsai with no file
-                    // closed. The OnNext below stays outside, so a throw from a downstream
-                    // node is fixed in that node.
+                    // closed.
                     try
                     {
                         // Every frame of the request is taken: a reply sent with one left unread throws.
@@ -624,17 +847,16 @@ namespace OpenRigs.Control
                     }
                     catch (Exception error)
                     {
-                        observer.OnError(error);
+                        state.EndOnError();
+                        events.OnError(error);
                         return;
                     }
-                    // After the reply: everything downstream of Go (the experiment folder, file
-                    // writers, anything that waits) runs on this thread, and a reply held
-                    // behind it reads to the controller as a workflow that did not answer.
-                    if (emit != null) observer.OnNext(emit);
+                    // After the reply, so work downstream never delays it.
+                    if (emit != null) events.OnNext(emit);
                     if (stop != null)
                     {
-                        observer.OnError(stop);
-                        return;
+                        if (watchdog != null) watchdog.Began("the controller's stop");
+                        events.OnError(stop);
                     }
                 }
             }
@@ -771,12 +993,17 @@ namespace OpenRigs.Control
                     // The person first: the Manifest's stop poll fires on StopReason and
                     // then reads StoppedBy, so the other order could write the stop without them.
                     var stoppedBy = Person.From(request["by"]);
-                    state.Locked(() =>
+                    // The server answers until the teardown's last disposal returns: a second stop, or one after the
+                    // workflow began to end on an error (a person pressing Stop on a teardown held up), is answered and
+                    // changes nothing, so the error's exit code 1 and the manifest's record stand.
+                    var first = state.Locked(() =>
                     {
+                        if (state.StopReason != null || state.EndedOnError) return false;
                         state.StoppedBy = stoppedBy;
                         state.StopReason = why;
                         return true;
                     });
+                    if (!first) return Ok();
                     state.SetPhase(ExperimentPhase.Stopping);
                     // Before the teardown starts, so Bonsai stays up while the devices close their ports.
                     EndAfterStop.HoldOnStop();

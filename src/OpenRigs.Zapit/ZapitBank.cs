@@ -100,6 +100,7 @@ namespace OpenRigs.Zapit
 
         void Check(string name, int scanRows, int laserRows)
         {
+            if (Conditions.Count == 0) throw new InvalidOperationException($"{name} holds no conditions.");
             for (int i = 0; i < Conditions.Count; i++)
             {
                 var c = Conditions[i];
