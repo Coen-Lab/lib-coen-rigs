@@ -32,10 +32,14 @@ namespace OpenRigs.Zapit
     /// running, up to the <see cref="UnderflowLimit"/>th, which is an error; any other DAQ failure is an error at once. An
     /// EarlyStop to a trial written whole changes nothing once it has started (its own ramp ends it). Between trials the clocked task is stopped
     /// and deleted and every line zeroed on a short-lived on-demand task.
+    /// Here a laser "at 0 V" is at its off level: <see cref="LaserOffVolts"/> (0 mW on rig.yml's linear line, never above
+    /// 0 V; B2's -0.04 V), or a loaded bank's own (its laser curve's 0 mW volts), and "zeroed" puts the laser there.
     /// Calibration: on-demand points, and a laser staircase read back through the photodiode on the AO clock. Every line is
-    /// zeroed on subscribe and on unsubscribe, however the workflow stops. A Point once trials are armed, and a bank over the
-    /// ceiling, are Refused (an event; the session runs on), as are a Point, Staircase or LoadBank while a trial is armed;
-    /// any other refusal or DAQ error is an error. Play Condition's trial (<see cref="ZapitPlay.SetupTrial"/>, trial 0, armed
+    /// zeroed on subscribe and on unsubscribe, however the workflow stops, and at Bonsai's exit if a teardown held up never
+    /// reached it. A Point once trials are armed, and any bank ZapitDaq will not take (one that does not read or match its
+    /// hashes, built for another sample rate, over the ceiling, or with laser volts outside <see cref="LaserOffVolts"/> to <see cref="LaserMaxVolts"/>),
+    /// are Refused (an event; the session runs on), as are a Point, Staircase or LoadBank while a trial is armed; any other
+    /// refusal or DAQ error is an error. Play Condition's trial (<see cref="ZapitPlay.SetupTrial"/>, trial 0, armed
     /// only before Go) is a trial like any other but leaves Point and Staircase open after it. No laser sample above
     /// <see cref="LaserCeilingVolts"/> is written except by the staircase (the calibration that measures the laser curve the
     /// ceiling comes from), and a bank holding one, built under a ceiling above <see cref="CeilingMw"/> (peak), or delivering
@@ -88,9 +92,17 @@ namespace OpenRigs.Zapit
         [Description("The rig's laser ceiling, a peak power in mW; a bank built under a higher one is refused. At 0 (the default) the laser is disabled and ZapitDaq refuses any laser sample above 0 V.")]
         public double CeilingMw { get; set; }
 
-        /// <summary>The highest laser control volts (rig.yml's zapit.laserMinMaxControlVolts[1]). ZapitDaq refuses any laser sample above it or below 0 V. The default, 0, refuses any laser sample above 0 V.</summary>
-        [Description("The highest laser control volts (rig.yml's laserMinMaxControlVolts[1]). Any laser sample above it or below 0 V is refused.")]
+        /// <summary>The highest laser control volts (rig.yml's zapit.laserMinMaxControlVolts[1]). ZapitDaq refuses any laser sample above it or below <see cref="LaserOffVolts"/>. The default, 0, refuses any laser sample above 0 V.</summary>
+        [Description("The highest laser control volts (rig.yml's laserMinMaxControlVolts[1]). Any laser sample above it or below LaserOffVolts is refused.")]
         public double LaserMaxVolts { get; set; }
+
+        /// <summary>The laser's off level (Rigs.Zapit's LaserOffControlVolts: 0 mW on rig.yml's linear line, within
+        /// laserMinMaxControlVolts and never above 0 V; B2's -0.04 V), 0 V or below. Every line is zeroed with the laser at
+        /// the off level: this, or once a bank is loaded the bank's own (<see cref="ZapitBank.LaserOffVolts"/>, the laser
+        /// curve's 0 mW volts), which may not be below this. ZapitDaq refuses any laser sample below it. The default, 0,
+        /// keeps the laser at 0 V.</summary>
+        [Description("The laser's off level: 0 mW on rig.yml's linear line (0 V or below; B2 -0.04 V). Every zero writes it on the laser line (a loaded bank's own once loaded); any laser sample below it is refused.")]
+        public double LaserOffVolts { get; set; }
 
         /// <summary>The laser ceiling as control volts: rig.yml's zapit.ceilingMw through the rig's laser curve (open_rigs.zapit's
         /// max_control_volts, passed at launch). ZapitDaq refuses any laser sample above it, and any bank holding one. The
@@ -124,7 +136,43 @@ namespace OpenRigs.Zapit
         [XmlIgnore, Browsable(false)]
         internal Func<IZapitDevice>? DeviceFactory { get; set; }
 
-        static readonly double[] Zeros = new double[4];
+        // The sessions not yet disposed, and whether ZeroUndisposed is hooked to the process's exit, under Live.
+        static readonly HashSet<Session> Live = new HashSet<Session>();
+        static bool exitHooked;
+
+        /// <summary>Zeroes the lines of every session not disposed, as Bonsai exits: a teardown held up, which ControlServer's
+        /// watchdog or EndAfterStop ends with Environment.Exit, never reached it, and NI's AO lines hold their last value after
+        /// the process, so the galvos and the laser would stay where the last Point (a grid run's) or trial put them. Run by
+        /// those watchdogs before Environment.Exit (<see cref="BeforeExitSlot"/>), where no time limit applies, and again
+        /// at the process's exit, where .NET Framework gives every handler 2 s together: so the device gates are waited on
+        /// 1 s in all, not per session. A session zeroed without its gate (a device call held it past the wait) is zeroed
+        /// again under the gate, waited on <see cref="ExitRegateWait"/> more in all, once per exit: the call inside it may
+        /// still land its volts after the first zeros, and the process may end before that call's own thread zeroes them
+        /// again. After a watchdog's BeforeExit pass, the process-exit pass waits on no gate again.</summary>
+        internal static void ZeroUndisposed()
+        {
+            Session[] sessions;
+            lock (Live) sessions = Live.ToArray();
+            var waited = Stopwatch.StartNew();
+            foreach (var session in sessions) session.ZeroAtExit(ExitGateWait - waited.Elapsed);
+            waited.Restart();
+            foreach (var session in sessions) session.ZeroAgainUnderGate(ExitRegateWait - waited.Elapsed);
+        }
+
+        static readonly TimeSpan ExitGateWait = TimeSpan.FromSeconds(1);
+
+        // The second wait, for the gate of a session zeroed without it, made once per exit: with ExitGateWait, 1.7 s of
+        // waiting in all. At the process's exit alone that is under the 2 s .NET Framework gives its handlers together. On
+        // the watchdog's End path the BeforeExit pass makes both waits and the process-exit pass after it waits on none
+        // (ZeroAtExit skips a session already zeroed; ZeroAgainUnderGate only tries a gate still held, without waiting), so
+        // the worst case is End's 0.5 s for its stderr line + 1.0 s + 0.7 s = 2.2 s before Environment.Exit, and about
+        // nothing after it, under its 3 s kill. A gate never let go (an NI call that never returns) costs this and no
+        // more: the exit goes on.
+        static readonly TimeSpan ExitRegateWait = TimeSpan.FromSeconds(0.7);
+
+        /// <summary>The AppDomain data slot whose Action OpenRigs.Control's watchdogs (ControlServer's, EndAfterStop) run before
+        /// they end Bonsai with Environment.Exit (TeardownWatchdog.BeforeExitSlot there): ZeroUndisposed is added to it.</summary>
+        internal const string BeforeExitSlot = "OpenRigs.BeforeExit";
 
         // The bank stores float32 volts from open_rigs.zapit's float maths: some rows come out a few microvolts below 0 (-2e-6 V
         // in the contract bank), and a maximum such as 4.9 V reads back 1e-7 V above it. The laser limits allow that rounding and no more.
@@ -136,6 +184,8 @@ namespace OpenRigs.Zapit
         {
             if (!(SampleRate > 0) || !(MaxTrialSeconds > 0))
                 throw new InvalidOperationException("ZapitDaq needs SampleRate and MaxTrialSeconds above 0 (rig.yml's zapit block).");
+            if (!(LaserOffVolts <= 0) || !(LaserOffVolts >= -ZapitBank.RangeVolts))
+                throw new InvalidOperationException($"ZapitDaq's LaserOffVolts is {LaserOffVolts} V: the laser's off level is 0 V or below (rig.yml's zapit laserMinMaxMw and laserMinMaxControlVolts).");
             var wiring = new ZapitWiring
             {
                 AnalogOutputs = new[] { GalvoXChannel, GalvoYChannel, LaserChannel, LedChannel },
@@ -159,12 +209,6 @@ namespace OpenRigs.Zapit
 
         [MethodImpl(MethodImplOptions.NoInlining)]
         static IZapitDevice CreateNi(ZapitWiring wiring) => new NiZapitDevice(wiring);
-
-        /// <summary>A refusal by the laser ceiling (ceilingMw or LaserCeilingVolts): at LoadBank a Refused event, elsewhere an error.</summary>
-        sealed class CeilingRefusal : InvalidOperationException
-        {
-            public CeilingRefusal(string message) : base(message) { }
-        }
 
         /// <summary>The shortest write of a streamed trial, in seconds of samples: NI's writes are slow calls (up to 11 ms on
         /// B2's USB-6453). Internal and settable only so a hardware check can stream a laser-off bank in a real bank's writes.</summary>
@@ -200,10 +244,10 @@ namespace OpenRigs.Zapit
                 {
                     var s = bank.Assemble(c.Condition, v, 2);   // two cycles then the ramp tail: every join a trial, cut short or not, makes
                     bool dark = false;
-                    long last = -1;   // a write starts after a laser sample at 0 V
+                    long last = -1;   // a write starts after a laser sample at the off level
                     for (int i = 0; i < s.GetLength(1); i++)
                     {
-                        if (!(s[2, i] <= FloatSlackVolts)) continue;
+                        if (!Dark(s[2, i], bank)) continue;
                         dark |= i < c.ScanCycle.Length;
                         plan.MaxWrite = Math.Max(plan.MaxWrite, i - last);
                         last = i;
@@ -214,6 +258,10 @@ namespace OpenRigs.Zapit
             plan.Target = plan.Lead - plan.MaxWrite - plan.LongestCycle;
             return plan;
         }
+
+        /// <summary>Whether a laser sample is the bank's off level (at most <see cref="FloatSlackVolts"/> above it): the
+        /// samples a streamed trial's writes end on.</summary>
+        static bool Dark(double laserVolts, ZapitBank bank) => laserVolts <= bank.LaserOffVolts + FloatSlackVolts;
 
         [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint milliseconds);
         [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint milliseconds);
@@ -238,6 +286,7 @@ namespace OpenRigs.Zapit
         // ends on a laser sample at 0 V, which a DAQ that runs out of samples holds.
         sealed class Feed
         {
+            public ZapitBank Bank = null!;
             public double[,] Samples = null!;
             public long Body;   // the armed trial's first ramp-tail row
             public int TailRows;
@@ -264,7 +313,7 @@ namespace OpenRigs.Zapit
             {
                 limit = Math.Min(limit, End);
                 long last = limit - 1;
-                while (last >= Written && !(Samples[2, Row(last)] <= FloatSlackVolts)) last--;
+                while (last >= Written && !Dark(Samples[2, Row(last)], Bank)) last--;
                 if (last < Written) return null;
                 var next = new double[4, last - Written + 1];
                 for (int i = 0; i < next.GetLength(1); i++)
@@ -295,6 +344,9 @@ namespace OpenRigs.Zapit
             readonly Thread feeder;
             readonly ManualResetEventSlim feeding = new ManualResetEventSlim(false);
             volatile bool disposed;
+            volatile bool zeroedUngated;   // ZeroAtExit's wait for the device gate ran out: it zeroed without it
+            bool zeroedAgain;   // under the device gate: ZeroAgainUnderGate zeroed the lines after that
+            volatile bool regateWaited;   // ZeroAgainUnderGate has waited for the device gate once: it waits no more
             ZapitBank? bank;
             Trial? trial;
             Feed? feed;   // under the device gate: the streamed trial the feeder tops up
@@ -305,16 +357,76 @@ namespace OpenRigs.Zapit
             bool fineTimer;   // timeBeginPeriod(1) held while a streamed trial is armed
             int underflows;   // the session's so far: UnderflowLimit stops it
 
+            // The lines zeroed: galvos and LED at 0 V and the laser at its off level, the loaded bank's (its laser curve's
+            // 0 mW volts) or, before one, LaserOffVolts (rig.yml's linear line). Every zero writes it, the exit's and the
+            // dispose's too; only the agent's zero after Bonsai has exited writes 0 V.
+            double[] Zeros => new[] { 0, 0, bank?.LaserOffVolts ?? node.LaserOffVolts, 0 };
+
             public Session(ZapitDaq node, IZapitDevice device, IObserver<ZapitDaqEvent> observer)
             {
                 this.node = node;
                 this.device = device;
                 this.observer = observer;
                 device.WriteOnDemand(Zeros);
+                lock (Live)
+                {
+                    if (!exitHooked)
+                    {
+                        var domain = AppDomain.CurrentDomain;
+                        domain.ProcessExit += (sender, e) => ZeroUndisposed();
+                        lock (domain) domain.SetData(BeforeExitSlot, (Action)Delegate.Combine(domain.GetData(BeforeExitSlot) as Action, (Action)ZeroUndisposed));
+                    }
+                    exitHooked = true;
+                    Live.Add(this);
+                }
                 monitor = new Thread(Monitor) { IsBackground = true, Name = "ZapitDaq" };
                 feeder = new Thread(Feeder) { IsBackground = true, Name = "ZapitDaq feeder", Priority = ThreadPriority.Highest };
                 monitor.Start();
                 feeder.Start();
+            }
+
+            // The device gate is waited on for what is left of the exit's wait at most, as a thread held up holding it would
+            // hold the exit up too; the lines are zeroed either way. The monitor and the feeder stop at disposed, and a command
+            // already past Handle's check looks again under the device gate (Open), so nothing is written after the zeros. A
+            // device call already inside the gate when the wait ran out zeroes the lines again as it leaves (ZeroIfExiting),
+            // and the exit zeroes them again under the gate once it is let go (ZeroAgainUnderGate).
+            public void ZeroAtExit(TimeSpan wait)
+            {
+                if (disposed) return;
+                disposed = true;
+                var entered = System.Threading.Monitor.TryEnter(deviceGate, wait > TimeSpan.Zero ? wait : TimeSpan.Zero);
+                if (!entered) zeroedUngated = true;
+                try
+                {
+                    try { device.StopClocked(); } catch (Exception) { }
+                    try { device.WriteOnDemand(Zeros); } catch (Exception) { }
+                    try { device.Dispose(); } catch (Exception) { }
+                }
+                finally
+                {
+                    if (entered) System.Threading.Monitor.Exit(deviceGate);
+                }
+            }
+
+            // After ZeroAtExit zeroed without the device gate: waits for it again, for the wait given at most, and zeroes the
+            // lines under it, so the device call that held it (its write landing after the first zeros) has ended before the
+            // process does. Once done it is not done again. The wait is made once per exit: after a watchdog's BeforeExit pass
+            // whose wait ran out, the process-exit pass only tries the gate, without waiting, and zeroes under it if the call
+            // has ended meanwhile, so End's worst case stays 2.2 s, not 2.9 s, against its 3 s kill (ExitRegateWait).
+            public void ZeroAgainUnderGate(TimeSpan wait)
+            {
+                if (!zeroedUngated || zeroedAgain) return;
+                if (regateWaited) wait = TimeSpan.Zero;
+                regateWaited = true;
+                if (!System.Threading.Monitor.TryEnter(deviceGate, wait > TimeSpan.Zero ? wait : TimeSpan.Zero)) return;
+                try
+                {
+                    if (zeroedAgain) return;
+                    try { device.StopClocked(); } catch (Exception) { }
+                    try { device.WriteOnDemand(Zeros); } catch (Exception) { }
+                    zeroedAgain = true;
+                }
+                finally { System.Threading.Monitor.Exit(deviceGate); }
             }
 
             public void Handle(ZapitDaqCommand command)
@@ -344,6 +456,28 @@ namespace OpenRigs.Zapit
                 Deliver();
             }
 
+            // Under the device gate, before a command's device calls: ZeroAtExit (Bonsai exiting) sets disposed without the
+            // gate a command holds, then zeroes the lines under the device gate, so a command already past Handle's check
+            // (waiting for the device gate as the zeros were written) would put its volts back on the lines. Thrown, it ends
+            // the command; Handle drops it, as the session is disposed.
+            void Open()
+            {
+                if (disposed) throw new ObjectDisposedException(nameof(ZapitDaq), "Bonsai is exiting and the lines were zeroed.");
+            }
+
+            // Under the device gate, as a command's or the feeder's device calls end (finally): ZeroAtExit waits for the device
+            // gate only so long (ExitGateWait, shared by every session), then zeroes without it, so a device call already
+            // inside the gate then (a cold DAQmx task's creation, a Point's write on a slow USB card) could put its volts back
+            // on the lines after the zeros. Its thread zeroes them again here as it leaves, and the exit, waiting for the
+            // gate again (ZeroAgainUnderGate), zeroes them once more before the process ends. Only if the call outlasts that
+            // wait too, or NI never returns, can its volts outlive the exit: then nothing can be written.
+            void ZeroIfExiting()
+            {
+                if (!zeroedUngated) return;
+                try { device.StopClocked(); } catch (Exception) { }
+                try { device.WriteOnDemand(Zeros); } catch (Exception) { }
+            }
+
             public void Fail(Exception error)
             {
                 Post(Notification.CreateOnError<ZapitDaqEvent>(error));
@@ -359,27 +493,34 @@ namespace OpenRigs.Zapit
             void LoadBank(ZapitDaqCommand command)
             {
                 if (RefusedWhileArmed(command)) return;
-                var loaded = ZapitBank.Load(command.Path ?? throw new InvalidOperationException("LoadBank needs the bank's Path."));
-                if (loaded.SampleRate != node.SampleRate)
-                    throw new InvalidOperationException($"The Zapit bank was built for {loaded.SampleRate} samples/s; the rig runs {node.SampleRate}.");
-                loaded.Verify(command.ConditionsPath, command.ScannerFitHash, command.LaserCurveHash, command.SampleHash);
-                // Over the ceiling (a stale or missing laser curve passes LaserCeilingVolts 0): Refused, the session runs on and
-                // shows why, and any bank loaded before stays.
+                // Any bank ZapitDaq will not take (one that does not read or match its hashes, built for another sample rate,
+                // over the ceiling, or with laser volts outside LaserOffVolts to LaserMaxVolts, as a power below the laser curve's
+                // threshold gives): Refused, never an error, so the setup session runs on and shows why, and any bank loaded
+                // before stays. LoadBank touches no device. (B2, 28 Nov 2026: a bank at 0.15 mW, its laser at -0.04 V, stopped
+                // the workflow, and the person saw only that the waveforms were not loaded.)
+                ZapitBank loaded;
                 try
                 {
+                    loaded = ZapitBank.Load(command.Path ?? throw new InvalidOperationException("LoadBank needs the bank's Path."));
+                    if (loaded.SampleRate != node.SampleRate)
+                        throw new InvalidOperationException($"The Zapit bank was built for {loaded.SampleRate} samples/s; the rig runs {node.SampleRate}.");
+                    loaded.Verify(command.ConditionsPath, command.ScannerFitHash, command.LaserCurveHash, command.SampleHash);
                     if (!(loaded.CeilingMw <= node.CeilingMw))
-                        throw new CeilingRefusal($"The Zapit bank was built under a {loaded.CeilingMw} mW ceiling, above rig.yml's zapit.ceilingMw ({node.CeilingMw} mW): rebuild the bank.");
+                        throw new InvalidOperationException($"The Zapit bank was built under a {loaded.CeilingMw} mW ceiling, above rig.yml's zapit.ceilingMw ({node.CeilingMw} mW): rebuild the bank.");
                     // Like with like: ceiling_mw and ceilingMw are peak powers (above); a variant's powers are time-averaged per
                     // point, so its delivered average is held to its asked average. The bank's ceiling_mw is its own claim: its
                     // samples' peak is held to the rig's ceiling as volts (LaserCeilingVolts, ceilingMw through the laser curve).
                     var raised = loaded.Conditions.SelectMany(c => c.Variants).FirstOrDefault(v => v.LaserOn && !(v.CappedPowerMw <= v.PowerMw + FloatSlackMw));
                     if (raised != null)
-                        throw new CeilingRefusal($"The Zapit bank delivers {raised.CappedPowerMw} mW on average where {raised.PowerMw} mW was asked: rebuild the bank.");
+                        throw new InvalidOperationException($"The Zapit bank delivers {raised.CappedPowerMw} mW on average where {raised.PowerMw} mW was asked: rebuild the bank.");
+                    if (!(loaded.LaserOffVolts <= FloatSlackVolts))
+                        throw new InvalidOperationException($"The Zapit bank's laser off level is {loaded.LaserOffVolts} V, above 0 V: rebuild the bank.");
                     RefuseLaser(new[] { loaded.MinLaserVolts, loaded.MaxLaserVolts }, "The Zapit bank's samples");
                 }
-                catch (CeilingRefusal refusal)
+                catch (Exception refusal)
                 {
-                    Emit(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Refused, Detail = refusal.Message + " " + command.Path });
+                    var why = refusal is InvalidOperationException ? refusal.Message : "The Zapit bank does not read: " + refusal.Message;
+                    Emit(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Refused, Detail = why + " " + command.Path });
                     return;
                 }
                 bank = loaded;
@@ -434,32 +575,38 @@ namespace OpenRigs.Zapit
                         leadChecked = false;
                     }
                     if (plan!.Problem != null) CheckLead(loaded, plan);   // refused before any task exists
-                    streamed = new Feed { Samples = samples, Body = loaded.BodyRows(command.Condition, variant, cycles), TailRows = variant.TailRows, Target = plan.Target, MaxWrite = plan.MaxWrite };
+                    streamed = new Feed { Bank = loaded, Samples = samples, Body = loaded.BodyRows(command.Condition, variant, cycles), TailRows = variant.TailRows, Target = plan.Target, MaxWrite = plan.MaxWrite };
                 }
                 lock (deviceGate)
                 {
-                    device.WriteOnDemand(Zeros);
-                    if (streamed == null) device.ArmFinite(samples, loaded.SampleRate, node.TriggerTerminal);
-                    else
+                    try
                     {
-                        try
+                        Open();
+                        device.WriteOnDemand(Zeros);
+                        if (streamed == null) device.ArmFinite(samples, loaded.SampleRate, node.TriggerTerminal);
+                        else
                         {
-                            device.CreateFinite(samples.GetLength(1), loaded.SampleRate, node.TriggerTerminal);
-                            // The first window before the start, where a write never waits; the feeder writes the rest.
-                            var first = streamed.Next(streamed.Target) ?? throw new InvalidOperationException($"Trial {command.Trial} has no laser sample at 0 V in its first {streamed.Target} samples to end its first write on.");
-                            device.Write(first);
-                            streamed.Written = first.GetLength(1);
-                            if (!leadChecked) CheckLead(loaded, plan!);
-                            leadChecked = true;
-                            device.StartClocked();
+                            try
+                            {
+                                device.CreateFinite(samples.GetLength(1), loaded.SampleRate, node.TriggerTerminal);
+                                // The first window before the start, where a write never waits; the feeder writes the rest.
+                                var first = streamed.Next(streamed.Target) ?? throw new InvalidOperationException($"Trial {command.Trial} has no laser sample at 0 V in its first {streamed.Target} samples to end its first write on.");
+                                device.Write(first);
+                                streamed.Written = first.GetLength(1);
+                                if (!leadChecked) CheckLead(loaded, plan!);
+                                leadChecked = true;
+                                Open();   // Bonsai began to exit during the task's creation: not started
+                                device.StartClocked();
+                            }
+                            catch
+                            {
+                                device.WriteOnDemand(Zeros);   // deletes the task: the lines at 0 V
+                                throw;
+                            }
+                            feed = streamed;
                         }
-                        catch
-                        {
-                            device.WriteOnDemand(Zeros);   // deletes the task: the lines at 0 V
-                            throw;
-                        }
-                        feed = streamed;
                     }
+                    finally { ZeroIfExiting(); }
                 }
                 if (streamed != null)
                 {
@@ -491,6 +638,7 @@ namespace OpenRigs.Zapit
                 int cycleRows = loaded.Conditions[condition - 1].ScanCycle.Length;
                 lock (deviceGate)
                 {
+                    Open();
                     if (f.Failure != null) return;   // the next poll reports it
                     f.EarlyStopAt = f.Generated;   // read by the Poll above
                     trial.Stopping = true;
@@ -511,7 +659,15 @@ namespace OpenRigs.Zapit
                 }
                 if (RefusedWhileArmed(command)) return;
                 RefuseLaser(new[] { command.LaserVolts }, "The aiming point");
-                lock (deviceGate) device.WriteOnDemand(new[] { command.GalvoXVolts, command.GalvoYVolts, command.LaserVolts, 0 });
+                lock (deviceGate)
+                {
+                    try
+                    {
+                        Open();
+                        device.WriteOnDemand(new[] { command.GalvoXVolts, command.GalvoYVolts, command.LaserVolts, 0 });
+                    }
+                    finally { ZeroIfExiting(); }
+                }
                 Emit(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Pointed });
             }
 
@@ -530,19 +686,24 @@ namespace OpenRigs.Zapit
                 // The staircase measures the laser curve LaserCeilingVolts comes from, so it covers the laser's range: every
                 // other limit holds (ceilingMw 0 disables it, and 0 to LaserMaxVolts).
                 RefuseLaser(levels, "The staircase", ceilingVolts: false);
-                var samples = new double[4, levels.Length * command.SamplesPerLevel + 1];   // the last sample: laser at 0 V
+                var samples = new double[4, levels.Length * command.SamplesPerLevel + 1];   // the last sample: laser off
                 for (int i = 0; i < samples.GetLength(1); i++)
                 {
                     samples[0, i] = command.GalvoXVolts;
                     samples[1, i] = command.GalvoYVolts;
-                    if (i < samples.GetLength(1) - 1) samples[2, i] = levels[i / command.SamplesPerLevel];
+                    samples[2, i] = i < samples.GetLength(1) - 1 ? levels[i / command.SamplesPerLevel] : Zeros[2];
                 }
                 double[] read;
                 lock (deviceGate)
                 {
-                    device.WriteOnDemand(Zeros);
-                    read = device.Staircase(samples, node.SampleRate);
-                    device.WriteOnDemand(Zeros);
+                    try
+                    {
+                        Open();
+                        device.WriteOnDemand(Zeros);
+                        read = device.Staircase(samples, node.SampleRate);
+                        device.WriteOnDemand(Zeros);
+                    }
+                    finally { ZeroIfExiting(); }
                 }
                 Emit(new ZapitDaqEvent { Kind = ZapitDaqEventKind.StaircaseRead, Samples = samples.GetLength(1), AnalogIn = read });
             }
@@ -551,11 +712,11 @@ namespace OpenRigs.Zapit
             {
                 double max = volts.Max(), min = volts.Min();
                 if (node.CeilingMw <= 0 && max > 0)
-                    throw new CeilingRefusal($"{what} drive the laser to {max} V, but rig.yml's zapit.ceilingMw is 0 (laser disabled).");
-                if (!(max <= node.LaserMaxVolts + FloatSlackVolts) || !(min >= -FloatSlackVolts))
-                    throw new InvalidOperationException($"{what} drive the laser from {min} to {max} V, outside 0 to {node.LaserMaxVolts} V (rig.yml's zapit.laserMinMaxControlVolts[1]).");
+                    throw new InvalidOperationException($"{what} drive the laser to {max} V, but rig.yml's zapit.ceilingMw is 0 (laser disabled).");
+                if (!(max <= node.LaserMaxVolts + FloatSlackVolts) || !(min >= node.LaserOffVolts - FloatSlackVolts))
+                    throw new InvalidOperationException($"{what} drive the laser from {min} to {max} V, outside {node.LaserOffVolts} to {node.LaserMaxVolts} V (the laser's off level, 0 mW on rig.yml's zapit laserMinMaxMw and laserMinMaxControlVolts, to laserMinMaxControlVolts[1]).");
                 if (ceilingVolts && !(max <= node.LaserCeilingVolts + FloatSlackVolts))
-                    throw new CeilingRefusal($"{what} drive the laser to {max} V, above the ceiling's {node.LaserCeilingVolts} V (LaserCeilingVolts: rig.yml's zapit.ceilingMw through the laser curve).");
+                    throw new InvalidOperationException($"{what} drive the laser to {max} V, above the ceiling's {node.LaserCeilingVolts} V (LaserCeilingVolts: rig.yml's zapit.ceilingMw through the laser curve).");
             }
 
             static double[] Laser(double[,] samples) => Enumerable.Range(0, samples.GetLength(1)).Select(i => samples[2, i]).ToArray();
@@ -823,6 +984,7 @@ namespace OpenRigs.Zapit
                             active = true;
                             try { TopUp(f); }
                             catch (Exception error) { StreamFailed(f, error); }
+                            finally { ZeroIfExiting(); }
                         }
                     }
                     if (active) Thread.Sleep(1);
@@ -875,6 +1037,7 @@ namespace OpenRigs.Zapit
             // and it touches the device only under the gate after checking disposed, so the lines stay at 0 V either way.
             public void Dispose()
             {
+                lock (Live) Live.Remove(this);
                 lock (gate)
                 {
                     if (disposed) return;

@@ -58,6 +58,23 @@ namespace OpenRigs.Devices.Tests
             zapit.LaserMinMaxControlVolts = null;
             Assert.AreEqual(0.0, zapit.LaserCeilingMw);
             Assert.AreEqual(0.0, zapit.LaserMaxControlVolts);
+            Assert.AreEqual(0.0, zapit.LaserOffControlVolts);
+        }
+
+        // ZapitDaq's off level: 0 mW on the linear line (open_rigs.zapit's laser_off_volts without a curve), within the
+        // control range, never above 0 V. B2's [0, 50.1] mW over [-0.04, 5] V puts it at -0.04 V; a line from 0 V keeps 0 V.
+        [TestMethod]
+        public void TheLaserIsOffAtTheLinearLinesZeroMwVolts()
+        {
+            var zapit = Fixture("B2-both").Zapit;
+            Assert.AreEqual(-0.04, zapit.LaserOffControlVolts, 1e-12);
+            zapit.LaserMinMaxControlVolts = new System.Collections.Generic.List<double> { 0.0, 5.0 };
+            Assert.AreEqual(0.0, zapit.LaserOffControlVolts);
+            zapit.LaserMinMaxMw = new System.Collections.Generic.List<double> { -1.0, 49.0 };   // 0 mW at +0.1 V: 0 V
+            Assert.AreEqual(0.0, zapit.LaserOffControlVolts);
+            zapit.LaserMinMaxControlVolts = new System.Collections.Generic.List<double> { -0.04, 5.0 };
+            zapit.LaserMinMaxMw = new System.Collections.Generic.List<double> { 1.0, 50.0 };   // 0 mW below the range: its foot
+            Assert.AreEqual(-0.04, zapit.LaserOffControlVolts, 1e-12);
         }
     }
 }

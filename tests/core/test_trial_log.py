@@ -3,6 +3,7 @@ trial columns its manifest carries, or the workflow repository's file."""
 
 import json
 import math
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -64,9 +65,13 @@ def test_no_log_is_no_rows(tmp_path):
 
 
 def git(repo, *args):
-    # No hooks: a machine whose global core.hooksPath asks a person to sign each commit hung this test.
+    # No hooks and no global or system config: a machine whose global core.hooksPath asks a person to sign each commit
+    # hung this test.
+    no_config = repo.parent / "no-git-config"
+    no_config.touch()
+    env = {**os.environ, "GIT_CONFIG_GLOBAL": str(no_config), "GIT_CONFIG_SYSTEM": str(no_config), "GIT_CONFIG_NOSYSTEM": "1"}
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t",
-                    "-c", f"core.hooksPath={repo / 'no-hooks'}", *args], check=True, capture_output=True)
+                    "-c", f"core.hooksPath={repo / 'no-hooks'}", *args], check=True, capture_output=True, env=env)
 
 
 def test_an_older_experiment_reads_the_repo_at_its_commit(tmp_path):

@@ -149,6 +149,8 @@ def zapit_daq_for_task_problems(root: ET.Element) -> list[str]:
         problems.append("ZapitDaq's CeilingMw is not mapped from LaserCeilingMw")
     if mapped.get("LaserMaxVolts") != "LaserMaxControlVolts":
         problems.append("ZapitDaq's LaserMaxVolts is not mapped from LaserMaxControlVolts")
+    if mapped.get("LaserOffVolts") != "LaserOffControlVolts":
+        problems.append("ZapitDaq's LaserOffVolts is not mapped from LaserOffControlVolts")
     if any(e.tag.endswith("}CeilingMw") and e.text != "0" for e in inner.iter()):
         problems.append("ZapitDaq's CeilingMw default is not 0 (a lost mapping must fail safe)")
     flags = [i for i, n in enumerate(nodes) if n.get(XSI) == "rx:AsyncSubject" and _name(n) == "Optogenetics"]

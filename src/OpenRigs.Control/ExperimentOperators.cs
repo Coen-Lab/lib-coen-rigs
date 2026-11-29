@@ -93,7 +93,7 @@ namespace OpenRigs.Control
         public IObservable<T> Process<T>(IObservable<T> source)
         {
             var name = Name ?? "";
-            return source.Do(value => ControlState.Require("ParameterDefault").SetDefault(name, Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""));
+            return ControlState.Reporting("ParameterDefault", source, (state, value) => state.SetDefault(name, Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""));
         }
     }
 
@@ -117,7 +117,7 @@ namespace OpenRigs.Control
         public IObservable<double> Process(IObservable<double> source)
         {
             var name = Name ?? "";
-            return source.Do(maximum => ControlState.Require("ParameterMaximum").SetMaximum(name, maximum));
+            return ControlState.Reporting("ParameterMaximum", source, (state, maximum) => state.SetMaximum(name, maximum));
         }
     }
 
@@ -175,7 +175,7 @@ namespace OpenRigs.Control
         public IObservable<T> Process<T>(IObservable<T> source)
         {
             var phase = Phase;
-            return source.Do(_ => ControlState.Require("ReportPhase").SetPhase(phase));
+            return ControlState.Reporting("ReportPhase", source, (state, _) => state.SetPhase(phase));
         }
     }
 
@@ -199,7 +199,7 @@ namespace OpenRigs.Control
         public IObservable<T> Process<T>(IObservable<T> source)
         {
             var name = Name ?? "";
-            return source.Do(value => ControlState.Require("ReportMetric").SetMetric(name, Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""));
+            return ControlState.Reporting("ReportMetric", source, (state, value) => state.SetMetric(name, Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""));
         }
     }
 
@@ -242,9 +242,8 @@ namespace OpenRigs.Control
         public IObservable<T> Process<T>(IObservable<T> source)
         {
             var members = Members;
-            return source.Do(trial =>
+            return ControlState.Reporting("ReportTrialMetrics", source, (state, trial) =>
             {
-                var state = ControlState.Require("ReportTrialMetrics");
                 foreach (var pair in Values(trial!, members)) state.SetMetric(pair.Key, pair.Value);
             });
         }

@@ -12,7 +12,8 @@ namespace OpenRigs.Zapit
     /// A bank open_rigs.zapit built for one session (<c>Settings_ZapitBank_&lt;DateTime&gt;.json</c> and its <c>.bin</c>, index
     /// version 2): every scan and laser cycle and ramp tail a task can draw, so a trial is only selected and concatenated
     /// here, as open_rigs.zapit's <c>bank.assemble</c> does it. Everything is read through the index's offsets and lengths; a
-    /// .bin that does not match the index's hash, or a trial that would not end with laser and LED at 0 V, is refused.
+    /// .bin that does not match the index's hash, or a trial that would not end with the laser at its off level
+    /// (<see cref="LaserOffVolts"/>) and the LED at 0 V, is refused.
     /// </summary>
     public sealed class ZapitBank
     {
@@ -35,6 +36,7 @@ namespace OpenRigs.Zapit
             ConditionsSha256 = (string)index["conditions_sha256"]!;
             SampleRate = (double)index["sample_rate"]!;
             CeilingMw = (double)index["ceiling_mw"]!;
+            LaserOffVolts = (float)((double?)index["laser_off_volts"] ?? 0);   // as the .bin holds it
             Hashes = ((JObject)index["hashes"]!).Properties().ToDictionary(p => p.Name, p => (string)p.Value!);
             Conditions = index["conditions"]!.Select(c => new ZapitBankCondition(c)).ToList();
         }
@@ -54,6 +56,11 @@ namespace OpenRigs.Zapit
         /// <summary>The laser ceiling the bank was built under, in mW (rig.yml's zapit.ceilingMw then; 0 is laser disabled).</summary>
         public double CeilingMw { get; }
 
+        /// <summary>The laser's off level the bank was built with (the index's <c>laser_off_volts</c>: the laser curve's 0 mW
+        /// volts, never above 0 V; 0 for a bank without one): between pulses, in a laser-off trial, at every trial's end, and
+        /// in every null laser block.</summary>
+        public double LaserOffVolts { get; }
+
         /// <summary>The index's hashes: <c>scanner_fit</c>, <c>laser_curve</c>, <c>sample</c> and <c>bin</c>.</summary>
         public IReadOnlyDictionary<string, string> Hashes { get; }
 
@@ -64,11 +71,11 @@ namespace OpenRigs.Zapit
         /// (open_rigs.components.zapit max_ramp_down_seconds, the same rule).</summary>
         public double LongestRampSeconds => Conditions.SelectMany(c => c.Variants.Where(v => v.LaserOn).Select(v => v.TailCycles * c.ScanCycle.Length / SampleRate)).DefaultIfEmpty(0).Max();
 
-        /// <summary>The lowest laser volts any variant holds (0 for a bank with no laser rows).</summary>
-        public double MinLaserVolts => laser.DefaultIfEmpty().Min();
+        /// <summary>The lowest laser volts any variant holds, its off level included.</summary>
+        public double MinLaserVolts => laser.DefaultIfEmpty((float)LaserOffVolts).Min(v => Math.Min(v, LaserOffVolts));
 
-        /// <summary>The highest laser volts any variant holds (0 for a bank with no laser rows).</summary>
-        public double MaxLaserVolts => laser.DefaultIfEmpty().Max();
+        /// <summary>The highest laser volts any variant holds, its off level included.</summary>
+        public double MaxLaserVolts => laser.DefaultIfEmpty((float)LaserOffVolts).Max(v => Math.Max(v, LaserOffVolts));
 
         /// <summary>Reads and checks the bank whose index is at <paramref name="jsonPath"/>.</summary>
         public static ZapitBank Load(string jsonPath)
@@ -100,6 +107,7 @@ namespace OpenRigs.Zapit
 
         void Check(string name, int scanRows, int laserRows)
         {
+            if (Conditions.Count == 0) throw new InvalidOperationException($"{name} holds no conditions.");
             for (int i = 0; i < Conditions.Count; i++)
             {
                 var c = Conditions[i];
@@ -124,8 +132,8 @@ namespace OpenRigs.Zapit
                         Within(tail, laserRows, name, c.Condition);
                         if (tail.Length != v.TailRows)
                             throw new InvalidOperationException($"{name}'s condition {c.Condition} has a laser tail unlike its tail_cycles in length.");
-                        if (laser[tail.Offset + tail.Length - 1] != 0)
-                            throw new InvalidOperationException($"{name}'s condition {c.Condition} at {v.PowerMw} mW does not end with the laser at 0 V.");
+                        if (laser[tail.Offset + tail.Length - 1] != (float)LaserOffVolts)
+                            throw new InvalidOperationException($"{name}'s condition {c.Condition} at {v.PowerMw} mW does not end with the laser at its off level ({LaserOffVolts} V).");
                     }
                 }
             }
@@ -211,8 +219,8 @@ namespace OpenRigs.Zapit
                 samples[0, i] = scan[s];
                 samples[1, i] = scan[s + 1];
                 samples[3, i] = scan[s + 2];
-                var block = row < body ? variant.LaserCycle : variant.LaserTail;   // a null block is zeros
-                if (block is ZapitBankBlock b) samples[2, i] = laser[b.Offset + (row < body ? row % c.ScanCycle.Length : row - body)];
+                var block = row < body ? variant.LaserCycle : variant.LaserTail;   // a null block is the off level
+                samples[2, i] = block is ZapitBankBlock b ? laser[b.Offset + (row < body ? row % c.ScanCycle.Length : row - body)] : (float)LaserOffVolts;
             }
             return samples;
         }
@@ -319,10 +327,10 @@ namespace OpenRigs.Zapit
 
         static ZapitBankBlock? Block(JToken? b) => b == null || b.Type == JTokenType.Null ? null : new ZapitBankBlock(b);
 
-        /// <summary>One cycle of the laser's control volts; null is zeros.</summary>
+        /// <summary>One cycle of the laser's control volts; null is the bank's off level throughout.</summary>
         public ZapitBankBlock? LaserCycle { get; }
 
-        /// <summary>The ramp tail, ending at 0 V; null is zeros.</summary>
+        /// <summary>The ramp tail, ending at the bank's off level; null is the off level throughout.</summary>
         public ZapitBankBlock? LaserTail { get; }
 
         /// <summary>The ramp's length in cycles; 0 is no ramp, a one-row tail at 0 V.</summary>
