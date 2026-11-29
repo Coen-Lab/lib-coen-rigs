@@ -69,14 +69,14 @@ namespace OpenRigs.Zapit.Tests
             public const double DefaultCeiling = double.NaN;
 
             // wrap: a device over the twin, to inject a failure.
-            public Harness(double sampleRate = 100000, double maxTrialSeconds = 1.0, double ceilingMw = double.PositiveInfinity, double laserMaxVolts = 5, double? laserCeilingVolts = null, long onboardSamples = 0, Func<SimulatedZapitDevice, IZapitDevice> wrap = null)
+            public Harness(double sampleRate = 100000, double maxTrialSeconds = 1.0, double ceilingMw = double.PositiveInfinity, double laserMaxVolts = 5, double? laserCeilingVolts = null, long onboardSamples = 0, Func<SimulatedZapitDevice, IZapitDevice> wrap = null, double laserOffVolts = 0)
             {
                 Device.Clock = () => Volatile.Read(ref now);
                 Device.OnboardSamples = onboardSamples;
                 var node = Node = new ZapitDaq
                 {
                     SampleRate = sampleRate, MaxTrialSeconds = maxTrialSeconds,
-                    TriggerTerminal = Trigger, CeilingMw = ceilingMw, LaserMaxVolts = laserMaxVolts, DeviceFactory = () => wrap == null ? Device : wrap(Device),
+                    TriggerTerminal = Trigger, CeilingMw = ceilingMw, LaserMaxVolts = laserMaxVolts, LaserOffVolts = laserOffVolts, DeviceFactory = () => wrap == null ? Device : wrap(Device),
                 };
                 if (laserCeilingVolts == null) node.LaserCeilingVolts = laserMaxVolts;
                 else if (!double.IsNaN(laserCeilingVolts.Value)) node.LaserCeilingVolts = laserCeilingVolts.Value;
@@ -1216,6 +1216,77 @@ namespace OpenRigs.Zapit.Tests
                 h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LaserVolts = 1 });
                 h.Next(ZapitDaqEventKind.Pointed);
             }
+        }
+
+        // The contract bank as open_rigs.zapit builds it on a line whose 0 mW is at offVolts: every laser sample put on the
+        // off level (a laser-off sample, at 0 V in the fixture, there), laser_off_volts set, the hash made again.
+        static string OffBank(double offVolts)
+        {
+            var path = Unpack();
+            var index = JObject.Parse(File.ReadAllText(path));
+            int scanRows = (int)index["scan_rows"], laserRows = (int)index["laser_rows"];
+            var bin = Path.ChangeExtension(path, ".bin");
+            var raw = File.ReadAllBytes(bin);
+            for (int i = 0; i < laserRows; i++)
+            {
+                var at = (scanRows * 3 + i) * 4;
+                BitConverter.GetBytes((float)(BitConverter.ToSingle(raw, at) + offVolts)).CopyTo(raw, at);
+            }
+            File.WriteAllBytes(bin, raw);
+            index["laser_off_volts"] = offVolts;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                index["hashes"]["bin"] = string.Concat(sha.ComputeHash(raw).Select(b => b.ToString("x2")));
+            File.WriteAllText(path, index.ToString());
+            return path;
+        }
+
+        // B2's line, 0 to 50.1 mW over -0.04 to 5 V: the laser is off at -0.04 V, its 0 mW (0 V is about +0.4 mW on it).
+        // Every zero puts it there, from the start, a Point to the off level is taken and one below it refused, and a bank
+        // built on that line loads, its laser-off trial holds the laser there throughout and a streamed laser-on trial
+        // ends there. A rig whose line starts at 0 V keeps 0 V (LaserOffVolts' default: every other test here).
+        [TestMethod]
+        public void OnB2sLineEveryZeroPutsTheLaserAtItsZeroMwVolts()
+        {
+            const double off = -0.04;
+            double offInBank = (float)off;
+            using (var h = new Harness(laserOffVolts: off))
+            {
+                CollectionAssert.AreEqual(new[] { 0, 0, off, 0 }, h.Device.OnDemandWrites.Last(), "on subscribe");
+                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, LaserVolts = off });
+                h.Next(ZapitDaqEventKind.Pointed);
+                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Zero });
+                h.Next(ZapitDaqEventKind.Zeroed);
+                CollectionAssert.AreEqual(new[] { 0, 0, off, 0 }, h.Device.OnDemandWrites.Last(), "Zero");
+
+                h.Send(Load(OffBank(off)));
+                var bank = h.Next(ZapitDaqEventKind.BankLoaded).Bank;
+                Assert.AreEqual(offInBank, bank.LaserOffVolts);
+                h.Send(Arm(1, 2, false, 0, 0.05));
+                h.Next(ZapitDaqEventKind.Armed);
+                var buffer = h.Device.LastBuffer;
+                Assert.IsTrue(Enumerable.Range(0, buffer.GetLength(1)).All(i => buffer[2, i] == offInBank), "a laser-off trial");
+                CollectionAssert.AreEqual(new[] { 0, 0, offInBank, 0 }, h.Device.OnDemandWrites.Last(), "at Arm, the bank's off level");
+                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Zero });
+                h.Next(ZapitDaqEventKind.Zeroed);
+
+                h.Send(ArmUntilStopped(2, 1, true, 2.0, 0.1));
+                Assert.IsTrue(h.Next(ZapitDaqEventKind.Armed).Streamed);
+                h.Device.Trigger();
+                h.Now = 0.001;
+                h.Next(ZapitDaqEventKind.Started);
+                h.Now = 1;
+                h.Next(ZapitDaqEventKind.Ended);
+                CollectionAssert.AreEqual(new[] { 0, 0, offInBank, 0 }, h.Device.OnDemandWrites.Last(), "after a trial");
+                Assert.AreEqual(offInBank, h.Device.Outputs[2], "the lines held");
+                Assert.IsNull(h.Error, h.Error?.Message);
+            }
+            using (var h = new Harness(laserOffVolts: off))
+                StringAssert.Contains(h.ErrorMessage(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LaserVolts = -0.05 }), "outside -0.04 to 5 V");
+            // A bank whose off level is below this ZapitDaq's (built on another line) is refused.
+            using (var h = new Harness())
+                StringAssert.Contains(h.Refusal(Load(OffBank(off))), "outside 0 to 5 V");
+            using (var h = new Harness(laserOffVolts: -0.02))
+                StringAssert.Contains(h.Refusal(Load(OffBank(off))), "outside -0.02 to 5 V");
         }
 
         // A ZapitDaq whose mappings were lost (the defaults) drives no laser: CeilingMw 0 and LaserMaxVolts 0.

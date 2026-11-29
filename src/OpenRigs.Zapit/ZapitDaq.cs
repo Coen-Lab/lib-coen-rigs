@@ -32,10 +32,12 @@ namespace OpenRigs.Zapit
     /// running, up to the <see cref="UnderflowLimit"/>th, which is an error; any other DAQ failure is an error at once. An
     /// EarlyStop to a trial written whole changes nothing once it has started (its own ramp ends it). Between trials the clocked task is stopped
     /// and deleted and every line zeroed on a short-lived on-demand task.
+    /// Here a laser "at 0 V" is at its off level: <see cref="LaserOffVolts"/> (0 mW on rig.yml's linear line, never above
+    /// 0 V; B2's -0.04 V), or a loaded bank's own (its laser curve's 0 mW volts), and "zeroed" puts the laser there.
     /// Calibration: on-demand points, and a laser staircase read back through the photodiode on the AO clock. Every line is
     /// zeroed on subscribe and on unsubscribe, however the workflow stops, and at Bonsai's exit if a teardown held up never
     /// reached it. A Point once trials are armed, and any bank ZapitDaq will not take (one that does not read or match its
-    /// hashes, built for another sample rate, over the ceiling, or with laser volts outside 0 to <see cref="LaserMaxVolts"/>),
+    /// hashes, built for another sample rate, over the ceiling, or with laser volts outside <see cref="LaserOffVolts"/> to <see cref="LaserMaxVolts"/>),
     /// are Refused (an event; the session runs on), as are a Point, Staircase or LoadBank while a trial is armed; any other
     /// refusal or DAQ error is an error. Play Condition's trial (<see cref="ZapitPlay.SetupTrial"/>, trial 0, armed
     /// only before Go) is a trial like any other but leaves Point and Staircase open after it. No laser sample above
@@ -90,9 +92,17 @@ namespace OpenRigs.Zapit
         [Description("The rig's laser ceiling, a peak power in mW; a bank built under a higher one is refused. At 0 (the default) the laser is disabled and ZapitDaq refuses any laser sample above 0 V.")]
         public double CeilingMw { get; set; }
 
-        /// <summary>The highest laser control volts (rig.yml's zapit.laserMinMaxControlVolts[1]). ZapitDaq refuses any laser sample above it or below 0 V. The default, 0, refuses any laser sample above 0 V.</summary>
-        [Description("The highest laser control volts (rig.yml's laserMinMaxControlVolts[1]). Any laser sample above it or below 0 V is refused.")]
+        /// <summary>The highest laser control volts (rig.yml's zapit.laserMinMaxControlVolts[1]). ZapitDaq refuses any laser sample above it or below <see cref="LaserOffVolts"/>. The default, 0, refuses any laser sample above 0 V.</summary>
+        [Description("The highest laser control volts (rig.yml's laserMinMaxControlVolts[1]). Any laser sample above it or below LaserOffVolts is refused.")]
         public double LaserMaxVolts { get; set; }
+
+        /// <summary>The laser's off level (Rigs.Zapit's LaserOffControlVolts: 0 mW on rig.yml's linear line, within
+        /// laserMinMaxControlVolts and never above 0 V; B2's -0.04 V), 0 V or below. Every line is zeroed with the laser at
+        /// the off level: this, or once a bank is loaded the bank's own (<see cref="ZapitBank.LaserOffVolts"/>, the laser
+        /// curve's 0 mW volts), which may not be below this. ZapitDaq refuses any laser sample below it. The default, 0,
+        /// keeps the laser at 0 V.</summary>
+        [Description("The laser's off level: 0 mW on rig.yml's linear line (0 V or below; B2 -0.04 V). Every zero writes it on the laser line (a loaded bank's own once loaded); any laser sample below it is refused.")]
+        public double LaserOffVolts { get; set; }
 
         /// <summary>The laser ceiling as control volts: rig.yml's zapit.ceilingMw through the rig's laser curve (open_rigs.zapit's
         /// max_control_volts, passed at launch). ZapitDaq refuses any laser sample above it, and any bank holding one. The
@@ -125,8 +135,6 @@ namespace OpenRigs.Zapit
         /// <summary>Tests replace the device; null takes <see cref="Simulated"/>.</summary>
         [XmlIgnore, Browsable(false)]
         internal Func<IZapitDevice>? DeviceFactory { get; set; }
-
-        static readonly double[] Zeros = new double[4];
 
         // The sessions not yet disposed, and whether ZeroUndisposed is hooked to the process's exit, under Live.
         static readonly HashSet<Session> Live = new HashSet<Session>();
@@ -176,6 +184,8 @@ namespace OpenRigs.Zapit
         {
             if (!(SampleRate > 0) || !(MaxTrialSeconds > 0))
                 throw new InvalidOperationException("ZapitDaq needs SampleRate and MaxTrialSeconds above 0 (rig.yml's zapit block).");
+            if (!(LaserOffVolts <= 0) || !(LaserOffVolts >= -ZapitBank.RangeVolts))
+                throw new InvalidOperationException($"ZapitDaq's LaserOffVolts is {LaserOffVolts} V: the laser's off level is 0 V or below (rig.yml's zapit laserMinMaxMw and laserMinMaxControlVolts).");
             var wiring = new ZapitWiring
             {
                 AnalogOutputs = new[] { GalvoXChannel, GalvoYChannel, LaserChannel, LedChannel },
@@ -234,10 +244,10 @@ namespace OpenRigs.Zapit
                 {
                     var s = bank.Assemble(c.Condition, v, 2);   // two cycles then the ramp tail: every join a trial, cut short or not, makes
                     bool dark = false;
-                    long last = -1;   // a write starts after a laser sample at 0 V
+                    long last = -1;   // a write starts after a laser sample at the off level
                     for (int i = 0; i < s.GetLength(1); i++)
                     {
-                        if (!(s[2, i] <= FloatSlackVolts)) continue;
+                        if (!Dark(s[2, i], bank)) continue;
                         dark |= i < c.ScanCycle.Length;
                         plan.MaxWrite = Math.Max(plan.MaxWrite, i - last);
                         last = i;
@@ -248,6 +258,10 @@ namespace OpenRigs.Zapit
             plan.Target = plan.Lead - plan.MaxWrite - plan.LongestCycle;
             return plan;
         }
+
+        /// <summary>Whether a laser sample is the bank's off level (at most <see cref="FloatSlackVolts"/> above it): the
+        /// samples a streamed trial's writes end on.</summary>
+        static bool Dark(double laserVolts, ZapitBank bank) => laserVolts <= bank.LaserOffVolts + FloatSlackVolts;
 
         [DllImport("winmm.dll")] static extern uint timeBeginPeriod(uint milliseconds);
         [DllImport("winmm.dll")] static extern uint timeEndPeriod(uint milliseconds);
@@ -272,6 +286,7 @@ namespace OpenRigs.Zapit
         // ends on a laser sample at 0 V, which a DAQ that runs out of samples holds.
         sealed class Feed
         {
+            public ZapitBank Bank = null!;
             public double[,] Samples = null!;
             public long Body;   // the armed trial's first ramp-tail row
             public int TailRows;
@@ -298,7 +313,7 @@ namespace OpenRigs.Zapit
             {
                 limit = Math.Min(limit, End);
                 long last = limit - 1;
-                while (last >= Written && !(Samples[2, Row(last)] <= FloatSlackVolts)) last--;
+                while (last >= Written && !Dark(Samples[2, Row(last)], Bank)) last--;
                 if (last < Written) return null;
                 var next = new double[4, last - Written + 1];
                 for (int i = 0; i < next.GetLength(1); i++)
@@ -341,6 +356,11 @@ namespace OpenRigs.Zapit
             bool leadChecked;   // plan passed CheckLead on this DAQ
             bool fineTimer;   // timeBeginPeriod(1) held while a streamed trial is armed
             int underflows;   // the session's so far: UnderflowLimit stops it
+
+            // The lines zeroed: galvos and LED at 0 V and the laser at its off level, the loaded bank's (its laser curve's
+            // 0 mW volts) or, before one, LaserOffVolts (rig.yml's linear line). Every zero writes it, the exit's and the
+            // dispose's too; only the agent's zero after Bonsai has exited writes 0 V.
+            double[] Zeros => new[] { 0, 0, bank?.LaserOffVolts ?? node.LaserOffVolts, 0 };
 
             public Session(ZapitDaq node, IZapitDevice device, IObserver<ZapitDaqEvent> observer)
             {
@@ -474,7 +494,7 @@ namespace OpenRigs.Zapit
             {
                 if (RefusedWhileArmed(command)) return;
                 // Any bank ZapitDaq will not take (one that does not read or match its hashes, built for another sample rate,
-                // over the ceiling, or with laser volts outside 0 to LaserMaxVolts, as a power below the laser curve's
+                // over the ceiling, or with laser volts outside LaserOffVolts to LaserMaxVolts, as a power below the laser curve's
                 // threshold gives): Refused, never an error, so the setup session runs on and shows why, and any bank loaded
                 // before stays. LoadBank touches no device. (B2, 28 Nov 2026: a bank at 0.15 mW, its laser at -0.04 V, stopped
                 // the workflow, and the person saw only that the waveforms were not loaded.)
@@ -493,6 +513,8 @@ namespace OpenRigs.Zapit
                     var raised = loaded.Conditions.SelectMany(c => c.Variants).FirstOrDefault(v => v.LaserOn && !(v.CappedPowerMw <= v.PowerMw + FloatSlackMw));
                     if (raised != null)
                         throw new InvalidOperationException($"The Zapit bank delivers {raised.CappedPowerMw} mW on average where {raised.PowerMw} mW was asked: rebuild the bank.");
+                    if (!(loaded.LaserOffVolts <= FloatSlackVolts))
+                        throw new InvalidOperationException($"The Zapit bank's laser off level is {loaded.LaserOffVolts} V, above 0 V: rebuild the bank.");
                     RefuseLaser(new[] { loaded.MinLaserVolts, loaded.MaxLaserVolts }, "The Zapit bank's samples");
                 }
                 catch (Exception refusal)
@@ -553,7 +575,7 @@ namespace OpenRigs.Zapit
                         leadChecked = false;
                     }
                     if (plan!.Problem != null) CheckLead(loaded, plan);   // refused before any task exists
-                    streamed = new Feed { Samples = samples, Body = loaded.BodyRows(command.Condition, variant, cycles), TailRows = variant.TailRows, Target = plan.Target, MaxWrite = plan.MaxWrite };
+                    streamed = new Feed { Bank = loaded, Samples = samples, Body = loaded.BodyRows(command.Condition, variant, cycles), TailRows = variant.TailRows, Target = plan.Target, MaxWrite = plan.MaxWrite };
                 }
                 lock (deviceGate)
                 {
@@ -664,12 +686,12 @@ namespace OpenRigs.Zapit
                 // The staircase measures the laser curve LaserCeilingVolts comes from, so it covers the laser's range: every
                 // other limit holds (ceilingMw 0 disables it, and 0 to LaserMaxVolts).
                 RefuseLaser(levels, "The staircase", ceilingVolts: false);
-                var samples = new double[4, levels.Length * command.SamplesPerLevel + 1];   // the last sample: laser at 0 V
+                var samples = new double[4, levels.Length * command.SamplesPerLevel + 1];   // the last sample: laser off
                 for (int i = 0; i < samples.GetLength(1); i++)
                 {
                     samples[0, i] = command.GalvoXVolts;
                     samples[1, i] = command.GalvoYVolts;
-                    if (i < samples.GetLength(1) - 1) samples[2, i] = levels[i / command.SamplesPerLevel];
+                    samples[2, i] = i < samples.GetLength(1) - 1 ? levels[i / command.SamplesPerLevel] : Zeros[2];
                 }
                 double[] read;
                 lock (deviceGate)
@@ -691,8 +713,8 @@ namespace OpenRigs.Zapit
                 double max = volts.Max(), min = volts.Min();
                 if (node.CeilingMw <= 0 && max > 0)
                     throw new InvalidOperationException($"{what} drive the laser to {max} V, but rig.yml's zapit.ceilingMw is 0 (laser disabled).");
-                if (!(max <= node.LaserMaxVolts + FloatSlackVolts) || !(min >= -FloatSlackVolts))
-                    throw new InvalidOperationException($"{what} drive the laser from {min} to {max} V, outside 0 to {node.LaserMaxVolts} V (rig.yml's zapit.laserMinMaxControlVolts[1]).");
+                if (!(max <= node.LaserMaxVolts + FloatSlackVolts) || !(min >= node.LaserOffVolts - FloatSlackVolts))
+                    throw new InvalidOperationException($"{what} drive the laser from {min} to {max} V, outside {node.LaserOffVolts} to {node.LaserMaxVolts} V (the laser's off level, 0 mW on rig.yml's zapit laserMinMaxMw and laserMinMaxControlVolts, to laserMinMaxControlVolts[1]).");
                 if (ceilingVolts && !(max <= node.LaserCeilingVolts + FloatSlackVolts))
                     throw new InvalidOperationException($"{what} drive the laser to {max} V, above the ceiling's {node.LaserCeilingVolts} V (LaserCeilingVolts: rig.yml's zapit.ceilingMw through the laser curve).");
             }

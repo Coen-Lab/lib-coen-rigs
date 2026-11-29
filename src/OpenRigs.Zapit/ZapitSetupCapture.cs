@@ -62,6 +62,11 @@ namespace OpenRigs.Zapit
         [Description("The highest laser control volts (rig.yml's zapit.laserMinMaxControlVolts[1]): an aim above it is refused.")]
         public double LaserMaxVolts { get; set; }
 
+        /// <summary>Gets or sets the laser's off level (rig.yml's linear line at 0 mW, as ZapitDaq's LaserOffVolts): a grid
+        /// run's laser-off backgrounds point there, and an aim or grid below it is refused.</summary>
+        [Description("The laser's off level (rig.yml's linear line at 0 mW, ZapitDaq's LaserOffVolts): the backgrounds' laser; an aim or grid below it is refused.")]
+        public double LaserOffVolts { get; set; }
+
         /// <summary>Gets or sets the laser ceiling as control volts (ceilingMw through the laser curve, passed at launch, as
         /// ZapitDaq's): an aim or grid above it is refused; the default, 0, refuses any laser volts above 0.</summary>
         [Description("The laser ceiling as control volts (ceilingMw through the laser curve, from the launch): an aim or grid above it is refused; 0 refuses any above 0 V.")]
@@ -192,18 +197,18 @@ namespace OpenRigs.Zapit
             }
             string? LaserProblem(double volts)
             {
-                if (volts == 0) return null;
-                if (!(CeilingMw > 0)) return "rig.yml's zapit.ceilingMw is 0 (laser disabled), so the laser volts must be 0";
                 // ZapitDaq's float slack, so the setup refuses nothing the DAQ would write (the launch rounds LaserCeilingVolts).
-                if (!(volts >= 0 && volts <= LaserMaxVolts + ZapitDaq.FloatSlackVolts))
-                    return string.Format(CultureInfo.InvariantCulture, "the laser volts must be 0 to {0} V (rig.yml's zapit.laserMinMaxControlVolts[1])", LaserMaxVolts);
+                if (!(volts >= LaserOffVolts - ZapitDaq.FloatSlackVolts && volts <= LaserMaxVolts + ZapitDaq.FloatSlackVolts))
+                    return string.Format(CultureInfo.InvariantCulture, "the laser volts must be {0} to {1} V (the laser's off level to rig.yml's zapit.laserMinMaxControlVolts[1])", LaserOffVolts, LaserMaxVolts);
+                if (volts <= 0) return null;
+                if (!(CeilingMw > 0)) return "rig.yml's zapit.ceilingMw is 0 (laser disabled), so the laser volts must be 0";
                 if (!(volts <= LaserCeilingVolts + ZapitDaq.FloatSlackVolts))
                     return string.Format(CultureInfo.InvariantCulture, "the laser volts must be at most the ceiling's {0} V (LaserCeilingVolts)", LaserCeilingVolts);
                 return null;
             }
             ZapitDaqCommand PointAt(Run r) => r.Index < r.Volts.Length
                 ? new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = r.Volts[r.Index][0], GalvoYVolts = r.Volts[r.Index][1], LaserVolts = r.LaserVolts }
-                : new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = r.Volts[r.Volts.Length - 1][0], GalvoYVolts = r.Volts[r.Volts.Length - 1][1], LaserVolts = 0 };
+                : new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = r.Volts[r.Volts.Length - 1][0], GalvoYVolts = r.Volts[r.Volts.Length - 1][1], LaserVolts = LaserOffVolts };
 
             void Start(string request)
             {

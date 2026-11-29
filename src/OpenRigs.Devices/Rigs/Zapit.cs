@@ -40,6 +40,22 @@ namespace OpenRigs.Devices.Rigs
         [JsonIgnore, YamlIgnore]
         public double LaserMaxControlVolts { get { return LaserMinMaxControlVolts != null && LaserMinMaxControlVolts.Count == 2 ? LaserMinMaxControlVolts[1] : 0; } }
 
+        /// <summary>Gets the laser's off level as ZapitDaq takes it: 0 mW on rig.yml's linear line (laserMinMaxMw against
+        /// laserMinMaxControlVolts), within the control range and never above 0 V, as open_rigs.zapit's laser_off_volts
+        /// has it without a laser curve (B2: -0.04 V). 0 when either range is missing or flat.</summary>
+        [JsonIgnore, YamlIgnore]
+        public double LaserOffControlVolts
+        {
+            get
+            {
+                var volts = LaserMinMaxControlVolts;
+                var mw = LaserMinMaxMw;
+                if (volts == null || volts.Count != 2 || mw == null || mw.Count != 2 || !(mw[1] != mw[0])) return 0;
+                var zero = volts[0] + (0 - mw[0]) / (mw[1] - mw[0]) * (volts[1] - volts[0]);
+                return System.Math.Min(System.Math.Min(System.Math.Max(zero, volts[0]), volts[1]), 0);
+            }
+        }
+
         string Path(string line) { return Device + "/" + line; }
     }
 }
