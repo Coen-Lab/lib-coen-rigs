@@ -34,20 +34,20 @@ namespace OpenRigs.Trials
         bool OptogeneticsEnabled { get; }
     }
 
-    /// <summary>What a task's C# reads from its schema (its generated TaskSchema): x-session-fields, the list fields, x-max-combinations, x-trial-types.</summary>
+    /// <summary>What a task's C# reads from its schema (its generated TaskSchema): x-experiment-fields, the list fields, x-max-combinations, x-trial-types.</summary>
     public sealed class ConditionsSchema
     {
         /// <summary>Creates the schema's facts; trialTypes is x-trial-types as JSON.</summary>
-        public ConditionsSchema(IEnumerable<string> sessionFields, IEnumerable<string> listFields, int maxCombinations, string trialTypes)
+        public ConditionsSchema(IEnumerable<string> experimentFields, IEnumerable<string> listFields, int maxCombinations, string trialTypes)
         {
-            SessionFields = sessionFields.ToArray();
+            ExperimentFields = experimentFields.ToArray();
             ListFields = listFields.ToArray();
             MaxCombinations = maxCombinations;
             TrialTypes = Newtonsoft.Json.Linq.JArray.Parse(trialTypes);
         }
 
         /// <summary>Gets what a condition may not set (the path or any path under it).</summary>
-        public string[] SessionFields { get; private set; }
+        public string[] ExperimentFields { get; private set; }
         /// <summary>Gets the list fields one entry of which each trial draws.</summary>
         public string[] ListFields { get; private set; }
         /// <summary>Gets the most combinations one condition may expand into.</summary>
@@ -76,7 +76,7 @@ namespace OpenRigs.Trials
         public TTask Task;
         /// <summary>The picks that make it, for a message ("" with no list cell).</summary>
         public string Picks;
-        /// <summary>Its 0-based row in Settings_Combinations: build order across the session, conditions in turn (the trialCombinationId column).</summary>
+        /// <summary>Its 0-based row in Settings_Combinations: build order across the experiment, conditions in turn (the trialCombinationId column).</summary>
         public int Id;
     }
 
@@ -136,9 +136,9 @@ namespace OpenRigs.Trials
         /// trialConditions) at their dotted paths and read back, once for every combination: each pairs group's lists (the
         /// set's, else the task's) zipped, equally long; then by path each other list cell of its set and every list field one
         /// pick (a scalar field's list one value, a list field's entry a one-entry list); all combined as a product, the first
-        /// cell's pick changing fastest (each combination's Id its row, across the session), at most MaxCombinations. Each
+        /// cell's pick changing fastest (each combination's Id its row, across the experiment), at most MaxCombinations. Each
         /// condition's trialType is derived from its set over the task's values (TrialTypes.Derive). Refused, each named: a
-        /// condition no x-trial-types entry names, a session field, a path that is not a task field, an optogenetics path with optogenetics off, a missing
+        /// condition no x-trial-types entry names, an experiment field, a path that is not a task field, an optogenetics path with optogenetics off, a missing
         /// weight, a YAML merge key, a set that is not a map or a key that is not a path, a bad pairs group. Adds a problem for
         /// each condition that cannot be built, and returns null then.</summary>
         public static List<BuiltTrialCondition<TTask>> Build<TTask>(string taskText, IConditionedTask task, Func<string, TTask> read, ConditionsSchema schema, List<string> problems)
@@ -206,8 +206,8 @@ namespace OpenRigs.Trials
                 var paired = pairs.SelectMany(g => g ?? new List<string>()).ToList();
                 foreach (var path in values.Keys.Concat(paired))
                 {
-                    var session = TaskYaml.SessionField(schema.SessionFields, path);
-                    if (session != null) problems.Add(string.Format("{0} sets or pairs {1}, a session field (x-session-fields: {2})", where, path, session));
+                    var field = TaskYaml.ExperimentField(schema.ExperimentFields, path);
+                    if (field != null) problems.Add(string.Format("{0} sets or pairs {1}, an experiment field (x-experiment-fields: {2})", where, path, field));
                     else if (!TaskYaml.Known(fields, path)) problems.Add(string.Format("{0} sets or pairs {1}, which is not a task field", where, path));
                     else if (path.StartsWith("optogenetics.") && !task.OptogeneticsEnabled) problems.Add(string.Format("{0} sets {1} with optogenetics off", where, path));
                 }
@@ -271,13 +271,13 @@ namespace OpenRigs.Trials
         /// trialCombinationId), with its trialConditionId, trialType, conditionWeight and values. Each task is serialised as
         /// SerializeToJson serialises Settings_Task and flattened to dotted paths, a one-entry list unwrapped only at a list
         /// field (an x-whole list stays a list); a path is in values when it differs between rows or from the task's own, so a
-        /// set every condition shares is kept; session fields are left out. NaN is written as JSON NaN.</summary>
+        /// set every condition shares is kept; experiment fields are left out. NaN is written as JSON NaN.</summary>
         public static string CombinationsJson<TTask>(TTask task, IList<BuiltTrialCondition<TTask>> conditions, ConditionsSchema schema)
         {
             var own = TaskYaml.Flatten(task, schema.ListFields);
             var all = conditions.SelectMany(c => c.Combinations.Select(m => TaskYaml.Flatten(m.Task, schema.ListFields))).ToList();
             var kept = all.SelectMany(r => r.Keys).Distinct()
-                .Where(path => !schema.SessionFields.Any(f => path == f || path.StartsWith(f + ".")))
+                .Where(path => !schema.ExperimentFields.Any(f => path == f || path.StartsWith(f + ".")))
                 .Where(path => all.Any(r => !TaskYaml.Same(r, own, path) || !TaskYaml.Same(r, all[0], path)))
                 .OrderBy(p => p, StringComparer.Ordinal).ToList();
             var rows = new Newtonsoft.Json.Linq.JArray();

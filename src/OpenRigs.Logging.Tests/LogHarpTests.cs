@@ -32,11 +32,11 @@ namespace OpenRigs.Logging.Tests
                 $"Expected every register log to share one device folder, but found " +
                 $"{deviceFolders.Length}: {string.Join(", ", deviceFolders)}.{result.Describe()}");
 
-            var segments = AssertSessionFolders(deviceFolders[0], result);
+            var segments = AssertExperimentFolders(deviceFolders[0], result);
             Assert.AreEqual(
                 1,
                 segments.Length,
-                $"Expected the device folder to sit directly below the session folder, but found " +
+                $"Expected the device folder to sit directly below the experiment folder, but found " +
                 $"'{string.Join(Path.DirectorySeparatorChar.ToString(), segments)}'.{result.Describe()}");
 
             Assert.AreEqual(

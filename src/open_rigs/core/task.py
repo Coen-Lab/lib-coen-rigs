@@ -312,8 +312,8 @@ class Optogenetics(TaskBlock):
 
 def zapit_trial_seconds(combinations, ramp_down_seconds: float) -> tuple[float, str]:
     """The task's Zapit trial buffer in seconds, which must fit ZapitDaq's MaxTrialSeconds (rig.yml's zapit.maxTrialSeconds,
-    the rig's chosen limit this does not write to), for a session on Zapit-Bonsai that may draw any of `combinations`, and why the
-    session cannot run ("" when it can). The rig app that launches the session, not this library, calls it at Go. Each
+    the rig's chosen limit this does not write to), for an experiment on Zapit-Bonsai that may draw any of `combinations`, and why the
+    experiment cannot run ("" when it can). The rig app that launches the experiment, not this library, calls it at Go. Each
     combination is a whole taskParameters, by alias as JSON (a trainingStages row or a trial condition over the task's own): every task runs the same trial loop and the
     standard task blocks, so the buffer comes from trialStructure.itiMinSeconds, stimulusToResponseWindowSeconds,
     responseWindowSeconds and responseWindowAlwaysFull, and optogenetics.laserToStimulusSeconds alone:
@@ -323,7 +323,7 @@ def zapit_trial_seconds(combinations, ramp_down_seconds: float) -> tuple[float, 
       at the choice, so a window of 0). An absent flag counts as true: a task that fixes the field to true (decision-
       making) leaves it out of its task files, and counting that as false would refuse its standard laser. A task
       without the ResponseWindowAlwaysFull block, whose choice does end the trial, is then given the longer buffer;
-      a laser that overruns it stops the session at the next Arm (ZapitDaq refuses to arm while a trial plays), never
+      a laser that overruns it stops the experiment at the next Arm (ZapitDaq refuses to arm while a trial plays), never
       fires late;
     - the shortest laser trigger to the next trigger: the shortest lead plus trial end, plus the shortest interval less
       the lead, each over the combinations (any may follow any);
@@ -376,7 +376,7 @@ def zapit_trial_seconds(combinations, ramp_down_seconds: float) -> tuple[float, 
 
 
 def zapit_open_ended_laser(combinations) -> str:
-    """Why Zapit cannot run a session that may draw any of `combinations` (as zapit_trial_seconds takes them), "" when it
+    """Why Zapit cannot run an experiment that may draw any of `combinations` (as zapit_trial_seconds takes them), "" when it
     can: a combination whose laser runs until stopped, with no laserDurationSeconds and no laserCapSeconds above 0 (null,
     absent or 0 mean none: OpenRigs.Trials TrialRules, "0 with no cap (until stopped, at most maxTrialSeconds)"), which
     Zapit does not allow. A combination with optogenetics off is not asked. Names the field and the stage row

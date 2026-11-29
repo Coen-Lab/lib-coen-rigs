@@ -176,7 +176,7 @@ zapit:
   host: 127.0.0.1         # PC running Zapit; 127.0.0.1 when Zapit runs on this rig PC
   port: 1488
   hardwareTriggered: false  # true once wiring's ZapitTrigger line is cabled to the Zapit DAQ trigger input
-# Default absolute stage position at session start (steps)
+# Default absolute stage position at experiment start (steps)
 lickSpoutDefaultPosition:   # mean of the two-spout mice on this rig
   baseTransverse: 6150
   radialLeft: 10100

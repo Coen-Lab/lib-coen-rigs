@@ -122,8 +122,8 @@ namespace OpenRigs.Trials.Tests
         {
             var cases = new Dictionary<string, string>
             {
-                { "  - {weight: 1, set: {rngSeed: 1}}\n", "trialConditions[0] (visual) sets or pairs rngSeed, a session field (x-session-fields: rngSeed)" },
-                { "  - {weight: 1, set: {optogenetics: {enabled: true}}}\n", "trialConditions[0] (visual) sets or pairs optogenetics, a session field (x-session-fields: optogenetics.enabled)" },
+                { "  - {weight: 1, set: {rngSeed: 1}}\n", "trialConditions[0] (visual) sets or pairs rngSeed, an experiment field (x-experiment-fields: rngSeed)" },
+                { "  - {weight: 1, set: {optogenetics: {enabled: true}}}\n", "trialConditions[0] (visual) sets or pairs optogenetics, an experiment field (x-experiment-fields: optogenetics.enabled)" },
                 { "  - {weight: 1, set: {nope: 1}}\n", "trialConditions[0] (visual) sets or pairs nope, which is not a task field" },
                 { "  - {weight: 1, set: {optogenetics.power: 2}}\n", "trialConditions[0] (visual) sets optogenetics.power with optogenetics off" },
                 { "  - {}\n", "trialConditions[0] (visual): it has no weight" },
@@ -186,7 +186,7 @@ namespace OpenRigs.Trials.Tests
             var missing = Newtonsoft.Json.Linq.JArray.Parse(@"[{""trialType"":""x"",""if"":{""properties"":{""nope"":{}},""required"":[""nope""]}},{""trialType"":""y""}]");
             StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => TrialTypes.Derive(missing, task, none, paired)).Message, "names nope, not in the values");
             var problems = new List<string>();
-            var schema = new ConditionsSchema(Schema.SessionFields, Schema.ListFields, 8, @"[{""trialType"":""x"",""if"":{""properties"":{""contrasts"":{""items"":{""const"":9}}},""required"":[""contrasts""]}},{""trialType"":""y"",""mirrored"":[""contrasts"",""delaySeconds""]}]");
+            var schema = new ConditionsSchema(Schema.ExperimentFields, Schema.ListFields, 8, @"[{""trialType"":""x"",""if"":{""properties"":{""contrasts"":{""items"":{""const"":9}}},""required"":[""contrasts""]}},{""trialType"":""y"",""mirrored"":[""contrasts"",""delaySeconds""]}]");
             var text = Text("  - {weight: 1}\n");
             Assert.IsNull(TrialConditions.Build(text, TaskYaml.Read<Logic>(text).TaskParameters, t => TaskYaml.Read<Logic>(t).TaskParameters, schema, problems));
             CollectionAssert.Contains(problems, "trialConditions[0]: no x-trial-types entry matches the condition's values");
@@ -201,7 +201,7 @@ namespace OpenRigs.Trials.Tests
         }
 
         [TestMethod]
-        public void SettingsCombinationsKeepWhatVariesAndNoSessionField()
+        public void SettingsCombinationsKeepWhatVariesAndNoExperimentField()
         {
             var problems = new List<string>();
             var text = Text("  - {weight: 2, set: {delaySeconds: 4}}\n");

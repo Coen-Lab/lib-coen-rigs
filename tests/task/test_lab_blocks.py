@@ -340,9 +340,9 @@ def test_zapit_trial_seconds_agrees_with_optolimits(lead, iti, to_window, window
         assert (seconds, why) == (pytest.approx(buffer), "")
 
 
-def test_zapit_trial_seconds_takes_the_shortest_of_every_combination_a_session_may_draw():
+def test_zapit_trial_seconds_takes_the_shortest_of_every_combination_a_experiment_may_draw():
     from open_rigs.core.task import zapit_trial_seconds
-    # A stage row with a shorter interval sets the buffer for the session, whichever stage it starts on
+    # A stage row with a shorter interval sets the buffer for the experiment, whichever stage it starts on
     rows = [_combination(), _combination(iti=1.5)]
     assert zapit_trial_seconds(rows, 0.25)[0] == pytest.approx(0.1 + 2.5 + 1.4 - 0.45)
     assert zapit_trial_seconds(list(reversed(rows)), 0.25)[0] == pytest.approx(3.55)
@@ -353,7 +353,7 @@ def test_zapit_trial_seconds_takes_the_shortest_of_every_combination_a_session_m
     assert zapit_trial_seconds(mixed, 0.25)[0] == pytest.approx(min(2.6, 2.2) + min(2.4, 2.8) - 0.45)
 
 
-def test_zapit_trial_seconds_says_why_a_session_cannot_run():
+def test_zapit_trial_seconds_says_why_a_experiment_cannot_run():
     from open_rigs.core.task import zapit_trial_seconds
     # OptoLimits.LeadProblem: the lead plus the 0.2 s arm time within the combination's own interval
     seconds, why = zapit_trial_seconds([_combination(), _combination(iti=1.5, lead=1.4)], 0.25)

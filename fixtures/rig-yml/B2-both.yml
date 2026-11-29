@@ -156,7 +156,7 @@ zapit:
   camera:
     serialNumber: "00000000"
 
-# Default absolute stage position at session start (steps)
+# Default absolute stage position at experiment start (steps)
 lickSpoutDefaultPosition:   # mean of the two-spout mice on this rig
   baseTransverse: 3800
   radialLeft: 9450
@@ -164,7 +164,7 @@ lickSpoutDefaultPosition:   # mean of the two-spout mice on this rig
   elevationLeft: 7900
   elevationRight: 6850
 
-# Default absolute stage position at session start (steps)
+# Default absolute stage position at experiment start (steps)
 lickSpoutDefaultPosition:   # mean of the two-spout mice on this rig
   baseTransverse: 3800
   radialLeft: 9450

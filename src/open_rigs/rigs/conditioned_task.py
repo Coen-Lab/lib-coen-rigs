@@ -1,7 +1,7 @@
 """A task whose trials are drawn from weighted trial conditions, once for every such task.
 
 A task's parameters model takes `ConditionedTask` beside its lab blocks and states its own RULES, TRIAL_TYPES, REQUIRED_CONDITIONS and
-SESSION_FIELDS (COMMON_SESSION_FIELDS and its own) as class attributes; the mixin then validates its trial conditions as the
+EXPERIMENT_FIELDS (COMMON_EXPERIMENT_FIELDS and its own) as class attributes; the mixin then validates its trial conditions as the
 C# draw (OpenRigs.Trials TrialConditions) builds them, every combination checked as a task, and calls the task's
 `between_trials` hook on the weighted combinations. `schema_extra` gives the model_config's x- keys the experiment launcher reads.
 `condition_combinations` is the Python copy of the C# build; `expected_combination_rows` turns it into Settings_Combinations'
@@ -38,10 +38,10 @@ SIDELESS = [0, ALL_SPEAKERS]  # sound azimuths with no side
 MAX_WEIGHT = 1_000_000  # the most one condition's weight may be (OpenRigs.Trials TrialConditions.MaxWeight)
 MAX_WEIGHT_SUM = 2147483647  # the most the weights may add to: the draw sums them as an int (int.MaxValue)
 
-# The session fields every conditioned task has (x-session-fields; a task adds its own): only what really cannot change per
+# The experiment fields every conditioned task has (x-experiment-fields; a task adds its own): only what really cannot change per
 # trial, so a condition may not set it (the path or any path under it). Everything else is condition-level, logged per trial
 # through trialCombinationId and Settings_Combinations.
-COMMON_SESSION_FIELDS = {
+COMMON_EXPERIMENT_FIELDS = {
     "rngSeed": "seeds the one random stream every trial is drawn from, at Go",
     "curriculum": "the stage these values are: one per task file",
     "trialConditions": "the mix the conditions are",
@@ -67,9 +67,9 @@ ABOVE_0 = {"contains": {"exclusiveMinimum": 0}}
 SOUNDING = {"contains": {"type": "number"}}  # a level list holding a number: a sound plays (mute is the only text)
 
 
-def schema_extra(session_fields: dict, rules, trial_types, required_conditions=()) -> dict:
-    """A conditioned task's model_config json_schema_extra: x-session-fields, x-rules, x-trial-types, x-required-conditions, x-max-combinations."""
-    return {"x-session-fields": list(session_fields), "x-rules": list(rules), "x-trial-types": list(trial_types),
+def schema_extra(experiment_fields: dict, rules, trial_types, required_conditions=()) -> dict:
+    """A conditioned task's model_config json_schema_extra: x-experiment-fields, x-rules, x-trial-types, x-required-conditions, x-max-combinations."""
+    return {"x-experiment-fields": list(experiment_fields), "x-rules": list(rules), "x-trial-types": list(trial_types),
             "x-required-conditions": list(required_conditions), "x-max-combinations": conditions.MAX_COMBINATIONS}
 
 
@@ -129,9 +129,9 @@ def condition_combinations(base: dict, values: dict[str, Any], pairs, list_field
     return product(cells(base, values, pairs, list_fields))
 
 
-def session_field(path: str, session_fields) -> str | None:
-    """The session field a dotted path is or lies under, else None."""
-    return next((field for field in session_fields if path == field or path.startswith(field + ".")), None)
+def experiment_field(path: str, experiment_fields) -> str | None:
+    """The experiment field a dotted path is or lies under, else None."""
+    return next((field for field in experiment_fields if path == field or path.startswith(field + ".")), None)
 
 
 class TrialCondition(TaskBlock):
@@ -146,7 +146,7 @@ class TrialCondition(TaskBlock):
         default_factory=list,
         description="Groups of paths whose lists (the set's, else the task's) have equal length and share one picked index per trial. Unpaired lists are picked independently",
     )
-    set: dict[str, Any] = Field(default_factory=dict, description="Condition-level values by dotted path, any field but x-session-fields'; the rest are the task's")
+    set: dict[str, Any] = Field(default_factory=dict, description="Condition-level values by dotted path, any field but x-experiment-fields'; the rest are the task's")
 
 
 class Curriculum(TaskBlock):
@@ -191,10 +191,10 @@ def _list_fields(model: type) -> tuple[str, ...]:
 
 class ConditionedTask(TaskBlock):
     """A mixin block for a task parameters model with trialConditions (never on Task; its fields are the task's): validates the conditions as the C# draw
-    builds them. The model gives RULES, TRIAL_TYPES, REQUIRED_CONDITIONS and SESSION_FIELDS; between_trials is its hook for the timing
+    builds them. The model gives RULES, TRIAL_TYPES, REQUIRED_CONDITIONS and EXPERIMENT_FIELDS; between_trials is its hook for the timing
     rules between a trial and the next."""
 
-    SESSION_FIELDS: ClassVar[dict[str, str]] = COMMON_SESSION_FIELDS
+    EXPERIMENT_FIELDS: ClassVar[dict[str, str]] = COMMON_EXPERIMENT_FIELDS
     RULES: ClassVar[tuple] = ()
     TRIAL_TYPES: ClassVar[tuple] = ()
     REQUIRED_CONDITIONS: ClassVar[tuple] = ()
@@ -245,8 +245,8 @@ class ConditionedTask(TaskBlock):
                 raise ValueError(f"trial_conditions[{i}]: {e}") from None
             paired = [path for group in condition.pairs for path in group]
             for path in [*condition.set, *paired]:
-                if field := session_field(path, self.SESSION_FIELDS):
-                    raise ValueError(f"{where} sets or pairs {path}, a session field (x-session-fields: {field} {self.SESSION_FIELDS[field]})")
+                if field := experiment_field(path, self.EXPERIMENT_FIELDS):
+                    raise ValueError(f"{where} sets or pairs {path}, an experiment field (x-experiment-fields: {field} {self.EXPERIMENT_FIELDS[field]})")
                 if path not in leaves:
                     raise ValueError(f"{where} sets or pairs {path}, which is not a task field")
                 if path.startswith("optogenetics.") and optogenetics is not None and not optogenetics.enabled:
@@ -368,16 +368,16 @@ def handover_problems(model: type[pydantic.BaseModel], fixtures: Path) -> list[s
     return problems
 
 
-def task_schema_cs(session_fields, list_fields, trial_types) -> str:
+def task_schema_cs(experiment_fields, list_fields, trial_types) -> str:
     """TaskSchema.Generated.cs: what a task's C# reads from its schema rather than copying it."""
-    session = ", ".join(f'"{path}"' for path in session_fields)
+    fixed = ", ".join(f'"{path}"' for path in experiment_fields)
     lists = ", ".join(f'"{path}"' for path in list_fields)
     types = json.dumps(list(trial_types), separators=(",", ":")).replace('"', '""')
     return (
         "// Generated by regenerate-schemas from the task schema; do not edit.\n"
         "public static class TaskSchema\n{\n"
-        "    /// <summary>x-session-fields: what a condition may not set (the path or any path under it).</summary>\n"
-        f"    public static readonly string[] SessionFields = {{ {session} }};\n"
+        "    /// <summary>x-experiment-fields: what a condition may not set (the path or any path under it).</summary>\n"
+        f"    public static readonly string[] ExperimentFields = {{ {fixed} }};\n"
         "    /// <summary>x-max-combinations: the most combinations one condition may expand into.</summary>\n"
         f"    public const int MaxCombinations = {conditions.MAX_COMBINATIONS};\n"
         "    /// <summary>The list fields one entry of which each trial draws (open_rigs.rigs.conditions.pick_lists), by path.</summary>\n"
@@ -394,7 +394,7 @@ EXTENSIONS_ROOT = Path("./src/Extensions/")
 def regenerate(logic: type, parameters: type, schema_file: Path, extensions_root: Path = EXTENSIONS_ROOT) -> None:
     """A conditioned task's regenerate-schemas: TaskSchema.Generated.cs, the task logic's JSON schema and its Bonsai.Sgen C#."""
     schema_file.parent.mkdir(parents=True, exist_ok=True)
-    (extensions_root / "TaskSchema.Generated.cs").write_text(task_schema_cs(parameters.SESSION_FIELDS, parameters.list_fields(), parameters.TRIAL_TYPES), encoding="utf-8")
+    (extensions_root / "TaskSchema.Generated.cs").write_text(task_schema_cs(parameters.EXPERIMENT_FIELDS, parameters.list_fields(), parameters.TRIAL_TYPES), encoding="utf-8")
     schema = pydantic.RootModel[logic].model_json_schema(by_alias=True, mode="serialization", union_format="primitive_type_array")
     schema_file.write_text(json.dumps(schema, indent=2))
     subprocess.run(["dotnet", "bonsai.sgen", str(schema_file), "--output", str(extensions_root), "--serializer", "json", "--serializer", "yaml"], check=True)

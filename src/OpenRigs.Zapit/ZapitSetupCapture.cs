@@ -35,7 +35,7 @@ namespace OpenRigs.Zapit
     }
 
     /// <summary>
-    /// The per-session scanner grid and sample still of Zapit's setup phase (docs/zapit-setup-protocol.md). A grid run is a
+    /// The per-experiment scanner grid and sample still of Zapit's setup phase (docs/zapit-setup-protocol.md). A grid run is a
     /// folder in the rig's pending folder holding the agent's <c>grid.json</c> ({"volts": [[x, y], ...], "laserVolts",
     /// "skipFrames", "backgrounds", and optionally "camera": {"exposureUs", "gainDb"}}, volts from open_rigs.zapit's calibration plan):
     /// with a camera block the run's first step carries those settings for ZapitPylonCapture (auto exposure and gain off)
@@ -91,7 +91,7 @@ namespace OpenRigs.Zapit
             public int Backgrounds;
             public int Index;          // the point being saved; Volts.Length onwards the backgrounds
             public int Skip = -1;      // frames still to skip; -1 while waiting for Pointed
-            public ZapitCameraSettings? Camera;   // the grid's exposure and gain, or null to keep the session's
+            public ZapitCameraSettings? Camera;   // the grid's exposure and gain, or null to keep the experiment's
         }
 
         /// <summary>The camera put back after a run that set it, else null.</summary>
@@ -350,7 +350,7 @@ namespace OpenRigs.Zapit
                 if (loading && (e.Kind == ZapitDaqEventKind.BankLoaded || e.Kind == ZapitDaqEventKind.Refused))
                 {
                     loading = false;
-                    if (e.Kind == ZapitDaqEventKind.Refused) Refuse(e.Detail ?? "ZapitDaq refused the bank");   // a bank it will not take: the session runs on
+                    if (e.Kind == ZapitDaqEventKind.Refused) Refuse(e.Detail ?? "ZapitDaq refused the bank");   // a bank it will not take: the experiment runs on
                     return;
                 }
                 if (aimSent && (e.Kind == ZapitDaqEventKind.Pointed || e.Kind == ZapitDaqEventKind.Refused))

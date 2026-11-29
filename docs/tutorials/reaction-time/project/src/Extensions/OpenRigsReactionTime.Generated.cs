@@ -314,7 +314,7 @@ namespace OpenRigsReactionTime
     [System.ComponentModel.DescriptionAttribute("The base class for creating open-rigs experiment models.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class ExperimentSession
+    public partial class ExperimentRun
     {
     
         private string _workflow;
@@ -327,11 +327,11 @@ namespace OpenRigsReactionTime
     
         private string _sessionId;
     
-        public ExperimentSession()
+        public ExperimentRun()
         {
         }
     
-        protected ExperimentSession(ExperimentSession other)
+        protected ExperimentRun(ExperimentRun other)
         {
             _workflow = other._workflow;
             _commit = other._commit;
@@ -395,11 +395,11 @@ namespace OpenRigsReactionTime
         }
     
         /// <summary>
-        /// The subject id for this session.
+        /// The subject id for this experiment.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("subjectId", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="subjectId")]
-        [System.ComponentModel.DescriptionAttribute("The subject id for this session.")]
+        [System.ComponentModel.DescriptionAttribute("The subject id for this experiment.")]
         public string SubjectId
         {
             get
@@ -430,14 +430,14 @@ namespace OpenRigsReactionTime
             }
         }
     
-        public System.IObservable<ExperimentSession> Generate()
+        public System.IObservable<ExperimentRun> Generate()
         {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new ExperimentSession(this)));
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new ExperimentRun(this)));
         }
     
-        public System.IObservable<ExperimentSession> Generate<TSource>(System.IObservable<TSource> source)
+        public System.IObservable<ExperimentRun> Generate<TSource>(System.IObservable<TSource> source)
         {
-            return System.Reactive.Linq.Observable.Select(source, _ => new ExperimentSession(this));
+            return System.Reactive.Linq.Observable.Select(source, _ => new ExperimentRun(this));
         }
     
         protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
@@ -1576,9 +1576,9 @@ namespace OpenRigsReactionTime
             return Process<DisplayIntrinsics>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<ExperimentSession> source)
+        public System.IObservable<string> Process(System.IObservable<ExperimentRun> source)
         {
-            return Process<ExperimentSession>(source);
+            return Process<ExperimentRun>(source);
         }
 
         public System.IObservable<string> Process(System.IObservable<HarpHobgoblin> source)
@@ -1638,7 +1638,7 @@ namespace OpenRigsReactionTime
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DisplayCalibration>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DisplayExtrinsics>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DisplayIntrinsics>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ExperimentSession>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ExperimentRun>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<HarpHobgoblin>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Screen>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Trial>))]
@@ -1712,9 +1712,9 @@ namespace OpenRigsReactionTime
             return Process<DisplayIntrinsics>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<ExperimentSession> source)
+        public System.IObservable<string> Process(System.IObservable<ExperimentRun> source)
         {
-            return Process<ExperimentSession>(source);
+            return Process<ExperimentRun>(source);
         }
 
         public System.IObservable<string> Process(System.IObservable<HarpHobgoblin> source)
@@ -1774,7 +1774,7 @@ namespace OpenRigsReactionTime
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DisplayCalibration>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DisplayExtrinsics>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DisplayIntrinsics>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ExperimentSession>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ExperimentRun>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<HarpHobgoblin>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Screen>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Trial>))]

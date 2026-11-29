@@ -15,7 +15,7 @@ def test_a_full_block_reads():
     r = ZapitRig.from_dict(BLOCK)
     assert r.device == "Dev1" and r.ceiling_mw == 20.0 and r.invert_x_scanner and not r.invert_y_scanner
     assert r.laser().max_mw == 75.0
-    assert r.camera.serial_number == "40123456" and r.camera.session_pfs_path == "calibration/Zapit-Session.pfs"
+    assert r.camera.serial_number == "40123456" and r.camera.experiment_pfs_path == "calibration/Zapit-Experiment.pfs"
 
 
 @pytest.mark.parametrize("key", [k for k in BLOCK if k != "invertXScanner"])
@@ -38,7 +38,7 @@ def test_bad_values_are_refused(change):
 def test_the_camera_records_its_crop_unless_record_crop_is_false():
     assert ZapitRig.from_dict(BLOCK).camera.record_crop
     off = ZapitRig.from_dict({**BLOCK, "camera": {"serialNumber": "1", "recordCrop": False}})
-    assert off.camera.record_crop is False and off.camera.session_pfs_path == "calibration/Zapit-Session.pfs"
+    assert off.camera.record_crop is False and off.camera.experiment_pfs_path == "calibration/Zapit-Experiment.pfs"
     with pytest.raises(ZapitConfigError, match="recordCrop must be true or false"):
         ZapitRig.from_dict({**BLOCK, "camera": {"serialNumber": "1", "recordCrop": "no"}})
 

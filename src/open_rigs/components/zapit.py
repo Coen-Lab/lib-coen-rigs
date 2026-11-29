@@ -86,9 +86,9 @@ class ZapitCamera(BaseSchema):
     are paired with the Behavior board camera trigger whose wiring line names Camera-Zapit in targets."""
 
     serial_number: str = Field(min_length=1, description="The Basler camera's serial number.")
-    session_pfs_path: ArtefactPath = Field(
-        default="calibration/Zapit-Session.pfs",
-        description="The session's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
+    experiment_pfs_path: ArtefactPath = Field(
+        default="calibration/Zapit-Experiment.pfs",
+        description="The experiment's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
     )
     calibration_pfs_path: ArtefactPath = Field(
         default="calibration/Zapit-Calibration.pfs",

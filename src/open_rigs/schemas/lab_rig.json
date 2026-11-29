@@ -2037,10 +2037,10 @@
           "title": "SerialNumber",
           "type": "string"
         },
-        "sessionPfsPath": {
-          "default": "calibration/Zapit-Session.pfs",
-          "description": "The session's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
-          "title": "SessionPfsPath",
+        "experimentPfsPath": {
+          "default": "calibration/Zapit-Experiment.pfs",
+          "description": "The experiment's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
+          "title": "ExperimentPfsPath",
           "type": "string",
           "x-rig-artefact": true
         },

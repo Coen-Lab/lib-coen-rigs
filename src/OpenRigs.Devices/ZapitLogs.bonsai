@@ -57,7 +57,7 @@
         <Name>Settings_ZapitConditions</Name>
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
-        <Property Name="Selector" DisplayName="OptogeneticsSwitch" Description="The task's bool that makes this an optogenetics experiment on MATLAB Zapit, a member of TaskConfig: TaskParameters.Optogenetics.Enabled by default; ConnectForTask's OptogeneticsSwitch in a workflow that chooses between Zapits per session." />
+        <Property Name="Selector" DisplayName="OptogeneticsSwitch" Description="The task's bool that makes this an optogenetics experiment on MATLAB Zapit, a member of TaskConfig: TaskParameters.Optogenetics.Enabled by default; ConnectForTask's OptogeneticsSwitch in a workflow that chooses between Zapits per experiment." />
       </Expression>
     </Nodes>
     <Edges>

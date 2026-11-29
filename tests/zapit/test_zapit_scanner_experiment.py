@@ -1,4 +1,4 @@
-"""Per-session scanner calibration from saved frames: a simulated rig whose galvos have a known affine error renders
+"""Per-experiment scanner calibration from saved frames: a simulated rig whose galvos have a known affine error renders
 one frame per point; the fit recovers it, skips glints and a far spot, and Measure Accuracy sees the between points."""
 import json
 

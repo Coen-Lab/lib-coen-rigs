@@ -12,7 +12,7 @@
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
         <Property Name="Name" DisplayName="Board" Description="The Behavior board that keeps the rig's time, such as BehaviorBoard-Main." />
-        <Property Name="SetClock" Description="Whether to set the board's clock to the PC's UTC time (true, every session). False reads the board's time without writing it, for a workflow that records nothing: Ready then waits for HarpClockRead, not HarpClockSet." />
+        <Property Name="SetClock" Description="Whether to set the board's clock to the PC's UTC time (true, every experiment). False reads the board's time without writing it, for a workflow that records nothing: Ready then waits for HarpClockRead, not HarpClockSet." />
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
         <Property Name="Name" DisplayName="BoardDataSubjectName" Description="Board.Data: the subject the board's messages are published on." />

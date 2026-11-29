@@ -28,7 +28,7 @@ namespace OpenRigs.Zapit
     /// written, so it starts within <see cref="EarlyStopLeadSeconds"/> of the EarlyStop, in phase with the scan, and writes
     /// nothing after the ramp's last sample (laser and LED at 0 V), where the DAQ runs out and stops itself (about 10 ms; NI's
     /// Stop of a running task takes about 110 ms on B2's USB-6453). A streamed trial whose DAQ runs out of samples (or fails)
-    /// before its ramp's end has every line zeroed at once and is logged as Underflowed. An underflow leaves the session
+    /// before its ramp's end has every line zeroed at once and is logged as Underflowed. An underflow leaves the experiment
     /// running, up to the <see cref="UnderflowLimit"/>th, which is an error; any other DAQ failure is an error at once. An
     /// EarlyStop to a trial written whole changes nothing once it has started (its own ramp ends it). Between trials the clocked task is stopped
     /// and deleted and every line zeroed on a short-lived on-demand task.
@@ -38,7 +38,7 @@ namespace OpenRigs.Zapit
     /// zeroed on subscribe and on unsubscribe, however the workflow stops, and at Bonsai's exit if a teardown held up never
     /// reached it. A Point once trials are armed, and any bank ZapitDaq will not take (one that does not read or match its
     /// hashes, built for another sample rate, over the ceiling, or with laser volts outside <see cref="LaserOffVolts"/> to <see cref="LaserMaxVolts"/>),
-    /// are Refused (an event; the session runs on), as are a Point, Staircase or LoadBank while a trial is armed; any other
+    /// are Refused (an event; the experiment runs on), as are a Point, Staircase or LoadBank while a trial is armed; any other
     /// refusal or DAQ error is an error. Play Condition's trial (<see cref="ZapitPlay.SetupTrial"/>, trial 0, armed
     /// only before Go) is a trial like any other but leaves Point and Staircase open after it. No laser sample above
     /// <see cref="LaserCeilingVolts"/> is written except by the staircase (the calibration that measures the laser curve the
@@ -126,9 +126,9 @@ namespace OpenRigs.Zapit
         /// recognised edge by about its width. A lab constant, not a rig.yml setting.</summary>
         public const double TriggerFilterSeconds = 1e-4;
 
-        /// <summary>The underflows that stop a session: a streamed trial whose DAQ runs out of samples before its ramp's end
+        /// <summary>The underflows that stop an experiment: a streamed trial whose DAQ runs out of samples before its ramp's end
         /// has every line zeroed (the laser ending without its ramp, from a laser sample at 0 V) and is logged as Underflowed,
-        /// and the session runs on, until the session's underflows reach this, which is an error. A lab constant, not a
+        /// and the experiment runs on, until the experiment's underflows reach this, which is an error. A lab constant, not a
         /// rig.yml setting.</summary>
         public const int UnderflowLimit = 3;
 
@@ -136,35 +136,35 @@ namespace OpenRigs.Zapit
         [XmlIgnore, Browsable(false)]
         internal Func<IZapitDevice>? DeviceFactory { get; set; }
 
-        // The sessions not yet disposed, and whether ZeroUndisposed is hooked to the process's exit, under Live.
-        static readonly HashSet<Session> Live = new HashSet<Session>();
+        // The experiments not yet disposed, and whether ZeroUndisposed is hooked to the process's exit, under Live.
+        static readonly HashSet<Experiment> Live = new HashSet<Experiment>();
         static bool exitHooked;
 
-        /// <summary>Zeroes the lines of every session not disposed, as Bonsai exits: a teardown held up, which ControlServer's
+        /// <summary>Zeroes the lines of every experiment not disposed, as Bonsai exits: a teardown held up, which ControlServer's
         /// watchdog or EndAfterStop ends with Environment.Exit, never reached it, and NI's AO lines hold their last value after
         /// the process, so the galvos and the laser would stay where the last Point (a grid run's) or trial put them. Run by
         /// those watchdogs before Environment.Exit (<see cref="BeforeExitSlot"/>), where no time limit applies, and again
         /// at the process's exit, where .NET Framework gives every handler 2 s together: so the device gates are waited on
-        /// 1 s in all, not per session. A session zeroed without its gate (a device call held it past the wait) is zeroed
+        /// 1 s in all, not per experiment. An experiment zeroed without its gate (a device call held it past the wait) is zeroed
         /// again under the gate, waited on <see cref="ExitRegateWait"/> more in all, once per exit: the call inside it may
         /// still land its volts after the first zeros, and the process may end before that call's own thread zeroes them
         /// again. After a watchdog's BeforeExit pass, the process-exit pass waits on no gate again.</summary>
         internal static void ZeroUndisposed()
         {
-            Session[] sessions;
-            lock (Live) sessions = Live.ToArray();
+            Experiment[] experiments;
+            lock (Live) experiments = Live.ToArray();
             var waited = Stopwatch.StartNew();
-            foreach (var session in sessions) session.ZeroAtExit(ExitGateWait - waited.Elapsed);
+            foreach (var experiment in experiments) experiment.ZeroAtExit(ExitGateWait - waited.Elapsed);
             waited.Restart();
-            foreach (var session in sessions) session.ZeroAgainUnderGate(ExitRegateWait - waited.Elapsed);
+            foreach (var experiment in experiments) experiment.ZeroAgainUnderGate(ExitRegateWait - waited.Elapsed);
         }
 
         static readonly TimeSpan ExitGateWait = TimeSpan.FromSeconds(1);
 
-        // The second wait, for the gate of a session zeroed without it, made once per exit: with ExitGateWait, 1.7 s of
+        // The second wait, for the gate of an experiment zeroed without it, made once per exit: with ExitGateWait, 1.7 s of
         // waiting in all. At the process's exit alone that is under the 2 s .NET Framework gives its handlers together. On
         // the watchdog's End path the BeforeExit pass makes both waits and the process-exit pass after it waits on none
-        // (ZeroAtExit skips a session already zeroed; ZeroAgainUnderGate only tries a gate still held, without waiting), so
+        // (ZeroAtExit skips an experiment already zeroed; ZeroAgainUnderGate only tries a gate still held, without waiting), so
         // the worst case is End's 0.5 s for its stderr line + 1.0 s + 0.7 s = 2.2 s before Environment.Exit, and about
         // nothing after it, under its 3 s kill. A gate never let go (an NI call that never returns) costs this and no
         // more: the exit goes on.
@@ -196,15 +196,15 @@ namespace OpenRigs.Zapit
                 throw new InvalidOperationException("ZapitDaq needs its four AO channels and the photodiode channel (rig.yml's zapit block).");
             // The twin starts on the Trigger command the workflow sends with the line, so a desk run triggers as late as a rig.
             var device = DeviceFactory?.Invoke() ?? (Simulated ? new SimulatedZapitDevice { AutoTrigger = false } : CreateNi(wiring));
-            Session session;
-            try { session = new Session(this, device, observer); }
+            Experiment experiment;
+            try { experiment = new Experiment(this, device, observer); }
             catch
             {
                 device.Dispose();
                 throw;
             }
-            var commands = source.Subscribe(session.Handle, session.Fail, session.Complete);
-            return new CompositeDisposable(commands, session);
+            var commands = source.Subscribe(experiment.Handle, experiment.Fail, experiment.Complete);
+            return new CompositeDisposable(commands, experiment);
         });
 
         [MethodImpl(MethodImplOptions.NoInlining)]
@@ -325,7 +325,7 @@ namespace OpenRigs.Zapit
             }
         }
 
-        sealed class Session : IDisposable
+        sealed class Experiment : IDisposable
         {
             readonly ZapitDaq node;
             readonly IZapitDevice device;
@@ -350,19 +350,19 @@ namespace OpenRigs.Zapit
             ZapitBank? bank;
             Trial? trial;
             Feed? feed;   // under the device gate: the streamed trial the feeder tops up
-            bool trialsArmed;   // a task's trial was armed (not Play Condition's): Point is refused for the rest of the session
+            bool trialsArmed;   // a task's trial was armed (not Play Condition's): Point is refused for the rest of the experiment
             ZapitBank? planned;   // the bank plan is for
             StreamPlan? plan;
             bool leadChecked;   // plan passed CheckLead on this DAQ
             bool fineTimer;   // timeBeginPeriod(1) held while a streamed trial is armed
-            int underflows;   // the session's so far: UnderflowLimit stops it
+            int underflows;   // the experiment's so far: UnderflowLimit stops it
 
             // The lines zeroed: galvos and LED at 0 V and the laser at its off level, the loaded bank's (its laser curve's
             // 0 mW volts) or, before one, LaserOffVolts (rig.yml's linear line). Every zero writes it, the exit's and the
             // dispose's too; only the agent's zero after Bonsai has exited writes 0 V.
             double[] Zeros => new[] { 0, 0, bank?.LaserOffVolts ?? node.LaserOffVolts, 0 };
 
-            public Session(ZapitDaq node, IZapitDevice device, IObserver<ZapitDaqEvent> observer)
+            public Experiment(ZapitDaq node, IZapitDevice device, IObserver<ZapitDaqEvent> observer)
             {
                 this.node = node;
                 this.device = device;
@@ -459,14 +459,14 @@ namespace OpenRigs.Zapit
             // Under the device gate, before a command's device calls: ZeroAtExit (Bonsai exiting) sets disposed without the
             // gate a command holds, then zeroes the lines under the device gate, so a command already past Handle's check
             // (waiting for the device gate as the zeros were written) would put its volts back on the lines. Thrown, it ends
-            // the command; Handle drops it, as the session is disposed.
+            // the command; Handle drops it, as the experiment is disposed.
             void Open()
             {
                 if (disposed) throw new ObjectDisposedException(nameof(ZapitDaq), "Bonsai is exiting and the lines were zeroed.");
             }
 
             // Under the device gate, as a command's or the feeder's device calls end (finally): ZeroAtExit waits for the device
-            // gate only so long (ExitGateWait, shared by every session), then zeroes without it, so a device call already
+            // gate only so long (ExitGateWait, shared by every experiment), then zeroes without it, so a device call already
             // inside the gate then (a cold DAQmx task's creation, a Point's write on a slow USB card) could put its volts back
             // on the lines after the zeros. Its thread zeroes them again here as it leaves, and the exit, waiting for the
             // gate again (ZeroAgainUnderGate), zeroes them once more before the process ends. Only if the call outlasts that
@@ -495,7 +495,7 @@ namespace OpenRigs.Zapit
                 if (RefusedWhileArmed(command)) return;
                 // Any bank ZapitDaq will not take (one that does not read or match its hashes, built for another sample rate,
                 // over the ceiling, or with laser volts outside LaserOffVolts to LaserMaxVolts, as a power below the laser curve's
-                // threshold gives): Refused, never an error, so the setup session runs on and shows why, and any bank loaded
+                // threshold gives): Refused, never an error, so the setup experiment runs on and shows why, and any bank loaded
                 // before stays. LoadBank touches no device. (B2, 28 Nov 2026: a bank at 0.15 mW, its laser at -0.04 V, stopped
                 // the workflow, and the person saw only that the waveforms were not loaded.)
                 ZapitBank loaded;
@@ -722,7 +722,7 @@ namespace OpenRigs.Zapit
             static double[] Laser(double[,] samples) => Enumerable.Range(0, samples.GetLength(1)).Select(i => samples[2, i]).ToArray();
 
             // A Point, Staircase or LoadBank while a trial is armed (Play Condition's, before Go) is Refused, an event: the
-            // session runs on, the trial untouched.
+            // experiment runs on, the trial untouched.
             bool RefusedWhileArmed(ZapitDaqCommand command)
             {
                 if (trial != null) Poll(trial);   // it may have ended since the monitor's last look
@@ -899,7 +899,7 @@ namespace OpenRigs.Zapit
                 if (f?.Failure != null && generated < current.StopAt)
                 {
                     Stop(out _);   // zeroed already, by StreamFailed
-                    // Run out of samples: the session runs on, up to UnderflowLimit. Any other failure (a write or read that
+                    // Run out of samples: the experiment runs on, up to UnderflowLimit. Any other failure (a write or read that
                     // failed, or lines that could not be zeroed) stops it at once.
                     var underflow = Underflow(f.Failure);
                     if (underflow) underflows++;
@@ -909,8 +909,8 @@ namespace OpenRigs.Zapit
                         "ZapitDaq's trial {0} failed at sample {1} of the {2} before its ramp's end (samples written: {3}, the last with the laser at 0 V), so every line was zeroed at once, the laser ending without its ramp, ",
                         current.Command.Trial, generated, current.StopAt, f.Written) +
                         (!underflow ? "and the workflow stopped: "
-                        : stops ? string.Format(c, "and the workflow stopped at the session's underflow {0} (ZapitDaq.UnderflowLimit): ", underflows)
-                        : string.Format(c, "and the session runs on (underflow {0} of the {1} that stop it): ", underflows, UnderflowLimit)) + f.Failure.Message;
+                        : stops ? string.Format(c, "and the workflow stopped at the experiment's underflow {0} (ZapitDaq.UnderflowLimit): ", underflows)
+                        : string.Format(c, "and the experiment runs on (underflow {0} of the {1} that stop it): ", underflows, UnderflowLimit)) + f.Failure.Message;
                     var underflowed = TrialEvent(current, ZapitDaqEventKind.Underflowed, generated, 0);
                     underflowed.Detail = message;
                     Emit(underflowed);   // the trial's own event, logged before any error stops the workflow

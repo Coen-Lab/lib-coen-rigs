@@ -273,7 +273,7 @@ namespace OpenRigs.Zapit.Tests
         }
 
         // Audit C R6 (probe Q4): ZapitDaq's Refused for a bank (over the ceiling, as at LaserCeilingVolts 0) is reported as the
-        // Refused stage with its reason; the session runs on.
+        // Refused stage with its reason; the experiment runs on.
         [TestMethod]
         public void ABankZapitDaqRefusesIsReportedRefused()
         {
@@ -442,7 +442,7 @@ namespace OpenRigs.Zapit.Tests
             Assert.IsTrue(camera[1].Camera.Restore);
         }
 
-        // No camera block: the session's settings are left alone, as before.
+        // No camera block: the experiment's settings are left alone, as before.
         [TestMethod]
         public void AGridRunWithoutACameraBlockLeavesTheCameraAlone()
         {
@@ -506,7 +506,7 @@ namespace OpenRigs.Zapit.Tests
             CollectionAssert.AreEqual(new[] { "ExposureTime=31000", "Gain=2", "DigitalShift=4", "ExposureAuto=Continuous", "GainAuto=Continuous" }, camera.Writes);
         }
 
-        // A session .pfs DigitalShift is 0 for the grid and back after.
+        // An experiment .pfs DigitalShift is 0 for the grid and back after.
         [TestMethod]
         public void CameraExposureZeroesDigitalShiftForTheGridAndPutsItBack()
         {
@@ -521,7 +521,7 @@ namespace OpenRigs.Zapit.Tests
 
         // Auto off before the fixed values; the camera's own values back, then its auto modes; a second grid keeps the first saved.
         [TestMethod]
-        public void CameraExposureSetsFixedValuesAutoOffAndPutsBackTheSessions()
+        public void CameraExposureSetsFixedValuesAutoOffAndPutsBackTheExperiments()
         {
             var camera = new Features(new Dictionary<string, object> { ["ExposureTime"] = 31000.0, ["Gain"] = 2.0, ["ExposureAuto"] = "Continuous", ["GainAuto"] = "Off" });
             var exposure = new CameraExposure(camera);
@@ -571,16 +571,16 @@ namespace OpenRigs.Zapit.Tests
 
         static int[] Values(IplImage image) => Enumerable.Range(0, image.Width).Select(i => (int)image[0, i].Val0).ToArray();
 
-        // Mono12 as Bonsai.Pylon gives it (16-bit, raw 0-4095 counts): session frames stretched 0 to the top to 255
+        // Mono12 as Bonsai.Pylon gives it (16-bit, raw 0-4095 counts): experiment frames stretched 0 to the top to 255
         // (a dim view peaks near 46); a grid run's frames are Mono8's scale, counts over 16.
         [TestMethod]
         public void Mono12FramesAreStretchedZeroToTheTopAndAGridRunsOver16()
         {
             var dim = Row(IplDepth.U16, 10, 11, 28, 46);
-            var session = ZapitFrameDepth.ToEightBit(dim, mono8Scale: false, top: 46);
-            Assert.AreEqual(IplDepth.U8, session.Depth);
-            Assert.AreEqual(1, session.Channels);
-            CollectionAssert.AreEqual(new[] { 55, 61, 155, 255 }, Values(session));
+            var experiment = ZapitFrameDepth.ToEightBit(dim, mono8Scale: false, top: 46);
+            Assert.AreEqual(IplDepth.U8, experiment.Depth);
+            Assert.AreEqual(1, experiment.Channels);
+            CollectionAssert.AreEqual(new[] { 55, 61, 155, 255 }, Values(experiment));
             CollectionAssert.AreEqual(new[] { 7, 7 }, Values(ZapitFrameDepth.ToEightBit(Row(IplDepth.U16, 7, 7), false, 0)));
             var mono12 = Row(IplDepth.U16, 0, 1, 2, 45, 46, 255, 256, 4095);
             var grid = ZapitFrameDepth.ToEightBit(mono12, mono8Scale: true, top: 0);
@@ -728,9 +728,9 @@ namespace OpenRigs.Zapit.Tests
             Directory.CreateDirectory(folder);
             try
             {
-                var pfs = Path.Combine(folder, "Zapit-Session.pfs");
+                var pfs = Path.Combine(folder, "Zapit-Experiment.pfs");
                 var missing = Assert.ThrowsException<InvalidOperationException>(() => ZapitCameraRefusal.CheckFile("40123456", pfs));
-                foreach (var part in new[] { "Zapit camera", "40123456", "missing", pfs, "sessionPfsPath" })
+                foreach (var part in new[] { "Zapit camera", "40123456", "missing", pfs, "experimentPfsPath" })
                     StringAssert.Contains(missing.Message, part);
                 Assert.IsFalse(missing.Message.Contains("power-cycle"), missing.Message);
                 File.WriteAllText(pfs, "# pfs");
@@ -806,7 +806,7 @@ namespace OpenRigs.Zapit.Tests
             Directory.CreateDirectory(folder);
             try
             {
-                var pfs = Path.Combine(folder, "Zapit-Session.pfs");
+                var pfs = Path.Combine(folder, "Zapit-Experiment.pfs");
                 File.WriteAllText(pfs, "# pfs");
 
                 var unplugged = new PylonOrder(pfs) { OpenError = new InvalidOperationException("No device is available or no device contains the provided device info properties.") };

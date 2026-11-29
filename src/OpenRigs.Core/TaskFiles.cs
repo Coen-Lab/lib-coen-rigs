@@ -171,10 +171,10 @@ namespace OpenRigs.Core
             return a.TryGetValue(path, out x) == b.TryGetValue(path, out y) && Newtonsoft.Json.Linq.JToken.DeepEquals(x, y);
         }
 
-        /// <summary>Whether a dotted path is a session field or lies under one, or one lies under it: the field, else null.</summary>
-        public static string SessionField(IEnumerable<string> sessionFields, string path)
+        /// <summary>Whether a dotted path is an experiment field or lies under one, or one lies under it: the field, else null.</summary>
+        public static string ExperimentField(IEnumerable<string> experimentFields, string path)
         {
-            return sessionFields.FirstOrDefault(f => path == f || path.StartsWith(f + ".") || f.StartsWith(path + "."));
+            return experimentFields.FirstOrDefault(f => path == f || path.StartsWith(f + ".") || f.StartsWith(path + "."));
         }
     }
 }

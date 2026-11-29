@@ -12,11 +12,11 @@ The end goal of this separation is to allow us to flexibly change experiment par
 
 ### Schemas
 Within the open-rigs schemas, we also aim to separate by:
-1. Session - parameters like subject I.D., git repo status
+1. Experiment - parameters like subject I.D., git repo status
 2. Rig - hardware parameters like COM port, screen calibrations
 3. Task - parameters controlling the task logic, e.g. inter-trial interval times, stimulus definitions
 
-One aim of this separation is to avoid redundant changes in schema files that would exist if we used a single schema for each experiment. For example, a common pattern would be to define a set of rig paramters (for the devices installed on a particular experimental rig) and task logic (for a given experiment design) and then make multiple session files e.g. for a set of subjects to be run on the rig/experiment. The separation here allows us to have two 'static' files for rig and task logic and a few lightweight session files to switch between subjects.
+One aim of this separation is to avoid redundant changes in schema files that would exist if we used a single schema for each experiment. For example, a common pattern would be to define a set of rig paramters (for the devices installed on a particular experimental rig) and task logic (for a given experiment design) and then make multiple experiment files e.g. for a set of subjects to be run on the rig/experiment. The separation here allows us to have two 'static' files for rig and task logic and a few lightweight experiment files to switch between subjects.
 
 ### Rig Schema
 > [!Note]

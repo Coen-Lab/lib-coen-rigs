@@ -19,7 +19,7 @@ namespace OpenRigs.Zapit
         /// <summary>The gain for the grid's frames, in dB.</summary>
         public double GainDb { get; set; }
 
-        /// <summary>True to put back the settings the camera had before the grid run (its session .pfs), not apply these.</summary>
+        /// <summary>True to put back the settings the camera had before the grid run (its experiment .pfs), not apply these.</summary>
         public bool Restore { get; set; }
 
         /// <summary>True for a crop of the shown frame (CropX, CropY, CropWidth, CropHeight), not an exposure: the window's
@@ -53,7 +53,7 @@ namespace OpenRigs.Zapit
 
     /// <summary>
     /// One Zapit camera frame, three ways (a grid run's frames at Mono8's scale are nearly black in the window): View, what
-    /// the window streams, the session's stretched picture cut to the crop (ZapitFrameDepth.Crop); Image, what the mp4
+    /// the window streams, the experiment's stretched picture cut to the crop (ZapitFrameDepth.Crop); Image, what the mp4
     /// records, the same picture cut to the crop too when the crop is recorded (rig.yml's zapit.camera.recordCrop, the
     /// default; the crop is then fixed from Go), else whole (the crop for viewing only, changed at any time);
     /// Still, what Zapit's setup saves (stills, a grid run's point and background frames), the whole frame, the stretched
@@ -100,7 +100,7 @@ namespace OpenRigs.Zapit
         /// .pfs being loaded only there (ZapitCameraOpening).</summary>
         public static InvalidOperationException Open(string? serialNumber, Exception error) => new InvalidOperationException(
             $"The Zapit camera (serial {serialNumber}) could not be opened: {Said(error)} " +
-            "Check that it is plugged in and not held by another program (MATLAB Zapit, Pylon Viewer), or untick Zapit-Bonsai for this session.", error);
+            "Check that it is plugged in and not held by another program (MATLAB Zapit, Pylon Viewer), or untick Zapit-Bonsai for this experiment.", error);
 
         /// <summary><paramref name="frames"/> with an error raised before the camera was opened (<paramref name="opened"/>
         /// still false) said as <see cref="Open"/>; later errors as they come.</summary>
@@ -115,14 +115,14 @@ namespace OpenRigs.Zapit
             var path = System.IO.Path.GetFullPath(parameterFile);
             if (!System.IO.File.Exists(path))
                 throw new InvalidOperationException(
-                    $"The settings file of the Zapit camera (serial {serialNumber}) is missing: it should be at {path} (rig.yml's zapit.camera.sessionPfsPath). " +
-                    "Save the .pfs there from this camera, or untick Zapit-Bonsai for this session.");
+                    $"The settings file of the Zapit camera (serial {serialNumber}) is missing: it should be at {path} (rig.yml's zapit.camera.experimentPfsPath). " +
+                    "Save the .pfs there from this camera, or untick Zapit-Bonsai for this experiment.");
             try { using (System.IO.File.OpenRead(path)) { } }
             catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
             {
                 throw new InvalidOperationException(
                     $"The settings file {path} of the Zapit camera (serial {serialNumber}) cannot be read: {Said(error)} " +
-                    "Close the program holding it or fix its permissions, or untick Zapit-Bonsai for this session.", error);
+                    "Close the program holding it or fix its permissions, or untick Zapit-Bonsai for this experiment.", error);
             }
         }
 
@@ -199,7 +199,7 @@ namespace OpenRigs.Zapit
         void SetInteger(string name, long value);
     }
 
-    /// <summary>Applies a grid run's exposure and gain, auto exposure and auto gain off and DigitalShift 0 (so a session .pfs
+    /// <summary>Applies a grid run's exposure and gain, auto exposure and auto gain off and DigitalShift 0 (so an experiment .pfs
     /// DigitalShift does not move the grid's frames off the camera's plain 8-bit range the spot-size threshold assumes), and
     /// puts back what the camera had.</summary>
     internal sealed class CameraExposure
@@ -255,7 +255,7 @@ namespace OpenRigs.Zapit
     }
 
     /// <summary>
-    /// The Zapit camera: Bonsai.Pylon's PylonCapture (its serial number and session .pfs), whose exposure and gain the
+    /// The Zapit camera: Bonsai.Pylon's PylonCapture (its serial number and experiment .pfs), whose exposure and gain the
     /// setup phase sets for a grid run's frames while it grabs, and puts back after. PylonCapture has no exposure or gain
     /// property; its Configure hands over the opened camera, kept here, and loads the .pfs (ZapitCameraOpening).
     /// Every frame is 8-bit (ZapitFrameDepth), given three ways (ZapitFrame): View, the streamed picture, a Mono12 frame
@@ -264,7 +264,7 @@ namespace OpenRigs.Zapit
     /// a grid run, when it is Mono8's scale (counts over 16) for the spot detection. A Mono8 .pfs's frames pass through
     /// (View cropped).
     /// </summary>
-    [Description("Grabs the Zapit camera as PylonCapture does (serial number, session .pfs), each frame 8-bit (Mono12: stretched to the frame's StretchTop; Mono8 as it comes) as View, cut to the crop (streamed), as Image (recorded: cut too when RecordCrop, else whole), and whole as Still (a grid run's Mono12 frames at Mono8's scale, counts over 16, there). Input: ZapitCameraSettings from Zapit's setup, each applied at once (exposure, gain, auto off), the camera's own put back (Restore), or the shown frame's crop (SetCrop).")]
+    [Description("Grabs the Zapit camera as PylonCapture does (serial number, experiment .pfs), each frame 8-bit (Mono12: stretched to the frame's StretchTop; Mono8 as it comes) as View, cut to the crop (streamed), as Image (recorded: cut too when RecordCrop, else whole), and whole as Still (a grid run's Mono12 frames at Mono8's scale, counts over 16, there). Input: ZapitCameraSettings from Zapit's setup, each applied at once (exposure, gain, auto off), the camera's own put back (Restore), or the shown frame's crop (SetCrop).")]
     public class ZapitPylonCapture : PylonCapture
     {
         readonly object cameraLock = new object();

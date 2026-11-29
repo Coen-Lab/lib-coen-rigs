@@ -94,7 +94,7 @@
       "title": "DisplayIntrinsics",
       "type": "object"
     },
-    "ExperimentSession": {
+    "ExperimentRun": {
       "description": "The base class for creating open-rigs experiment models.",
       "properties": {
         "workflow": {
@@ -113,7 +113,7 @@
           "type": "string"
         },
         "subjectId": {
-          "description": "The subject id for this session.",
+          "description": "The subject id for this experiment.",
           "title": "SubjectId",
           "type": "string"
         },
@@ -130,7 +130,7 @@
         "subjectId",
         "sessionId"
       ],
-      "title": "ExperimentSession",
+      "title": "ExperimentRun",
       "type": "object"
     },
     "HarpHobgoblin": {
@@ -416,8 +416,8 @@
       "$ref": "#/$defs/OpenRigsReactionTimeRig"
     },
     {
-      "$ref": "#/$defs/ExperimentSession"
+      "$ref": "#/$defs/ExperimentRun"
     }
   ],
-  "title": "RootModel[Union[OpenRigsReactionTimeTaskLogic, OpenRigsReactionTimeRig, ExperimentSession]]"
+  "title": "RootModel[Union[OpenRigsReactionTimeTaskLogic, OpenRigsReactionTimeRig, ExperimentRun]]"
 }

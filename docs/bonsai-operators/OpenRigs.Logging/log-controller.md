@@ -1,6 +1,6 @@
 # Log Controller
 
-The `LogController` operator specifies the default parameters used to construct log paths across a session. It assembles a `PathPrefix` subject from the subject ID, session ID, root directory, and current date — this prefix is then consumed by all other logging operators (`LogData`, `LogHarpDevice`, `LogVideo`) to produce their individual file paths. There should be a `LogController` at the top of every experiment workflow. It must exist so that the `PathPrefix` subject is available for downstream loggers to subscribe to.
+The `LogController` operator specifies the default parameters used to construct log paths across an experiment. It assembles a `PathPrefix` subject from the subject ID, session ID, root directory, and current date — this prefix is then consumed by all other logging operators (`LogData`, `LogHarpDevice`, `LogVideo`) to produce their individual file paths. There should be a `LogController` at the top of every experiment workflow. It must exist so that the `PathPrefix` subject is available for downstream loggers to subscribe to.
 
 ---
 
@@ -26,7 +26,7 @@ With `ConfigRoot` set, the operator first checks the clock against `<ConfigRoot>
 |----------|---------|-------------|
 | `SubjectId` | `Algernon` | Identifier for the experimental subject (maps to the `sub-` BIDS prefix) |
 | `SessionId` | `001` | Session identifier (maps to the `ses-` BIDS prefix) |
-| `Path` | `D:\LocalData` | Root directory under which all session data are written |
+| `Path` | `D:\LocalData` | Root directory under which all experiment data are written |
 | `ConfigRoot` | empty | Root holding each machine's configuration folder and `shared\lab.yml`; empty checks nothing |
 
 ---

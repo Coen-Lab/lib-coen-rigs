@@ -163,7 +163,7 @@ namespace OpenRigs.Devices.Tests
         /// <summary>Mapped from rig.yml's zapit.camera.serialNumber.</summary>
         public string SerialNumber { get; set; }
 
-        /// <summary>Mapped from rig.yml's zapit.camera.sessionPfsPath.</summary>
+        /// <summary>Mapped from rig.yml's zapit.camera.experimentPfsPath.</summary>
         public string ParameterFile { get; set; }
 
         /// <summary>Mapped from rig.yml's zapit.camera.recordCrop.</summary>

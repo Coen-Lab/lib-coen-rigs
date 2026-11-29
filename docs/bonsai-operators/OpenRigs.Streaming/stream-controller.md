@@ -24,10 +24,10 @@ Packing operators reach the sockets through a `MulticastSubject` rather than a d
 | Property | Default | Description |
 |----------|---------|-------------|
 | `RigId` | `MyRig` | The rig identifier included in every published topic |
-| `SubjectId` | `Algernon` | The subject identifier, matching the logging session directory |
-| `SessionId` | `001` | The session identifier, matching the logging session directory |
+| `SubjectId` | `Algernon` | The subject identifier, matching the logging experiment directory |
+| `SessionId` | `001` | The session identifier, matching the logging experiment directory |
 
-`SubjectId` and `SessionId` combine into the `sessionKey` header field. Setting them to match the values given to `LogController` is what lets a streamed record be traced back to the data on disk.
+`SubjectId` and `SessionId` combine into the `experimentKey` header field. Setting them to match the values given to `LogController` is what lets a streamed record be traced back to the data on disk.
 
 ---
 

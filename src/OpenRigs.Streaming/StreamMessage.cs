@@ -14,10 +14,10 @@ namespace OpenRigs.Streaming
         public string RigId { get; set; }
 
         /// <summary>
-        /// Gets or sets the session key, matching the logging session directory.
+        /// Gets or sets the experiment key, matching the logging experiment directory.
         /// </summary>
-        [JsonProperty("sessionKey")]
-        public string SessionKey { get; set; }
+        [JsonProperty("experimentKey")]
+        public string ExperimentKey { get; set; }
 
         /// <summary>
         /// Gets or sets the logical stream name.

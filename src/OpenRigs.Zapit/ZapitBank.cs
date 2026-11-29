@@ -9,7 +9,7 @@ using Newtonsoft.Json.Linq;
 namespace OpenRigs.Zapit
 {
     /// <summary>
-    /// A bank open_rigs.zapit built for one session (<c>Settings_ZapitBank_&lt;DateTime&gt;.json</c> and its <c>.bin</c>, index
+    /// A bank open_rigs.zapit built for one experiment (<c>Settings_ZapitBank_&lt;DateTime&gt;.json</c> and its <c>.bin</c>, index
     /// version 2): every scan and laser cycle and ramp tail a task can draw, so a trial is only selected and concatenated
     /// here, as open_rigs.zapit's <c>bank.assemble</c> does it. Everything is read through the index's offsets and lengths; a
     /// .bin that does not match the index's hash, or a trial that would not end with the laser at its off level

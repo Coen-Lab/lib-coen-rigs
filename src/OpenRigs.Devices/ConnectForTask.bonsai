@@ -50,7 +50,7 @@
         <Name>Optogenetics</Name>
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
-        <Property Name="Selector" DisplayName="OptogeneticsSwitch" Description="The task's bool that turns this Zapit on, a member of TaskConfig: TaskParameters.Optogenetics.Enabled by default; another, such as TaskParameters.Optogenetics.ZapitMatlab, in a workflow that chooses between Zapits per session." />
+        <Property Name="Selector" DisplayName="OptogeneticsSwitch" Description="The task's bool that turns this Zapit on, a member of TaskConfig: TaskParameters.Optogenetics.Enabled by default; another, such as TaskParameters.Optogenetics.ZapitMatlab, in a workflow that chooses between Zapits per experiment." />
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
         <Property Name="Name" DisplayName="OptogeneticsSubjectName" Description="The AsyncSubject the switch is published as, the condition of Zapit's logs in ExpectedFiles: Optogenetics by default; another in a workflow that also includes ConnectForTaskZapitDaq, which publishes Optogenetics itself." />

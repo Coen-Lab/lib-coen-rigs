@@ -19,9 +19,9 @@ namespace OpenRigs.Streaming
     public class StreamPayload<T>
     {
         /// <summary>
-        /// Gets or sets the session the message belongs to. It changes when a new session starts.
+        /// Gets or sets the experiment the message belongs to. It changes when a new experiment starts.
         /// </summary>
-        public string SessionKey { get; set; }
+        public string ExperimentKey { get; set; }
 
         /// <summary>
         /// Gets or sets the per-stream message index. A gap indicates dropped messages.
@@ -36,7 +36,7 @@ namespace OpenRigs.Streaming
 
     /// <summary>
     /// Represents an operator that deserializes the payload of each received message into the
-    /// specified type, keeping only the session key and message index. Messages whose header
+    /// specified type, keeping only the experiment key and message index. Messages whose header
     /// could not be parsed are dropped.
     /// </summary>
     /// <remarks>
@@ -88,7 +88,7 @@ namespace OpenRigs.Streaming
         {
             return source.Where(message => message.Valid).Select(message => new StreamPayload<T>
             {
-                SessionKey = message.Header.SessionKey,
+                ExperimentKey = message.Header.ExperimentKey,
                 Index = message.Header.Index,
                 Value = JsonConvert.DeserializeObject<T>(message.Text)
             });

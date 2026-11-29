@@ -104,11 +104,11 @@ namespace OpenRigs.Logging.Tests
                 Path.ChangeExtension(logFiles.Metadata, null),
                 $"Expected the video and metadata logs to share a folder and base name.{result.Describe()}");
 
-            var segments = AssertSessionFolders(logFiles.Video, result);
+            var segments = AssertExperimentFolders(logFiles.Video, result);
             Assert.AreEqual(
                 2,
                 segments.Length,
-                $"Expected the logs to sit one folder below the session folder, but found " +
+                $"Expected the logs to sit one folder below the experiment folder, but found " +
                 $"'{string.Join(Path.DirectorySeparatorChar.ToString(), segments)}'.{result.Describe()}");
 
             Assert.AreEqual(
