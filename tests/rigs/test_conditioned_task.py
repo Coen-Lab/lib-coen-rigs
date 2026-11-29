@@ -21,7 +21,7 @@ class Opto(Optogenetics):
 
 
 class Params(TaskParameters, ct.ConditionedTask):
-    SESSION_FIELDS = {**ct.COMMON_SESSION_FIELDS, "taskType": "fixed"}
+    EXPERIMENT_FIELDS = {**ct.COMMON_EXPERIMENT_FIELDS, "taskType": "fixed"}
     RULES = ({"if": ct.if_({"contrasts": {"items": {"const": 0}}}), "unused": ["azimuthsDeg"], "message": "no grating"},)
     TRIAL_TYPES = ({"trialType": "visual", "if": ct.if_({"contrasts": ct.ABOVE_0})}, {"trialType": "neutral"})
     REQUIRED_CONDITIONS = ({"if": ct.if_({"taskType": {"const": "go"}}), "some": ct.if_({"contrasts": {"contains": {"const": 1}}}), "message": "go needs contrast 1"},)
@@ -69,8 +69,8 @@ def test_a_condition_no_trial_type_matches_is_refused_naming_it():
 
 
 @pytest.mark.parametrize("condition, message", [
-    ({"set": {"taskType": "x"}}, "a session field (x-session-fields: taskType fixed)"),
-    ({"set": {"rngSeed": 1}}, "a session field (x-session-fields: rngSeed"),
+    ({"set": {"taskType": "x"}}, "an experiment field (x-experiment-fields: taskType fixed)"),
+    ({"set": {"rngSeed": 1}}, "an experiment field (x-experiment-fields: rngSeed"),
     ({"set": {"nope": 1}}, "which is not a task field"),
     ({"set": {"optogenetics.laserOnProbability": 1}}, "with optogenetics off"),
     ({"pairs": [["contrasts"]]}, "each pairs group needs two paths or more"),
@@ -129,8 +129,8 @@ def test_block_order_problems():
 
 
 def test_schema_extra_and_task_schema_cs():
-    extra = ct.schema_extra(Params.SESSION_FIELDS, Params.RULES, Params.TRIAL_TYPES)
-    assert extra["x-session-fields"][:3] == ["rngSeed", "curriculum", "trialConditions"] and extra["x-max-combinations"] == 1024
+    extra = ct.schema_extra(Params.EXPERIMENT_FIELDS, Params.RULES, Params.TRIAL_TYPES)
+    assert extra["x-experiment-fields"][:3] == ["rngSeed", "curriculum", "trialConditions"] and extra["x-max-combinations"] == 1024
     text = ct.task_schema_cs(["rngSeed"], ["a", "b"], Params.TRIAL_TYPES)
     assert 'ListFields = { "a", "b" }' in text
     assert 'TrialTypes = @"[{""trialType"":""visual"",""if"":{""properties"":{""contrasts"":{""contains"":{""exclusiveMinimum"":0}}},""required"":[""contrasts""]}},{""trialType"":""neutral""}]";' in text
