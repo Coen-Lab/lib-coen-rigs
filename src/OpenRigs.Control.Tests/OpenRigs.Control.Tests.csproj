@@ -12,4 +12,9 @@
     <ProjectReference Include="..\OpenRigs.Control\OpenRigs.Control.csproj" />
   </ItemGroup>
 
+  <!-- The fault cases run a message loop as Bonsai's player with a layout does. -->
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
 </Project>

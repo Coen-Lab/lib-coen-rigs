@@ -23,13 +23,13 @@ namespace OpenRigs.Control.Tests
         const string Endpoint = "tcp://127.0.0.1:5641";
         static int failed;
 
-        static void Check(string what, bool ok, string why)
+        internal static void Check(string what, bool ok, string why)
         {
             Console.WriteLine((ok ? "  ok    " : "  FAIL  ") + what + (ok ? "" : " - " + why));
             if (!ok) failed++;
         }
 
-        static JObject Ask(RequestSocket socket, object request)
+        internal static JObject Ask(RequestSocket socket, object request)
         {
             socket.SendFrame(JObject.FromObject(request).ToString(Newtonsoft.Json.Formatting.None));
             string reply;
@@ -51,7 +51,7 @@ namespace OpenRigs.Control.Tests
             catch (Exception error) { return error; }
         }
 
-        static ControlServer Server(string endpoint = Endpoint)
+        internal static ControlServer Server(string endpoint = Endpoint)
         {
             return new ControlServer
             {
@@ -69,8 +69,13 @@ namespace OpenRigs.Control.Tests
             };
         }
 
-        static int Main()
+        static int Main(string[] args)
         {
+            // A fault case's own process (Faults): --fault <case> --port <port> --mode <layout|plain|editor> [--no-editor]
+            var fault = Array.IndexOf(args, "--fault");
+            if (fault >= 0)
+                return Faults.Child(args[fault + 1], int.Parse(args[Array.IndexOf(args, "--port") + 1]), args[Array.IndexOf(args, "--mode") + 1]);
+
             Console.WriteLine("Parameters before Go:");
             var events = new System.Collections.Generic.List<ControlEvent>();
             Exception ended = null;
@@ -216,6 +221,50 @@ namespace OpenRigs.Control.Tests
                     done.WaitOne(5000);
                 }
                 slow.Dispose();
+            }
+
+            Console.WriteLine("While work downstream of Go runs:");
+            {
+                const string busyEndpoint = "tcp://127.0.0.1:5648";
+                var release = new ManualResetEventSlim(false);
+                var busyStopped = new ManualResetEventSlim(false);
+                Exception busyEnded = null;
+                var busy = Server(busyEndpoint).Generate().Subscribe(e => { if (e.Kind == ControlEventKind.Go) release.Wait(10000); }, e => { busyEnded = e; busyStopped.Set(); });
+                using (var socket = new RequestSocket(">" + busyEndpoint))
+                {
+                    var state = ControlState.Current;
+                    state.SetPhase(ExperimentPhase.Ready);
+                    Check("Go is answered", Ok(Ask(socket, new { cmd = "go" })), "refused");
+                    var watch = Stopwatch.StartNew();
+                    var status = Ask(socket, new { cmd = "status" });
+                    Check("status is answered while Go's work runs, not after it", Ok(status) && watch.ElapsedMilliseconds < 1000, status + " after " + watch.ElapsedMilliseconds + " ms");
+                    Check("... and so is the stop", Ok(Ask(socket, new { cmd = "stop", why = "first", by = "Jo Bloggs" })), "refused");
+                    Check("... and a second stop, which changes nothing", Ok(Ask(socket, new { cmd = "stop", why = "second", by = "Ann Other" })) && state.StopReason == "first" && state.StoppedBy?.Name == "Jo Bloggs", state.StopReason + " / " + state.StoppedBy);
+                    var stopping = Ask(socket, new { cmd = "status" });
+                    Check("status says Stopping while the workflow ends", (string)stopping["phase"] == "Stopping", stopping.ToString());
+                    Check("the stop comes after Go's work, in order", busyEnded == null, "ended while Go's work ran");
+                    release.Set();
+                    busyStopped.Wait(5000);
+                    Check("... then ends the sequence", busyEnded is ExperimentStoppedException, busyEnded == null ? "no error" : busyEnded.GetType().Name);
+                }
+                busy.Dispose();
+            }
+
+            Console.WriteLine("Reports during the teardown:");
+            {
+                var frames = new System.Reactive.Subjects.Subject<int>();
+                Exception reportError = null;
+                var server = Server("tcp://127.0.0.1:5649").Generate().Subscribe(_ => { }, _ => { });
+                using (new ReportMetric { Name = "frame" }.Process(frames).Subscribe(_ => { }, e => reportError = e))
+                {
+                    frames.OnNext(1);
+                    server.Dispose();
+                    // A camera frame's metric after ControlServer was disposed, the rest of the teardown still going.
+                    frames.OnNext(2);
+                    Check("a report after its workflow's ControlServer ended goes nowhere, raising no second error into the teardown", reportError == null, reportError?.Message);
+                }
+                var none = Catch(() => new ReportMetric { Name = "frame" }.Process(Observable.Return(3)).Wait());
+                Check("... while one subscribed with no ControlServer running still names what is missing", none is InvalidOperationException && none.Message.Contains("needs a running ControlServer"), none?.Message ?? "no error");
             }
 
             Console.WriteLine("Go with no SessionId:");
@@ -375,6 +424,8 @@ namespace OpenRigs.Control.Tests
                 Check("after a stop, disposal adds no second hold that could outlast the grace", EndAfterStop.LastHold == onStop, "a second hold");
                 Check("the holds end by themselves", onStop != null && onStop.Join(2000) && onDispose.Join(2000), "still running");
             }
+
+            Faults.Checks();
 
             Console.WriteLine("Two servers on one port:");
             {

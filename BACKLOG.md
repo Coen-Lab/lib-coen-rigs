@@ -9,6 +9,8 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 ## Audit 28 Nov 2026, Zapit-Bonsai and live view (not recommended)
 
+- Tightening Go's laser limit to the laser rounded up to whole cycles (decision-making's TrialDraw adds a whole scan cycle through ZapitDaqTrial.FreeAfterLaserSeconds, up to one cycle more than a trial plays): not done, as the limit errs safe and C# is the one rule; app-rig-control matches it, held by the shared Data\zapit-laser-limit-vectors.json (ZapitLaserLimitVectorTests), so a change here changes that file in both repos.
+
 - Catching device errors in IgnoreCompletion (or swallowing them): not done, as a failed camera or board must stop the session with its message, and in Bonsai the device's own branch errors first anyway.
 - Replacing IgnoreCompletion with stock operators, or moving it into LiveViewPlan generation or the sink side: not done, as Bonsai.Reactive has no Never source and one node per template at the source is the minimum.
 - Gating IgnoreCompletion to Camera-Zapit only, or wrapping Report, LoggedRows and StreamController: not done, as wrapping every device is the general rule and those sources never complete.
@@ -54,6 +56,20 @@ Changes considered and not made, with the reason, so they are not proposed again
 - A Devices release for a description-only schema edit: kept, as the generated code must match the schema, so every rig takes the new Devices.
 - Moving app main's lib pin on its own: not done, as `sample_from_clicks` needs `second_ap_mm`, so the pin moves only with the rig app's Zapit branch merge.
 - Checking `local_packages` against the csproj versions in this repo's Python tests: not done, as the lab's release scripts check it on every shipping path.
+
+## Audit 28 Nov 2026 evening, ending headless Bonsai (not recommended)
+
+- Raising the teardown watchdog's 10 s or 60 s: not done, as the rig's stop to exit measured at most 4.7 s on a rig's runs (20 to 28 Nov) and 60 s is over twice ffmpeg's 26 s and the manifest's 25 s closes; only its message now says "slow or held up".
+- Exiting with the intended code (TerminateProcess) when the watchdog's 3 s kill fires: not done, as Process.Kill's -1 only says the end was cut short, and the reason is already on stderr.
+- Moving ZapitDaq's `Live.Remove` after Dispose's zeroing: not done, as a Dispose held on the session's gate is held by a command in an NI call, which the exit's zeroing could not get past either.
+- Looser runner match for the watchdog (any `WorkflowRunner`): not done, as a false begin ends a healthy experiment and a missed one only delays the end.
+
+## Re-audit 28 Nov 2026 night, ending headless Bonsai (not recommended)
+
+- Sending a subscriber's exception to the workflow after Rx's `SafeObserver` has detached it: not done, as the detached observer forwards nothing; `ControlServer` now says so and its watchdog ends headless Bonsai after 10 s.
+- Watching every live `ControlServer` in a process rather than the latest (two at once, on different ports): not done, as the latest one's watch, or its 60 s after a teardown done, already ends a process whose earlier server is held up, and one watch per live server would change which watch ends Bonsai, risking a healthy run ended.
+- Bounding ZapitDaq's NI calls at exit with threads of their own: not done, as an NI call that never returns cannot be zeroed past, and the 3 s kill must stay; a device call that returns after the exit's 1 s gate wait now zeroes the lines again itself.
+- The 60 s message's wording ("held up by a thread that never ended", also printed for a slow close): not changed in this pass.
 
 ## Sample registration margin, 26 Nov 2026 (open)
 

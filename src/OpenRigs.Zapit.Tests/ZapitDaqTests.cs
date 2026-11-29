@@ -798,6 +798,140 @@ namespace OpenRigs.Zapit.Tests
             AssertZeros(device.Twin.OnDemandWrites.Last());
         }
 
+        // A teardown held up never disposes the session, and ControlServer's watchdog ends Bonsai: at its exit, a grid run's
+        // Point (the laser on) and a session armed with a trial are zeroed, though a thread held up holds the device gate.
+        [TestMethod]
+        public void BonsaiExitingZeroesASessionNeverDisposed()
+        {
+            using var pointing = new Harness();
+            pointing.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 });
+            pointing.Next(ZapitDaqEventKind.Pointed);
+            using var armed = new Harness();
+            armed.Send(Load(Unpack()));
+            armed.Next(ZapitDaqEventKind.BankLoaded);
+            armed.Send(Arm(1, 1, true, 2.0, 0.05));
+            armed.Next(ZapitDaqEventKind.Armed);
+            Assert.IsTrue(armed.Device.HasClockedTask);
+            var gate = typeof(ZapitDaq).GetNestedType("Session", System.Reflection.BindingFlags.NonPublic)
+                .GetField("deviceGate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var sessions = (System.Collections.IEnumerable)typeof(ZapitDaq).GetField("Live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
+            var held = sessions.Cast<object>().Select(s => gate.GetValue(s)).ToList();
+            var holding = new ManualResetEventSlim();
+            var release = new ManualResetEventSlim();
+            var holder = new Thread(() =>
+            {
+                foreach (var g in held) Monitor.Enter(g);
+                holding.Set();
+                release.Wait(10000);
+                foreach (var g in held) Monitor.Exit(g);
+            }) { IsBackground = true };
+            holder.Start();
+            Assert.IsTrue(holding.Wait(5000));
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            ZapitDaq.ZeroUndisposed();
+            release.Set();
+            // .NET Framework gives every process-exit handler 2 s together: the two held gates are waited on 1 s in all, not 1 s each.
+            Assert.IsTrue(watch.Elapsed.TotalSeconds < 1.6, $"the exit waited {watch.Elapsed.TotalSeconds:0.0} s on the held device gates");
+            AssertZeros(pointing.Device.OnDemandWrites.Last());
+            AssertZeros(armed.Device.OnDemandWrites.Last());
+            Assert.IsFalse(armed.Device.HasClockedTask, "the armed trial's task was left");
+        }
+
+        // ControlServer's watchdog and EndAfterStop (OpenRigs.Control) end Bonsai with Environment.Exit, after which the
+        // process-exit handlers share 2 s: they first run the AppDomain's "OpenRigs.BeforeExit" Action, with no such limit,
+        // which zeroes every session not disposed.
+        [TestMethod]
+        public void TheWatchdogsZeroASessionNeverDisposedBeforeTheyEndBonsai()
+        {
+            using var h = new Harness();
+            h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 });
+            h.Next(ZapitDaqEventKind.Pointed);
+            var beforeExit = AppDomain.CurrentDomain.GetData("OpenRigs.BeforeExit") as Action;
+            Assert.IsNotNull(beforeExit, "ZapitDaq put nothing in the AppDomain's OpenRigs.BeforeExit slot");
+            beforeExit();
+            AssertZeros(h.Device.OnDemandWrites.Last());
+        }
+
+        // A Point already past Handle's disposed check, waiting for the device gate as Bonsai exits, wrote its volts after
+        // ZeroAtExit's zeros (the audit of 28 Nov 2026): it looks again under the device gate, and writes nothing.
+        [TestMethod]
+        public void APointInFlightAtExitIsNotWrittenAfterTheZeros()
+        {
+            using var h = new Harness();
+            h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 0.1, GalvoYVolts = 0.1, LaserVolts = 0 });
+            h.Next(ZapitDaqEventKind.Pointed);
+            var gateField = typeof(ZapitDaq).GetNestedType("Session", System.Reflection.BindingFlags.NonPublic)
+                .GetField("deviceGate", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var live = (System.Collections.IEnumerable)typeof(ZapitDaq).GetField("Live", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static).GetValue(null);
+            var g = live.Cast<object>().Select(s => gateField.GetValue(s)).Single();
+            var holding = new ManualResetEventSlim();
+            var release = new ManualResetEventSlim();
+            // A thread in a device call (a held-up teardown's, or a slow NI write), holding the device gate.
+            var holder = new Thread(() => { Monitor.Enter(g); holding.Set(); release.Wait(10000); Monitor.Exit(g); }) { IsBackground = true };
+            holder.Start();
+            Assert.IsTrue(holding.Wait(5000));
+            // The camera thread's next grid point, sent before the exit: past the disposed check, it waits for the device gate.
+            var pointer = new Thread(() => h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 })) { IsBackground = true };
+            pointer.Start();
+            Thread.Sleep(300);
+            ZapitDaq.ZeroUndisposed();   // as at the process's exit, the gate held past its wait
+            AssertZeros(h.Device.OnDemandWrites.Last());
+            release.Set();
+            Assert.IsTrue(pointer.Join(5000));
+            AssertZeros(h.Device.OnDemandWrites.Last());
+            Assert.IsNull(h.Error, h.Error?.Message);
+            h.NothingNext();
+        }
+
+        // The twin whose write with the laser on takes until Release, as an on-demand write on a slow USB card: it lands then.
+        sealed class SlowLaserWrite : IZapitDevice
+        {
+            public readonly SimulatedZapitDevice Twin;
+            public readonly ManualResetEventSlim Writing = new ManualResetEventSlim(), Release = new ManualResetEventSlim();
+            public SlowLaserWrite(SimulatedZapitDevice twin) => Twin = twin;
+            public void WriteOnDemand(double[] volts)
+            {
+                if (volts[2] > 0)
+                {
+                    Writing.Set();
+                    Release.Wait(10000);
+                }
+                Twin.WriteOnDemand(volts);
+            }
+            public void ArmFinite(double[,] samples, double sampleRate, string triggerTerminal) => Twin.ArmFinite(samples, sampleRate, triggerTerminal);
+            public void CreateFinite(long samples, double sampleRate, string triggerTerminal) => Twin.CreateFinite(samples, sampleRate, triggerTerminal);
+            public void Write(double[,] samples) => Twin.Write(samples);
+            public void StartClocked() => Twin.StartClocked();
+            public long SamplesGenerated => Twin.SamplesGenerated;
+            public long OnboardSamples => Twin.OnboardSamples;
+            public bool HasClockedTask => Twin.HasClockedTask;
+            public bool IsDone => Twin.IsDone;
+            public void StopClocked() => Twin.StopClocked();
+            public double[] Staircase(double[,] samples, double sampleRate) => Twin.Staircase(samples, sampleRate);
+            public void Dispose() => Twin.Dispose();
+        }
+
+        // ZeroAtExit waits 1 s for the device gate, then zeroes without it: a Point whose device call was already inside the
+        // gate and lands after that (a slow card) put its volts back on the lines after the zeros (re-audit RA-L2, 28 Nov
+        // 2026). Its thread zeroes them again as it leaves the gate.
+        [TestMethod]
+        public void APointWhoseWriteLandsAfterTheExitsZerosIsZeroedAgain()
+        {
+            SlowLaserWrite slow = null;
+            using var h = new Harness(wrap: twin => slow = new SlowLaserWrite(twin));
+            var pointer = new Thread(() => h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 })) { IsBackground = true };
+            pointer.Start();
+            Assert.IsTrue(slow.Writing.Wait(5000), "the Point never reached its write");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            ZapitDaq.ZeroUndisposed();   // the gate held past the exit's 1 s by the Point's own write
+            Assert.IsTrue(watch.Elapsed.TotalSeconds < 1.6, $"the exit waited {watch.Elapsed.TotalSeconds:0.0} s");
+            AssertZeros(h.Device.OnDemandWrites.Last());
+            slow.Release.Set();
+            Assert.IsTrue(pointer.Join(5000));
+            CollectionAssert.Contains(h.Device.OnDemandWrites.Select(v => v[2]).ToList(), 0.5, "the slow write never landed (the test shows nothing)");
+            AssertZeros(h.Device.OnDemandWrites.Last());
+        }
+
         [TestMethod]
         public void ABankIsRefusedUnlessEveryHashMatches()
         {
@@ -817,7 +951,40 @@ namespace OpenRigs.Zapit.Tests
             bytes[100] ^= 1;
             File.WriteAllBytes(bin, bytes);
             using var h = new Harness();
-            StringAssert.Contains(h.ErrorMessage(Load(path)), "Settings_ZapitBank_T.bin does not match the hash in Settings_ZapitBank_T.json");
+            StringAssert.Contains(h.Refusal(Load(path)), "Settings_ZapitBank_T.bin does not match the hash in Settings_ZapitBank_T.json");
+        }
+
+        // B2, 28 Nov 2026: a bank at 0.15 mW (below the laser curve's threshold on B2's laserMinMaxControlVolts [-0.04, 5])
+        // holds laser samples at -0.04 V; LoadBank stopped the workflow and the person saw only that the waveforms were not
+        // loaded. Any bank ZapitDaq will not take is Refused with why, the session running on, a good bank loading after it.
+        [TestMethod]
+        public void ABankZapitDaqWillNotTakeIsRefusedWithWhyAndTheSessionRunsOn()
+        {
+            var path = Unpack();
+            var index = JObject.Parse(File.ReadAllText(path));
+            var cycle = index["conditions"][0]["variants"][0]["laser_cycle"];
+            int scanRows = (int)index["scan_rows"], offset = (int)cycle["offset"];
+            var bin = Path.ChangeExtension(path, ".bin");
+            var raw = File.ReadAllBytes(bin);
+            BitConverter.GetBytes(-0.04f).CopyTo(raw, (scanRows * 3 + offset) * 4);
+            File.WriteAllBytes(bin, raw);
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                index["hashes"]["bin"] = string.Concat(sha.ComputeHash(raw).Select(b => b.ToString("x2")));
+            File.WriteAllText(path, index.ToString());
+
+            var empty = Unpack();
+            var emptyIndex = JObject.Parse(File.ReadAllText(empty));
+            emptyIndex["conditions"] = new JArray();
+            File.WriteAllText(empty, emptyIndex.ToString());
+
+            using var h = new Harness();
+            StringAssert.Contains(h.Refusal(Load(path)), "The Zapit bank's samples drive the laser from -0.0399");
+            StringAssert.Contains(h.Refusal(Load(empty)), "Settings_ZapitBank_T.json holds no conditions.");
+            StringAssert.Contains(h.Refusal(Load(Path.Combine(Path.GetDirectoryName(path), "not-there.json"))), "The Zapit bank does not read: ");
+            StringAssert.Contains(h.Refusal(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.LoadBank }), "LoadBank needs the bank's Path.");
+            h.Send(Load(Unpack()));
+            h.Next(ZapitDaqEventKind.BankLoaded);
+            Assert.IsNull(h.Error, h.Error?.Message);
         }
 
         [TestMethod]
@@ -826,7 +993,7 @@ namespace OpenRigs.Zapit.Tests
             using (var h = new Harness())
                 StringAssert.Contains(h.ErrorMessage(Arm(1, 1, true, 2.0, 0.05)), "no Zapit bank is loaded");
             using (var h = new Harness(sampleRate: 50000))
-                StringAssert.Contains(h.ErrorMessage(Load(Unpack())), "built for 100000 samples/s; the rig runs 50000");
+                StringAssert.Contains(h.Refusal(Load(Unpack())), "built for 100000 samples/s; the rig runs 50000");
             using (var h = new Harness())
             {
                 h.Send(Load(Unpack()));
@@ -917,7 +1084,7 @@ namespace OpenRigs.Zapit.Tests
             using (var h = new Harness(laserMaxVolts: 1))
                 StringAssert.Contains(h.ErrorMessage(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Staircase, LaserLevelsVolts = new[] { 0.0, 2 }, SamplesPerLevel = 10 }), "outside 0 to 1 V");
             using (var h = new Harness(laserMaxVolts: 0.01))
-                StringAssert.Contains(h.ErrorMessage(Load(Unpack())), "The Zapit bank's samples drive the laser from");
+                StringAssert.Contains(h.Refusal(Load(Unpack())), "The Zapit bank's samples drive the laser from");
             using (var h = new Harness(laserMaxVolts: 1))
             {
                 h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LaserVolts = 1 });

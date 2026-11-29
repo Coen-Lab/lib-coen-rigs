@@ -126,18 +126,12 @@ namespace OpenRigs.Control
                 var ended = ending.Wait(100);
                 // Kept once seen: the control server forgets its state as it is disposed.
                 control = ControlState.Current ?? control;
-                why = Why(control == null ? null : control.StopReason, ended, out code);
+                // A run that began to end on an error stays one, a stop after it changing nothing (EndedOnError).
+                why = Why(control == null || !control.EndedOnStop ? null : control.StopReason, ended, out code);
             }
             Thread.Sleep(grace);
-            Console.Error.WriteLine(Message(grace.TotalSeconds, why, code));
-            var kill = new Thread(() =>
-            {
-                Thread.Sleep(3000);
-                System.Diagnostics.Process.GetCurrentProcess().Kill();
-            });
-            kill.IsBackground = true;
-            kill.Start();
-            Environment.Exit(code);
+            // The kill first, then the message, then the NI lines zeroed, then the exit, as ControlServer's watchdog ends it.
+            TeardownWatchdog.End(Message(grace.TotalSeconds, why, code), code);
         }
     }
 }

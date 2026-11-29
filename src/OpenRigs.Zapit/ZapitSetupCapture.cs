@@ -111,7 +111,7 @@ namespace OpenRigs.Zapit
 
         /// <summary>The setup steps for the requests, as frames and ZapitDaq's events come. A bank request (its
         /// Settings_ZapitBank_&lt;DateTime&gt;.json) inside the pending folder becomes ZapitDaq's LoadBank (stage Loading);
-        /// one outside it is refused, and one ZapitDaq answers Refused (over the ceiling) is reported Refused with its reason. Laser
+        /// one outside it is refused, and one ZapitDaq answers Refused (a bank it will not take) is reported Refused with its reason. Laser
         /// volts get ZapitDaq's 1e-4 V float slack. An aim ("xVolts,yVolts,laserVolts", the agent's volts through the scanner fit and laser
         /// curve) points the galvos with the laser on until the next aim, LaserOff or setup step; it is refused at ceilingMw 0,
         /// above LaserMaxVolts or LaserCeilingVolts, outside +/-10 V or during a grid run or still; a grid's laserVolts is held
@@ -345,7 +345,7 @@ namespace OpenRigs.Zapit
                 if (loading && (e.Kind == ZapitDaqEventKind.BankLoaded || e.Kind == ZapitDaqEventKind.Refused))
                 {
                     loading = false;
-                    if (e.Kind == ZapitDaqEventKind.Refused) Refuse(e.Detail ?? "ZapitDaq refused the bank");   // over the ceiling: the session runs on
+                    if (e.Kind == ZapitDaqEventKind.Refused) Refuse(e.Detail ?? "ZapitDaq refused the bank");   // a bank it will not take: the session runs on
                     return;
                 }
                 if (aimSent && (e.Kind == ZapitDaqEventKind.Pointed || e.Kind == ZapitDaqEventKind.Refused))

@@ -96,9 +96,17 @@ namespace OpenRigs.Manifest.Tests
             return File.ReadAllText(Path.Combine(folder, ManifestWriter.FileName));
         }
 
+        // Apart from the machine's git config: a lab machine's global core.hooksPath runs a pre-commit hook that asks a person
+        // for the Lab PIN, so the test's commit waited on a window nobody had asked for. No global or system config, no hooks.
         static void RunGit(string folder, string arguments)
         {
-            var psi = new System.Diagnostics.ProcessStartInfo("git", arguments) { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            var noConfig = Path.Combine(folder, "..", "no-git-config");
+            if (!File.Exists(noConfig)) File.WriteAllText(noConfig, "");
+            var noHooks = Path.Combine(folder, "..", "no-git-hooks");
+            var psi = new System.Diagnostics.ProcessStartInfo("git", "-c core.hooksPath=\"" + noHooks + "\" " + arguments) { WorkingDirectory = folder, UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            psi.EnvironmentVariables["GIT_CONFIG_GLOBAL"] = noConfig;
+            psi.EnvironmentVariables["GIT_CONFIG_SYSTEM"] = noConfig;
+            psi.EnvironmentVariables["GIT_CONFIG_NOSYSTEM"] = "1";
             using (var p = System.Diagnostics.Process.Start(psi))
             {
                 p.StandardOutput.ReadToEnd();
