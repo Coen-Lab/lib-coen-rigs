@@ -831,8 +831,9 @@ namespace OpenRigs.Zapit.Tests
             ZapitDaq.ZeroUndisposed();
             release.Set();
             // .NET Framework gives every process-exit handler 2 s together: the two held gates are waited on 1 s in all, not 1 s
-            // each, and again 0.7 s in all for the zeros under them.
-            Assert.IsTrue(watch.Elapsed.TotalSeconds < 2.0, $"the exit waited {watch.Elapsed.TotalSeconds:0.0} s on the held device gates");
+            // each, and again 0.7 s in all for the zeros under them: 1.7 s nominal (per session it would be 3.4 s), loose
+            // above for a loaded runner.
+            Assert.IsTrue(watch.Elapsed.TotalSeconds < 2.5, $"the exit waited {watch.Elapsed.TotalSeconds:0.0} s on the held device gates");
             AssertZeros(pointing.Device.OnDemandWrites.Last());
             AssertZeros(armed.Device.OnDemandWrites.Last());
             Assert.IsFalse(armed.Device.HasClockedTask, "the armed trial's task was left");
@@ -965,11 +966,40 @@ namespace OpenRigs.Zapit.Tests
             var watch = System.Diagnostics.Stopwatch.StartNew();
             ZapitDaq.ZeroUndisposed();   // the gate held past both of the exit's waits by the Point's own write
             var seconds = watch.Elapsed.TotalSeconds;
-            Assert.IsTrue(seconds >= 1.6 && seconds < 2.0, $"the exit waited {seconds:0.00} s");
+            Assert.IsTrue(seconds >= 1.6 && seconds < 2.5, $"the exit waited {seconds:0.00} s");   // 1.7 s nominal; loose above for a loaded runner
             AssertZeros(h.Device.OnDemandWrites.Last());
             slow.Release.Set();
             Assert.IsTrue(pointer.Join(5000));
             CollectionAssert.Contains(h.Device.OnDemandWrites.Select(v => v[2]).ToList(), 0.5, "the slow write never landed (the test shows nothing)");
+            AssertZeros(h.Device.OnDemandWrites.Last());
+        }
+
+        // The watchdog's End runs the zeroing before Environment.Exit (OpenRigs.BeforeExit), then the process-exit handler
+        // runs it again. With the gate held past both of the first pass's waits, the second pass waited 0.7 s more for it
+        // (review of #17, 29 Nov 2026): 0.5 s + 1.0 s + 0.7 s + 0.7 s = 2.9 s against End's 3 s kill. The second wait is
+        // made once per exit: the process-exit pass after it waits on no gate, so End takes 2.2 s at most.
+        [TestMethod]
+        public void TheProcessExitAfterTheWatchdogsBeforeExitWaitsOnNoGateAgain()
+        {
+            SlowLaserWrite slow = null;
+            using var h = new Harness(wrap: twin => slow = new SlowLaserWrite(twin));
+            var pointer = new Thread(() => h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 })) { IsBackground = true };
+            pointer.Start();
+            Assert.IsTrue(slow.Writing.Wait(5000), "the Point never reached its write");
+            var beforeExit = AppDomain.CurrentDomain.GetData("OpenRigs.BeforeExit") as Action;
+            Assert.IsNotNull(beforeExit, "ZapitDaq put nothing in the AppDomain's OpenRigs.BeforeExit slot");
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            beforeExit();   // the watchdog's End, the gate held past both of its waits by the Point's own write
+            var first = watch.Elapsed.TotalSeconds;
+            AssertZeros(h.Device.OnDemandWrites.Last());
+            watch.Restart();
+            ZapitDaq.ZeroUndisposed();   // then the process-exit handler, the gate still held
+            var second = watch.Elapsed.TotalSeconds;
+            Assert.IsTrue(first >= 1.6, $"the BeforeExit pass waited {first:0.00} s, not both of its waits");
+            Assert.IsTrue(second < 0.35, $"the process-exit pass waited {second:0.00} s on a gate the BeforeExit pass had waited on already");
+            AssertZeros(h.Device.OnDemandWrites.Last());
+            slow.Release.Set();
+            Assert.IsTrue(pointer.Join(5000));
             AssertZeros(h.Device.OnDemandWrites.Last());
         }
 

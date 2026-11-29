@@ -68,7 +68,7 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 - Sending a subscriber's exception to the workflow after Rx's `SafeObserver` has detached it: not done, as the detached observer forwards nothing; `ControlServer` now says so and its watchdog ends headless Bonsai after 10 s.
 - Watching every live `ControlServer` in a process rather than the latest (two at once, on different ports): not done, as the latest one's watch, or its 60 s after a teardown done, already ends a process whose earlier server is held up, and one watch per live server would change which watch ends Bonsai, risking a healthy run ended.
-- Bounding ZapitDaq's NI calls at exit with threads of their own: not done, as an NI call that never returns cannot be zeroed past, and the 3 s kill must stay; a device call that returns after the exit's 1 s gate wait now zeroes the lines again itself, and the exit waits 0.7 s more for the gate and zeroes them again under it (independent audit of #17, 29 Nov 2026).
+- Bounding ZapitDaq's NI calls at exit with threads of their own: not done, as an NI call that never returns cannot be zeroed past, and the 3 s kill must stay; a device call that returns after the exit's 1 s gate wait now zeroes the lines again itself, and the exit waits 0.7 s more for the gate, once per exit (not again at the process's exit after the watchdog's BeforeExit), and zeroes them again under it (independent audit of #17, 29 Nov 2026).
 - The 60 s message's wording ("held up by a thread that never ended", also printed for a slow close): not changed in this pass.
 
 ## Independent audit 29 Nov 2026, #17 (known limit)

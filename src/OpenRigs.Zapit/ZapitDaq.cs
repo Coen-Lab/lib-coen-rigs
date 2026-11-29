@@ -138,8 +138,9 @@ namespace OpenRigs.Zapit
         /// those watchdogs before Environment.Exit (<see cref="BeforeExitSlot"/>), where no time limit applies, and again
         /// at the process's exit, where .NET Framework gives every handler 2 s together: so the device gates are waited on
         /// 1 s in all, not per session. A session zeroed without its gate (a device call held it past the wait) is zeroed
-        /// again under the gate, waited on <see cref="ExitRegateWait"/> more in all: the call inside it may still land its
-        /// volts after the first zeros, and the process may end before that call's own thread zeroes them again.</summary>
+        /// again under the gate, waited on <see cref="ExitRegateWait"/> more in all, once per exit: the call inside it may
+        /// still land its volts after the first zeros, and the process may end before that call's own thread zeroes them
+        /// again. After a watchdog's BeforeExit pass, the process-exit pass waits on no gate again.</summary>
         internal static void ZeroUndisposed()
         {
             Session[] sessions;
@@ -152,9 +153,13 @@ namespace OpenRigs.Zapit
 
         static readonly TimeSpan ExitGateWait = TimeSpan.FromSeconds(1);
 
-        // The second wait, for the gate of a session zeroed without it. With ExitGateWait, 1.7 s of waiting in all: under
-        // the 2 s .NET Framework gives the process-exit handlers together, and, after End's 0.5 s for its stderr line, under
-        // its 3 s kill. A gate never let go (an NI call that never returns) costs this and no more: the exit goes on.
+        // The second wait, for the gate of a session zeroed without it, made once per exit: with ExitGateWait, 1.7 s of
+        // waiting in all. At the process's exit alone that is under the 2 s .NET Framework gives its handlers together. On
+        // the watchdog's End path the BeforeExit pass makes both waits and the process-exit pass after it waits on none
+        // (ZeroAtExit skips a session already zeroed; ZeroAgainUnderGate only tries a gate still held, without waiting), so
+        // the worst case is End's 0.5 s for its stderr line + 1.0 s + 0.7 s = 2.2 s before Environment.Exit, and about
+        // nothing after it, under its 3 s kill. A gate never let go (an NI call that never returns) costs this and no
+        // more: the exit goes on.
         static readonly TimeSpan ExitRegateWait = TimeSpan.FromSeconds(0.7);
 
         /// <summary>The AppDomain data slot whose Action OpenRigs.Control's watchdogs (ControlServer's, EndAfterStop) run before
@@ -326,6 +331,7 @@ namespace OpenRigs.Zapit
             volatile bool disposed;
             volatile bool zeroedUngated;   // ZeroAtExit's wait for the device gate ran out: it zeroed without it
             bool zeroedAgain;   // under the device gate: ZeroAgainUnderGate zeroed the lines after that
+            volatile bool regateWaited;   // ZeroAgainUnderGate has waited for the device gate once: it waits no more
             ZapitBank? bank;
             Trial? trial;
             Feed? feed;   // under the device gate: the streamed trial the feeder tops up
@@ -384,11 +390,14 @@ namespace OpenRigs.Zapit
 
             // After ZeroAtExit zeroed without the device gate: waits for it again, for the wait given at most, and zeroes the
             // lines under it, so the device call that held it (its write landing after the first zeros) has ended before the
-            // process does. Once done it is not done again; a wait that runs out leaves it for the next exit path to try (the
-            // process-exit handler after a watchdog's BeforeExit).
+            // process does. Once done it is not done again. The wait is made once per exit: after a watchdog's BeforeExit pass
+            // whose wait ran out, the process-exit pass only tries the gate, without waiting, and zeroes under it if the call
+            // has ended meanwhile, so End's worst case stays 2.2 s, not 2.9 s, against its 3 s kill (ExitRegateWait).
             public void ZeroAgainUnderGate(TimeSpan wait)
             {
                 if (!zeroedUngated || zeroedAgain) return;
+                if (regateWaited) wait = TimeSpan.Zero;
+                regateWaited = true;
                 if (!System.Threading.Monitor.TryEnter(deviceGate, wait > TimeSpan.Zero ? wait : TimeSpan.Zero)) return;
                 try
                 {
