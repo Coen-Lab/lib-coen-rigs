@@ -2,7 +2,7 @@
 
 One node, `ExperimentManifest`, that writes `manifest.json` into each experiment folder: what ran, from which commit, with which settings and configuration, what it had to leave, how the run ended, and every file it left. A workflow drops it in once, after `LogController`; nothing has to be wired to it.
 
-The format is [`FORMAT.md`](FORMAT.md), version 5. This node writes it on a rig; the server's migration converter is its only other writer, for experiments recorded before it. The overnight copy and the server each write their own file beside it (`sync.json`, `ingest.json`). Every manifest names what wrote it (`writer`).
+The format is [`FORMAT.md`](FORMAT.md), version 6. This node writes it on a rig; the server's migration converter is its only other writer, for experiments recorded before it. The overnight copy and the server each write their own file beside it (`sync.json`, `ingest.json`). Every manifest names what wrote it (`writer`).
 
 ## What It Finds by Itself
 
@@ -52,4 +52,4 @@ Each write is `manifest.json.<pid>.tmp`, then a rename over the old one, so no r
 
 ## Tested
 
-`dotnet run --project src\OpenRigs.Manifest.Tests` runs the writer, the recorder and the editor's copy of the node against a temporary folder, with no hardware and no Bonsai editor: exit 0 when every check passes. It also builds each manifest in [`fixtures/manifest/v5/`](../../fixtures/manifest/v5/) from fixed inputs and compares it byte for byte with the file there; readers in other repositories test themselves on those files. `-- --write-fixtures` rewrites them after a deliberate change to the format.
+`dotnet run --project src\OpenRigs.Manifest.Tests` runs the writer, the recorder and the editor's copy of the node against a temporary folder, with no hardware and no Bonsai editor: exit 0 when every check passes. It also builds each manifest in [`fixtures/manifest/v6/`](../../fixtures/manifest/v6/) from fixed inputs and compares it byte for byte with the file there; readers in other repositories test themselves on those files. `-- --write-fixtures` rewrites them after a deliberate change to the format.

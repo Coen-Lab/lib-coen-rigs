@@ -31,12 +31,12 @@ namespace OpenRigs.Manifest
 
     /// <summary>
     /// The manifest's contents and its writes, with no Rx, so a test can drive it on a temp
-    /// folder. The format is FORMAT.md beside this file, version 5.
+    /// folder. The format is FORMAT.md beside this file, version 6.
     /// </summary>
     class ManifestWriter
     {
         public const string FileName = "manifest.json";
-        public const int Version = 5;
+        public const int Version = 6;
 
         /// <summary>The experiment folder's three records, one writer each: this file, the overnight copy's and the server's. None is a file of the experiment.</summary>
         public static readonly string[] RecordFiles = { FileName, "sync.json", "ingest.json" };
@@ -358,15 +358,15 @@ namespace OpenRigs.Manifest
             // A running write carries the stop too (a workflow killed before the stop's own write, which then is the last).
             var stopReason = (end.Outcome == RunEnd.Stopped || end.Outcome == RunEnd.Running) && control != null ? control.StopReason : null;
             var files = FilesSection(folder);
-            var doc = Document(DateTime.UtcNow, ingestScripts, WriterSection(), RigSection(), SessionSection(folder), start,
+            var doc = Document(DateTime.UtcNow, ingestScripts, WriterSection(), RigSection(), ExperimentSection(folder), start,
                 ControlSection(control, LaunchProperty(start.Launch, LaunchIdProperty)),
                 RunSection(end, final, started, ended, items, stopReason),
                 ExpectedSection(expected, files), expected.Notes.Concat(expected.ConditionNotes()).Concat(start.Notes.Cast<string>()), files);
             WriteAtomically(manifestPath, Json.Serialize(doc));
         }
 
-        /// <summary>The manifest from what one write knows, reading no clock, machine or disk, so a test builds the fixtures in fixtures\manifest\v5\ from their inputs.</summary>
-        public static JsonObject Document(DateTime created, IList<string> ingestScripts, JsonObject writer, JsonObject rig, JsonObject session, StartSnapshot start,
+        /// <summary>The manifest from what one write knows, reading no clock, machine or disk, so a test builds the fixtures in fixtures\manifest\v6\ from their inputs.</summary>
+        public static JsonObject Document(DateTime created, IList<string> ingestScripts, JsonObject writer, JsonObject rig, JsonObject experiment, StartSnapshot start,
             JsonObject control, JsonObject run, List<object> expected, IEnumerable<string> notes, List<object> files)
         {
             var doc = new JsonObject();
@@ -375,7 +375,7 @@ namespace OpenRigs.Manifest
             doc.Add("ingest_scripts", (ingestScripts ?? new string[0]).Cast<object>().ToList());
             doc.Add("writer", writer);
             doc.Add("rig", rig);
-            doc.Add("session", session);
+            doc.Add("experiment", experiment);
             doc.Add("source", start.Source);
             doc.Add("launch", start.Launch);
             doc.Add("control", control);
@@ -474,10 +474,10 @@ namespace OpenRigs.Manifest
             return !string.IsNullOrEmpty(id) && !IdRefused.IsMatch(id) && !id.EndsWith(".", StringComparison.Ordinal) && !id.EndsWith(" ", StringComparison.Ordinal);
         }
 
-        /// <summary>The session an experiment folder's name states. A folder not named as LogController names one states no subject, ID or start.</summary>
-        public static JsonObject SessionSection(string experimentFolder)
+        /// <summary>The experiment an experiment folder's name states: its subject, session ID and start. A folder not named as LogController names one states no subject, ID or start.</summary>
+        public static JsonObject ExperimentSection(string experimentFolder)
         {
-            var session = new JsonObject();
+            var experiment = new JsonObject();
             var parts = (experimentFolder ?? string.Empty).TrimEnd('\\', '/').Split('\\', '/');
             var parent = parts.Length > 1 ? parts[parts.Length - 2] : string.Empty;
             var subject = parent.StartsWith("sub-", StringComparison.Ordinal) ? parent.Substring(4) : null;
@@ -487,11 +487,11 @@ namespace OpenRigs.Manifest
             var named = IdValid(subject) && m.Success && IdValid(m.Groups["id"].Value)
                 && DateTimeOffset.TryParseExact(token.Length > 19 ? token.Substring(0, 22) + ":" + token.Substring(23) : token + "+00:00",
                     "yyyy-MM-dd'T'HH-mm-sszzz", CultureInfo.InvariantCulture, DateTimeStyles.None, out dt);
-            session.Add("subject", named ? subject : null);
-            session.Add("id", named ? m.Groups["id"].Value : null);
-            session.Add("started", named ? Iso(dt.UtcDateTime) : null);
-            session.Add("folder", experimentFolder);
-            return session;
+            experiment.Add("subject", named ? subject : null);
+            experiment.Add("id", named ? m.Groups["id"].Value : null);
+            experiment.Add("started", named ? Iso(dt.UtcDateTime) : null);
+            experiment.Add("folder", experimentFolder);
+            return experiment;
         }
 
         /// <summary>The package that wrote the manifest and its version, so a reader knows which of the format's rules it followed: the package's version, its build suffix (+commit) left out.</summary>

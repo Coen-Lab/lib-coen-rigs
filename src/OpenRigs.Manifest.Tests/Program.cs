@@ -216,7 +216,7 @@ namespace OpenRigs.Manifest.Tests
             }
         }
 
-        // The records' contract (claude-tools docs\architecture\records.md): fixtures\manifest\v5\*.json are what this
+        // The records' contract (claude-tools docs\architecture\records.md): fixtures\manifest\v6\*.json are what this
         // writer produces from these inputs, byte for byte. --write-fixtures writes them; otherwise each is compared.
         static void Fixtures(bool write)
         {
@@ -244,7 +244,7 @@ namespace OpenRigs.Manifest.Tests
             };
             var launchId = ManifestWriter.LaunchProperty(start.Launch, ManifestWriter.LaunchIdProperty);
             var tom = new KeyValuePair<string, string>("AnaB", "Ana B");
-            var session = ManifestWriter.SessionSection(@"D:\Data\sub-AM006\ses-004B1_2026-11-12T10-15-02");
+            var experiment = ManifestWriter.ExperimentSection(@"D:\Data\sub-AM006\ses-004B1_2026-11-12T10-15-02");
             var plan = new ExpectedPlan();
             plan.Entries.Add(new ExpectedEntry { Path = "BehaviorBoard-Main/", Why = "rig.yml behaviorBoard: main:, published as BehaviorBoard-Main" });
             plan.Entries.Add(new ExpectedEntry { Path = "Settings/Settings_Experiment_", Why = "listed in ExpectedFiles" });
@@ -269,27 +269,27 @@ namespace OpenRigs.Manifest.Tests
 
             var records = new Dictionary<string, JsonObject>();
             var runningFiles = new List<object> { device };
-            records["running"] = ManifestWriter.Document(Utc("2026-11-12T10:15:03Z"), new[] { "example-task" }, writer, rig, session, start,
+            records["running"] = ManifestWriter.Document(Utc("2026-11-12T10:15:03Z"), new[] { "example-task" }, writer, rig, experiment, start,
                 ManifestWriter.ControlSection(launchId, "AM006", "004B1", null, tom, null, null),
                 ManifestWriter.RunSection(new RunEnd(RunEnd.Running, null), false, Utc("2026-11-12T10:15:03Z"), null, null, null),
                 ManifestWriter.ExpectedSection(plan, runningFiles), none, runningFiles);
             var files = allFiles(true);
-            records["completed"] = ManifestWriter.Document(Utc("2026-11-12T10:45:04Z"), new[] { "example-task" }, writer, rig, session, start,
+            records["completed"] = ManifestWriter.Document(Utc("2026-11-12T10:45:04Z"), new[] { "example-task" }, writer, rig, experiment, start,
                 ManifestWriter.ControlSection(launchId, "AM006", "004B1", go, tom, tom, null),
                 ManifestWriter.RunSection(new RunEnd(RunEnd.Completed, null), true, started, Utc("2026-11-12T10:45:03Z"), 88100, null),
                 ManifestWriter.ExpectedSection(plan, files), none, files);
             var laserFiles = allFiles(true);
             laserFiles.Add(ManifestWriter.FileEntry("Settings/Settings_Laser_2026-11-12T10-15-40.json", 640, Utc("2026-11-12T10:15:40Z"), true));
-            records["optogenetics"] = ManifestWriter.Document(Utc("2026-11-12T10:45:04Z"), new[] { "example-task", "example-extra" }, writer, rig, session, start,
+            records["optogenetics"] = ManifestWriter.Document(Utc("2026-11-12T10:45:04Z"), new[] { "example-task", "example-extra" }, writer, rig, experiment, start,
                 ManifestWriter.ControlSection(launchId, "AM006", "004B1", go, tom, tom, null),
                 ManifestWriter.RunSection(new RunEnd(RunEnd.Completed, null), true, started, Utc("2026-11-12T10:45:03Z"), 88100, null),
                 ManifestWriter.ExpectedSection(laserOn, laserFiles), none, laserFiles);
-            records["ended-early"] = ManifestWriter.Document(Utc("2026-11-12T10:45:04Z"), new[] { "example-task" }, writer, rig, session, start,
+            records["ended-early"] = ManifestWriter.Document(Utc("2026-11-12T10:45:04Z"), new[] { "example-task" }, writer, rig, experiment, start,
                 ManifestWriter.ControlSection(launchId, "AM006", "004B1", go, tom, tom, null),
                 ManifestWriter.RunSection(new RunEnd(RunEnd.EndedEarly, RunEnd.EndedEarlyError), true, started, Utc("2026-11-12T10:20:00Z"), 12950, null),
                 ManifestWriter.ExpectedSection(withCamera, files), new[] { "Camera-Overhead left no file" }, files);
             var openFiles = allFiles(false);
-            records["stopped-not-final"] = ManifestWriter.Document(Utc("2026-11-12T10:31:10Z"), new[] { "example-task" }, writer, rig, session, start,
+            records["stopped-not-final"] = ManifestWriter.Document(Utc("2026-11-12T10:31:10Z"), new[] { "example-task" }, writer, rig, experiment, start,
                 ManifestWriter.ControlSection(launchId, "AM006", "004B1", go, tom, tom, new KeyValuePair<string, string>("", "someone at CONTROL-PC (no Lab PIN)")),
                 ManifestWriter.RunSection(new RunEnd(RunEnd.Stopped, null), false, started, Utc("2026-11-12T10:31:10Z"), null, "Stop from the window"),
                 ManifestWriter.ExpectedSection(plan, openFiles), none, openFiles);
@@ -300,7 +300,7 @@ namespace OpenRigs.Manifest.Tests
                 ConfigFiles = new List<object> { Object("path", rigYml, "missing", true, "why", "Could not find file '" + rigYml + "'.") },
             };
             records["no-controller"] = ManifestWriter.Document(Utc("2026-11-12T10:45:04Z"), none, writer, rig,
-                ManifestWriter.SessionSection(@"D:\Data\sub-test\ses-XXXXX_2026-11-12T10-15-02"), bare,
+                ManifestWriter.ExperimentSection(@"D:\Data\sub-test\ses-XXXXX_2026-11-12T10-15-02"), bare,
                 ManifestWriter.ControlSection(null, ManifestWriter.LaunchProperty(bare.Launch, ManifestWriter.LaunchIdProperty)),
                 ManifestWriter.RunSection(new RunEnd(RunEnd.Completed, null), true, started, Utc("2026-11-12T10:45:03Z"), 88100, null),
                 ManifestWriter.ExpectedSection(plan, files), new[] { "Config file not found at Start: " + rigYml + ".", ManifestWriter.NoControllerNote }, files);
@@ -317,13 +317,13 @@ namespace OpenRigs.Manifest.Tests
             var completed = Json.Serialize(records["completed"]);
             var topKeys = string.Join(",", records["completed"].Select(p => p.Key));
             var fileKeys = string.Join(",", ((JsonObject)((List<object>)records["completed"].First(p => p.Key == "files").Value)[0]).Select(p => p.Key));
-            Check("version 5 has no status, completed or ingest, and a file no sha256 or expected", Field(completed, "version") == "5"
-                && topKeys == "version,created,ingest_scripts,writer,rig,session,source,launch,control,config_files,spout_positions,trial_columns,stream_columns,run,expected,notes,files"
+            Check("version 6 has experiment, not session, no status, completed or ingest, and a file no sha256 or expected", Field(completed, "version") == "6"
+                && topKeys == "version,created,ingest_scripts,writer,rig,experiment,source,launch,control,config_files,spout_positions,trial_columns,stream_columns,run,expected,notes,files"
                 && fileKeys == "path,size,mtime,closed", topKeys + " | " + fileKeys);
             Check("control.launch_id is the LaunchId the controller passed", Field(completed, "control.launch_id") == "rig-AM006-004B1-20261112T101500Z", Field(completed, "control.launch_id"));
             Check("... and null when none was passed", ManifestWriter.ControlSection(null, "a", "b", null, null, null, null).First(p => p.Key == "launch_id").Value == null, "not null");
             Check("no ingest scripts is [], not null or left out", Json.Serialize(records["no-controller"]).Contains("\"ingest_scripts\": []"), "not []");
-            Check("ingest scripts are an array of names, in the order given", Json.Serialize(ManifestWriter.Document(Utc("2026-11-12T10:45:04Z"), new[] { "example-task", "example-extra" }, writer, rig, session, start,
+            Check("ingest scripts are an array of names, in the order given", Json.Serialize(ManifestWriter.Document(Utc("2026-11-12T10:45:04Z"), new[] { "example-task", "example-extra" }, writer, rig, experiment, start,
                 ManifestWriter.ControlSection(launchId, "AM006", "004B1", go, tom, tom, null), ManifestWriter.RunSection(new RunEnd(RunEnd.Completed, null), true, started, Utc("2026-11-12T10:45:03Z"), 88100, null),
                 ManifestWriter.ExpectedSection(plan, files), none, files)).Contains("\"ingest_scripts\": [\n    \"example-task\",\n    \"example-extra\"\n  ]"), "other");
             IngestScripts();
@@ -363,7 +363,7 @@ namespace OpenRigs.Manifest.Tests
                 if (!offset) Check(value(name, "folder") + " with +00-00 is what the format makes", made == value(name, "folder") + "+00-00", made);
                 foreach (var folder in new[] { value(name, "folder"), made })
                 {
-                    var read = Json.Serialize(ManifestWriter.SessionSection(@"C:\Data\" + folder.Replace('/', '\\')));
+                    var read = Json.Serialize(ManifestWriter.ExperimentSection(@"C:\Data\" + folder.Replace('/', '\\')));
                     Check("... " + folder + " reads back to its subject, session and start", Field(read, "subject") == value(name, "subject") && Field(read, "id") == value(name, "session") && Field(read, "started") == value(name, "started"), read);
                 }
             }
@@ -378,7 +378,7 @@ namespace OpenRigs.Manifest.Tests
             foreach (var name in notNames)
             {
                 var folder = name.StartsWith("sub-", StringComparison.Ordinal) ? @"C:\Data\" + name : @"C:\Data\sub-AM006\" + name;
-                var read = Json.Serialize(ManifestWriter.SessionSection(folder));
+                var read = Json.Serialize(ManifestWriter.ExperimentSection(folder));
                 Check(name + " is not an experiment folder's name", Field(read, "id") == "null" && Field(read, "subject") == "null" && Field(read, "started") == "null", read);
             }
         }
@@ -394,7 +394,7 @@ namespace OpenRigs.Manifest.Tests
                 Console.WriteLine("How the run ended, with no run input:");
                 var finishedThenStopped = RunExperiment(root, "a", Controller(), c => { c.SetPhase(ExperimentPhase.Finished); Stop(c, "run finished"); });
                 Check("a run that finished, then was stopped by the controller, is completed", Field(finishedThenStopped, "run.outcome") == "completed", Field(finishedThenStopped, "run.outcome"));
-                Check("... in a folder named ses-<Session>_<DateTime>, its session read from the name", Field(finishedThenStopped, "session.id") == "a" && Field(finishedThenStopped, "session.subject") == "TC002" && Field(finishedThenStopped, "session.started") == "2026-10-30T19:57:12Z", Field(finishedThenStopped, "session.id") + " " + Field(finishedThenStopped, "session.started"));
+                Check("... in a folder named ses-<Session>_<DateTime>, its session read from the name", Field(finishedThenStopped, "experiment.id") == "a" && Field(finishedThenStopped, "experiment.subject") == "TC002" && Field(finishedThenStopped, "experiment.started") == "2026-10-30T19:57:12Z", Field(finishedThenStopped, "experiment.id") + " " + Field(finishedThenStopped, "experiment.started"));
                 Check("... with no stop reason", Field(finishedThenStopped, "run.stop_reason") == "null", Field(finishedThenStopped, "run.stop_reason"));
                 var finished = RunExperiment(root, "b", Controller(), c => c.SetPhase(ExperimentPhase.Finished));
                 Check("a run that finished is completed", Field(finished, "run.outcome") == "completed", Field(finished, "run.outcome"));
@@ -536,7 +536,7 @@ namespace OpenRigs.Manifest.Tests
                     path.OnNext(folder);
                     var text = File.ReadAllText(Path.Combine(folder, ManifestWriter.FileName));
                     Check("... and is written completed, with its items, when the folder appears", Field(text, "run.outcome") == "completed" && Field(text, "run.items") == "2", Field(text, "run.outcome") + " " + Field(text, "run.items"));
-                    Check("... and its session is read from the folder's name", Field(text, "session.id") == "f" && Field(text, "session.started") == "2026-10-30T19:57:12Z", Field(text, "session.id") + " " + Field(text, "session.started"));
+                    Check("... and its session is read from the folder's name", Field(text, "experiment.id") == "f" && Field(text, "experiment.started") == "2026-10-30T19:57:12Z", Field(text, "experiment.id") + " " + Field(text, "experiment.started"));
                     Check("... and the node completes", completed, "no OnCompleted");
                     // A run that fails before the folder exists: nothing to record, and the error goes
                     // on at once, so the workflow does not stand at Ready with a dead run.
@@ -658,7 +658,7 @@ namespace OpenRigs.Manifest.Tests
                     path.OnNext(folder);
                     var manifest = Path.Combine(folder, ManifestWriter.FileName);
                     var off = File.ReadAllText(manifest);
-                    Check("a condition's subject false at the first write: the entry is not required", off.Contains("\"condition\": \"Optogenetics\",") && off.Contains("\"required\": false,") && Field(off, "version") == "5", off.Length.ToString());
+                    Check("a condition's subject false at the first write: the entry is not required", off.Contains("\"condition\": \"Optogenetics\",") && off.Contains("\"required\": false,") && Field(off, "version") == "6", off.Length.ToString());
                     optogenetics.OnNext(true);
                     Finished(subscription);
                     var on = File.ReadAllText(manifest);
