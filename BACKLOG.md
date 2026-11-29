@@ -9,7 +9,7 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 ## Audit 28 Nov 2026, Zapit-Bonsai and live view (not recommended)
 
-- Tightening Go's laser limit to the laser rounded up to whole cycles (decision-making's TrialDraw adds a whole scan cycle through ZapitDaqTrial.FreeAfterLaserSeconds, up to one cycle more than a trial plays): not done, as the limit errs safe and C# is the one rule; app-rig-control matches it, held by the shared Data\zapit-laser-limit-vectors.json (ZapitLaserLimitVectorTests), so a change here changes that file in both repos.
+- Tightening Go's laser limit to the laser rounded up to whole cycles (decision-making's TrialDraw adds a whole scan cycle through ZapitDaqTrial.FreeAfterLaserSeconds, up to one cycle more than a trial plays): not done, as the limit errs safe and C# is the one rule; the rig app's Python matches it, held by the shared Data\zapit-laser-limit-vectors.json (ZapitLaserLimitVectorTests), so a change here changes that file in both repos.
 
 - Catching device errors in IgnoreCompletion (or swallowing them): not done, as a failed camera or board must stop the session with its message, and in Bonsai the device's own branch errors first anyway.
 - Replacing IgnoreCompletion with stock operators, or moving it into LiveViewPlan generation or the sink side: not done, as Bonsai.Reactive has no Never source and one node per template at the source is the minimum.
@@ -68,12 +68,12 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 - Sending a subscriber's exception to the workflow after Rx's `SafeObserver` has detached it: not done, as the detached observer forwards nothing; `ControlServer` now says so and its watchdog ends headless Bonsai after 10 s.
 - Watching every live `ControlServer` in a process rather than the latest (two at once, on different ports): not done, as the latest one's watch, or its 60 s after a teardown done, already ends a process whose earlier server is held up, and one watch per live server would change which watch ends Bonsai, risking a healthy run ended.
-- Bounding ZapitDaq's NI calls at exit with threads of their own: not done, as an NI call that never returns cannot be zeroed past, and the 3 s kill must stay; a device call that returns after the exit's 1 s gate wait now zeroes the lines again itself.
+- Bounding ZapitDaq's NI calls at exit with threads of their own: not done, as an NI call that never returns cannot be zeroed past, and the 3 s kill must stay; a device call that returns after the exit's 1 s gate wait now zeroes the lines again itself, and the exit waits 0.7 s more for the gate and zeroes them again under it (independent audit of #17, 29 Nov 2026).
 - The 60 s message's wording ("held up by a thread that never ended", also printed for a slow close): not changed in this pass.
 
 ## Independent audit 29 Nov 2026, #17 (known limit)
 
-- After Bonsai dies mid-trial the Zapit trigger line (DO3, with the masking light) stays high up to its rig.yml FixedPulse width (10 s on the domes; B2, 29 Nov 2026); the laser and galvo lines are zeroed within a second by the agent. Dropping it sooner needs the agent to clear DO3 over the Behavior board's port once Bonsai has exited (app-rig-control), or a per-trial pulse width written before each trigger in place of the fixed width.
+- After Bonsai dies mid-trial the Zapit trigger line (DO3, with the masking light) stays high up to its rig.yml FixedPulse width (10 s in B2's rig.yml, 29 Nov 2026); the laser and galvo lines are zeroed within a second by the agent. Dropping it sooner needs the agent to clear DO3 over the Behavior board's port once Bonsai has exited (in the rig app), or a per-trial pulse width written before each trigger in place of the fixed width.
 - `ZapitDaq.Open()`'s guard (a Point past Handle's check writes nothing after the exit's zeros) is held by `APointPastHandlesCheckWritesNothingAfterTheExitsZeros`; the older test of that name is now `APointInFlightPastTheExitsWaitLeavesTheLinesAtZero`, which holds the end state after `ZeroIfExiting`.
 - The shared laser-limit vectors grew from 205 to 261 (sample rates other than 100 kHz, per-condition laserToStimulus and response windows, a lead of 0 or below, a weight-0 laser over its own limit, every tail 0 at 50 kHz): Python and C# agreed on every one.
 

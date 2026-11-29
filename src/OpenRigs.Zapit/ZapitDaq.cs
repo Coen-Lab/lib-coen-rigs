@@ -137,16 +137,25 @@ namespace OpenRigs.Zapit
         /// the process, so the galvos and the laser would stay where the last Point (a grid run's) or trial put them. Run by
         /// those watchdogs before Environment.Exit (<see cref="BeforeExitSlot"/>), where no time limit applies, and again
         /// at the process's exit, where .NET Framework gives every handler 2 s together: so the device gates are waited on
-        /// 1 s in all, not per session.</summary>
+        /// 1 s in all, not per session. A session zeroed without its gate (a device call held it past the wait) is zeroed
+        /// again under the gate, waited on <see cref="ExitRegateWait"/> more in all: the call inside it may still land its
+        /// volts after the first zeros, and the process may end before that call's own thread zeroes them again.</summary>
         internal static void ZeroUndisposed()
         {
             Session[] sessions;
             lock (Live) sessions = Live.ToArray();
             var waited = Stopwatch.StartNew();
             foreach (var session in sessions) session.ZeroAtExit(ExitGateWait - waited.Elapsed);
+            waited.Restart();
+            foreach (var session in sessions) session.ZeroAgainUnderGate(ExitRegateWait - waited.Elapsed);
         }
 
         static readonly TimeSpan ExitGateWait = TimeSpan.FromSeconds(1);
+
+        // The second wait, for the gate of a session zeroed without it. With ExitGateWait, 1.7 s of waiting in all: under
+        // the 2 s .NET Framework gives the process-exit handlers together, and, after End's 0.5 s for its stderr line, under
+        // its 3 s kill. A gate never let go (an NI call that never returns) costs this and no more: the exit goes on.
+        static readonly TimeSpan ExitRegateWait = TimeSpan.FromSeconds(0.7);
 
         /// <summary>The AppDomain data slot whose Action OpenRigs.Control's watchdogs (ControlServer's, EndAfterStop) run before
         /// they end Bonsai with Environment.Exit (TeardownWatchdog.BeforeExitSlot there): ZeroUndisposed is added to it.</summary>
@@ -316,6 +325,7 @@ namespace OpenRigs.Zapit
             readonly ManualResetEventSlim feeding = new ManualResetEventSlim(false);
             volatile bool disposed;
             volatile bool zeroedUngated;   // ZeroAtExit's wait for the device gate ran out: it zeroed without it
+            bool zeroedAgain;   // under the device gate: ZeroAgainUnderGate zeroed the lines after that
             ZapitBank? bank;
             Trial? trial;
             Feed? feed;   // under the device gate: the streamed trial the feeder tops up
@@ -352,7 +362,8 @@ namespace OpenRigs.Zapit
             // The device gate is waited on for what is left of the exit's wait at most, as a thread held up holding it would
             // hold the exit up too; the lines are zeroed either way. The monitor and the feeder stop at disposed, and a command
             // already past Handle's check looks again under the device gate (Open), so nothing is written after the zeros. A
-            // device call already inside the gate when the wait ran out zeroes the lines again as it leaves (ZeroIfExiting).
+            // device call already inside the gate when the wait ran out zeroes the lines again as it leaves (ZeroIfExiting),
+            // and the exit zeroes them again under the gate once it is let go (ZeroAgainUnderGate).
             public void ZeroAtExit(TimeSpan wait)
             {
                 if (disposed) return;
@@ -369,6 +380,24 @@ namespace OpenRigs.Zapit
                 {
                     if (entered) System.Threading.Monitor.Exit(deviceGate);
                 }
+            }
+
+            // After ZeroAtExit zeroed without the device gate: waits for it again, for the wait given at most, and zeroes the
+            // lines under it, so the device call that held it (its write landing after the first zeros) has ended before the
+            // process does. Once done it is not done again; a wait that runs out leaves it for the next exit path to try (the
+            // process-exit handler after a watchdog's BeforeExit).
+            public void ZeroAgainUnderGate(TimeSpan wait)
+            {
+                if (!zeroedUngated || zeroedAgain) return;
+                if (!System.Threading.Monitor.TryEnter(deviceGate, wait > TimeSpan.Zero ? wait : TimeSpan.Zero)) return;
+                try
+                {
+                    if (zeroedAgain) return;
+                    try { device.StopClocked(); } catch (Exception) { }
+                    try { device.WriteOnDemand(Zeros); } catch (Exception) { }
+                    zeroedAgain = true;
+                }
+                finally { System.Threading.Monitor.Exit(deviceGate); }
             }
 
             public void Handle(ZapitDaqCommand command)
@@ -410,8 +439,9 @@ namespace OpenRigs.Zapit
             // Under the device gate, as a command's or the feeder's device calls end (finally): ZeroAtExit waits for the device
             // gate only so long (ExitGateWait, shared by every session), then zeroes without it, so a device call already
             // inside the gate then (a cold DAQmx task's creation, a Point's write on a slow USB card) could put its volts back
-            // on the lines after the zeros. Its thread zeroes them again here as it leaves, the process still exiting. Only
-            // if Bonsai's kill comes first, or NI never returns, is nothing written: then nothing can be.
+            // on the lines after the zeros. Its thread zeroes them again here as it leaves, and the exit, waiting for the
+            // gate again (ZeroAgainUnderGate), zeroes them once more before the process ends. Only if the call outlasts that
+            // wait too, or NI never returns, can its volts outlive the exit: then nothing can be written.
             void ZeroIfExiting()
             {
                 if (!zeroedUngated) return;

@@ -830,8 +830,9 @@ namespace OpenRigs.Zapit.Tests
             var watch = System.Diagnostics.Stopwatch.StartNew();
             ZapitDaq.ZeroUndisposed();
             release.Set();
-            // .NET Framework gives every process-exit handler 2 s together: the two held gates are waited on 1 s in all, not 1 s each.
-            Assert.IsTrue(watch.Elapsed.TotalSeconds < 1.6, $"the exit waited {watch.Elapsed.TotalSeconds:0.0} s on the held device gates");
+            // .NET Framework gives every process-exit handler 2 s together: the two held gates are waited on 1 s in all, not 1 s
+            // each, and again 0.7 s in all for the zeros under them.
+            Assert.IsTrue(watch.Elapsed.TotalSeconds < 2.0, $"the exit waited {watch.Elapsed.TotalSeconds:0.0} s on the held device gates");
             AssertZeros(pointing.Device.OnDemandWrites.Last());
             AssertZeros(armed.Device.OnDemandWrites.Last());
             Assert.IsFalse(armed.Device.HasClockedTask, "the armed trial's task was left");
@@ -951,7 +952,8 @@ namespace OpenRigs.Zapit.Tests
 
         // ZeroAtExit waits 1 s for the device gate, then zeroes without it: a Point whose device call was already inside the
         // gate and lands after that (a slow card) put its volts back on the lines after the zeros (re-audit RA-L2, 28 Nov
-        // 2026). Its thread zeroes them again as it leaves the gate.
+        // 2026). Its thread zeroes them again as it leaves the gate. The write here lands past both of the exit's waits (1 s,
+        // then 0.7 s for the zeros under the gate), as an NI call that never returns would: the exit goes on after them.
         [TestMethod]
         public void APointWhoseWriteLandsAfterTheExitsZerosIsZeroedAgain()
         {
@@ -961,10 +963,66 @@ namespace OpenRigs.Zapit.Tests
             pointer.Start();
             Assert.IsTrue(slow.Writing.Wait(5000), "the Point never reached its write");
             var watch = System.Diagnostics.Stopwatch.StartNew();
-            ZapitDaq.ZeroUndisposed();   // the gate held past the exit's 1 s by the Point's own write
-            Assert.IsTrue(watch.Elapsed.TotalSeconds < 1.6, $"the exit waited {watch.Elapsed.TotalSeconds:0.0} s");
+            ZapitDaq.ZeroUndisposed();   // the gate held past both of the exit's waits by the Point's own write
+            var seconds = watch.Elapsed.TotalSeconds;
+            Assert.IsTrue(seconds >= 1.6 && seconds < 2.0, $"the exit waited {seconds:0.00} s");
             AssertZeros(h.Device.OnDemandWrites.Last());
             slow.Release.Set();
+            Assert.IsTrue(pointer.Join(5000));
+            CollectionAssert.Contains(h.Device.OnDemandWrites.Select(v => v[2]).ToList(), 0.5, "the slow write never landed (the test shows nothing)");
+            AssertZeros(h.Device.OnDemandWrites.Last());
+        }
+
+        // The twin whose write with the laser on takes until Release and then lands, and which takes no call that starts once
+        // the process has ended (Ended): an NI call in flight finishes in the driver, a thread's next call never runs.
+        sealed class SlowLaserWriteThenExit : IZapitDevice
+        {
+            public readonly SimulatedZapitDevice Twin;
+            public readonly ManualResetEventSlim Writing = new ManualResetEventSlim(), Release = new ManualResetEventSlim();
+            public volatile bool Ended;
+            public SlowLaserWriteThenExit(SimulatedZapitDevice twin) => Twin = twin;
+            public void WriteOnDemand(double[] volts)
+            {
+                if (Ended) return;
+                if (volts[2] > 0)
+                {
+                    Writing.Set();
+                    Release.Wait(10000);
+                }
+                Twin.WriteOnDemand(volts);
+            }
+            public void ArmFinite(double[,] samples, double sampleRate, string triggerTerminal) => Twin.ArmFinite(samples, sampleRate, triggerTerminal);
+            public void CreateFinite(long samples, double sampleRate, string triggerTerminal) => Twin.CreateFinite(samples, sampleRate, triggerTerminal);
+            public void Write(double[,] samples) => Twin.Write(samples);
+            public void StartClocked() => Twin.StartClocked();
+            public long SamplesGenerated => Twin.SamplesGenerated;
+            public long OnboardSamples => Twin.OnboardSamples;
+            public bool HasClockedTask => Twin.HasClockedTask;
+            public bool IsDone => Twin.IsDone;
+            public void StopClocked() { if (!Ended) Twin.StopClocked(); }
+            public double[] Staircase(double[,] samples, double sampleRate) => Twin.Staircase(samples, sampleRate);
+            public void Dispose() { if (!Ended) Twin.Dispose(); }
+        }
+
+        // The same slow Point's write lands 1.3 s into the exit, past the 1 s gate wait (independent audit of #17, 29 Nov
+        // 2026): had the exit returned at its ungated zeros, Environment.Exit could end the process before the Point's thread
+        // zeroed the lines again, the laser left on. The exit waits for the gate again (0.7 s more at most) and zeroes under
+        // it, so the lines are at 0 V when it returns, whatever runs after.
+        [TestMethod]
+        public void AnExitWaitsForTheGateAgainAfterZeroingWithoutIt()
+        {
+            SlowLaserWriteThenExit slow = null;
+            using var h = new Harness(wrap: twin => slow = new SlowLaserWriteThenExit(twin));
+            var pointer = new Thread(() => h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 })) { IsBackground = true };
+            pointer.Start();
+            Assert.IsTrue(slow.Writing.Wait(5000), "the Point never reached its write");
+            var releaser = new Thread(() => { Thread.Sleep(1300); slow.Release.Set(); }) { IsBackground = true };
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            releaser.Start();
+            ZapitDaq.ZeroUndisposed();
+            slow.Ended = true;   // Environment.Exit: nothing the Point's thread calls after this reaches the lines
+            Assert.IsTrue(watch.Elapsed.TotalSeconds < 2.0, $"the exit waited {watch.Elapsed.TotalSeconds:0.0} s");
+            Assert.IsTrue(releaser.Join(5000));
             Assert.IsTrue(pointer.Join(5000));
             CollectionAssert.Contains(h.Device.OnDemandWrites.Select(v => v[2]).ToList(), 0.5, "the slow write never landed (the test shows nothing)");
             AssertZeros(h.Device.OnDemandWrites.Last());

@@ -240,8 +240,11 @@ namespace OpenRigs.Control
             // it its outermost declaring type, must be one of Runners. A false begin would end a healthy experiment; a
             // missed one only delays the end (the watchdog still starts when the teardown reaches ControlServer, or after
             // AfterSeconds), so nothing looser than the type Bonsai ships is matched. Bonsai 2.9.0 and 2.9.1 (the lab's
-            // workflow repos) have Bonsai.Editor.WorkflowRunner in Bonsai.Editor.dll and no other runner type. Bonsai
-            // reaches it through Rx's delegates, which the JIT does not inline.
+            // workflow repos) have Bonsai.Editor.WorkflowRunner in Bonsai.Editor.dll and no other runner type. Any frame is
+            // matched, not the writer's caller alone: RunLayout's error lambda only calls Console.Error.WriteLine(Object),
+            // and the x64 JIT tail-calls it, leaving no frame of its own (2.9.0's, 29 Nov 2026). So in the player with a
+            // layout only an error raised on the main thread, under RunLayout, is seen, and code on that thread writing an
+            // exception object is taken for the error (src/OpenRigs.Control/README.md says both).
             static readonly string[] Runners = { "Bonsai.Editor.WorkflowRunner" };
 
             static bool FromRunner()

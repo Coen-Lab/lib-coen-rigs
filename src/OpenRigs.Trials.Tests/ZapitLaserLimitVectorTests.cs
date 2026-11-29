@@ -10,7 +10,7 @@ namespace OpenRigs.Trials.Tests
 {
     /// <summary>
     /// Zapit-Bonsai's laser-duration limit at Go, one rule in two languages: Data\zapit-laser-limit-vectors.json, the same bytes
-    /// as app-rig-control's tests\fixtures\zapit-laser-limit-vectors.json, whose test holds the rig app's Python to it. Each
+    /// as the rig app's tests\fixtures\zapit-laser-limit-vectors.json, whose test holds the rig app's Python to it. Each
     /// vector's verdict and limit are decision-making's TrialDraw.LaserProblems (most from its own run on the parity audit's
     /// cases, 28 Nov 2026): every combination's laserDurationSeconds within its own trial end + itiMinSeconds, and the longest
     /// weighted one within the shortest lead + trial end plus the shortest interval less the lead, each less
