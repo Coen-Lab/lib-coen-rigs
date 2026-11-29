@@ -162,3 +162,34 @@ def test_a_record_without_a_residual_is_strict_json():
     assert scanner_fit_hash(sc.mapping_from_record(record)) == record["scanner_fit_hash"]
     empty = sc.Accuracy(0, 4, np.array([]), {}, calib.CalibrationMap(np.empty((0, 2)), np.empty(0), np.empty((0, 2))))
     assert json.loads(json.dumps(empty.to_dict(), allow_nan=False))["mean_um"] is None
+
+
+def _both(frame, background, min_peak=0.0):
+    return tuple(calib.detect_beam(frame, background, 500, 31, min_peak, sc.SPOT_SMOOTH_PX, use_window=window)
+                 for window in (True, False))
+
+
+def _same(a, b):
+    (hit_a, why_a), (hit_b, why_b) = a, b
+    assert why_a == why_b and (hit_a is None) == (hit_b is None)
+    if hit_a is not None:
+        assert np.array_equal(hit_a[0], hit_b[0]) and hit_a[1] == hit_b[1] and np.array_equal(hit_a[2], hit_b[2])
+
+
+def test_the_window_around_the_spot_finds_exactly_what_the_whole_frame_does(plan, run):
+    """detect_beam smooths only a window around the brightest pixel when that provably decides it (speed, 29 Nov
+    2026): every fixture frame, a spot at each edge and corner, a second spot and a dim one agree to the bit."""
+    frames, off = run
+    background, floor = sc._background(off)  # pyright: ignore[reportPrivateUsage]
+    for frame in frames.values():
+        _same(*_both(frame, background, floor))
+    h, w = 700, 900
+    base = np.full((h, w), 20.0)
+    noise = RNG.normal(0, 1.0, base.shape)
+    for px in ((14, 350), (9, 350), (450, 5), (885, 690), (3, 3), (450, 20), (60, 680), (450, 350)):
+        frame = np.clip(base + spot(base.shape, px) + noise, 0, 255).astype(np.uint8)
+        _same(*_both(frame, base))
+    two = np.clip(base + spot(base.shape, (300, 300)) + spot(base.shape, (600, 400), amp=190.0), 0, 255)
+    _same(*_both(two.astype(np.uint8), base))
+    dim = np.clip(base + spot(base.shape, (300, 300), amp=4.0) + noise, 0, 255).astype(np.uint8)
+    _same(*_both(dim, base, floor))

@@ -215,7 +215,8 @@ def save_frames(folder, points: dict[int, np.ndarray], backgrounds: list[np.ndar
 def _background(backgrounds):
     if not backgrounds:
         return None, 0.0
-    off = [np.asarray(b, dtype=np.float64) for b in backgrounds]
+    # float32 once here, not per frame: grey levels are exact in it, and detect_beam subtracts in float32.
+    off = [np.asarray(b, dtype=np.float32) for b in backgrounds]
     floor = FLICKER_FACTOR * calib.flicker_floor(off, SPOT_SMOOTH_PX) if len(off) > 1 else 0.0
     return np.max(off, axis=0), floor
 
@@ -229,10 +230,11 @@ def _detect(frames: dict[int, np.ndarray], targets_mm: np.ndarray, backgrounds, 
         frame = frames.get(i)
         why = MISS_FRAME
         if frame is not None:
-            hit, why = calib.detect_beam(np.asarray(frame, dtype=np.float64), background, s.area_threshold,
-                                         crop_half_px=crop, min_peak=min_peak, smooth_sigma=SPOT_SMOOTH_PX)
+            hit, why = calib.detect_beam(frame, background, s.area_threshold, crop_half_px=crop, min_peak=min_peak,
+                                         smooth_sigma=SPOT_SMOOTH_PX)
             if hit is not None:
                 centroid, area, crop_img = hit
+                crop_img = np.asarray(crop_img, dtype=np.float64)
                 actual = s.pixels_to_mm(centroid)[0]
                 if np.hypot(*(actual - target)) <= MAX_AIM_ERROR_MM:
                     found.append(calib.SpotMeasurement(np.asarray(target, float), actual, centroid, area, crop_img))
