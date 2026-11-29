@@ -358,13 +358,13 @@ namespace OpenRigs.Manifest.Tests
             foreach (var name in names)
             {
                 var started = DateTime.Parse(value(name, "started"), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal);
-                var made = string.Format(CultureInfo.InvariantCulture, format, "", value(name, "subject"), value(name, "experiment"), formatDate(started)).TrimStart('\\').Replace('\\', '/');
+                var made = string.Format(CultureInfo.InvariantCulture, format, "", value(name, "subject"), value(name, "session"), formatDate(started)).TrimStart('\\').Replace('\\', '/');
                 var offset = Regex.IsMatch(value(name, "folder"), @"[+-]\d{2}-\d{2}$");
                 if (!offset) Check(value(name, "folder") + " with +00-00 is what the format makes", made == value(name, "folder") + "+00-00", made);
                 foreach (var folder in new[] { value(name, "folder"), made })
                 {
                     var read = Json.Serialize(ManifestWriter.ExperimentSection(@"C:\Data\" + folder.Replace('/', '\\')));
-                    Check("... " + folder + " reads back to its subject, session and start", Field(read, "subject") == value(name, "subject") && Field(read, "id") == value(name, "experiment") && Field(read, "started") == value(name, "started"), read);
+                    Check("... " + folder + " reads back to its subject, session and start", Field(read, "subject") == value(name, "subject") && Field(read, "id") == value(name, "session") && Field(read, "started") == value(name, "started"), read);
                 }
             }
             var refused = entries("refused");
