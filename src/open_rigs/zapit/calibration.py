@@ -145,12 +145,13 @@ MISS_EDGE = "spot cut off by the image edge"
 
 
 def detect_beam(frame: np.ndarray, background: np.ndarray | None, area_threshold: int, crop_half_px: int = 20,
-                min_peak: float = 0.0, smooth_sigma: float = 0.0
+                min_peak: float = 0.0, smooth_sigma: float = 0.0, use_window: bool = True
                 ) -> tuple[tuple[np.ndarray, int, np.ndarray] | None, str | None]:
     """``find_beam_spot`` that also says why it found nothing: ``(found, None)`` or ``(None, MISS_...)``.
 
     ``smooth_sigma`` (pixels) smooths the background-subtracted frame first, so single noisy pixels cannot set
     the peak; ``min_peak`` refuses a spot no brighter than that above the background (the flicker floor).
+    ``use_window`` False smooths the whole frame even where ``_smoothed_window`` proves a window gives the same answer.
     """
     # float32: grey levels and their 2 px smoothing need no more, and the smoothing is a third quicker.
     f = np.asarray(frame, dtype=np.float32)
@@ -159,7 +160,12 @@ def detect_beam(frame: np.ndarray, background: np.ndarray | None, area_threshold
         frac = 0.9
     else:
         frac = 0.5
-    if smooth_sigma > 0:
+    h, w = f.shape
+    r0 = c0 = 0
+    window = _smoothed_window(f, smooth_sigma, frac) if smooth_sigma > 0 and use_window else None
+    if window is not None:
+        f, r0, c0 = window
+    elif smooth_sigma > 0:
         f = ndimage.gaussian_filter(f, smooth_sigma)
     peak = f.max()
     if peak <= 0:
@@ -176,8 +182,8 @@ def detect_beam(frame: np.ndarray, background: np.ndarray | None, area_threshold
     # A spot at the image edge is partly cut off, which pulls its centroid inward (by ~0.1 mm on the rig's
     # geometry): its tail must fit in the frame, a spot radius plus the smoothing on every side.
     rows, cols = np.nonzero(bw)
+    rows, cols = rows + r0, cols + c0
     margin = np.sqrt(area / np.pi) + 2 * smooth_sigma + 1
-    h, w = bw.shape
     if rows.min() < margin or cols.min() < margin or rows.max() > h - 1 - margin or cols.max() > w - 1 - margin:
         return None, MISS_EDGE
     row, col = rows.mean(), cols.mean()   # bw's centre of mass, from the pixels already found
@@ -185,6 +191,40 @@ def detect_beam(frame: np.ndarray, background: np.ndarray | None, area_threshold
     crop = np.asarray(frame)[max(0, r - crop_half_px):r + crop_half_px + 1,
                              max(0, c - crop_half_px):c + crop_half_px + 1]
     return (np.array([col, row]), area, crop), None
+
+
+WINDOW_HALF_PX = 64   # half the side of the window smoothed around the brightest pixel (the beam is ~10 px across)
+
+
+def _smoothed_window(f: np.ndarray, sigma: float, frac: float) -> tuple[np.ndarray, int, int] | None:
+    """The smoothed frame over a window around ``f``'s brightest pixel, and the window's corner (row, col), when that
+    window alone decides ``detect_beam``; None when it cannot be shown to, and the whole frame is smoothed.
+
+    The Gaussian is a weighted mean, so a smoothed pixel is never above the brightest raw pixel within the kernel's
+    reach of it. The window's values are exactly the whole frame's (the window is smoothed with that reach of frame
+    around it, and the frame's own edges reflect as before); every pixel outside it sees only raw pixels outside the
+    window less that reach. When those are all below the threshold (``frac`` of the window's peak, with room for
+    rounding), no pixel outside can be the peak or join the thresholded spot, so the answer is the whole frame's."""
+    reach = int(4.0 * sigma + 0.5)   # gaussian_filter's kernel radius (truncate=4.0)
+    h, w = f.shape
+    r, c = (int(i) for i in np.unravel_index(int(np.argmax(f)), f.shape))
+    # The window kept, then the frame smoothed with it: the kept window plus `reach` on every side, within the frame.
+    kr0, kr1 = max(0, r - WINDOW_HALF_PX), min(h, r + WINDOW_HALF_PX + 1)
+    kc0, kc1 = max(0, c - WINDOW_HALF_PX), min(w, c + WINDOW_HALF_PX + 1)
+    sr0, sr1, sc0, sc1 = max(0, kr0 - reach), min(h, kr1 + reach), max(0, kc0 - reach), min(w, kc1 + reach)
+    if (sr1 - sr0) * (sc1 - sc0) * 2 > h * w:
+        return None   # the window is most of the frame: no saving
+    kept = ndimage.gaussian_filter(f[sr0:sr1, sc0:sc1], sigma)[kr0 - sr0:kr1 - sr0, kc0 - sc0:kc1 - sc0]
+    peak = float(kept.max())
+    if peak <= 0:
+        return None
+    # The raw frame outside the kept window less `reach` (the only pixels a smoothed pixel outside it sees).
+    ir0, ir1, ic0, ic1 = kr0 + reach, kr1 - reach, kc0 + reach, kc1 - reach
+    outside = max((float(part.max()) for part in (f[:ir0], f[ir1:], f[ir0:ir1, :ic0], f[ir0:ir1, ic1:]) if part.size),
+                  default=-np.inf)
+    if outside * (1 + 1e-4) + 1e-6 >= peak * frac:
+        return None
+    return kept, kr0, kc0
 
 
 def find_beam_spot(frame: np.ndarray, background: np.ndarray | None, area_threshold: int,
@@ -203,6 +243,8 @@ def flicker_floor(frames: list[np.ndarray], smooth_sigma: float = 2.0, percentil
 
     The ``percentile`` of the per-pixel range, not its maximum (MATLAB Zapit's choice): one small glint that
     flickers fully would otherwise set a floor no beam reaches, while the per-pixel maximum background already
-    cancels that glint where it is."""
+    cancels that glint where it is. Frames all alike have none, found without smoothing them."""
+    if all(np.array_equal(frames[0], f) for f in frames[1:]):
+        return 0.0
     stack = np.stack([ndimage.gaussian_filter(np.asarray(f, dtype=np.float32), smooth_sigma) for f in frames])
     return float(np.percentile(stack.max(axis=0) - stack.min(axis=0), percentile))
