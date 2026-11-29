@@ -40,6 +40,32 @@ uv sync
 uv run pytest
 ```
 
+## What is upstream and what the lab added
+
+Where each project in `src/` came from, compared with open-rigs/open-rigs `main` (29 Nov 2026: the fork 827 commits ahead, upstream 14 the fork has not taken). "Candidate" marks a project with nothing lab-only in it that could be offered upstream; that is a judgement, not a plan.
+
+| Project | What it is | Origin | Upstream |
+|---|---|---|---|
+| `open_rigs` (Python) | Rig schemas, the rig model and generators | Upstream, patched; the lab added `rigs/` (rig.yml, `workflow_lint`, task checks), `scripts/`, `zapit/` (LGPL), `chunks.py`, `experiments.py`, `trial_log.py` | Patches in open-rigs/open-rigs#44, #45, #46 |
+| `OpenRigs.Core` | Common classes and types | Upstream, patched | Patches in open-rigs/open-rigs#45 |
+| `OpenRigs.Devices` | Hardware pieces, one include per device | Upstream, patched (most of the lab's device work) | Patches in open-rigs/open-rigs#43, #44, #45; its Zapit-MATLAB client is lab-only and goes when MATLAB Zapit retires |
+| `OpenRigs.Logging` | Data logging | Upstream, patched | Patches not yet offered |
+| `OpenRigs.Streaming` | Live telemetry over ZeroMQ | Upstream, patched | Patches not yet offered |
+| `OpenRigs.Video` | Camera logging | Upstream, patched | Patches not yet offered |
+| `OpenRigs.Vision` | Visual stimuli | Upstream, patched | Patches not yet offered |
+| `OpenRigs.Audio` | Speakers, mixer and equalised sounds | Added by the lab | Candidate, less the lab's penalty sound |
+| `OpenRigs.Control` | Ready state and commands from a controller (App Rig Control) | Added by the lab | Candidate |
+| `OpenRigs.HarpDevices` | Harp device checks and register records | Added by the lab | Candidate |
+| `OpenRigs.LiveView` | Streams each rig.yml device | Added by the lab | Candidate, with Streaming |
+| `OpenRigs.Manifest` | `manifest.json` in each experiment folder | Added by the lab | Candidate; its readers (sync, ingest) are the lab's |
+| `OpenRigs.Trials` | The trial loop every task runs | Added by the lab | Candidate |
+| `OpenRigs.Zapit` | Zapit on an NI DAQ | Added by the lab | Candidate |
+| `OpenRigs.Opto.ZapitBonsai` | The trial loop's adapter for Zapit-Bonsai | Added by the lab | Candidate, with Trials and Zapit |
+| `OpenRigs.Opto.ZapitMatlab` | The trial loop's adapter for MATLAB Zapit | Added by the lab | No: deleted when MATLAB Zapit retires |
+| `Shared` | C# source compiled into several packages (rig devices, Harp register maps) | Added by the lab | Goes with whichever package moves |
+
+This table may change as projects move upstream or out of the fork; refresh it from `git diff upstream/main origin/main -- src/<project>`.
+
 ## Licence
 
 `open_rigs.zapit` (`src/open_rigs/zapit/`, the `zapit` extra) is LGPL-2.1-only, upstream Zapit's terms; the rest is BSD-3-Clause. See `THIRD-PARTY-NOTICES.md`.
