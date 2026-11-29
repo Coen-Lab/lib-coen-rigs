@@ -4,7 +4,9 @@
 section (galvo X, galvo Y, LED, three columns interleaved) then a laser section (control volts, one column). The scan
 cycle is stored once per condition, the laser cycle and ramp tail per condition x power (laser on) with identical
 blocks stored once, so the bank stays small (a ramp tail is one column, shared by conditions alike in points, ramp
-and ephys). Laser and LED end at 0 V, the galvos hold their last position. ``assemble`` is the reference for the node.
+and ephys). The laser is off at the index's ``laser_off_volts`` (``safety.laser_off_volts``: its 0 mW volts, never above
+0 V; B2's -0.04 V) between pulses, in laser-off trials and at the end; a laser block all off is stored as null. The LED
+ends at 0 V, the galvos hold their last position. ``assemble`` is the reference for the node.
 
 No maths of its own: the cycle is ``waveforms.one_cycle``, the ramp is ``waveforms.finite_trial``, and the laser line
 is scaled as ``Zapit.trial_waveforms`` scales it. ``ceiling_mw`` additionally caps every power; at or above the
@@ -23,7 +25,7 @@ from numpy.typing import ArrayLike
 
 from open_rigs.zapit import source, waveforms as wf
 from open_rigs.zapit.laser import LaserCalibration
-from open_rigs.zapit.safety import laser_disabled, max_control_volts
+from open_rigs.zapit.safety import laser_disabled, laser_off_volts, max_control_volts
 from open_rigs.zapit.stim_config import StimConfig
 from open_rigs.zapit.transforms import Polynomial, ScannerMapping, rotate_and_scale
 
@@ -68,9 +70,10 @@ def sample_hash(ref_stereotaxic, ref_sample) -> str:
 
 
 
-def _scaled_cycle(cycle: np.ndarray, peak_mw: float, laser_on: bool, laser: LaserCalibration, ceiling_mw: float):
-    """The laser column in control volts, as ``Zapit.trial_waveforms`` does it, with the ceiling on top.
-    Returns the cycle, whether a limit applied, and the factor the average power was reduced by."""
+def _scaled_cycle(cycle: np.ndarray, peak_mw: float, laser_on: bool, laser: LaserCalibration, ceiling_mw: float,
+                  off: float = 0.0):
+    """The laser column in control volts above the off level ``off``, as ``Zapit.trial_waveforms`` does it, with the
+    ceiling on top. Returns the cycle, whether a limit applied, and the factor the average power was reduced by."""
     limit_mw = min(laser.max_mw, ceiling_mw)
     cycle = cycle.copy()
     if laser_disabled(ceiling_mw):
@@ -79,8 +82,8 @@ def _scaled_cycle(cycle: np.ndarray, peak_mw: float, laser_on: bool, laser: Lase
     capped = laser_on and peak_mw > limit_mw
     factor = min(1.0, limit_mw / peak_mw) if capped else 1.0
     peak = min(peak_mw, limit_mw)
-    cycle[:, 2] *= laser.mw_to_control(peak, warn=None) if laser_on else 0.0
-    max_cv = max_control_volts(laser, ceiling_mw)
+    cycle[:, 2] *= laser.mw_to_control(peak, warn=None) - off if laser_on else 0.0
+    max_cv = max_control_volts(laser, ceiling_mw) - off
     top = cycle[:, 2].max()
     if top > max_cv:
         cycle[:, 2] *= max_cv / top
@@ -89,17 +92,19 @@ def _scaled_cycle(cycle: np.ndarray, peak_mw: float, laser_on: bool, laser: Lase
     return cycle, bool(capped), float(factor)
 
 
-def _variant(cycle_volts, rate, ramp_ms, laser_on, peak_mw, laser, ceiling_mw):
-    """The laser column of one cycle and of the ramp tail (one zero row when there is no ramp), the tail's length
-    in cycles (0: no ramp) and the rows the tail replaces at the end of the body."""
-    cycle, capped, factor = _scaled_cycle(cycle_volts, peak_mw, laser_on, laser, ceiling_mw)
+def _variant(cycle_volts, rate, ramp_ms, laser_on, peak_mw, laser, ceiling_mw, off=0.0):
+    """The laser column of one cycle and of the ramp tail (one row at the off level ``off`` when there is no ramp), the
+    tail's length in cycles (0: no ramp) and the rows the tail replaces at the end of the body. Built above ``off``, so
+    the ramp ends there, then put on it."""
+    cycle, capped, factor = _scaled_cycle(cycle_volts, peak_mw, laser_on, laser, ceiling_mw, off)
     n = cycle.shape[0]
     full = wf.finite_trial(cycle, rate, n / rate, ramp_ms)   # exactly one cycle, then the ramp
     if not laser_on:
         full[:, 2] = 0
+    full[:, 2] += off
     if full.shape[0] > n:
         return full[:n, 2], full[n:, 2], (full.shape[0] - n) // n, 0, capped, factor
-    return full[:n, 2], np.zeros(1), 0, 1, capped, factor    # no ramp: only the final sample is 0 V
+    return full[:n, 2], np.full(1, off), 0, 1, capped, factor    # no ramp: only the final sample is off
 
 
 class _Blob:
@@ -134,6 +139,7 @@ def build_arrays(config: StimConfig, mapping: ScannerMapping, laser: LaserCalibr
     power, and identical laser blocks (laser off; conditions alike in points, ramp and ephys) are stored once.
     """
     rate = float(sample_rate)
+    off = laser_off_volts(laser)
     scan, lasers = _Blob(SCAN_CHANNELS), _Blob(1)
     conditions = []
     for i, cond in enumerate(config.conditions):
@@ -147,19 +153,19 @@ def build_arrays(config: StimConfig, mapping: ScannerMapping, laser: LaserCalibr
             for avg in powers:
                 peak = config.peak_power_mw(i, blanking.blanking_time_ms, avg)
                 lc, lt, tail_cycles, replaces, capped, factor = _variant(cycle, rate, cond.rampdown_ms, laser_on,
-                                                                          peak, laser, ceiling_mw)
+                                                                          peak, laser, ceiling_mw, off)
                 variants.append({"laser_on": laser_on, "power_mw": avg, "capped_power_mw": avg * factor,
-                                 "power_capped": capped, "laser_cycle": lasers.add(lc) if lc.any() else None,
-                                 "laser_tail": lasers.add(lt) if lt.any() else None, "tail_cycles": tail_cycles,
+                                 "power_capped": capped, "laser_cycle": lasers.add(lc) if np.any(lc != off) else None,
+                                 "laser_tail": lasers.add(lt) if np.any(lt != off) else None, "tail_cycles": tail_cycles,
                                  "tail_replaces": replaces})
-        # The trial's last row: the last cycle row's galvos with the LED at 0 (every laser tail ends at 0 too).
+        # The trial's last row: the last cycle row's galvos with the LED at 0 (every laser tail ends off).
         end = [[scan_cycle[-1, 0], scan_cycle[-1, 1], 0.0]]
         conditions.append({"condition": i + 1, "points_mm": sample_mm.tolist(),
                            "stereotaxic_mm": cond.points.tolist(), "n_points": cond.n_points,
                            "scan_cycle": scan.add(scan_cycle), "scan_end": scan.add(end), "variants": variants})
     data = scan.tobytes() + lasers.tobytes()
     index = {"version": 2, "lib_zapit": source(), "sample_rate": rate, "modulation_hz": float(config.modulation_hz),
-             "ceiling_mw": float(ceiling_mw),
+             "ceiling_mw": float(ceiling_mw), "laser_off_volts": float(off),
              "blanking_times_ms": [blanking.blanking_time_ms, blanking.onset_shift_ms, blanking.offset_shift_ms],
              "scan_channels": ["galvo_x", "galvo_y", "led"],
              "dtype": "float32 little-endian",
@@ -238,7 +244,7 @@ def assemble(index: dict, data: BankData, condition: int, laser_on: bool, power_
     scan = np.tile(data.scan[sc["offset"]:sc["offset"] + sc["length"]], (n_cycles + v["tail_cycles"], 1))
     scan = scan[:n_body + tail_rows].copy()
     scan[-1] = data.scan[e["offset"]]
-    laser = np.zeros(n_body + tail_rows, dtype=DTYPE)       # a null laser block is zeros: the buffer starts at 0
+    laser = np.full(n_body + tail_rows, index.get("laser_off_volts", 0.0), dtype=DTYPE)   # a null laser block is off
     if lc:
         laser[:n_body] = np.tile(data.laser[lc["offset"]:lc["offset"] + lc["length"]], n_cycles)[:n_body]
     if lt:

@@ -711,6 +711,10 @@ def test_zapit_and_the_manual_rewards_are_the_lab_s_includes(tmp_path):
     lost = text.replace("<zap:CeilingMw>0<", "<zap:CeilingMw>INF<").replace(' Selector="LaserMaxControlVolts"', ' Selector="X"')
     assert rules.zapit_daq_for_task_problems(lint.ET.fromstring(lost)) == [
         "ZapitDaq's LaserMaxVolts is not mapped from LaserMaxControlVolts", "ZapitDaq's CeilingMw default is not 0 (a lost mapping must fail safe)"]
+    # The laser's off level, 0 mW on rig.yml's linear line (B2's -0.04 V), reaches ZapitDaq.
+    unmapped = text.replace(' Selector="LaserOffControlVolts"', ' Selector="X"')
+    assert rules.zapit_daq_for_task_problems(lint.ET.fromstring(unmapped)) == [
+        "ZapitDaq's LaserOffVolts is not mapped from LaserOffControlVolts"]
     # OpenedBy: ZapitDaq opens only when the task file's bool is true at launch, and with no OpenedBy on any Zapit-Bonsai rig.
     closed_by = text.replace("Item1.Device != null &amp;&amp; Item2<", "Item1.Device != null &amp;&amp; !Item2<")
     assert rules.zapit_daq_for_task_problems(lint.ET.fromstring(closed_by)) == [

@@ -6,7 +6,7 @@ from typing import Any, TypedDict
 import numpy as np
 import pytest
 
-from open_rigs.zapit import bank
+from open_rigs.zapit import bank, safety
 from open_rigs.zapit import waveforms as wf
 from open_rigs.zapit.laser import LaserCalibration, LaserFit
 from open_rigs.zapit.stim_config import StimConfig
@@ -114,6 +114,32 @@ def test_a_zero_ceiling_disables_the_laser(inputs, data_dir):
         for v in c["variants"]:
             assert v["laser_cycle"] is None and v["laser_tail"] is None and v["capped_power_mw"] == 0
     assert bank.assemble(index, bank.split_bank(index, data), 1, True, 8.0, 2)[:, 2].max() == 0
+
+
+def test_on_b2s_line_the_laser_is_off_at_its_zero_mw_volts(inputs, data_dir):
+    """B2's linear line, 0 to 50.1 mW over -0.04 to 5 V: every laser-off sample of the bank (between pulses, a laser-off
+    trial, the ramp's end) is at -0.04 V, its 0 mW, not at 0 V (about +0.4 mW there); the pulses keep their volts. A line
+    from 0 V keeps 0 V, and one whose 0 mW is above 0 V keeps 0 V too (below its 0 mW)."""
+    config = StimConfig.load(data_dir / "contract_conditions.yml")
+    r = rig(inputs)
+    r["laser"] = LaserCalibration([-0.04, 5.0], [0.0, 50.1])
+    index, raw = bank.build_arrays(config, **r)
+    data, off = bank.split_bank(index, raw), np.float32(-0.04)
+    # (a few microvolts below it where the float maths rounds, as below 0 V before: ZapitDaq's FloatSlackVolts)
+    assert index["laser_off_volts"] == pytest.approx(-0.04) and data.laser.min() == pytest.approx(off, abs=1e-5)
+    v = bank.find_variant(index, 1, False)
+    assert v["laser_cycle"] is None and v["laser_tail"] is None
+    assert (bank.assemble(index, data, 1, False, 0.0, 2)[:, 2] == off).all()
+    on = bank.assemble(index, data, 1, True, 2.0, 2)
+    assert on[-1, 2] == off and on[:, 2].min() == pytest.approx(off, abs=1e-5)
+    peak = config.peak_power_mw(0, r["blanking"].blanking_time_ms, 2.0)
+    assert on[:, 2].max() == pytest.approx(r["laser"].mw_to_control(peak, warn=None), abs=1e-6)
+
+    r["laser"] = LaserCalibration([0.0, 5.0], [0.0, 50.1])
+    index, raw = bank.build_arrays(config, **r)
+    assert index["laser_off_volts"] == 0.0
+    assert bank.assemble(index, bank.split_bank(index, raw), 1, True, 2.0, 2)[-1, 2] == 0
+    assert safety.laser_off_volts(LaserCalibration([0.5, 5.0], [0.0, 50.0])) == 0.0
 
 
 def test_laser_off_blocks_are_stored_once(built):

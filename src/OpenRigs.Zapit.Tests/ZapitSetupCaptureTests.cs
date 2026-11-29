@@ -25,10 +25,10 @@ namespace OpenRigs.Zapit.Tests
             public readonly Subject<string> LaserOffs = new Subject<string>();
 
             // pointed: ZapitDaq answers each Point with Pointed; false as while a play is armed (Refused, which a run does not read).
-            public Rig(TimeSpan? frameTimeout = null, double ceilingMw = 10, double laserCeilingVolts = 5, bool pointed = true, TimeSpan? aimTimeout = null)
+            public Rig(TimeSpan? frameTimeout = null, double ceilingMw = 10, double laserCeilingVolts = 5, bool pointed = true, TimeSpan? aimTimeout = null, double laserOffVolts = 0)
             {
                 Directory.CreateDirectory(Pending);
-                subscription = new ZapitSetupCapture { PendingFolder = Pending, FrameTimeout = frameTimeout ?? TimeSpan.FromSeconds(2), AimTimeout = aimTimeout ?? TimeSpan.FromSeconds(10), CeilingMw = ceilingMw, LaserMaxVolts = 5, LaserCeilingVolts = laserCeilingVolts }
+                subscription = new ZapitSetupCapture { PendingFolder = Pending, FrameTimeout = frameTimeout ?? TimeSpan.FromSeconds(2), AimTimeout = aimTimeout ?? TimeSpan.FromSeconds(10), CeilingMw = ceilingMw, LaserMaxVolts = 5, LaserOffVolts = laserOffVolts, LaserCeilingVolts = laserCeilingVolts }
                     .Process(Grids, Stills, Banks, Events, Frames, Aims, LaserOffs)
                     .Subscribe(step =>
                     {
@@ -287,6 +287,28 @@ namespace OpenRigs.Zapit.Tests
             rig.Events.OnNext(new ZapitDaqEvent { Kind = ZapitDaqEventKind.BankLoaded });
             Assert.AreEqual("Loading", rig.Steps.Last().Stage);
             Assert.IsNull(rig.Error);
+        }
+
+        // B2's line puts the laser's off level at -0.04 V (0 mW): the backgrounds point there, an aim or grid at it is taken
+        // (at ceilingMw 0 too) and one below it refused.
+        [TestMethod]
+        public void OnB2sLineTheBackgroundsAndAnAimTakeTheLasersOffLevel()
+        {
+            using (var rig = new Rig(laserOffVolts: -0.04))
+            {
+                rig.Grids.OnNext(rig.Run("Frames_T", "{\"volts\": [[1, 2]], \"laserVolts\": 0.3, \"skipFrames\": 0, \"backgrounds\": 1}"));
+                for (int i = 0; i < 4; i++) rig.Frame();
+                Assert.IsNull(rig.Error, rig.Error?.ToString());
+                var points = rig.Steps.Where(s => s.Command?.Kind == ZapitDaqCommandKind.Point).Select(s => s.Command.LaserVolts).ToArray();
+                CollectionAssert.AreEqual(new[] { 0.3, -0.04 }, points, "the background's laser at the off level");
+            }
+            foreach (var (laser, ceilingMw, refused) in new[] { ("-0.04", 10.0, false), ("-0.04", 0.0, false), ("-0.05", 10.0, true) })
+            {
+                using var rig = new Rig(ceilingMw: ceilingMw, laserOffVolts: -0.04);
+                rig.Grids.OnNext(rig.Run("Frames_T", "{\"volts\": [[1, 2]], \"laserVolts\": " + laser + "}"));
+                Assert.AreEqual(refused ? "Refused" : "Pointing", rig.Steps.First().Stage, $"{laser} V at ceilingMw {ceilingMw}");
+                if (refused) StringAssert.Contains(rig.Steps.Single().Detail, "-0.04 to 5 V");
+            }
         }
 
         // Two points with one frame skipped, two backgrounds: each point's frame after the skip, the backgrounds laser off.

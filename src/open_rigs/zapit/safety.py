@@ -16,6 +16,14 @@ def max_control_volts(laser: LaserCalibration, ceiling_mw: float) -> float:
     return laser.max_cv if ceiling_mw >= laser.max_mw else laser.mw_to_control(ceiling_mw, warn=None)
 
 
+def laser_off_volts(laser: LaserCalibration) -> float:
+    """The laser's off level: its 0 mW control volts (rig.yml's linear line, or the laser curve), within the control
+    range and never above 0 V (a line whose 0 mW lies above 0 V keeps 0 V, below its 0 mW). B2's line, 0 to 50.1 mW
+    over -0.04 to 5 V, gives -0.04 V, where 0 V would be about +0.4 mW. lib-open-rigs' Rigs.Zapit.LaserOffControlVolts
+    is the same rule on the linear line, ZapitDaq's off level before a bank is loaded."""
+    return min(laser.mw_to_control(0.0, warn=None), 0.0)
+
+
 def laser_volts(laser: LaserCalibration, mw: float, ceiling_mw: float) -> float:
     """Control volts for ``mw``, never above the ceiling's; 0 V when the laser is disabled."""
     if laser_disabled(ceiling_mw):
