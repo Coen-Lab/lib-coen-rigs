@@ -54,7 +54,7 @@ Where each project in `src/` came from, compared with open-rigs/open-rigs `main`
 | `OpenRigs.Video` | Camera logging | Upstream, patched | Patches not yet offered |
 | `OpenRigs.Vision` | Visual stimuli | Upstream, patched | Patches not yet offered |
 | `OpenRigs.Audio` | Speakers, mixer and equalised sounds | Added by the lab | Candidate, less the lab's penalty sound |
-| `OpenRigs.Control` | Ready state and commands from a controller (App Rig Control) | Added by the lab | Candidate |
+| `OpenRigs.Control` | Ready state and commands from a controller app | Added by the lab | Candidate |
 | `OpenRigs.HarpDevices` | Harp device checks and register records | Added by the lab | Candidate |
 | `OpenRigs.LiveView` | Streams each rig.yml device | Added by the lab | Candidate, with Streaming |
 | `OpenRigs.Manifest` | `manifest.json` in each experiment folder | Added by the lab | Candidate; its readers (sync, ingest) are the lab's |
