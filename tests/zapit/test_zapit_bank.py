@@ -140,6 +140,10 @@ def test_on_b2s_line_the_laser_is_off_at_its_zero_mw_volts(inputs, data_dir):
     assert index["laser_off_volts"] == 0.0
     assert bank.assemble(index, bank.split_bank(index, raw), 1, True, 2.0, 2)[-1, 2] == 0
     assert safety.laser_off_volts(LaserCalibration([0.5, 5.0], [0.0, 50.0])) == 0.0
+    # A measured curve flat at 0 mW below its threshold maps 0 mW to its knee: the off level is the line's, the lower
+    curved = LaserCalibration([-0.04, 5.0], [0.0, 50.1])
+    curved.mw_to_control = lambda mw, warn=None: 0.3
+    assert safety.laser_off_volts(curved) == pytest.approx(-0.04)
 
 
 def test_laser_off_blocks_are_stored_once(built):
