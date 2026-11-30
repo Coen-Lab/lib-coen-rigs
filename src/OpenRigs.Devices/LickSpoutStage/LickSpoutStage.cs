@@ -88,7 +88,7 @@ namespace OpenRigs.Devices
     /// the positions the stage started from.
     /// </summary>
     [Combinator]
-    [Description("Turns lick spout stage commands into the stage's targets, in steps: loads the mouse's in positions from its row of PositionsFile (rig.yml's lickSpoutDefaultPosition if it has none), nudges them by StepSize or moves them by (or to) the second input's SpoutMove, resets them to rig.yml's default (SpoutsDefault), saves them as its row, and places the spouts home, in, out, left only or right only.")]
+    [Description("Turns lick spout stage commands into the stage's targets, in steps: loads the mouse's in positions from its row of PositionsFile (rig.yml's lickSpoutDefaultPosition if it has none), nudges them by StepSize or moves them by (or to) the second input's SpoutMove, resets them to rig.yml's default (SpoutsDefault), saves them as its row, and places the spouts home, in, out, left only or right only. The third input, the experiment's stop, draws the spouts out unless home and drops every command and move after it.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class LickSpoutStage
     {
@@ -124,13 +124,30 @@ namespace OpenRigs.Devices
         /// <summary>The positions the stage started from, then each command's or move's step, one at a time.</summary>
         public IObservable<LickSpoutStep> Process(IObservable<LickSpoutCommand> source, IObservable<SpoutMove> moves)
         {
+            return Process(source, moves, Observable.Empty<bool>());
+        }
+
+        /// <summary>
+        /// As with two inputs, and the experiment's stop (the third input, any element: the controller's Stopping event)
+        /// draws both spouts back and down from their in positions, unless they are home, and every command and move after
+        /// it is dropped, so nothing puts the spouts back in as the workflow ends.
+        /// </summary>
+        public IObservable<LickSpoutStep> Process<TStop>(IObservable<LickSpoutCommand> source, IObservable<SpoutMove> moves, IObservable<TStop> stopping)
+        {
             return Observable.Defer(() =>
             {
                 var state = Start(RigFile, PositionsFile, SubjectId);
                 var started = new LickSpoutStep { Event = state.StartedFrom, Positions = state.In, SubjectId = SubjectId };
+                var stopped = false;
                 var steps = Observable.Merge(
-                    source.Select(command => (Func<LickSpoutStep>)(() => state.Step(command, StepSize, RetractSteps))),
-                    moves.Select(move => (Func<LickSpoutStep>)(() => state.Step(move, RetractSteps))));
+                    source.Select(command => (Func<LickSpoutStep>)(() => stopped ? null : state.Step(command, StepSize, RetractSteps))),
+                    moves.Select(move => (Func<LickSpoutStep>)(() => stopped ? null : state.Step(move, RetractSteps))),
+                    stopping.Select(_ => (Func<LickSpoutStep>)(() =>
+                    {
+                        if (stopped) return null;
+                        stopped = true;
+                        return state.Stop(RetractSteps);
+                    })));
                 return Observable.Return(started).Concat(steps.Select(step => step()).Where(step => step != null));
             });
         }
@@ -199,6 +216,14 @@ namespace OpenRigs.Devices
                 if (!move.Position.HasValue && move.Steps == 0) throw new InvalidOperationException("SpoutMove for " + name + " sets neither Steps nor Position.");
                 var target = Move(move, retractSteps);
                 return new LickSpoutStep { Target = target, Event = LickSpoutStep.Moved, Positions = In, SubjectId = SubjectId, Move = move };
+            }
+
+            /// <summary>The experiment's stop: both spouts drawn back and down (SpoutsOut), or null when they are home.</summary>
+            public LickSpoutStep Stop(int retractSteps)
+            {
+                if (Placement == LickSpoutCommand.SpoutsHome) return null;
+                Placement = LickSpoutCommand.SpoutsOut;
+                return new LickSpoutStep { Target = Target(retractSteps) };
             }
 
             /// <summary>Applies one command other than a save; the new target, or null when the stage does not move.</summary>

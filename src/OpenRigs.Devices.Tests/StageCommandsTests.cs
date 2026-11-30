@@ -47,5 +47,18 @@ namespace OpenRigs.Devices.Tests
             CollectionAssert.AreEqual(names("OnParameterSet").Union(names("ParameterDefault")).OrderBy(n => n).ToArray(), declared.Parameters.Select(p => p.Name).OrderBy(n => n).ToArray());
             Assert.IsTrue(declared.Commands.All(c => !string.IsNullOrEmpty(c.Description)) && declared.Parameters.All(p => !string.IsNullOrEmpty(p.Description)), "every declaration says what it does");
         }
+
+        // The stage draws the spouts out at the controller's stop (OnStopping), given 2 s before the workflow ends: five
+        // times the computed retract (1500 steps at 280 us on separate motors in parallel, about 0.4 s).
+        [TestMethod]
+        public void TheStageAsksForTwoSecondsAtTheStop()
+        {
+            var text = Resource("LickSpoutStage.bonsai");
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(new StringReader(text))) builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            var declared = builder.Workflow.Select(n => ExpressionBuilder.GetWorkflowElement(n.Value)).OfType<DeclareControls>().Single();
+            Assert.AreEqual(2, declared.StopDelaySeconds);
+            Assert.AreEqual(1, builder.Workflow.Select(n => ExpressionBuilder.GetWorkflowElement(n.Value)).OfType<OnStopping>().Count());
+        }
     }
 }

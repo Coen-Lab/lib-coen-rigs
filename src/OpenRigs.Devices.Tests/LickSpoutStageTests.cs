@@ -193,6 +193,64 @@ namespace OpenRigs.Devices.Tests
         }
 
         [TestMethod]
+        public void TheStopDrawsTheSpoutsOutAndDropsEverythingAfterIt()
+        {
+            var folder = TempFolder();
+            var stage = new LickSpoutStage { RigFile = RigFile(folder), PositionsFile = Path.Combine(folder, "none.csv"), SubjectId = "M1" };
+            var commands = new Subject<LickSpoutCommand>();
+            var moves = new Subject<SpoutMove>();
+            var stopping = new Subject<string>();
+            var steps = new List<LickSpoutStep>();
+            stage.Process(commands, moves, stopping).Subscribe(steps.Add);
+
+            commands.OnNext(LickSpoutCommand.LeftOnly);
+            stopping.OnNext("Stopping");
+            Assert.AreEqual("10,500,600,1500,1600", steps.Last().Target.ToString(), "both out, from the in positions");
+            var count = steps.Count;
+            commands.OnNext(LickSpoutCommand.SpoutsIn);
+            moves.OnNext(new SpoutMove { Axis = SpoutAxis.BaseTransverse, Steps = 50 });
+            stopping.OnNext("Stopping");
+            Assert.AreEqual(count, steps.Count, "a command, a move and a second stop after it give nothing");
+        }
+
+        [TestMethod]
+        public void TheStopAtHomeGivesNothing()
+        {
+            var folder = TempFolder();
+            var stage = new LickSpoutStage { RigFile = RigFile(folder), PositionsFile = Path.Combine(folder, "none.csv"), SubjectId = "M1" };
+            var commands = new Subject<LickSpoutCommand>();
+            var stopping = new Subject<bool>();
+            var steps = new List<LickSpoutStep>();
+            stage.Process(commands, Observable.Never<SpoutMove>(), stopping).Subscribe(steps.Add);
+            commands.OnNext(LickSpoutCommand.SpoutsIn);
+            commands.OnNext(LickSpoutCommand.SpoutsHome);
+            var count = steps.Count;
+            stopping.OnNext(true);
+            commands.OnNext(LickSpoutCommand.SpoutsIn);
+            Assert.AreEqual(count, steps.Count, "home is already clear, and nothing moves after the stop");
+        }
+
+        // As the piece wires it: the stop is kept (an AsyncSubject) and, like the commands, subscribed once the stage has
+        // homed. With the commands subscribed first, a stop during homing comes after the SpoutsIn homing sends and draws
+        // the spouts out again; the other way round the stop finds them home and drops the SpoutsIn (TheStopAtHomeGivesNothing).
+        [TestMethod]
+        public void AStopBeforeTheFirstCommandStillRetractsOnceCommandsStart()
+        {
+            var folder = TempFolder();
+            var stage = new LickSpoutStage { RigFile = RigFile(folder), PositionsFile = Path.Combine(folder, "none.csv"), SubjectId = "M1" };
+            var homed = new Subject<bool>();
+            var stop = new AsyncSubject<string>();
+            stop.OnNext("Stopping");
+            stop.OnCompleted();
+            var commands = homed.Take(1).SelectMany(_ => Observable.Return(LickSpoutCommand.SpoutsIn));
+            var steps = new List<LickSpoutStep>();
+            stage.Process(commands, Observable.Never<SpoutMove>(), homed.Take(1).SelectMany(_ => stop)).Subscribe(steps.Add);
+            Assert.AreEqual(1, steps.Count, "nothing but the positions it started from before homing");
+            homed.OnNext(true);
+            CollectionAssert.AreEqual(new[] { "10,2000,2100,3000,3100", "10,500,600,1500,1600" }, steps.Skip(1).Select(s => s.Target.ToString()).ToArray());
+        }
+
+        [TestMethod]
         public void AbsoluteMovesSetThePositionIgnoreReversedAndAreLimited()
         {
             var folder = TempFolder();
