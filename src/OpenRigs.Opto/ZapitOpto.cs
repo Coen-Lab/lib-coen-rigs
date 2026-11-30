@@ -45,7 +45,7 @@ namespace OpenRigs.Opto
     /// <summary>Passes each input whose opto device (IOptoRules.OptoDevice) is Device: OptoTrials gives a task's rules to its device's trials this way.</summary>
     [Combinator]
     [Description("Passes each input (a task's rules, IOptoRules) whose opto device is Device; an input that is not IOptoRules stops the workflow.")]
-    [WorkflowElementCategory(ElementCategory.Condition)]
+    [WorkflowElementCategory(ElementCategory.Combinator)]
     public class WhereOptoDevice
     {
         /// <summary>Gets or sets the device to pass.</summary>
