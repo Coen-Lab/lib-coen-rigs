@@ -139,7 +139,7 @@ def zapit_daq_for_task_problems(root: ET.Element) -> list[str]:
               for p in n.iter(W + "Property")}
     if len(daq) != 1:
         problems.append("ConnectForTaskZapitDaq's Zapit group does not open one ZapitDaq")
-    for channel in ("GalvoXChannel", "GalvoYChannel", "LaserChannel", "LedChannel", "PhotodiodeChannel"):
+    for channel in ("GalvoXChannel", "GalvoYChannel", "LaserChannel", "LedChannel", "PhotodiodeChannel", "LaserEnableChannel"):
         if mapped.get(channel) != channel + "Path":
             problems.append(f"ZapitDaq's {channel} is not mapped from {channel}Path")
     for name in ("TriggerTerminal", "SampleRate"):

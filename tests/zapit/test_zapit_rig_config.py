@@ -35,6 +35,14 @@ def test_bad_values_are_refused(change):
         ZapitRig.from_dict({**BLOCK, **change})
 
 
+def test_the_laser_enable_channel_is_an_optional_do_line():
+    assert ZapitRig.from_dict(BLOCK).laser_enable_channel is None
+    assert ZapitRig.from_dict({**BLOCK, "laserEnableChannel": " port0/line0 "}).laser_enable_channel == "port0/line0"
+    for bad in ("Dev1/port0/line0", "ao4", "", 0):
+        with pytest.raises(ZapitConfigError, match="laserEnableChannel"):
+            ZapitRig.from_dict({**BLOCK, "laserEnableChannel": bad})
+
+
 def test_the_camera_records_its_crop_unless_record_crop_is_false():
     assert ZapitRig.from_dict(BLOCK).camera.record_crop
     off = ZapitRig.from_dict({**BLOCK, "camera": {"serialNumber": "1", "recordCrop": False}})

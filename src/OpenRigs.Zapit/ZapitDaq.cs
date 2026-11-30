@@ -47,7 +47,9 @@ namespace OpenRigs.Zapit
     /// command, as the NI DAQ on its line. A trial that has played is noticed at the next Arm as well as by polling. A bank's
     /// first streamed trial is refused, the lines zeroed, before its task starts, unless the samples it keeps written ahead
     /// cover the device's onboard buffer and 20 ms more (one rig: 6292 over 4095 + 2000), so a lead too short fails at once, not
-    /// at a random underflow.
+    /// at a random underflow. With <see cref="LaserEnableChannel"/> set, the laser's digital enable line follows the laser
+    /// line sample for sample, in the same writes on the AO sample clock: high exactly while the laser is above its off level
+    /// (and the float slack), so low on a laser-off trial, at every zero and whenever the laser is at its off level.
     /// </summary>
     [Description("Runs Zapit trials and calibration steps on the rig's NI DAQ, or its simulated twin.")]
     public class ZapitDaq : Combinator<ZapitDaqCommand, ZapitDaqEvent>
@@ -67,6 +69,13 @@ namespace OpenRigs.Zapit
         /// <summary>The laser's AO channel.</summary>
         [Description("The laser's AO channel.")]
         public string LaserChannel { get; set; } = "";
+
+        /// <summary>The laser's digital enable DO line, such as Dev1/port0/line0 (rig.yml's zapit.laserEnableChannel), on a
+        /// port the card clocks; empty, the default, for none. Set, it is high on exactly the samples whose laser volts are
+        /// above the off level, on the AO sample clock, and low at every zero: for a laser whose analog input alone leaks light
+        /// at its off level (an Obis in mixed digital and analog modulation).</summary>
+        [Description("The laser's digital enable DO line, such as Dev1/port0/line0 (rig.yml's zapit.laserEnableChannel); empty for none. High exactly while the laser is above its off level, on the AO sample clock; low at every zero.")]
+        public string LaserEnableChannel { get; set; } = "";
 
         /// <summary>The masking LED's AO channel.</summary>
         [Description("The masking LED's AO channel.")]
@@ -187,11 +196,12 @@ namespace OpenRigs.Zapit
                 AnalogOutputs = new[] { GalvoXChannel, GalvoYChannel, LaserChannel, LedChannel },
                 Photodiode = PhotodiodeChannel,
                 PhotodiodeTerminalConfiguration = PhotodiodeTerminalConfiguration,
+                LaserEnable = LaserEnableChannel ?? "",
             };
             if (DeviceFactory == null && !Simulated && (wiring.AnalogOutputs.Any(string.IsNullOrEmpty) || string.IsNullOrEmpty(PhotodiodeChannel)))
                 throw new InvalidOperationException("ZapitDaq needs its four AO channels and the photodiode channel (rig.yml's zapit block).");
             // The twin starts on the Trigger command the workflow sends with the line, so a desk run triggers as late as a rig.
-            var device = DeviceFactory?.Invoke() ?? (Simulated ? new SimulatedZapitDevice { AutoTrigger = false } : CreateNi(wiring));
+            var device = DeviceFactory?.Invoke() ?? (Simulated ? new SimulatedZapitDevice { AutoTrigger = false, LaserEnableWired = wiring.LaserEnable.Length > 0 } : CreateNi(wiring));
             Experiment experiment;
             try { experiment = new Experiment(this, device, observer); }
             catch
@@ -358,11 +368,16 @@ namespace OpenRigs.Zapit
             // dispose's too; only the agent's zero after Bonsai has exited writes 0 V.
             double[] Zeros => new[] { 0, 0, bank?.LaserOffVolts ?? node.LaserOffVolts, 0 };
 
+            // The laser-enable line is high above the off level the zeros write, as Dark has it: set before the first write
+            // and again as a bank (with its own off level) is loaded.
+            void SetLaserEnableLevel() => device.LaserEnableAboveVolts = Zeros[2] + FloatSlackVolts;
+
             public Experiment(ZapitDaq node, IZapitDevice device, IObserver<ZapitDaqEvent> observer)
             {
                 this.node = node;
                 this.device = device;
                 this.observer = observer;
+                SetLaserEnableLevel();
                 device.WriteOnDemand(Zeros);
                 lock (Live)
                 {
@@ -519,7 +534,11 @@ namespace OpenRigs.Zapit
                     Emit(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Refused, Detail = why + " " + command.Path });
                     return;
                 }
-                bank = loaded;
+                lock (deviceGate)
+                {
+                    bank = loaded;
+                    SetLaserEnableLevel();
+                }
                 Emit(new ZapitDaqEvent { Kind = ZapitDaqEventKind.BankLoaded, Bank = loaded, Detail = command.Path });
             }
 

@@ -8,7 +8,7 @@ using NiTask = NationalInstruments.DAQmx.Task;
 
 namespace OpenRigs.Zapit
 {
-    /// <summary>The AO lines (galvo X, galvo Y, laser, LED) and photodiode AI line of a Zapit DAQ, as NI physical channels.</summary>
+    /// <summary>The AO lines (galvo X, galvo Y, laser, LED), photodiode AI line and optional laser-enable DO line of a Zapit DAQ, as NI physical channels.</summary>
     public sealed class ZapitWiring
     {
         /// <summary>The four AO channels in sample-row order: galvo X, galvo Y, laser, LED.</summary>
@@ -19,6 +19,9 @@ namespace OpenRigs.Zapit
 
         /// <summary>How the photodiode is wired.</summary>
         public ZapitInputTerminal PhotodiodeTerminalConfiguration { get; set; }
+
+        /// <summary>The laser's digital enable DO line, such as Dev1/port0/line0, or empty for none: the line is then never touched.</summary>
+        public string LaserEnable { get; set; } = "";
 
         /// <summary>The device's AO sample clock terminal, which the photodiode AI follows.</summary>
         public string AnalogOutputClock => "/" + AnalogOutputs[0].Split('/')[0] + "/ao/SampleClock";
@@ -35,9 +38,15 @@ namespace OpenRigs.Zapit
         Differential,
     }
 
-    /// <summary>The DAQ under <see cref="ZapitDaq"/>: NI's or the simulated twin, with the same refusals.</summary>
+    /// <summary>The DAQ under <see cref="ZapitDaq"/>: NI's or the simulated twin, with the same refusals. With a laser-enable
+    /// line wired, every write (on-demand, clocked or streamed) sets it with the AO lines from their laser row: high on exactly
+    /// the samples whose laser volts are above <see cref="LaserEnableAboveVolts"/>, on the AO sample clock, in the same writes.</summary>
     public interface IZapitDevice : IDisposable
     {
+        /// <summary>The laser volts the laser-enable line is high above (ZapitDaq's off level and its float slack); at or
+        /// below it the line is low. Unused with no line wired.</summary>
+        double LaserEnableAboveVolts { get; set; }
+
         /// <summary>Writes one value per AO line on a short-lived on-demand task. As on NI, where the on-demand task
         /// takes the AO lines, any clocked task is stopped and deleted first.</summary>
         void WriteOnDemand(double[] volts);
@@ -99,6 +108,15 @@ namespace OpenRigs.Zapit
             foreach (var v in samples) if (!(Math.Abs(v) <= ZapitBank.RangeVolts)) throw new InvalidOperationException($"Zapit clocked samples exceed +/-{ZapitBank.RangeVolts} V.");
         }
 
+        /// <summary>The laser-enable line for each column of <paramref name="samples"/>: high where its laser volts are above <paramref name="aboveVolts"/>.</summary>
+        public static bool[] LaserEnabled(double[,] samples, double aboveVolts) =>
+            Enumerable.Range(0, samples.GetLength(1)).Select(i => samples[2, i] > aboveVolts).ToArray();
+
+        /// <summary>The laser-enable line's samples in NI's port format: every bit set where it is high, so the one line the
+        /// channel holds is set whichever bit NI maps it to.</summary>
+        public static uint[] LaserEnablePort(double[,] samples, double aboveVolts) =>
+            LaserEnabled(samples, aboveVolts).Select(high => high ? uint.MaxValue : 0u).ToArray();
+
         public static InvalidOperationException Reserved() =>
             new InvalidOperationException("The Zapit AO lines are reserved by a clocked task; it must be stopped and deleted first.");
     }
@@ -109,8 +127,46 @@ namespace OpenRigs.Zapit
         readonly ZapitWiring wiring;
         NiTask? clocked;
         AnalogMultiChannelWriter? writer;   // the streamed task's
+        // The laser-enable line's clocked task beside the AO's: on the AO sample clock, started before it, written with it.
+        NiTask? enableClocked;
+        DigitalSingleChannelWriter? enableWriter;   // the streamed task's
 
         public NiZapitDevice(ZapitWiring wiring) => this.wiring = wiring;
+
+        public double LaserEnableAboveVolts { get; set; }
+
+        bool HasEnable => !string.IsNullOrEmpty(wiring.LaserEnable);
+
+        NiTask EnableTask(string name)
+        {
+            var task = new NiTask(name);
+            try { task.DOChannels.CreateChannel(wiring.LaserEnable, "", ChannelLineGrouping.OneChannelForEachLine); }
+            catch
+            {
+                task.Dispose();
+                throw;
+            }
+            return task;
+        }
+
+        // The enable line's finite task on the AO sample clock: it generates sample for sample with the AO task, from the
+        // AO's trigger, so it is started first. Null with no line wired.
+        NiTask? EnableClockedTask(string name, long samples, double sampleRate, WriteRegenerationMode regeneration)
+        {
+            if (!HasEnable) return null;
+            var task = EnableTask(name);
+            try
+            {
+                task.Timing.ConfigureSampleClock(wiring.AnalogOutputClock, sampleRate, SampleClockActiveEdge.Rising, SampleQuantityMode.FiniteSamples, checked((int)samples));
+                task.Stream.WriteRegenerationMode = regeneration;
+                return task;
+            }
+            catch
+            {
+                task.Dispose();
+                throw;
+            }
+        }
 
         NiTask AnalogOutputTask(string name)
         {
@@ -120,15 +176,32 @@ namespace OpenRigs.Zapit
             return task;
         }
 
+        // The enable line goes low before the AO lines are written and high after, so it is never high on a laser level it is low for.
         public void WriteOnDemand(double[] volts)
         {
             ZapitDeviceChecks.Range(volts);
+            var enable = volts[2] > LaserEnableAboveVolts;
             try { StopClocked(); }   // a failed generation is reported here: the lines are written all the same
             finally
             {
-                using var task = AnalogOutputTask("ZapitOnDemand");
-                new AnalogMultiChannelWriter(task.Stream).WriteSingleSample(true, volts);
+                try
+                {
+                    if (!enable) WriteEnable(false);
+                }
+                finally
+                {
+                    using var task = AnalogOutputTask("ZapitOnDemand");
+                    new AnalogMultiChannelWriter(task.Stream).WriteSingleSample(true, volts);
+                }
+                if (enable) WriteEnable(true);
             }
+        }
+
+        void WriteEnable(bool enable)
+        {
+            if (!HasEnable) return;
+            using var task = EnableTask("ZapitLaserEnableOnDemand");
+            new DigitalSingleChannelWriter(task.Stream).WriteSingleSampleSingleLine(true, enable);
         }
 
         public void ArmFinite(double[,] samples, double sampleRate, string triggerTerminal)
@@ -136,15 +209,24 @@ namespace OpenRigs.Zapit
             ZapitDeviceChecks.Range(samples);
             if (clocked != null) throw ZapitDeviceChecks.Reserved();
             var task = TrialTask(samples.GetLength(1), sampleRate, triggerTerminal);
+            NiTask? enable = null;
             try
             {
                 task.Stream.WriteRegenerationMode = WriteRegenerationMode.AllowRegeneration;
+                enable = EnableClockedTask("ZapitLaserEnableTrial", samples.GetLength(1), sampleRate, WriteRegenerationMode.AllowRegeneration);
+                if (enable != null)
+                {
+                    new DigitalSingleChannelWriter(enable.Stream).WriteMultiSamplePort(false, ZapitDeviceChecks.LaserEnablePort(samples, LaserEnableAboveVolts));
+                    enable.Start();
+                }
                 new AnalogMultiChannelWriter(task.Stream).WriteMultiSample(false, samples);
                 task.Start();
                 clocked = task;
+                enableClocked = enable;
             }
             catch
             {
+                enable?.Dispose();
                 task.Dispose();
                 throw;
             }
@@ -154,16 +236,27 @@ namespace OpenRigs.Zapit
         {
             if (clocked != null) throw ZapitDeviceChecks.Reserved();
             var task = TrialTask(samples, sampleRate, triggerTerminal);
+            NiTask? enable = null;
             try
             {
                 task.Stream.WriteRegenerationMode = WriteRegenerationMode.DoNotAllowRegeneration;
                 task.Stream.Timeout = 2000;   // a write never waits on a streamed trial: one that does is an error, not a hang
                 task.Control(TaskAction.Verify);
+                enable = EnableClockedTask("ZapitLaserEnableTrial", samples, sampleRate, WriteRegenerationMode.DoNotAllowRegeneration);
+                if (enable != null)
+                {
+                    enable.Stream.Timeout = 2000;
+                    enable.Control(TaskAction.Verify);
+                    enableWriter = new DigitalSingleChannelWriter(enable.Stream);
+                }
                 writer = new AnalogMultiChannelWriter(task.Stream);
                 clocked = task;
+                enableClocked = enable;
             }
             catch
             {
+                enableWriter = null;
+                enable?.Dispose();
                 task.Dispose();
                 throw;
             }
@@ -173,12 +266,15 @@ namespace OpenRigs.Zapit
         {
             ZapitDeviceChecks.Range(samples);
             if (clocked == null || writer == null) throw new InvalidOperationException("No streamed Zapit task to write to.");
+            // The enable line's samples first: it generates only on the AO's clock, so it never runs out before the AO's.
+            enableWriter?.WriteMultiSamplePort(false, ZapitDeviceChecks.LaserEnablePort(samples, LaserEnableAboveVolts));
             writer.WriteMultiSample(false, samples);
         }
 
         public void StartClocked()
         {
             if (clocked == null) throw new InvalidOperationException("No Zapit clocked task to start.");
+            enableClocked?.Start();
             clocked.Start();
         }
 
@@ -222,6 +318,8 @@ namespace OpenRigs.Zapit
 
         public bool IsDone => clocked?.IsDone ?? true;
 
+        // The enable task stops with the AO's clock, holding its last sample, which every write ends low on; the zero after
+        // a stop writes it low again.
         public void StopClocked()
         {
             if (clocked == null) return;
@@ -231,6 +329,15 @@ namespace OpenRigs.Zapit
                 clocked.Dispose();
                 clocked = null;
                 writer = null;
+                var enable = enableClocked;
+                enableClocked = null;
+                enableWriter = null;
+                if (enable != null)
+                {
+                    try { enable.Stop(); }
+                    catch (DaqException) { }   // a failed generation is the AO's, reported by its Stop above
+                    finally { enable.Dispose(); }
+                }
             }
         }
 
@@ -241,6 +348,7 @@ namespace OpenRigs.Zapit
             int count = samples.GetLength(1);
             using var input = new NiTask("ZapitPhotodiode");
             using var output = AnalogOutputTask("ZapitStaircase");
+            using var enable = EnableClockedTask("ZapitLaserEnableStaircase", count, sampleRate, WriteRegenerationMode.AllowRegeneration);
             var terminal = wiring.PhotodiodeTerminalConfiguration switch
             {
                 ZapitInputTerminal.Nrse => AITerminalConfiguration.Nrse,
@@ -252,6 +360,11 @@ namespace OpenRigs.Zapit
             output.Timing.ConfigureSampleClock("", sampleRate, SampleClockActiveEdge.Rising, SampleQuantityMode.FiniteSamples, count);
             new AnalogMultiChannelWriter(output.Stream).WriteMultiSample(false, samples);
             input.Stream.Timeout = (int)(count / sampleRate * 1000) + 10000;
+            if (enable != null)
+            {
+                new DigitalSingleChannelWriter(enable.Stream).WriteMultiSamplePort(false, ZapitDeviceChecks.LaserEnablePort(samples, LaserEnableAboveVolts));
+                enable.Start();
+            }
             input.Start();
             output.Start();
             var read = new AnalogSingleChannelReader(input.Stream).ReadMultiSample(count);
@@ -283,6 +396,7 @@ namespace OpenRigs.Zapit
         const double QuietMs = 30;
         long? underflowAt;
         double[] held = new double[4];   // the lines when no clocked task generates
+        bool heldEnable;   // the laser-enable line when no clocked task generates
 
         /// <summary>The simulated time, in seconds; the host's stopwatch unless a test sets it.</summary>
         public Func<double> Clock { get; set; }
@@ -295,6 +409,33 @@ namespace OpenRigs.Zapit
 
         /// <summary>Every on-demand write, oldest first.</summary>
         public List<double[]> OnDemandWrites { get; } = new List<double[]>();
+
+        /// <summary>Whether a laser-enable line is wired, as NI's <see cref="ZapitWiring.LaserEnable"/>: without one the twin
+        /// keeps no enable state (<see cref="LaserEnable"/> and <see cref="LastEnableBuffer"/> null).</summary>
+        public bool LaserEnableWired { get; set; }
+
+        /// <inheritdoc/>
+        public double LaserEnableAboveVolts { get; set; }
+
+        /// <summary>The laser-enable line at each on-demand write, oldest first (none with no line wired).</summary>
+        public List<bool> OnDemandEnables { get; } = new List<bool>();
+
+        /// <summary>The last clocked task's laser-enable samples, one per AO sample of <see cref="LastBuffer"/> (null with no line wired).</summary>
+        public bool[]? LastEnableBuffer { get; private set; }
+
+        /// <summary>What the laser-enable line holds now, as <see cref="Outputs"/> (null with no line wired).</summary>
+        public bool? LaserEnable
+        {
+            get
+            {
+                lock (sync)
+                {
+                    if (!LaserEnableWired) return null;
+                    var generated = Generated();
+                    return HasClockedTask && generated > 0 ? LastEnableBuffer![generated - 1] : heldEnable;
+                }
+            }
+        }
 
         /// <summary>How many clocked tasks an on-demand write deleted.</summary>
         public int ClockedTasksDeleted { get; private set; }
@@ -405,6 +546,11 @@ namespace OpenRigs.Zapit
                 {
                     held = (double[])volts.Clone();
                     OnDemandWrites.Add((double[])volts.Clone());
+                    if (LaserEnableWired)
+                    {
+                        heldEnable = volts[2] > LaserEnableAboveVolts;
+                        OnDemandEnables.Add(heldEnable);
+                    }
                 }
             }
         }
@@ -417,6 +563,7 @@ namespace OpenRigs.Zapit
             {
                 Create(samples.GetLength(1), sampleRate, triggerTerminal);
                 LastBuffer = (double[,])samples.Clone();
+                LastEnableBuffer = LaserEnableWired ? ZapitDeviceChecks.LaserEnabled(samples, LaserEnableAboveVolts) : null;
                 written = total;
                 StartClocked();
             }
@@ -430,6 +577,7 @@ namespace OpenRigs.Zapit
                 if (samples < 1) throw new InvalidOperationException("A Zapit clocked task needs at least one sample.");
                 Create(samples, sampleRate, triggerTerminal);
                 LastBuffer = new double[4, samples];
+                LastEnableBuffer = LaserEnableWired ? new bool[samples] : null;
                 streamed = true;
             }
         }
@@ -469,6 +617,7 @@ namespace OpenRigs.Zapit
                 var buffer = LastBuffer!;
                 for (int channel = 0; channel < 4; channel++)
                     for (int i = 0; i < count; i++) buffer[channel, written + i] = samples[channel, i];
+                if (LastEnableBuffer != null) ZapitDeviceChecks.LaserEnabled(samples, LaserEnableAboveVolts).CopyTo(LastEnableBuffer, written);
                 written += count;
                 lastWrite = stopwatch.Elapsed.TotalMilliseconds;
             }
@@ -536,7 +685,11 @@ namespace OpenRigs.Zapit
                 if (!HasClockedTask) return;
                 var generated = Generated();
                 LastSamplesGenerated = generated;
-                if (generated > 0) held = Column(generated - 1);   // NI's lines hold the last sample
+                if (generated > 0)   // NI's lines hold the last sample
+                {
+                    held = Column(generated - 1);
+                    if (LastEnableBuffer != null) heldEnable = LastEnableBuffer[generated - 1];
+                }
                 HasClockedTask = false;
                 triggeredAt = null;
                 if (underflowAt != null && !underflowReported) throw ReportUnderflow();   // NI's Stop reports the error
