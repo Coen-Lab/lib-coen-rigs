@@ -27,6 +27,10 @@ namespace OpenRigs.Devices.Rigs
         [JsonIgnore, YamlIgnore]
         public string PhotodiodeChannelPath { get { return Path(PhotodiodeChannel); } }
 
+        /// <summary>Gets the laser's digital enable DO line as ZapitDaq takes it, such as Dev1/port0/line0: empty, no line, when laserEnableChannel is absent.</summary>
+        [JsonIgnore, YamlIgnore]
+        public string LaserEnableChannelPath { get { return string.IsNullOrEmpty(LaserEnableChannel) ? "" : Path(LaserEnableChannel); } }
+
 
         /// <summary>Gets the trigger's PFI terminal as ZapitDaq takes it, such as /Dev1/PFI0.</summary>
         [JsonIgnore, YamlIgnore]
@@ -42,7 +46,7 @@ namespace OpenRigs.Devices.Rigs
 
         /// <summary>Gets the laser's off level as ZapitDaq takes it: 0 mW on rig.yml's linear line (laserMinMaxMw against
         /// laserMinMaxControlVolts), within the control range and never above 0 V, as open_rigs.zapit's laser_off_volts
-        /// has it without a laser curve (B2: -0.04 V). 0 when either range is missing or flat.</summary>
+        /// has it without a laser curve (one rig: -0.04 V). 0 when either range is missing or flat.</summary>
         [JsonIgnore, YamlIgnore]
         public double LaserOffControlVolts
         {

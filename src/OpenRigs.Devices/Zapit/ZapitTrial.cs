@@ -106,7 +106,7 @@ namespace OpenRigs.Devices.Zapit
         /// <summary>
         /// Why the task file's lead is refused, or null: the trigger comes laserToStimulusSeconds before the stimulus,
         /// and Zapit's armed reply needs <see cref="ReplyMarginSeconds"/> before the trigger, all inside the shortest
-        /// interval (open_rigs.core.task Optogenetics.check_lead_fits, the same rule).
+        /// interval (open_rigs.rigs.opto optogenetics_problems, the same rule).
         /// </summary>
         public static string LeadProblem(double laserToStimulusSeconds, double itiMinSeconds)
         {

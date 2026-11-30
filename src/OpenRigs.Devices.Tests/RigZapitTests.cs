@@ -47,6 +47,9 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(100000.0, zapit.SampleRate);
             Assert.AreEqual("calibration/Zapit-Experiment.pfs", zapit.Camera.ExperimentPfsPath);
             Assert.AreEqual(5.0, zapit.LaserMaxControlVolts);
+            Assert.AreEqual("", zapit.LaserEnableChannelPath, "no laserEnableChannel: no line");
+            zapit.LaserEnableChannel = "port0/line0";
+            Assert.AreEqual("Dev1/port0/line0", zapit.LaserEnableChannelPath);
         }
 
         // A lost ceilingMw or laserMinMaxControlVolts fails safe: the laser disabled, no laser volts allowed.
@@ -62,7 +65,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // ZapitDaq's off level: 0 mW on the linear line (open_rigs.zapit's laser_off_volts without a curve), within the
-        // control range, never above 0 V. B2's [0, 50.1] mW over [-0.04, 5] V puts it at -0.04 V; a line from 0 V keeps 0 V.
+        // control range, never above 0 V. One rig's [0, 50.1] mW over [-0.04, 5] V puts it at -0.04 V; a line from 0 V keeps 0 V.
         [TestMethod]
         public void TheLaserIsOffAtTheLinearLinesZeroMwVolts()
         {

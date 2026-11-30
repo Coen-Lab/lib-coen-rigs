@@ -12,7 +12,7 @@ namespace OpenRigs.Zapit
     /// Play Condition, before Go: a condition's real trial from the loaded bank, armed as ZapitDaq arms a task's trial
     /// (ZapitDaq's own Arm, trial <see cref="SetupTrial"/>), for the agent to start on the ZapitTrigger line and clear
     /// (open_rigs.zapit.play, the sequence). A request is "condition,powerMw,seconds": one of the bank's laser-on powers
-    /// for that condition, at most <see cref="CeilingMw"/>, for a duration whose trial fits <see cref="MaxTrialSeconds"/>
+    /// for that condition, at most <see cref="CeilingMw"/>, for a duration whose trial fits ZapitBank.LongestTrialSeconds
     /// with its ramp (ZapitBank.Cycles, as ZapitDaq checks it). Refused, as a step and never an error, with no waveforms
     /// loaded, a play already armed, a request that does not parse, the laser disabled (ceilingMw 0), or a condition,
     /// power or duration the bank cannot play. ZapitDaq's events for the play are reported as stages: Armed, Playing
@@ -28,10 +28,6 @@ namespace OpenRigs.Zapit
     {
         /// <summary>Play Condition's trial number: a task's trials count from 1.</summary>
         public const int SetupTrial = 0;
-
-        /// <summary>Gets or sets ZapitDaq's MaxTrialSeconds: a play whose trial with its ramp is longer is refused.</summary>
-        [Description("ZapitDaq's MaxTrialSeconds (map it as ZapitDaq's): a play whose trial with its ramp is longer is refused.")]
-        public double MaxTrialSeconds { get; set; }
 
         /// <summary>Gets or sets rig.yml's zapit.ceilingMw: at 0 (the laser disabled) every play is refused, and so is a power above it.</summary>
         [Description("rig.yml's zapit.ceilingMw: 0, the laser disabled, refuses every play; a power above it is refused.")]
@@ -67,7 +63,7 @@ namespace OpenRigs.Zapit
                 try
                 {
                     var variant = bank.Variant(condition, true, power);
-                    bank.Cycles(condition, variant, seconds, MaxTrialSeconds);
+                    bank.Cycles(condition, variant, seconds);
                 }
                 catch (ZapitMissingCondition why) { No(why.Say("the Zapit waveforms have", "they have")); return; }
                 catch (InvalidOperationException why) { No(Reason(why.Message)); return; }

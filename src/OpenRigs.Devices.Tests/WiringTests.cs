@@ -142,7 +142,7 @@ namespace OpenRigs.Devices.Tests
 
         const string ZapitWiring = "      DO1: { device: RewardValve, name: left }\n      DO2: { device: RewardValve, name: right }\n      DO3: { device: ZapitTrigger }\n";
 
-        static Rigs.LabRig PulsedRig(string enabled, string wiring, string zapitOutput = "{ discriminatorType: FixedPulse, pulseWidthMs: 10000 }")
+        static Rigs.LabRig PulsedRig(string enabled, string wiring, string zapitOutput = "{ discriminatorType: TaskPulse }")
         {
             return LabRigTests.Deserialize("behaviorBoard:\n  main:\n    portName: COM1\n    pulseController:\n      outputPulseEnable: " + enabled +
                 "\n      outputs:\n        DO1: { discriminatorType: CalibratedPulse, artefact: a.json }\n        DO2: { discriminatorType: CalibratedPulse, artefact: b.json }\n        DO3: " + zapitOutput +
@@ -158,9 +158,9 @@ namespace OpenRigs.Devices.Tests
 
         // A Zapit line out of pulse mode, or with no width, would stay high, and its masking light on, if the workflow died.
         [DataTestMethod]
-        [DataRow("DO1, DO2", "{ discriminatorType: FixedPulse, pulseWidthMs: 10000 }", "puts the ZapitTrigger on DO3, which its pulseController.outputPulseEnable does not pulse")]
-        [DataRow("DO1, DO2, DO3", "{ discriminatorType: FixedPulse, pulseWidthMs: 0 }", "ZapitTrigger on DO3 needs a FixedPulse above 0 ms")]
-        [DataRow("DO1, DO2, DO3", "{ discriminatorType: CalibratedPulse, artefact: c.json }", "ZapitTrigger on DO3 needs a FixedPulse above 0 ms")]
+        [DataRow("DO1, DO2", "{ discriminatorType: TaskPulse }", "puts the ZapitTrigger on DO3, which its pulseController.outputPulseEnable does not pulse")]
+        [DataRow("DO1, DO2, DO3", "{ discriminatorType: FixedPulse, pulseWidthMs: 10000 }", "ZapitTrigger on DO3 needs a TaskPulse")]
+        [DataRow("DO1, DO2, DO3", "{ discriminatorType: CalibratedPulse, artefact: c.json }", "ZapitTrigger on DO3 needs a TaskPulse")]
         public void RefusesAZapitLineTheBoardWouldNotEnd(string enabled, string zapitOutput, string message)
         {
             var ex = Assert.ThrowsException<InvalidOperationException>(() => PulseEnabledLines.Find(PulsedRig(enabled, ZapitWiring, zapitOutput), "BehaviorBoard-Main"));
@@ -172,7 +172,7 @@ namespace OpenRigs.Devices.Tests
         {
             var all = new PulseSetupWrites { Board = "BehaviorBoard-Main" }.Process(Observable.Return(PulsedRig("DO1, DO2, DO3", ZapitWiring))).ToArray().Wait();
             CollectionAssert.AreEqual(new[] { 35, 59, 45 }, all.Select(w => w.Address).ToArray());
-            Assert.AreEqual((ushort)10000, all[1].GetPayloadUInt16(), "PulseDO3, the ZapitTrigger's width");
+            Assert.AreEqual((ushort)PulseEnabledLines.ZapitSetupPulseWidthMs, all[1].GetPayloadUInt16(), "PulseDO3, the ZapitTrigger's width before Go: the longest Zapit trial and a second");
             Assert.AreEqual((ushort)0x3800, all[2].GetPayloadUInt16(), "DO1 to DO3 pulse-enabled");
         }
 

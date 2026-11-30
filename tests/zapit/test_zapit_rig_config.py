@@ -6,7 +6,7 @@ from open_rigs.zapit.rig_config import ZapitConfigError, ZapitRig, read_rig_zapi
 BLOCK = {"device": "Dev1", "galvoXChannel": "ao0", "galvoYChannel": "ao1", "laserChannel": "ao2", "ledChannel": "ao3",
          "photodiodeChannel": "ai0", "triggerChannel": "PFI0", "sampleRate": 100000,
          "laserMinMaxMw": [0.0, 75.0], "laserMinMaxControlVolts": [0.0, 5.0], "ceilingMw": 20.0,
-         "maxTrialSeconds": 3.0, "micronsPerPixel": 11.7, "voltsPerPixel": 0.0015,
+         "micronsPerPixel": 11.7, "voltsPerPixel": 0.0015,
          "invertXScanner": True,
          "camera": {"serialNumber": "40123456"}}
 
@@ -33,6 +33,14 @@ def test_a_missing_required_field_is_refused_by_name(key):
 def test_bad_values_are_refused(change):
     with pytest.raises(ZapitConfigError):
         ZapitRig.from_dict({**BLOCK, **change})
+
+
+def test_the_laser_enable_channel_is_an_optional_do_line():
+    assert ZapitRig.from_dict(BLOCK).laser_enable_channel is None
+    assert ZapitRig.from_dict({**BLOCK, "laserEnableChannel": " port0/line0 "}).laser_enable_channel == "port0/line0"
+    for bad in ("Dev1/port0/line0", "ao4", "", 0):
+        with pytest.raises(ZapitConfigError, match="laserEnableChannel"):
+            ZapitRig.from_dict({**BLOCK, "laserEnableChannel": bad})
 
 
 def test_the_camera_records_its_crop_unless_record_crop_is_false():
@@ -73,27 +81,13 @@ def test_bad_new_keys_are_refused(change):
         ZapitRig.from_dict({**BLOCK, **change})
 
 
-def test_max_trial_seconds_is_required_as_zapitdaq_s_fixed_ceiling():
-    # ConnectForTaskZapitDaq passes it to ZapitDaq, which refuses to start without it.
-    with pytest.raises(ZapitConfigError, match="maxTrialSeconds"):
-        ZapitRig.from_dict({k: v for k, v in BLOCK.items() if k != "maxTrialSeconds"})
-    assert ZapitRig.from_dict(BLOCK).max_trial_seconds == 3.0
-    with pytest.raises(ZapitConfigError, match="maxTrialSeconds"):
-        ZapitRig.from_dict({**BLOCK, "maxTrialSeconds": 0})
+def test_the_old_max_trial_seconds_is_an_unknown_key():
+    # A trial's length is the task's (its Arm's duration, ZapitBank.LongestTrialSeconds at most), never rig.yml's.
+    with pytest.raises(ZapitConfigError, match="unknown keys: maxTrialSeconds"):
+        ZapitRig.from_dict({**BLOCK, "maxTrialSeconds": 3.0})
 
 
-def test_the_lab_rig_model_needs_max_trial_seconds_with_the_daq_fields():
-    from pydantic import ValidationError
-
-    from open_rigs.components.zapit import Zapit
-    daq = {k: v for k, v in BLOCK.items() if k != "invertXScanner"}
-    del daq["maxTrialSeconds"]
-    with pytest.raises(ValidationError, match="maxTrialSeconds"):
-        Zapit.model_validate(daq)
-    assert Zapit.model_validate(BLOCK).max_trial_seconds == 3.0
-
-
-@pytest.mark.parametrize("key", ["ceilingMw", "sampleRate", "maxTrialSeconds", "voltsPerPixel"])
+@pytest.mark.parametrize("key", ["ceilingMw", "sampleRate", "voltsPerPixel"])
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
 def test_a_number_that_is_not_finite_is_refused_by_both_validators(key, value):
     from pydantic import ValidationError

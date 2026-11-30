@@ -61,6 +61,7 @@ Where each project in `src/` came from, compared with open-rigs/open-rigs `main`
 | `OpenRigs.Trials` | The trial loop every task runs | Added by the lab | Candidate |
 | `OpenRigs.Zapit` | Zapit on an NI DAQ | Added by the lab | Candidate |
 | `OpenRigs.Opto.ZapitBonsai` | The trial loop's adapter for Zapit-Bonsai | Added by the lab | Candidate, with Trials and Zapit |
+| `OpenRigs.Opto` | A conditioned task's trial optogenetics over every adapter: the task-file device, Go rules, laser timing, draw and includes | Added by the lab | No while it carries MATLAB Zapit; then a candidate with Trials |
 | `OpenRigs.Opto.ZapitMatlab` | The trial loop's adapter for MATLAB Zapit | Added by the lab | No: deleted when MATLAB Zapit retires |
 | `Shared` | C# source compiled into several packages (rig devices, Harp register maps) | Added by the lab | Goes with whichever package moves |
 

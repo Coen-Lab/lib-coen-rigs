@@ -1,6 +1,7 @@
 from open_rigs.devices.behavior_board import (
     CameraTriggerController,
     FixedPulse,
+    TaskPulse,
     CalibratedPulse,
     PulseOutput,
     PulseOutputs,
@@ -25,6 +26,7 @@ from open_rigs.devices.harp import (
 __all__ = [
     "CameraTriggerController",
     "FixedPulse",
+    "TaskPulse",
     "CalibratedPulse",
     "PulseOutput",
     "PulseOutputs",

@@ -117,7 +117,7 @@ def test_a_zero_ceiling_disables_the_laser(inputs, data_dir):
 
 
 def test_on_b2s_line_the_laser_is_off_at_its_zero_mw_volts(inputs, data_dir):
-    """B2's linear line, 0 to 50.1 mW over -0.04 to 5 V: every laser-off sample of the bank (between pulses, a laser-off
+    """One rig's linear line, 0 to 50.1 mW over -0.04 to 5 V: every laser-off sample of the bank (between pulses, a laser-off
     trial, the ramp's end) is at -0.04 V, its 0 mW, not at 0 V (about +0.4 mW there); the pulses keep their volts. A line
     from 0 V keeps 0 V, and one whose 0 mW is above 0 V keeps 0 V too (below its 0 mW)."""
     config = StimConfig.load(data_dir / "contract_conditions.yml")

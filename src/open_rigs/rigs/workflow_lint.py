@@ -47,6 +47,16 @@ ZAPIT_SETUP = ZAPIT_DAQ + "ZapitSetup.bonsai"
 ZAPIT_DAQ_TRIALS = ZAPIT_DAQ + "ZapitDaqTrials.bonsai"  # includes SetZapitTriggerLine
 TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "TaskLogsZapitDaq.bonsai"
 CONDITIONED_TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "ConditionedTaskLogsZapitDaq.bonsai"
+# A conditioned task's trial optogenetics (OpenRigs.Opto): three includes, each device chosen per experiment by the task
+# file's optogenetics.device. ConnectOptoForTask carries ConnectForTaskZapitDaq and ConnectForTask, OptoTrials
+# ZapitDaqTrials and ZapitTrials, ConditionedTaskLogsOpto ConditionedTaskLogsZapitDaq and ZapitLogs.
+OPTO = "OpenRigs.Opto:"
+CONNECT_OPTO_FOR_TASK = OPTO + "ConnectOptoForTask.bonsai"
+OPTO_TRIALS = OPTO + "OptoTrials.bonsai"
+CONDITIONED_TASK_LOGS_OPTO = OPTO + "ConditionedTaskLogsOpto.bonsai"
+# The subjects ConnectOptoForTask publishes from the task file, each a bool AsyncSubject: OptogeneticsExperiment (a device),
+# Optogenetics (zapitBonsai), OptogeneticsLaserEnabled (zapitBonsai with a laser) and OptogeneticsMatlab (zapitMatlab).
+OPTO_SWITCHES = ("OptogeneticsExperiment", "Optogenetics", "OptogeneticsLaserEnabled", "OptogeneticsMatlab")
 # MATLAB Zapit's blocks a ZapitDaq workflow may not include.
 MATLAB_ZAPIT_INCLUDES = (ZAPIT_FOR_TASK, "OpenRigs.Devices:ConnectZapit.bonsai", "OpenRigs.Devices:ZapitLogs.bonsai",
                          "OpenRigs.Opto.ZapitMatlab:ZapitTrials.bonsai", "OpenRigs.Logging:TaskLogs.bonsai", "OpenRigs.Logging:ConditionedTaskLogs.bonsai")
@@ -57,6 +67,12 @@ MATLAB_ZAPIT_INCLUDES = (ZAPIT_FOR_TASK, "OpenRigs.Devices:ConnectZapit.bonsai",
 ZAPIT_LASER_FILES = ("ZapitScanner/", "Settings/Settings_ZapitAccuracy_", "Settings/Settings_ZapitLaserCurve_")
 ZAPIT_FILES = ("Camera-Zapit/", *ZAPIT_LASER_FILES, "Settings/Settings_ZapitBank_", "Settings/Settings_ZapitSample_",
                "Settings/Settings_ZapitScannerFit_", "Settings/Settings_ZapitConditions_")
+# A workflow with ConnectOptoForTask names these in ExpectedFiles (with its log and device entries): ZapitDaq's files on
+# Zapit-Bonsai, and the conditions file's copy, which either device writes, on any device.
+OPTO_EXPECTED_FILES = ";".join(
+    ["Camera-Zapit/?Optogenetics", *(f"{p}?OptogeneticsLaserEnabled" for p in ZAPIT_LASER_FILES),
+     *(f"{p}?Optogenetics" for p in ("Settings/Settings_ZapitBank_", "Settings/Settings_ZapitSample_", "Settings/Settings_ZapitScannerFit_")),
+     "Settings/Settings_ZapitConditions_?OptogeneticsExperiment"])
 REWARDS = "OpenRigs.Devices:Rewards.bonsai"
 MANUAL_PULSES = "OpenRigs.Devices:ManualPulses.bonsai"
 BACKGROUND_NOISE = "OpenRigs.Audio:BackgroundNoise.bonsai"
@@ -167,6 +183,7 @@ LIB_SRC = Path(__file__).parents[2]
 BLOCK_SUBJECTS = {
     ZAPIT_INCLUDE: {"ZapitCommands": "rx:BehaviorSubject", "ZapitReplies": "rx:PublishSubject"},
     ZAPIT_DAQ_FOR_TASK: {"Zapit.Commands": "rx:BehaviorSubject", "Zapit.Events": "rx:PublishSubject", "Zapit.Bank": "rx:BehaviorSubject"},
+    CONNECT_OPTO_FOR_TASK: {"OptogeneticsExperiment": "rx:AsyncSubject"},  # and those of the blocks it carries (CARRIED_BLOCKS)
     REWARDS: {"RewardRequests": "rx:BehaviorSubject", "RewardValves": "rx:ReplaySubject", "RewardDelivered": "rx:BehaviorSubject"},
     SPEAKER_MIXER: {name: "rx:BehaviorSubject" for name in (*SPEAKER_MIXER_SOUNDS, "LoopStimulusSounds", "StopStimulusSounds")},
     READY_GATE: {"ReadyStages": "rx:ReplaySubject", "HarpClockSet": "rx:AsyncSubject", "Ready": "rx:AsyncSubject"},
@@ -178,7 +195,21 @@ BLOCK_SUBJECTS = {
 # Lab includes that include a BLOCK_SUBJECTS block, so a workflow including one has that block's subjects.
 # Each lab include that includes others, with those: a check counting an include counts it inside these too (includes).
 CARRIED_BLOCKS = {ZAPIT_FOR_TASK: (ZAPIT_INCLUDE,), TRIAL_OUTCOME_EFFECTS: (PLAY_PENALTY_SOUND,), ZAPIT_TRIALS: (SET_ZAPIT_TRIGGER_LINE,),
-                  ZAPIT_DAQ_FOR_TASK: (ZAPIT_CAMERA, ZAPIT_SETUP), ZAPIT_DAQ_TRIALS: (SET_ZAPIT_TRIGGER_LINE,)}
+                  ZAPIT_DAQ_FOR_TASK: (ZAPIT_CAMERA, ZAPIT_SETUP), ZAPIT_DAQ_TRIALS: (SET_ZAPIT_TRIGGER_LINE,),
+                  CONNECT_OPTO_FOR_TASK: (ZAPIT_DAQ_FOR_TASK, ZAPIT_FOR_TASK), OPTO_TRIALS: (ZAPIT_DAQ_TRIALS, ZAPIT_TRIALS),
+                  CONDITIONED_TASK_LOGS_OPTO: (CONDITIONED_TASK_LOGS_ZAPIT_DAQ, "OpenRigs.Devices:ZapitLogs.bonsai"),
+                  CONDITIONED_TASK_LOGS_ZAPIT_DAQ: (TASK_LOGS_ZAPIT_DAQ,)}
+
+
+def carried(path: str) -> set[str]:
+    """Every lab include `path` includes, however deep (CARRIED_BLOCKS)."""
+    found, todo = set(), [path]
+    while todo:
+        for inner in CARRIED_BLOCKS.get(todo.pop(), ()):
+            if inner not in found:
+                found.add(inner)
+                todo.append(inner)
+    return found
 # A piece's command subject is a BehaviorSubject, its data subject a PublishSubject (named by its properties).
 PIECE_SUBJECTS = {"CommandsSubjectName": "rx:BehaviorSubject", "DataSubjectName": "rx:PublishSubject"}
 # The lab's Bonsai setup, one copy that each workflow's .bonsai\Setup.ps1 runs from the open-rigs it pins.
@@ -348,9 +379,9 @@ def subjects_closed_by_a_nested_multicast(wf: Workflow) -> list[str]:
     PublishSubject or ReplaySubject, so the first trial's graph closes it for good (seen on a rig)."""
     declared: dict[str, str] = {}
     pieces = hardware(wf)
-    carried = {inner for outer, inners in CARRIED_BLOCKS.items() if f'Path="{outer}"' in wf.text for inner in inners}
+    inside = {inner for outer in CARRIED_BLOCKS if f'Path="{outer}"' in wf.text for inner in carried(outer)}
     for path, subjects in BLOCK_SUBJECTS.items():
-        if f'Path="{path}"' in wf.text or path in carried or any(p == path for p, _ in pieces):
+        if f'Path="{path}"' in wf.text or path in inside or any(p == path for p, _ in pieces):
             declared.update(subjects)
     for _, props in pieces:
         declared.update({props[p]: subject for p, subject in PIECE_SUBJECTS.items() if props.get(p)})
@@ -718,7 +749,9 @@ def zapit_include_problems(wf: Workflow) -> list[str]:
     optogenetics experiment), and nothing of its connect, check and refusal chain is built in the workflow, nor its
     subjects ZapitCommands and ZapitReplies declared. A workflow on ZapitDaq instead has zapit_daq_include_problems'."""
     kinds = {kind(n) for n in wf.root.iter(W + "Expression")}
-    if f'Path="{ZAPIT_DAQ_FOR_TASK}"' in wf.text:
+    if f'Path="{CONNECT_OPTO_FOR_TASK}"' in wf.text:
+        problems = opto_include_problems(wf, kinds)
+    elif f'Path="{ZAPIT_DAQ_FOR_TASK}"' in wf.text:
         problems = zapit_daq_include_problems(wf, kinds)
     else:
         problems = [] if wf.text.count(f'Path="{ZAPIT_FOR_TASK}"') == 1 else ["the workflow does not include ConnectForTask once"]
@@ -729,6 +762,9 @@ def zapit_include_problems(wf: Workflow) -> list[str]:
                      if _order(wf.root, _declares(name)) is not None]
     if _order(wf.root, _declares("Optogenetics")) is not None:
         problems.append("the workflow declares Optogenetics itself (ConnectForTask does)")
+    if f'Path="{CONNECT_OPTO_FOR_TASK}"' in wf.text:
+        problems += [f"the workflow declares {name} itself (ConnectOptoForTask does)" for name in OPTO_SWITCHES
+                     if name not in ("Optogenetics", "OptogeneticsExperiment") and _order(wf.root, _declares(name)) is not None]
     if "zap:ZapitLineMessage" in kinds:
         problems.append("the workflow writes the ZapitTrigger line itself (SetZapitTriggerLine does)")
     commands = {props.get("Name", "") + ".Commands" for p, props in hardware(wf) if p == BOARD}
@@ -759,6 +795,27 @@ def zapit_daq_include_problems(wf: Workflow, kinds: set[str]) -> list[str]:
     problems += [f"the workflow builds {local} itself (ConnectForTaskZapitDaq does)" for local in sorted(kinds)
                  if local in ("ozap:ZapitDaq", "ozap:ZapitSetupCapture") or local.endswith(":PylonCapture")]
     problems += [f"the workflow declares {subject}, which ConnectForTaskZapitDaq declares" for subject in BLOCK_SUBJECTS[ZAPIT_DAQ_FOR_TASK]
+                 if _order(wf.root, _declares(subject)) is not None]
+    return problems
+
+
+def opto_include_problems(wf: Workflow, kinds: set[str]) -> list[str]:
+    """A conditioned task's trial optogenetics is OpenRigs.Opto's three includes, each once: ConnectOptoForTask (both
+    Zapits, each opened or connected only for its optogenetics.device), OptoTrials (in TaskLogic, the rules to the device's
+    trials) and ConditionedTaskLogsOpto (the logs). The workflow includes none of the pieces they carry itself, builds none of
+    either Zapit's nodes, and declares none of their subjects (BLOCK_SUBJECTS, OPTO_SWITCHES)."""
+    def name(path: str) -> str:
+        return path.split(":")[1].removesuffix(".bonsai")
+
+    problems = [f"the workflow includes {name(path)} {count} times, not once" for path in (CONNECT_OPTO_FOR_TASK, OPTO_TRIALS, CONDITIONED_TASK_LOGS_OPTO)
+                if (count := wf.text.count(f'Path="{path}"')) != 1]
+    pieces = sorted({inner for outer in (CONNECT_OPTO_FOR_TASK, OPTO_TRIALS, CONDITIONED_TASK_LOGS_OPTO) for inner in carried(outer)}
+                    | set(MATLAB_ZAPIT_INCLUDES))
+    problems += [f"the workflow includes {name(path)} itself (OpenRigs.Opto's includes do)" for path in pieces if f'Path="{path}"' in wf.text]
+    problems += [f"the workflow builds {local} itself (OpenRigs.Opto's includes do)" for local in sorted(kinds)
+                 if (local.startswith("zap:") and local != "zap:ZapitLineMessage") or local in ("ozap:ZapitDaq", "ozap:ZapitSetupCapture")
+                 or local.endswith(":PylonCapture")]
+    problems += [f"the workflow declares {subject}, which ConnectOptoForTask declares" for subject in {**BLOCK_SUBJECTS[ZAPIT_INCLUDE], **BLOCK_SUBJECTS[ZAPIT_DAQ_FOR_TASK], **BLOCK_SUBJECTS[CONNECT_OPTO_FOR_TASK]}
                  if _order(wf.root, _declares(subject)) is not None]
     return problems
 
@@ -1008,8 +1065,8 @@ def preflight_tap_problems(wf: Workflow) -> list[str]:
 
 
 def include_count(wf: Workflow, path: str) -> int:
-    """How many times the workflow includes a lab include: itself, and inside each include that carries it (CARRIED_BLOCKS)."""
-    return wf.text.count(f'Path="{path}"') + sum(wf.text.count(f'Path="{outer}"') for outer, inners in CARRIED_BLOCKS.items() if path in inners)
+    """How many times the workflow includes a lab include: itself, and inside each include that carries it, however deep (CARRIED_BLOCKS)."""
+    return wf.text.count(f'Path="{path}"') + sum(wf.text.count(f'Path="{outer}"') for outer in CARRIED_BLOCKS if path in carried(outer))
 
 
 def penalty_sound_problems(wf: Workflow) -> list[str]:
@@ -1138,7 +1195,7 @@ def task_logs_problems(wf: Workflow) -> list[str]:
     """A task's trial log, Settings_Task and Zapit's logs are OpenRigs.Logging's TaskLogs (or ConditionedTaskLogs, which
     includes it and writes Settings_Combinations), included once and given the task file as JSON; the workflow includes
     no LogTrials or ZapitLogs and logs no Settings_Task (nor, with ConditionedTaskLogs, Settings_Combinations) itself."""
-    conditioned = wf.text.count(f'Path="{CONDITIONED_TASK_LOGS}"') + wf.text.count(f'Path="{CONDITIONED_TASK_LOGS_ZAPIT_DAQ}"')
+    conditioned = sum(wf.text.count(f'Path="{path}"') for path in (CONDITIONED_TASK_LOGS, CONDITIONED_TASK_LOGS_ZAPIT_DAQ, CONDITIONED_TASK_LOGS_OPTO))
     count = wf.text.count(f'Path="{TASK_LOGS}"') + wf.text.count(f'Path="{TASK_LOGS_ZAPIT_DAQ}"') + conditioned
     problems = [] if count == 1 else [f"the workflow includes TaskLogs {count} times, not once"]
     problems += [f"the workflow includes {path.split(':')[1].removesuffix('.bonsai').split('.')[-1]} itself (TaskLogs does)"
@@ -1149,7 +1206,7 @@ def task_logs_problems(wf: Workflow) -> list[str]:
         problems.append("the workflow logs Settings_Combinations itself (ConditionedTaskLogs does)")
     for nodes, edges in _scopes(wf.root):
         for i, n in enumerate(nodes):
-            if n.get("Path") in (TASK_LOGS, CONDITIONED_TASK_LOGS, TASK_LOGS_ZAPIT_DAQ, CONDITIONED_TASK_LOGS_ZAPIT_DAQ) and not any(kind(nodes[a]).endswith(":SerializeToJson") for a, b, _ in edges if b == i):
+            if n.get("Path") in (TASK_LOGS, CONDITIONED_TASK_LOGS, TASK_LOGS_ZAPIT_DAQ, CONDITIONED_TASK_LOGS_ZAPIT_DAQ, CONDITIONED_TASK_LOGS_OPTO) and not any(kind(nodes[a]).endswith(":SerializeToJson") for a, b, _ in edges if b == i):
                 problems.append(f"{str(n.get('Path')).split(':')[1].removesuffix('.bonsai')} is not given the task file as JSON (the task's SerializeToJson)")
     return problems
 
@@ -1183,6 +1240,8 @@ FIXED_LOGS[TASK_LOGS] = [("Settings_Task", None), *FIXED_LOGS["OpenRigs.Logging:
 FIXED_LOGS[CONDITIONED_TASK_LOGS] = [("Settings_Combinations", None), *FIXED_LOGS[TASK_LOGS]]
 FIXED_LOGS[TASK_LOGS_ZAPIT_DAQ] = [("Settings_Task", None), *FIXED_LOGS["OpenRigs.Logging:LogTrials.bonsai"]]  # ZapitDaq's events are Events rows
 FIXED_LOGS[CONDITIONED_TASK_LOGS_ZAPIT_DAQ] = [("Settings_Combinations", None), *FIXED_LOGS[TASK_LOGS_ZAPIT_DAQ]]
+# ZapitLogs inside it writes the conditions file's copy on Zapit-MATLAB, ConnectOptoForTask's agent on Zapit-Bonsai.
+FIXED_LOGS[CONDITIONED_TASK_LOGS_OPTO] = [*FIXED_LOGS[CONDITIONED_TASK_LOGS_ZAPIT_DAQ], ("Settings_ZapitConditions", "OptogeneticsExperiment")]
 DEVICE_LOGS = ("OpenRigs.Logging:LogHarpDevice.bonsai", "OpenRigs.Logging:LogHarp.bonsai", "OpenRigs.Logging:LogHarpDemux.bonsai",
                "OpenRigs.Logging:LogVideoFfmpeg.bonsai", "OpenRigs.Logging:LogVideo.bonsai", "OpenRigs.Logging:LogRawVideo.bonsai",
                *DEVICE_GROUPS, LICK_SPOUT_STAGE, REWARD_VALVE, *RIG_LISTS)  # a device's folder: ExpectedFiles' auto (each piece logs itself)
@@ -1228,6 +1287,8 @@ def expected_files_problems(wf: Workflow) -> list[str]:
             writes.update({log_prefix(name): condition for name, condition in FIXED_LOGS[include]})
         elif include == ZAPIT_DAQ_FOR_TASK:
             writes.update({prefix: "OptogeneticsLaserEnabled" if prefix in ZAPIT_LASER_FILES else "Optogenetics" for prefix in ZAPIT_FILES})
+        elif include == CONNECT_OPTO_FOR_TASK:
+            writes.update({path: condition for path, _, condition in (e.partition("?") for e in OPTO_EXPECTED_FILES.split(";"))})
         elif include in DEVICE_LOGS:
             devices = True
         elif local == "RecordHarpDevices" or include == EXPERIMENT_RECORDS:

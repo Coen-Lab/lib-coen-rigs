@@ -565,7 +565,7 @@ def block_text(path: str) -> str:
 def test_the_fixed_logs_are_the_names_their_blocks_write():
     for path, logs in lint.FIXED_LOGS.items():
         text = block_text(path)
-        for inner in (lint.TASK_LOGS, lint.TASK_LOGS_ZAPIT_DAQ, "OpenRigs.Logging:LogEvents.bonsai", "OpenRigs.Logging:LogTrials.bonsai", "OpenRigs.Devices:ZapitLogs.bonsai"):
+        for inner in (lint.CONDITIONED_TASK_LOGS_ZAPIT_DAQ, lint.TASK_LOGS, lint.TASK_LOGS_ZAPIT_DAQ, "OpenRigs.Logging:LogEvents.bonsai", "OpenRigs.Logging:LogTrials.bonsai", "OpenRigs.Devices:ZapitLogs.bonsai"):
             if f'Path="{inner}"' in text:  # a block that includes another writes its logs too
                 text += block_text(inner)
         assert all(f">{name}<" in text for name, _ in logs), path
@@ -711,7 +711,7 @@ def test_zapit_and_the_manual_rewards_are_the_lab_s_includes(tmp_path):
     lost = text.replace("<zap:CeilingMw>0<", "<zap:CeilingMw>INF<").replace(' Selector="LaserMaxControlVolts"', ' Selector="X"')
     assert rules.zapit_daq_for_task_problems(lint.ET.fromstring(lost)) == [
         "ZapitDaq's LaserMaxVolts is not mapped from LaserMaxControlVolts", "ZapitDaq's CeilingMw default is not 0 (a lost mapping must fail safe)"]
-    # The laser's off level, 0 mW on rig.yml's linear line (B2's -0.04 V), reaches ZapitDaq.
+    # The laser's off level, 0 mW on rig.yml's linear line (one rig's -0.04 V), reaches ZapitDaq.
     unmapped = text.replace(' Selector="LaserOffControlVolts"', ' Selector="X"')
     assert rules.zapit_daq_for_task_problems(lint.ET.fromstring(unmapped)) == [
         "ZapitDaq's LaserOffVolts is not mapped from LaserOffControlVolts"]
@@ -1258,3 +1258,31 @@ def test_a_zapit_daq_workflow_expects_zapit_s_files_under_optogenetics(tmp_path)
         "ExpectedFiles names Settings/Settings_ZapitBank_; its block writes it as Settings/Settings_ZapitBank_?Optogenetics"]
     assert lint.expected_files_problems(workflow(tmp_path / "c", blocks + manifest_node(expected.replace("ZapitScanner/?OptogeneticsLaserEnabled", "ZapitScanner/?Optogenetics")))) == [
         "ExpectedFiles names ZapitScanner/?Optogenetics; its block writes it as ZapitScanner/?OptogeneticsLaserEnabled"]
+
+
+def test_a_conditioned_task_s_optogenetics_is_opto_s_three_includes_and_none_of_their_pieces(tmp_path):
+    opto = include(lint.CONNECT_OPTO_FOR_TASK) + include(lint.OPTO_TRIALS) + include(lint.CONDITIONED_TASK_LOGS_OPTO)
+    assert lint.zapit_include_problems(workflow(tmp_path, opto)) == []
+    assert lint.task_logs_problems(workflow(tmp_path / "a", include(lint.CONDITIONED_TASK_LOGS_OPTO)))[0] == (
+        "ConditionedTaskLogsOpto is not given the task file as JSON (the task's SerializeToJson)")
+    # The pieces they carry, included again, either Zapit's nodes and their subjects are refused.
+    subjects = ''.join(f'<Expression xsi:type="rx:AsyncSubject"><rx:Name>{name}</rx:Name></Expression>' for name in ("OptogeneticsExperiment", "OptogeneticsMatlab"))
+    again = (include(lint.ZAPIT_DAQ_TRIALS) + include(lint.ZAPIT_TRIALS) + include("OpenRigs.Devices:ZapitLogs.bonsai")
+             + '<Expression xsi:type="Combinator"><Combinator xsi:type="zap:ZapitClient" xmlns:zap="clr-namespace:OpenRigs.Devices.Zapit;assembly=OpenRigs.Devices" /></Expression>')
+    assert lint.zapit_include_problems(workflow(tmp_path / "b", opto + include(lint.OPTO_TRIALS) + subjects + again)) == [
+        "the workflow includes OptoTrials 2 times, not once",
+        "the workflow includes ZapitLogs itself (OpenRigs.Opto's includes do)",
+        "the workflow includes ZapitDaqTrials itself (OpenRigs.Opto's includes do)",
+        "the workflow includes ZapitTrials itself (OpenRigs.Opto's includes do)",
+        "the workflow builds zap:ZapitClient itself (OpenRigs.Opto's includes do)",
+        "the workflow declares OptogeneticsExperiment, which ConnectOptoForTask declares",
+        "the workflow declares OptogeneticsMatlab itself (ConnectOptoForTask does)"]
+
+
+def test_an_opto_workflow_expects_zapit_s_files_and_the_conditions_copy_on_any_device(tmp_path):
+    blocks = include(lint.CONNECT_OPTO_FOR_TASK) + include(lint.CONDITIONED_TASK_LOGS_OPTO)
+    expected = "Settings/Settings_Task_;Settings/Settings_Combinations_;WorkflowData/WorkflowData_Trials_;" + lint.OPTO_EXPECTED_FILES
+    assert lint.expected_files_problems(workflow(tmp_path, blocks + manifest_node(expected))) == []
+    assert "Settings/Settings_ZapitConditions_?OptogeneticsExperiment" in lint.OPTO_EXPECTED_FILES.split(";")
+    assert lint.expected_files_problems(workflow(tmp_path / "b", blocks + manifest_node(expected.replace("?OptogeneticsExperiment", "?Optogenetics")))) == [
+        "ExpectedFiles names Settings/Settings_ZapitConditions_?Optogenetics; its block writes it as Settings/Settings_ZapitConditions_?OptogeneticsExperiment"]

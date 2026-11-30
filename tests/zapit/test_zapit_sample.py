@@ -126,7 +126,7 @@ def b2_still(name):
 
 
 def test_a_real_dim_skull_registers_to_a_later_dimmer_rotated_still_of_itself():
-    """Audit 24 Nov 2026: B2's still (mean grey 28) gave ORB 20 corners and never registered, even to itself; the
+    """Audit 24 Nov 2026: one rig's still (mean grey 28) gave ORB 20 corners and never registered, even to itself; the
     contrast-equalised still registers a 4 degree turn, a shift, 15 % less light and noise."""
     ref = b2_still("still_skull_B2.png")
     ref_sample = sm.sample_from_clicks((560, 300), (560, 720), B2, AP)
@@ -175,7 +175,7 @@ def test_the_real_pair_registers_both_ways_and_the_round_trip_lands_within_25_um
 
 
 def _same_plate(skull_inside):
-    """B2's still with the skull (find_target's region) replaced by `skull_inside`: the same plate, another skull."""
+    """One rig's still with the skull (find_target's region) replaced by `skull_inside`: the same plate, another skull."""
     from open_rigs.zapit.calibration import find_target
     ref = b2_still("still_skull_B2.png")
     inside, _ = find_target(ref)

@@ -95,5 +95,5 @@ def test_round_trips_through_yaml(tmp_path):
 def test_schema_exposes_the_union_as_a_named_definition():
     defs = BehaviorBoard.model_json_schema(by_alias=True)["$defs"]
     union = defs["PulseOutput"]
-    assert set(union["discriminator"]["mapping"]) == {"FixedPulse", "CalibratedPulse"}
+    assert set(union["discriminator"]["mapping"]) == {"FixedPulse", "CalibratedPulse", "TaskPulse"}
     assert set(defs["PulseOutputs"]["required"]) == {"DO1", "DO2", "DO3"}

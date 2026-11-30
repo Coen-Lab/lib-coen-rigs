@@ -3,7 +3,8 @@
 A task's parameters model takes `ConditionedTask` beside its lab blocks and states its own RULES, TRIAL_TYPES, REQUIRED_CONDITIONS and
 EXPERIMENT_FIELDS (COMMON_EXPERIMENT_FIELDS and its own) as class attributes; the mixin then validates its trial conditions as the
 C# draw (OpenRigs.Trials TrialConditions) builds them, every combination checked as a task, and calls the task's
-`between_trials` hook on the weighted combinations. `schema_extra` gives the model_config's x- keys the experiment launcher reads.
+`between_trials` hook on the weighted combinations, and with an optogenetics block (open_rigs.rigs.opto Optogenetics) its
+rules (optogenetics_problems). `schema_extra` gives the model_config's x- keys the experiment launcher reads.
 `condition_combinations` is the Python copy of the C# build; `expected_combination_rows` turns it into Settings_Combinations'
 rows for the agreement test each task runs on its golden files (test_combinations).
 """
@@ -30,6 +31,8 @@ from pydantic import (
 from open_rigs.core.base import Double, String
 from open_rigs.core.task import STIMULUS_LEVEL_DBFS, SoundLevelDbfs, TaskBlock, level_dbfs
 from open_rigs.rigs import conditions
+from open_rigs.rigs.opto import OPTO_EXPERIMENT_FIELDS, BankTiming, Optogenetics, optogenetics_problems
+from open_rigs.components.zapit import ramp_down_from
 
 ALL_SPEAKERS = "all"  # an auditoryStimulus.initialAzimuthsDeg item: every rig.yml speaker plays (OpenRigs.Audio SoundAzimuths.AllSpeakers)
 # A sound azimuth or "all". oneOf, not pydantic's anyOf: Bonsai.Sgen makes an empty class of an anyOf item, object of a oneOf.
@@ -45,8 +48,7 @@ COMMON_EXPERIMENT_FIELDS = {
     "rngSeed": "seeds the one random stream every trial is drawn from, at Go",
     "curriculum": "the stage these values are: one per task file",
     "trialConditions": "the mix the conditions are",
-    "optogenetics.enabled": "Zapit is connected and its conditions file loaded at Go",
-    "optogenetics.zapitConditionsPath": "the conditions file loaded in Zapit and counted at Go",
+    **OPTO_EXPERIMENT_FIELDS,
 }
 # One block order for every conditioned task's model (top-level fields by alias): identity, the mix, timing, stimuli,
 # reward, penalty, optogenetics, then the task's own (block_order_problems).
@@ -249,7 +251,7 @@ class ConditionedTask(TaskBlock):
                     raise ValueError(f"{where} sets or pairs {path}, an experiment field (x-experiment-fields: {field} {self.EXPERIMENT_FIELDS[field]})")
                 if path not in leaves:
                     raise ValueError(f"{where} sets or pairs {path}, which is not a task field")
-                if path.startswith("optogenetics.") and optogenetics is not None and not optogenetics.enabled:
+                if path.startswith("optogenetics.") and optogenetics is not None and not optogenetics.on:
                     raise ValueError(f"{where} sets {path} with optogenetics off")
             if len(set(paired)) < len(paired) or any(len(group) < 2 for group in condition.pairs):
                 raise ValueError(f"{where}: each pairs group needs two paths or more, each path in one group")
@@ -260,6 +262,11 @@ class ConditionedTask(TaskBlock):
         if problems := conditions.required_problems(list(self.REQUIRED_CONDITIONS), base, drawn):
             raise ValueError("; ".join(f"{problem} (x-required-conditions)" for problem in problems))
         self.between_trials(drawn, context=info.context)
+        if isinstance(optogenetics, Optogenetics):
+            # OpenRigs.Opto OptoExperiment's rules short of the rig: the ramp-down once the bank or conditions file is known
+            # (RAMP_DOWN_CONTEXT), the arm time alone before; Go has the last word.
+            if problems := optogenetics_problems(base, drawn, BankTiming(0.0, ramp_down_from(info))):
+                raise ValueError("; ".join(problems))
         return self
 
     def _combinations(self, base: dict, condition: TrialCondition, where: str, context: dict) -> list[dict]:

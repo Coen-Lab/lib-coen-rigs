@@ -42,9 +42,9 @@ class ScannerSettings:
     invert_x: bool = False
     invert_y: bool = False
     roi_offset_mm: tuple[float, float] = (0.0, 0.0)   # ROI centre from the sensor centre (the scanner origin)
-    calibration_power_mw: float = 2.0         # a 10 mW beam glowed into a disc over the threshold on bone (B2, 24 Nov 2026)
+    calibration_power_mw: float = 2.0         # a 10 mW beam glowed into a disc over the threshold on bone (24 Nov 2026)
     point_spacing_mm: float = 2.0
-    buffer_mm: float = 1.5                    # 2 mm left 7 points on B2's skull, 1.5 mm 12 (24 Nov 2026)
+    buffer_mm: float = 1.5                    # 2 mm left 7 points on one rig's skull, 1.5 mm 12 (24 Nov 2026)
     area_threshold: int = 500
     # Where on the still the grid and the accuracy points may go (a boolean mask the still's size, before the buffer);
     # None for the whole still. Set by with_found_area or with_rectangle_area.

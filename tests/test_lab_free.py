@@ -2,7 +2,7 @@
 
 The files listed below name the lab on purpose, each with the number of its lines that do: the fork's own notice,
 each package's lab version (0.1.1-coen-lab.N) and the build rule that keeps it, and the version 3 manifest fixtures,
-real records that readers still test on, and the laser-limit vectors, kept the same bytes as the rig app's copy. A listed
+real records that readers still test on. A listed
 file may not gain a line. Every other tracked text file names the lab on none.
 """
 
@@ -19,6 +19,9 @@ LAB_ONLY = re.compile(
     r"(?i:coen|jacuzzi|app-rig-control|app-rig-setup|rig[- ]control\b|rig[- ]setup\b|K:\\|C:\\Github)"
     r"|\b(?:Pip|Tom|Gerion|Nabbefeld|Childs|Ainiah|Masood|T[uü]rker|Jenkin|jkin2)\b"
     r"|\b[A-Z]+-(?:OPTO|DOME|BBOX)\b|\bBBOX-?\d|(?i:\bdomes?\b)"
+    # The lab's rigs (G1, B2, A1, S1 ...) named in prose, and its tasks.
+    r"|\b[GBAS][12]'s\b|\b(?:rigs?|on|every|real) [GBAS][12]\b|\b[GBAS][12],? \d{1,2} [A-Z][a-z]{2} 20\d\d|\b[GBAS][12]: "
+    r"|(?i:decision[- ]making|\bnavigation(?:'s|:)|-navigation\b)"
 )
 
 NAMES_THE_LAB = {
@@ -51,13 +54,15 @@ NAMES_THE_LAB = {
     "src/OpenRigs.Manifest/OpenRigs.Manifest.csproj": 1,
     "src/OpenRigs.Opto.ZapitBonsai/OpenRigs.Opto.ZapitBonsai.csproj": 1,
     "src/OpenRigs.Opto.ZapitMatlab/OpenRigs.Opto.ZapitMatlab.csproj": 1,
+    "src/OpenRigs.Opto/OpenRigs.Opto.csproj": 1,
     "src/OpenRigs.Streaming/OpenRigs.Streaming.csproj": 1,
     "src/OpenRigs.Trials/OpenRigs.Trials.csproj": 1,
-    "src/OpenRigs.Trials.Tests/Data/zapit-laser-limit-vectors.json": 1,  # byte for byte the rig app's copy, which names it
     "src/OpenRigs.Video/OpenRigs.Video.csproj": 1,
     "src/OpenRigs.Vision/OpenRigs.Vision.csproj": 1,
     "src/OpenRigs.Zapit/OpenRigs.Zapit.csproj": 1,
+    "src/open_rigs/rigs/opto.py": 1,  # the old block's migration: the one project suffix whose enabled meant MATLAB Zapit
     "src/open_rigs/rigs/workflow_checks.py": 1,  # the lab's ConfigRoot, which every task's check holds it to
+    "tests/rigs/test_opto.py": 5,  # that migration's tests
     "tests/rigs/test_workflow_checks.py": 1,
 }
 
@@ -92,7 +97,9 @@ def test_listed_files_are_still_there():
     [
         r"K:\config\machines", r"C:\Github\lib", "see app-rig-control", "as Rig Control shows", "in Rig Setup", "Coen Lab",
         "asked Gerion", "Tom's rig", "on BLUE-OPTO-2", "GREEN-DOME-1's camera", "GEEK-BBOX1", "BBOX-1's board", "every dome",
-        "the Dome task", "both domes", "av-dome's", "the overnight copy (jacuzzi-ingest)",
+        "the Dome task", "both domes", "av-dome's", "the overnight copy (jacuzzi-ingest)", "rig B2 4.4 s", "on B2's USB-6453",
+        "as it ran on B2", "B2, 26 Nov 2026: a trial", "(B1: 6292 over)", "every G1 camera", "decision-making's timing",
+        "Decision making", "navigation's shipped window", "Navigation: the left spout", "a-navigation@b",
     ],
 )
 def test_the_pattern_catches_lab_text(line):
@@ -100,7 +107,8 @@ def test_the_pattern_catches_lab_text(line):
 
 
 @pytest.mark.parametrize(
-    "line", ["pip install", "Tomorrow", "atom", "a rig's config", "the value the rig controls", "OPTO = {", "domestic", "0.1.0-bbox.5"]
+    "line", ["pip install", "Tomorrow", "atom", "a rig's config", "the value the rig controls", "OPTO = {", "domestic", "0.1.0-bbox.5",
+             'load("B2-both")', "rigId: B1", "Stage S2", "b2/c1/31559e", "top-level navigation (tabs)", "S1-V1"]
 )
 def test_the_pattern_passes_ordinary_text(line):
     assert not lab_text(line)

@@ -1182,11 +1182,12 @@
       "type": "object"
     },
     "PulseOutput": {
-      "description": "What drives the pulse width of one digital output line: a fixed width or a calibration curve.",
+      "description": "What drives the pulse width of one digital output line: a fixed width, a calibration curve or the task.",
       "discriminator": {
         "mapping": {
           "CalibratedPulse": "#/$defs/CalibratedPulse",
-          "FixedPulse": "#/$defs/FixedPulse"
+          "FixedPulse": "#/$defs/FixedPulse",
+          "TaskPulse": "#/$defs/TaskPulse"
         },
         "propertyName": "discriminatorType"
       },
@@ -1196,6 +1197,9 @@
         },
         {
           "$ref": "#/$defs/CalibratedPulse"
+        },
+        {
+          "$ref": "#/$defs/TaskPulse"
         }
       ],
       "title": "PulseOutput"
@@ -1228,7 +1232,7 @@
         },
         "DO3": {
           "$ref": "#/$defs/PulseOutput",
-          "description": "Pulse source for DO3; a FixedPulse of width 0 if unused.",
+          "description": "Pulse source for DO3; a FixedPulse of width 0 if unused, a TaskPulse when it is the ZapitTrigger line.",
           "title": "Do3"
         },
         "DOPort0": {
@@ -1600,6 +1604,19 @@
       "title": "StepperWiring",
       "type": "object"
     },
+    "TaskPulse": {
+      "description": "A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the\nZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial and its ramp-down plus 1 s, at Go;\nthe longest Zapit trial plus 1 s before Go).",
+      "properties": {
+        "discriminatorType": {
+          "const": "TaskPulse",
+          "default": "TaskPulse",
+          "title": "DiscriminatorType",
+          "type": "string"
+        }
+      },
+      "title": "TaskPulse",
+      "type": "object"
+    },
     "TimerFrequency": {
       "enum": [
         "Disabled",
@@ -1855,6 +1872,23 @@
           ],
           "title": "PhotodiodeChannel"
         },
+        "laserEnableChannel": {
+          "anyOf": [
+            {
+              "pattern": "^port\\d+/line\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.",
+          "examples": [
+            "port0/line0"
+          ],
+          "title": "LaserEnableChannel"
+        },
         "blankingTimesMs": {
           "anyOf": [
             {
@@ -1956,20 +1990,6 @@
           "default": null,
           "description": "This rig's laser ceiling, a peak power in mW (a task's laserPowerMw is time-averaged per point, below its peak): open_rigs.zapit caps every volts value it hands out (bank, aiming, scanner calibration) at it. 0 means the laser is disabled: every laser volts value is 0 V.",
           "title": "CeilingMw"
-        },
-        "maxTrialSeconds": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "ZapitDaq's longest trial buffer in seconds, chosen per rig and required with the other Zapit-Bonsai fields: a task's laser above it is refused at Go.",
-          "title": "MaxTrialSeconds"
         },
         "micronsPerPixel": {
           "anyOf": [

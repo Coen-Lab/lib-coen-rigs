@@ -2840,6 +2840,7 @@ namespace OpenRigs.Devices.Rigs
     [YamlDiscriminator("discriminatorType")]
     [JsonInheritanceAttribute("FixedPulse", typeof(FixedPulse))]
     [JsonInheritanceAttribute("CalibratedPulse", typeof(CalibratedPulse))]
+    [JsonInheritanceAttribute("TaskPulse", typeof(TaskPulse))]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class PulseOutput
@@ -2988,12 +2989,13 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// Pulse source for DO3; a FixedPulse of width 0 if unused.
+        /// Pulse source for DO3; a FixedPulse of width 0 if unused, a TaskPulse when it is the ZapitTrigger line.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
         [Newtonsoft.Json.JsonPropertyAttribute("DO3", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="DO3")]
-        [System.ComponentModel.DescriptionAttribute("Pulse source for DO3; a FixedPulse of width 0 if unused.")]
+        [System.ComponentModel.DescriptionAttribute("Pulse source for DO3; a FixedPulse of width 0 if unused, a TaskPulse when it is t" +
+            "he ZapitTrigger line.")]
         public PulseOutput DO3
         {
             get
@@ -4051,6 +4053,46 @@ namespace OpenRigs.Devices.Rigs
 
 
     /// <summary>
+    /// A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the
+    ///ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial and its ramp-down plus 1 s, at Go;
+    ///the longest Zapit trial plus 1 s before Go).
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute(@"A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the
+    ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial and its ramp-down plus 1 s, at Go;
+    the longest Zapit trial plus 1 s before Go).")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class TaskPulse : PulseOutput
+    {
+    
+        public TaskPulse()
+        {
+        }
+    
+        protected TaskPulse(TaskPulse other) : 
+                base(other)
+        {
+        }
+    
+        public System.IObservable<TaskPulse> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new TaskPulse(this)));
+        }
+    
+        public System.IObservable<TaskPulse> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new TaskPulse(this));
+        }
+    
+        protected override bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            return base.PrintMembers(stringBuilder);
+        }
+    }
+
+
+    /// <summary>
     /// How this machine encodes its cameras' video: OpenRigs.Video's FfmpegVideoWriter (OpenRigs.Logging's LogVideoFfmpeg)
     ///reads it at Start. The encoder is the machine's, so it is one setting for every camera.
     /// </summary>
@@ -4370,6 +4412,8 @@ namespace OpenRigs.Devices.Rigs
     
         private string _photodiodeChannel;
     
+        private string _laserEnableChannel;
+    
         private System.Collections.Generic.List<double> _blankingTimesMs;
     
         private string _triggerChannel;
@@ -4381,8 +4425,6 @@ namespace OpenRigs.Devices.Rigs
         private System.Collections.Generic.List<double> _laserMinMaxControlVolts;
     
         private double? _ceilingMw;
-    
-        private double? _maxTrialSeconds;
     
         private double? _micronsPerPixel;
     
@@ -4414,13 +4456,13 @@ namespace OpenRigs.Devices.Rigs
             _laserChannel = other._laserChannel;
             _ledChannel = other._ledChannel;
             _photodiodeChannel = other._photodiodeChannel;
+            _laserEnableChannel = other._laserEnableChannel;
             _blankingTimesMs = other._blankingTimesMs;
             _triggerChannel = other._triggerChannel;
             _sampleRate = other._sampleRate;
             _laserMinMaxMw = other._laserMinMaxMw;
             _laserMinMaxControlVolts = other._laserMinMaxControlVolts;
             _ceilingMw = other._ceilingMw;
-            _maxTrialSeconds = other._maxTrialSeconds;
             _micronsPerPixel = other._micronsPerPixel;
             _voltsPerPixel = other._voltsPerPixel;
             _invertXScanner = other._invertXScanner;
@@ -4593,6 +4635,24 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
+        /// The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("laserEnableChannel")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="laserEnableChannel")]
+        [System.ComponentModel.DescriptionAttribute(@"The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.")]
+        public string LaserEnableChannel
+        {
+            get
+            {
+                return _laserEnableChannel;
+            }
+            set
+            {
+                _laserEnableChannel = value;
+            }
+        }
+    
+        /// <summary>
         /// The laser blanking time, onset shift and offset shift, in ms, as open_rigs.zapit reads them. Absent, open_rigs.zapit uses MATLAB's 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
@@ -4703,25 +4763,6 @@ namespace OpenRigs.Devices.Rigs
             set
             {
                 _ceilingMw = value;
-            }
-        }
-    
-        /// <summary>
-        /// ZapitDaq's longest trial buffer in seconds, chosen per rig and required with the other Zapit-Bonsai fields: a task's laser above it is refused at Go.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("maxTrialSeconds")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="maxTrialSeconds")]
-        [System.ComponentModel.DescriptionAttribute("ZapitDaq\'s longest trial buffer in seconds, chosen per rig and required with the " +
-            "other Zapit-Bonsai fields: a task\'s laser above it is refused at Go.")]
-        public double? MaxTrialSeconds
-        {
-            get
-            {
-                return _maxTrialSeconds;
-            }
-            set
-            {
-                _maxTrialSeconds = value;
             }
         }
     
@@ -4837,13 +4878,13 @@ namespace OpenRigs.Devices.Rigs
             stringBuilder.Append("LaserChannel = " + _laserChannel + ", ");
             stringBuilder.Append("LedChannel = " + _ledChannel + ", ");
             stringBuilder.Append("PhotodiodeChannel = " + _photodiodeChannel + ", ");
+            stringBuilder.Append("LaserEnableChannel = " + _laserEnableChannel + ", ");
             stringBuilder.Append("BlankingTimesMs = " + _blankingTimesMs + ", ");
             stringBuilder.Append("TriggerChannel = " + _triggerChannel + ", ");
             stringBuilder.Append("SampleRate = " + _sampleRate + ", ");
             stringBuilder.Append("LaserMinMaxMw = " + _laserMinMaxMw + ", ");
             stringBuilder.Append("LaserMinMaxControlVolts = " + _laserMinMaxControlVolts + ", ");
             stringBuilder.Append("CeilingMw = " + _ceilingMw + ", ");
-            stringBuilder.Append("MaxTrialSeconds = " + _maxTrialSeconds + ", ");
             stringBuilder.Append("MicronsPerPixel = " + _micronsPerPixel + ", ");
             stringBuilder.Append("VoltsPerPixel = " + _voltsPerPixel + ", ");
             stringBuilder.Append("InvertXScanner = " + _invertXScanner + ", ");
@@ -5278,6 +5319,7 @@ namespace OpenRigs.Devices.Rigs
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Combinator)]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<FixedPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<CalibratedPulse>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskPulse>))]
     public partial class MatchPulseOutput : Bonsai.Expressions.SingleArgumentExpressionBuilder
     {
     
@@ -5525,6 +5567,11 @@ namespace OpenRigs.Devices.Rigs
             return Process<StepperWiring>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<TaskPulse> source)
+        {
+            return Process<TaskPulse>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<VideoEncoder> source)
         {
             return Process<VideoEncoder>(source);
@@ -5587,6 +5634,7 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SpinnakerCamera>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SpoutPositions>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StepperWiring>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<VideoEncoder>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<WiredLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Zapit>))]
@@ -5868,6 +5916,11 @@ namespace OpenRigs.Devices.Rigs
             return Process<StepperWiring>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<TaskPulse> source)
+        {
+            return Process<TaskPulse>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<VideoEncoder> source)
         {
             return Process<VideoEncoder>(source);
@@ -5930,6 +5983,7 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SpinnakerCamera>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SpoutPositions>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StepperWiring>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<VideoEncoder>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<WiredLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Zapit>))]

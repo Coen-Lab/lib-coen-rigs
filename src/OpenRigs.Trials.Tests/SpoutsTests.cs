@@ -189,7 +189,7 @@ namespace OpenRigs.Trials.Tests
         [TestMethod]
         public void OneSpoutAloneIsEveryMoveInAOneSpoutTask()
         {
-            // Navigation: the left spout alone, rewarded at the left valve.
+            // One spout: the left spout alone, rewarded at the left valve.
             Run(new SpoutRules { InCommand = n => LickSpoutCommand.LeftOnly }, 110, 102.7, 106.0);
             var commands = Commands();
             Assert.IsTrue(commands.Count(c => c == LickSpoutCommand.LeftOnly) >= 3);

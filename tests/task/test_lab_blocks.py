@@ -9,7 +9,6 @@ from open_rigs.core.task import (
     MAX_REWARD_UL,
     AutoReward,
     Iti,
-    Optogenetics,
     Penalty,
     LickQuietWait,
     ResponseWindow,
@@ -20,7 +19,6 @@ from open_rigs.core.task import (
     WheelQuietWait,
 )
 
-OPTO = {"laserOnProbability": 0.5, "laserToStimulusSeconds": 0.1, "trialsBeforeLaser": 0}
 
 
 class Stage(LickQuietWait):
@@ -98,36 +96,6 @@ def test_penalty_refuses_an_endless_timeout():
         Penalty.model_validate({"incorrect": {"timeoutSeconds": float("inf")}})
 
 
-@pytest.mark.parametrize("lead", [float("nan"), float("-inf")])
-def test_optogenetics_refuses_a_lead_that_is_not_a_number(lead):
-    with pytest.raises(ValidationError, match="finite number"):
-        Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": lead})
-
-
-def test_optogenetics_needs_a_file_and_a_power_when_on():
-    assert not Optogenetics.model_validate(OPTO).enabled
-    with pytest.raises(ValidationError, match="zapit_conditions_path is empty"):
-        Optogenetics.model_validate({**OPTO, "enabled": True, "laserPowerMw": 3})
-    with pytest.raises(ValidationError, match="laser_power_mw is not set"):
-        Optogenetics.model_validate({**OPTO, "enabled": True, "zapitConditionsPath": "c.yml"})
-    with pytest.raises(ValidationError, match="finite"):
-        Optogenetics.model_validate({**OPTO, "laserPowerMw": float("inf")})
-
-
-def test_optogenetics_has_no_lab_default_for_the_design():
-    with pytest.raises(ValidationError) as error:
-        Optogenetics.model_validate({})
-    assert {e["loc"][0] for e in error.value.errors()} == {"laserOnProbability", "laserToStimulusSeconds", "trialsBeforeLaser"}
-
-
-def test_optogenetics_schema_holds_the_same_rule():
-    # The launching app checks a task file against the schema, not the model.
-    schema = Optogenetics.model_json_schema(by_alias=True)
-    assert schema["if"]["properties"] == {"enabled": {"const": True}}
-    assert schema["then"]["required"] == ["laserPowerMw"]
-    assert schema["then"]["properties"]["zapitConditionsPath"] == {"minLength": 1}
-
-
 def test_penalty_kinds_default_to_4_s_and_minus_35_dbfs_and_mute_is_off():
     penalty = Penalty.model_validate({})
     assert penalty.model_dump(by_alias=True) == {
@@ -203,35 +171,9 @@ def test_the_levels_are_open_rigs_audio_s():
     }
 
 
-@pytest.mark.parametrize("lead, fits", [(3.2, True), (3.3, False), (-1.0, True)])
-def test_optogenetics_lead_and_reply_margin_fit_in_the_shortest_interval(lead, fits):
-    opto = Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": lead})
-    if fits:
-        opto.check_lead_fits(3.4)
-    else:
-        with pytest.raises(ValueError, match=r"reply margin must be at most trial_structure.iti_min_seconds \(3.4 s\)"):
-            opto.check_lead_fits(3.4)
-
-
-def test_zapit_must_be_free_before_the_next_trigger_less_the_reply_margin():
-    # A 3 s hold, a 2 s shortest interval and a 0.5 s lead passed every task check and stopped at trial 2.
-    on = Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": 0.5, "enabled": True, "zapitConditionsPath": "z.yml", "laserPowerMw": 2})
-    with pytest.raises(ValueError, match=r"laser_duration_seconds \(2.0 s\) must be at most 1.8 s"):
-        on.check_zapit_free_in_time(2.0, laser_duration_seconds=2.0, ramp_down_seconds=0.5, response_delay_seconds=0.5)
-    on.check_zapit_free_in_time(2.0, laser_duration_seconds=1.8, ramp_down_seconds=0.5, response_delay_seconds=0.5)
-    Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": 0.5}).check_zapit_free_in_time(2.0, laser_duration_seconds=30)  # Zapit off
-    with pytest.raises(TypeError):
-        on.check_zapit_free_in_time(2.0, trigger_hold_seconds=1.0)
-
-
-def test_a_laser_until_the_outcome_holds_the_line_through_the_files_ramp_down():
+def test_ramp_down_from_reads_the_validation_context():
     from open_rigs.components.zapit import RAMP_DOWN_CONTEXT, ramp_down_from
 
-    on = Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": 0.5, "enabled": True, "zapitConditionsPath": "z.yml", "laserPowerMw": 2})
-    with pytest.raises(ValueError, match=r"ramp-down \(0.5 s\) must be at most 0.3 s"):
-        on.check_ramp_down_fits(1.0, 0.5)
-    on.check_ramp_down_fits(1.0, 0.3)
-    Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": 0.5}).check_ramp_down_fits(1.0, 0.5)  # Zapit off
     assert ramp_down_from(None) == 0 and ramp_down_from({RAMP_DOWN_CONTEXT: 0.4}) == 0.4
 
 
@@ -307,98 +249,6 @@ def test_an_always_full_window_is_on_by_default_in_a_task_with_the_block_and_nee
         AlwaysFullRow.model_validate(row)
     with pytest.raises(ValidationError, match="response_window_always_full needs a response_window_seconds"):
         AlwaysFullRow.model_validate({**row, "responseWindowAlwaysFull": True})
-
-
-def _combination(iti: float | None = 2.5, to_window=0.5, window: float | None = 2.0, lead=0.1, always_full=True, label=None):
-    return {**({"label": label} if label else {}),
-            "trialStructure": {"itiMinSeconds": iti, "stimulusToResponseWindowSeconds": to_window, "responseWindowSeconds": window,
-                               "responseWindowAlwaysFull": always_full},
-            "optogenetics": {"laserToStimulusSeconds": lead, "laserDurationSeconds": 2.5}}
-
-
-def test_zapit_trial_seconds_is_the_shortest_trigger_to_trigger_less_the_ramp_down_and_arm_time():
-    # ZapitDaq's buffer from the standard blocks, OptoLimits' rule (decision-making's _between_trials).
-    from open_rigs.core.task import zapit_trial_seconds
-    # decision-making's own file: 0.1 + 2.5 + (2.5 - 0.1) = 5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm time
-    assert zapit_trial_seconds([_combination()], 0.25) == (pytest.approx(4.55), "")
-    # Boundary: a 2.5 s laser and its 0.25 s ramp fill a 2.75 s buffer exactly (0.1 + 1.2 + 1.9 = 3.2 s trigger to trigger)
-    assert zapit_trial_seconds([_combination(iti=2.0, to_window=0.2, window=1.0)], 0.25) == (pytest.approx(2.75), "")
-    # No responseWindowSeconds: the trial ends at the window's opening (TrialEndSeconds)
-    assert zapit_trial_seconds([_combination(window=None)], 0.0)[0] == pytest.approx(0.1 + 0.5 + 2.4 - 0.2)
-
-
-@pytest.mark.parametrize("lead, iti, to_window, window, ramp_down, buffer", [
-    (0.1, 2.5, 0.5, 2.0, 0.25, 4.55), (0.1, 2.0, 0.2, 1.0, 0.25, 2.75), (3.2, 3.4, 0.5, 2.0, 0.5, 5.2), (3.3, 3.4, 0.5, 2.0, 0.5, None)])
-def test_zapit_trial_seconds_agrees_with_optolimits(lead, iti, to_window, window, ramp_down, buffer):
-    # The C# rule this copies: OpenRigs.Trials.Tests OptoTests.OptoLimitsGiveTheBuffersPythonsZapitTrialSecondsGives
-    # works out the same buffers for the same cases from OptoLimits (None: LeadProblem refuses the lead).
-    from open_rigs.core.task import zapit_trial_seconds
-    seconds, why = zapit_trial_seconds([_combination(iti=iti, to_window=to_window, window=window, lead=lead)], ramp_down)
-    if buffer is None:
-        assert seconds == 0.0 and "arm time" in why
-    else:
-        assert (seconds, why) == (pytest.approx(buffer), "")
-
-
-def test_zapit_trial_seconds_takes_the_shortest_of_every_combination_a_experiment_may_draw():
-    from open_rigs.core.task import zapit_trial_seconds
-    # A stage row with a shorter interval sets the buffer for the experiment, whichever stage it starts on
-    rows = [_combination(), _combination(iti=1.5)]
-    assert zapit_trial_seconds(rows, 0.25)[0] == pytest.approx(0.1 + 2.5 + 1.4 - 0.45)
-    assert zapit_trial_seconds(list(reversed(rows)), 0.25)[0] == pytest.approx(3.55)
-    # A negative lead (the trigger after the stimulus onset): the shortest lead plus trial end, plus the shortest
-    # interval less the lead, each over the combinations
-    assert zapit_trial_seconds([_combination(lead=-0.3)], 0.25)[0] == pytest.approx(-0.3 + 2.5 + 2.8 - 0.45)
-    mixed = [_combination(lead=0.1), _combination(lead=-0.3)]
-    assert zapit_trial_seconds(mixed, 0.25)[0] == pytest.approx(min(2.6, 2.2) + min(2.4, 2.8) - 0.45)
-
-
-def test_zapit_trial_seconds_says_why_a_experiment_cannot_run():
-    from open_rigs.core.task import zapit_trial_seconds
-    # OptoLimits.LeadProblem: the lead plus the 0.2 s arm time within the combination's own interval
-    seconds, why = zapit_trial_seconds([_combination(), _combination(iti=1.5, lead=1.4)], 0.25)
-    assert seconds == 0.0 and why == ("trialStructure.itiMinSeconds: the shortest interval in the Task's Own Parameters is 1.5 s, but "
-                                      "optogenetics.laserToStimulusSeconds (1.4 s) plus Zapit's 0.2 s arm time must fit within it: "
-                                      "lengthen the interval or shorten the lead")
-    why = zapit_trial_seconds([_combination(iti=1.5, lead=1.4, label="Stage Two")], 0.25)[1]
-    assert why.startswith("trialStructure.itiMinSeconds: the shortest interval in Stage Stage Two is 1.5 s")
-    assert zapit_trial_seconds([_combination(iti=1.5, lead=1.3)], 0.25)[1] == ""  # exactly fits
-    no_buffer = zapit_trial_seconds([_combination(iti=0.3, to_window=0.1, window=0.0, lead=0.1)], 0.5)[1]
-    assert "no Zapit trial buffer" in no_buffer and no_buffer.startswith("trialStructure.itiMinSeconds: ")
-    assert no_buffer.endswith("lengthen it or shorten the conditions file's ramp-down")
-    assert "trialStructure.itiMinSeconds: it is None" in zapit_trial_seconds([_combination(iti=None)], 0.25)[1]
-    assert "laserToStimulusSeconds: it is True" in zapit_trial_seconds([_combination(lead=True)], 0.25)[1]
-    assert "no trial combination" in zapit_trial_seconds([], 0.25)[1]
-
-
-def test_zapit_does_not_allow_a_laser_that_runs_until_stopped():
-    # No laserDurationSeconds and no laserCapSeconds (null, absent or 0) is refused, naming the stage row.
-    from open_rigs.core.task import zapit_open_ended_laser
-    assert zapit_open_ended_laser([_combination()]) == ""
-    assert zapit_open_ended_laser([{"optogenetics": {"laserDurationSeconds": 0, "laserCapSeconds": 2.0}}]) == ""  # a cap bounds it
-    for blank in ({}, {"laserDurationSeconds": None}, {"laserDurationSeconds": 0, "laserCapSeconds": 0}):
-        assert zapit_open_ended_laser([_combination(), {"label": "S2", "optogenetics": blank}]) == (
-            "optogenetics.laserDurationSeconds: Zapit needs a laser duration (or a laserCapSeconds), and none is set in Stage S2")
-    assert zapit_open_ended_laser([{"optogenetics": {}}]).endswith("in the Task's Own Parameters")
-    assert zapit_open_ended_laser([{"optogenetics": {"enabled": False}}]) == ""  # optogenetics off asks nothing
-
-
-def test_zapit_trial_seconds_drops_the_response_window_only_when_always_full_is_explicitly_false():
-    from open_rigs.core.task import zapit_trial_seconds
-    # 0.1 + 0.5 + (2.5 - 0.1) = 3 s trigger to trigger without the 2 s window, less 0.25 s ramp-down and 0.2 s arm time
-    assert zapit_trial_seconds([_combination(always_full=False)], 0.25)[0] == pytest.approx(2.55)
-    assert zapit_trial_seconds([_combination(always_full=True)], 0.25)[0] == pytest.approx(4.55)
-    # Real task files omit the field (the schema fixes it to true): absent is the same as true
-    absent = _combination()
-    del absent["trialStructure"]["responseWindowAlwaysFull"]
-    assert zapit_trial_seconds([absent], 0.25) == zapit_trial_seconds([_combination(always_full=True)], 0.25)
-
-
-@pytest.mark.parametrize("ramp", [float("nan"), float("inf"), -float("inf"), -2.0])
-def test_zapit_trial_seconds_refuses_a_ramp_down_that_is_not_a_finite_number_of_zero_or_more(ramp):
-    from open_rigs.core.task import zapit_trial_seconds
-    seconds, why = zapit_trial_seconds([_combination()], ramp)
-    assert seconds == 0.0 and "ramp-down" in why
 
 
 @pytest.mark.parametrize("ramp_ms", [".nan", ".inf", "-2000"])

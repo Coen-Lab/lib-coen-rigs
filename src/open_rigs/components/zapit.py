@@ -103,7 +103,7 @@ class ZapitCamera(BaseSchema):
 # The Zapit-Bonsai fields a block naming its NI device (zapit.device) must all give.
 ZAPIT_DAQ_REQUIRED = ("device", "galvo_x_channel", "galvo_y_channel", "laser_channel", "led_channel", "photodiode_channel",
                       "trigger_channel", "sample_rate", "laser_min_max_mw", "laser_min_max_control_volts", "ceiling_mw",
-                      "max_trial_seconds", "microns_per_pixel", "volts_per_pixel", "camera")
+                      "microns_per_pixel", "volts_per_pixel", "camera")
 
 
 class Zapit(BaseSchema):
@@ -124,13 +124,13 @@ class Zapit(BaseSchema):
     laser_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao2"], description="The AO line setting the laser's power (its control volts).")
     led_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao3"], description="The AO line driving the masking LED.")
     photodiode_channel: Optional[str] = Field(default=None, pattern=r"^ai\d+$", examples=["ai0"], description="The AI line reading the photodiode, for the laser curve.")
+    laser_enable_channel: Optional[str] = Field(default=None, pattern=r"^port\d+/line\d+$", examples=["port0/line0"], description="The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.")
     blanking_times_ms: Optional[List[Annotated[float, Field(allow_inf_nan=False)]]] = Field(default=None, min_length=3, max_length=3, description="The laser blanking time, onset shift and offset shift, in ms, as open_rigs.zapit reads them. Absent, open_rigs.zapit uses MATLAB's 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.")
     trigger_channel: Optional[str] = Field(default=None, pattern=r"^PFI\d+$", examples=["PFI0"], description="The PFI line the Behavior board's ZapitTrigger line is cabled to; each trial starts on it.")
     sample_rate: Optional[float] = Field(default=None, allow_inf_nan=False, gt=0, examples=[100000], description="AO samples a second, per channel; every bank is built at it.")
     laser_min_max_mw: Optional[List[Annotated[float, Field(allow_inf_nan=False)]]] = Field(default=None, min_length=2, max_length=2, description="The laser's lowest and highest power, in mW, at laserMinMaxControlVolts.")
     laser_min_max_control_volts: Optional[List[Annotated[float, Field(allow_inf_nan=False)]]] = Field(default=None, min_length=2, max_length=2, description="The laser's control volts at its lowest and highest power.")
     ceiling_mw: Optional[float] = Field(default=None, allow_inf_nan=False, ge=0, description="This rig's laser ceiling, a peak power in mW (a task's laserPowerMw is time-averaged per point, below its peak): open_rigs.zapit caps every volts value it hands out (bank, aiming, scanner calibration) at it. 0 means the laser is disabled: every laser volts value is 0 V.")
-    max_trial_seconds: Optional[float] = Field(default=None, allow_inf_nan=False, gt=0, description="ZapitDaq's longest trial buffer in seconds, chosen per rig and required with the other Zapit-Bonsai fields: a task's laser above it is refused at Go.")
     microns_per_pixel: Optional[float] = Field(default=None, allow_inf_nan=False, gt=0, description="The Zapit camera's scale at the sample, in microns a pixel.")
     volts_per_pixel: Optional[float] = Field(default=None, allow_inf_nan=False, gt=0, description="The galvos' volts a camera pixel, the scanner calibration's starting guess.")
     invert_x_scanner: bool = Field(default=False, description="Whether the X galvo moves against the camera's X.")

@@ -6,10 +6,13 @@ required field, an unknown key or a bad value is refused with the field named: a
 The legacy MATLAB keys ``host``, ``port`` and ``hardwareTriggered`` may sit beside the native ones and are ignored.
 ``blankingTimesMs`` (blanking time, onset shift, offset shift) falls back to MATLAB's 0.3, -0.12, 0.25 only when
 the key is absent; a present value is used as given. The calibration ``.pfs`` is ``camera.calibrationPfsPath``.
+``laserEnableChannel`` (a DO line on the device, e.g. ``port0/line0``) is the laser's digital enable, which ZapitDaq
+holds high exactly while the laser is above its off level; absent, no such line is driven.
 """
 from __future__ import annotations
 
 import math
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -19,8 +22,8 @@ from open_rigs.zapit.laser import LaserCalibration
 
 _REQUIRED = ("device", "galvoXChannel", "galvoYChannel", "laserChannel", "ledChannel", "photodiodeChannel",
              "triggerChannel", "sampleRate", "laserMinMaxMw", "laserMinMaxControlVolts", "ceilingMw",
-             "maxTrialSeconds", "micronsPerPixel", "voltsPerPixel", "camera")
-_OPTIONAL = ("invertXScanner", "invertYScanner", "blankingTimesMs")
+             "micronsPerPixel", "voltsPerPixel", "camera")
+_OPTIONAL = ("invertXScanner", "invertYScanner", "blankingTimesMs", "laserEnableChannel")
 _LEGACY = ("host", "port", "hardwareTriggered")
 MATLAB_BLANKING_MS = (0.3, -0.12, 0.25)
 _CAMERA = ("serialNumber", "experimentPfsPath", "calibrationPfsPath")
@@ -52,13 +55,13 @@ class ZapitRig:
     laser_min_max_mw: tuple[float, float]
     laser_min_max_control_volts: tuple[float, float]
     ceiling_mw: float               # caps every volts value handed out (not the laser-curve staircase); 0 = laser disabled
-    max_trial_seconds: float        # ZapitDaq's longest trial buffer in seconds, chosen per rig
     microns_per_pixel: float
     volts_per_pixel: float
     camera: ZapitCamera
     invert_x_scanner: bool = False
     invert_y_scanner: bool = False
     blanking_times_ms: tuple[float, float, float] = MATLAB_BLANKING_MS   # blanking time, onset shift, offset shift
+    laser_enable_channel: str | None = None   # DO line, e.g. "port0/line0": the laser's digital enable; None for none
 
     @classmethod
     def from_dict(cls, block: object) -> "ZapitRig":
@@ -104,6 +107,12 @@ class ZapitRig:
                     isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in v) or v[0] <= 0):
                 raise ZapitConfigError("zapit.blankingTimesMs must be three finite numbers, the first positive")
             blanking = (float(v[0]), float(v[1]), float(v[2]))
+        enable = None
+        if "laserEnableChannel" in b:
+            enable = b["laserEnableChannel"]
+            if not isinstance(enable, str) or not re.fullmatch(r"port\d+/line\d+", enable.strip()):
+                raise ZapitConfigError(f"zapit.laserEnableChannel must be a DO line such as port0/line0, not {enable!r}")
+            enable = enable.strip()
         c = b["camera"]
         if not isinstance(c, dict) or set(c) - set(_CAMERA + _CAMERA_FLAGS) or any(
                 not isinstance(c.get(k, "x"), str) or not c.get(k, "x").strip() for k in _CAMERA):
@@ -117,9 +126,9 @@ class ZapitRig:
         mw, cv = pair("laserMinMaxMw"), pair("laserMinMaxControlVolts")
         rig = cls(text("device"), text("galvoXChannel"), text("galvoYChannel"), text("laserChannel"),
                   text("ledChannel"), text("photodiodeChannel"), text("triggerChannel"), num("sampleRate"), mw, cv,
-                  num("ceilingMw", positive=False), num("maxTrialSeconds"),
+                  num("ceilingMw", positive=False),
                   num("micronsPerPixel"), num("voltsPerPixel"), camera, flag("invertXScanner"),
-                  flag("invertYScanner"), blanking)
+                  flag("invertYScanner"), blanking, enable)
         return rig
 
     def laser(self, fit=None) -> LaserCalibration:

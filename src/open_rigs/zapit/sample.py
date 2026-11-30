@@ -33,7 +33,7 @@ RANSAC_THRESHOLD_UM = 60.0
 SCALE_TOLERANCE = 0.1     # a similarity scaling the head by more than this fraction is not the same head
 ORB_FEATURES = 2000
 # Dim stills: ORB runs on the contrast-equalised (CLAHE) still with a low corner threshold. OpenCV's defaults found
-# 20 corners on B2's skull (mean grey 28 of 255), which never registered, even to itself (audit 24 Nov 2026).
+# 20 corners on one rig's skull (mean grey 28 of 255), which never registered, even to itself (audit 24 Nov 2026).
 ORB_FAST_THRESHOLD = 5
 CLAHE_CLIP = 3.0
 MASK_ERODE_FRACTION = 0.03   # the mask is pulled in from the skull's edge by this fraction of the image width
