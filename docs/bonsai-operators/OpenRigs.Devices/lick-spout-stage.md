@@ -27,7 +27,7 @@ Opens `StepperDriver-A` and `StepperDriver-B` behind their `.Data` and `.Command
 
 ## At the stop
 
-The piece declares a 2 s stop delay (`DeclareControls` `StopDelaySeconds`), so the controller's stop sends its `Stopping` event and ends the workflow 2 s later. `OnStopping` is kept in `LickSpoutStage.Stopping`, an `AsyncSubject`, and reaches the stage once it has homed: the stage draws both spouts back and down from their in positions, unless they are home, and drops every command and move after it. A retract is 1500 steps on separate motors in parallel, about 0.4 s.
+The piece declares a 2 s stop delay (`DeclareControls` `StopDelaySeconds`), so the controller's stop sends its `Stopping` event and ends the workflow 2 s later. `OnStopping` is kept in `LickSpoutStage.Stopping`, an `AsyncSubject`, and reaches the stage once it has homed, through `LickSpoutStage.StopOnceHomed`, its own branch, which takes `Homed` before the commands do: a stop during homing finds the spouts home and drops the `SpoutsIn` homing sends. The stage draws both spouts back and down from their in positions, unless they are home, and drops every command and move after it. A retract is 1500 steps on separate motors in parallel, about 0.4 s.
 
 ## Moves
 

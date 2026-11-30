@@ -230,11 +230,11 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(count, steps.Count, "home is already clear, and nothing moves after the stop");
         }
 
-        // As the piece wires it: the stop is kept (an AsyncSubject) and, like the commands, subscribed once the stage has
-        // homed. With the commands subscribed first, a stop during homing comes after the SpoutsIn homing sends and draws
-        // the spouts out again; the other way round the stop finds them home and drops the SpoutsIn (TheStopAtHomeGivesNothing).
+        // As the piece wires it: the stop is kept (an AsyncSubject), and its gate on Homed is a branch of its own
+        // (LickSpoutStage.StopOnceHomed), subscribed before the stage's, so at Homed the stop comes before the SpoutsIn
+        // homing sends: it finds the spouts home and drops the SpoutsIn (TheStopAtHomeGivesNothing).
         [TestMethod]
-        public void AStopBeforeTheFirstCommandStillRetractsOnceCommandsStart()
+        public void AStopDuringHomingKeepsTheSpoutsHome()
         {
             var folder = TempFolder();
             var stage = new LickSpoutStage { RigFile = RigFile(folder), PositionsFile = Path.Combine(folder, "none.csv"), SubjectId = "M1" };
@@ -242,12 +242,14 @@ namespace OpenRigs.Devices.Tests
             var stop = new AsyncSubject<string>();
             stop.OnNext("Stopping");
             stop.OnCompleted();
+            var stopOnceHomed = new AsyncSubject<string>();
+            homed.Take(1).SelectMany(_ => stop).Subscribe(stopOnceHomed);
             var commands = homed.Take(1).SelectMany(_ => Observable.Return(LickSpoutCommand.SpoutsIn));
             var steps = new List<LickSpoutStep>();
-            stage.Process(commands, Observable.Never<SpoutMove>(), homed.Take(1).SelectMany(_ => stop)).Subscribe(steps.Add);
+            stage.Process(commands, Observable.Never<SpoutMove>(), stopOnceHomed).Subscribe(steps.Add);
             Assert.AreEqual(1, steps.Count, "nothing but the positions it started from before homing");
             homed.OnNext(true);
-            CollectionAssert.AreEqual(new[] { "10,2000,2100,3000,3100", "10,500,600,1500,1600" }, steps.Skip(1).Select(s => s.Target.ToString()).ToArray());
+            Assert.AreEqual(1, steps.Count, "the spouts stay home: no SpoutsIn, no retract");
         }
 
         [TestMethod]
