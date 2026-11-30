@@ -13,7 +13,7 @@
 #      open_rigs\schemas\lab_rig.json (or a raw GitHub URL) to keep editor validation working.
 #
 rootPath: C:\nowhere      # the acquisition folder itself: experiments go to <rootPath>\sub-<mouse>\ses-...
-rigId: D1                 # two capitals or a capital and a digit, such as G1: the session numbering
+rigId: D1                 # two capitals or a capital and a digit, such as R1: the session numbering
 
 # Each kind of device is a group of named entries: behaviorBoard: main: is BehaviorBoard-Main in the
 # data and in live view. The workflow takes each device it drives by that name and stops at startup,

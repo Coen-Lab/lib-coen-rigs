@@ -18,7 +18,7 @@ namespace OpenRigs.Opto.Tests
         public double? LaserDurationSeconds { get; set; } = 2.5;
     }
 
-    /// <summary>One combination of a conditioned task whose values a test sets (decision-making's shipped timing by default).</summary>
+    /// <summary>One combination of a conditioned task whose values a test sets (a two-spout task's shipped timing by default).</summary>
     public class FakeOptoTask : IOptoTask
     {
         public FakeOptogenetics Opto = new FakeOptogenetics();

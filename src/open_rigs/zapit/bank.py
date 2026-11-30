@@ -5,7 +5,7 @@ section (galvo X, galvo Y, LED, three columns interleaved) then a laser section 
 cycle is stored once per condition, the laser cycle and ramp tail per condition x power (laser on) with identical
 blocks stored once, so the bank stays small (a ramp tail is one column, shared by conditions alike in points, ramp
 and ephys). The laser is off at the index's ``laser_off_volts`` (``safety.laser_off_volts``: its 0 mW volts, never above
-0 V; B2's -0.04 V) between pulses, in laser-off trials and at the end; a laser block all off is stored as null. The LED
+0 V; one rig's -0.04 V) between pulses, in laser-off trials and at the end; a laser block all off is stored as null. The LED
 ends at 0 V, the galvos hold their last position. ``assemble`` is the reference for the node.
 
 No maths of its own: the cycle is ``waveforms.one_cycle``, the ramp is ``waveforms.finite_trial``, and the laser line

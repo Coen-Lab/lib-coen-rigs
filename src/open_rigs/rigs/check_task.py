@@ -38,10 +38,9 @@ def model() -> type[BaseModel]:
 def context(parameters: dict, bank: str | None = None) -> dict:
     """The validation context from files the task names, where they are (the rig): with optogenetics on, the largest
     ramp-down (RAMP_DOWN_CONTEXT) of the ZapitDaq experiment's bank when given, else of its Zapit conditions file. None
-    readable: {}, and the workflow checks at Go. Optogenetics is on with the lab's enabled, or with either box of a task that
-    chooses its Zapit per experiment (decision-making's zapitBonsai and zapitMatlab)."""
+    readable: {}, and the workflow checks at Go. Optogenetics is on with optogenetics.device zapitBonsai or zapitMatlab."""
     opto = parameters.get("optogenetics") or {}
-    if not (opto.get("enabled") or opto.get("zapitBonsai") or opto.get("zapitMatlab")):
+    if opto.get("device") not in ("zapitBonsai", "zapitMatlab"):
         return {}
     if bank:
         try:

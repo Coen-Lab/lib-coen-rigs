@@ -150,7 +150,7 @@ def test_the_vectors_hold_each_device_and_laser_end():
 
 
 def test_the_trigger_pulse_width_is_the_task_s_longest_trial_plus_a_second():
-    # Navigation's 12 s window stages: 0.1 + 12 + 2.4 = 14.5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm: 14.05 s, so 15050 ms.
+    # A task's 12 s window stages: 0.1 + 12 + 2.4 = 14.5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm: 14.05 s, so 15050 ms.
     stage = [_task(device="zapitMatlab", end="outcome", to_window=0, window=12)]
     assert laser_limit(stage, OptoDevice.ZAPIT_MATLAB, BankTiming(0, 0.25)).ok
     assert trigger_pulse_width_ms(stage, 0.25) == (15050, "")
@@ -258,9 +258,9 @@ def _combination(iti: float | None = 2.5, to_window=0.5, window: float | None = 
 
 
 def test_zapit_trial_seconds_is_the_shortest_trigger_to_trigger_less_the_ramp_down_and_arm_time():
-    # ZapitDaq's buffer from the standard blocks, OptoLimits' rule (decision-making's _between_trials).
+    # ZapitDaq's buffer from the standard blocks, OptoLimits' rule (a task's _between_trials).
     from open_rigs.rigs.opto import zapit_trial_seconds
-    # decision-making's own file: 0.1 + 2.5 + (2.5 - 0.1) = 5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm time
+    # a two-spout task's own file: 0.1 + 2.5 + (2.5 - 0.1) = 5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm time
     assert zapit_trial_seconds([_combination()], 0.25) == (pytest.approx(4.55), "")
     # Boundary: a 2.5 s laser and its 0.25 s ramp fill a 2.75 s buffer exactly (0.1 + 1.2 + 1.9 = 3.2 s trigger to trigger)
     assert zapit_trial_seconds([_combination(iti=2.0, to_window=0.2, window=1.0)], 0.25) == (pytest.approx(2.75), "")
@@ -327,15 +327,17 @@ def test_zapit_does_not_allow_a_laser_with_no_finite_length():
     assert zapit_open_ended_laser([{**_combination(window=None), "optogenetics": outcome}]).startswith("trialStructure.responseWindowSeconds: Zapit needs a laser cap")
 
 
-def test_zapit_trial_seconds_drops_the_response_window_only_when_always_full_is_explicitly_false():
+def test_zapit_trial_seconds_counts_the_response_window_whatever_always_full_says():
     from open_rigs.rigs.opto import zapit_trial_seconds
-    # 0.1 + 0.5 + (2.5 - 0.1) = 3 s trigger to trigger without the 2 s window, less 0.25 s ramp-down and 0.2 s arm time
-    assert zapit_trial_seconds([_combination(always_full=False)], 0.25)[0] == pytest.approx(2.55)
-    assert zapit_trial_seconds([_combination(always_full=True)], 0.25)[0] == pytest.approx(4.55)
-    # Real task files omit the field (the schema fixes it to true): absent is the same as true
-    absent = _combination()
-    del absent["trialStructure"]["responseWindowAlwaysFull"]
-    assert zapit_trial_seconds([absent], 0.25) == zapit_trial_seconds([_combination(always_full=True)], 0.25)
+    # As OptoExperiment.TrialEndSeconds and laser_limit: the trial ends at the window's close, 0.1 + 2.5 + 2.4 - 0.45
+    full = zapit_trial_seconds([_combination(always_full=True)], 0.25)
+    assert full[0] == pytest.approx(4.55)
+    assert zapit_trial_seconds([_combination(always_full=False)], 0.25) == full
+
+
+def test_zapit_trial_seconds_is_at_most_the_longest_zapit_trial():
+    from open_rigs.rigs.opto import zapit_trial_seconds
+    assert zapit_trial_seconds([_combination(iti=200)], 0.25) == (opto.LONGEST_TRIAL_SECONDS, "")
 
 
 @pytest.mark.parametrize("ramp", [float("nan"), float("inf"), -float("inf"), -2.0])

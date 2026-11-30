@@ -22,18 +22,18 @@ namespace OpenRigs.Zapit
     /// A trial an EarlyStop may end (an Arm with UntilStopped, or no duration) is streamed: its task does not regenerate,
     /// the first samples are written before the start and a feeder thread (priority Highest, the Windows timer at 1 ms, the
     /// only thread that calls the DAQ while the trial streams) keeps the lead less its longest write and the bank's longest
-    /// scan cycle written ahead (6292 samples for B2's bank). Every write ends on a laser sample at 0 V (the galvos'
+    /// scan cycle written ahead (6292 samples for one rig's bank). Every write ends on a laser sample at 0 V (the galvos'
     /// blanking), so a DAQ that runs out of samples holds the laser off; a bank with a laser cycle without one cannot stream.
     /// An EarlyStop writes nothing: the feeder streams the ramp from the first scan-cycle boundary at or after the samples
     /// written, so it starts within <see cref="EarlyStopLeadSeconds"/> of the EarlyStop, in phase with the scan, and writes
     /// nothing after the ramp's last sample (laser and LED at 0 V), where the DAQ runs out and stops itself (about 10 ms; NI's
-    /// Stop of a running task takes about 110 ms on B2's USB-6453). A streamed trial whose DAQ runs out of samples (or fails)
+    /// Stop of a running task takes about 110 ms on a USB-6453). A streamed trial whose DAQ runs out of samples (or fails)
     /// before its ramp's end has every line zeroed at once and is logged as Underflowed. An underflow leaves the experiment
     /// running, up to the <see cref="UnderflowLimit"/>th, which is an error; any other DAQ failure is an error at once. An
     /// EarlyStop to a trial written whole changes nothing once it has started (its own ramp ends it). Between trials the clocked task is stopped
     /// and deleted and every line zeroed on a short-lived on-demand task.
     /// Here a laser "at 0 V" is at its off level: <see cref="LaserOffVolts"/> (0 mW on rig.yml's linear line, never above
-    /// 0 V; B2's -0.04 V), or a loaded bank's own (its laser curve's 0 mW volts), and "zeroed" puts the laser there.
+    /// 0 V; one rig's -0.04 V), or a loaded bank's own (its laser curve's 0 mW volts), and "zeroed" puts the laser there.
     /// Calibration: on-demand points, and a laser staircase read back through the photodiode on the AO clock. Every line is
     /// zeroed on subscribe and on unsubscribe, however the workflow stops, and at Bonsai's exit if a teardown held up never
     /// reached it. A Point once trials are armed, and any bank ZapitDaq will not take (one that does not read or match its
@@ -46,7 +46,7 @@ namespace OpenRigs.Zapit
     /// more average power than it asked (average), is refused at LoadBank. The simulated twin starts a trial on a Trigger
     /// command, as the NI DAQ on its line. A trial that has played is noticed at the next Arm as well as by polling. A bank's
     /// first streamed trial is refused, the lines zeroed, before its task starts, unless the samples it keeps written ahead
-    /// cover the device's onboard buffer and 20 ms more (B2: 6292 over 4095 + 2000), so a lead too short fails at once, not
+    /// cover the device's onboard buffer and 20 ms more (one rig: 6292 over 4095 + 2000), so a lead too short fails at once, not
     /// at a random underflow.
     /// </summary>
     [Description("Runs Zapit trials and calibration steps on the rig's NI DAQ, or its simulated twin.")]
@@ -97,11 +97,11 @@ namespace OpenRigs.Zapit
         public double LaserMaxVolts { get; set; }
 
         /// <summary>The laser's off level (Rigs.Zapit's LaserOffControlVolts: 0 mW on rig.yml's linear line, within
-        /// laserMinMaxControlVolts and never above 0 V; B2's -0.04 V), 0 V or below. Every line is zeroed with the laser at
+        /// laserMinMaxControlVolts and never above 0 V; one rig's -0.04 V), 0 V or below. Every line is zeroed with the laser at
         /// the off level: this, or once a bank is loaded the bank's own (<see cref="ZapitBank.LaserOffVolts"/>, the laser
         /// curve's 0 mW volts), which may not be below this. ZapitDaq refuses any laser sample below it. The default, 0,
         /// keeps the laser at 0 V.</summary>
-        [Description("The laser's off level: 0 mW on rig.yml's linear line (0 V or below; B2 -0.04 V). Every zero writes it on the laser line (a loaded bank's own once loaded); any laser sample below it is refused.")]
+        [Description("The laser's off level: 0 mW on rig.yml's linear line (0 V or below; one rig's -0.04 V). Every zero writes it on the laser line (a loaded bank's own once loaded); any laser sample below it is refused.")]
         public double LaserOffVolts { get; set; }
 
         /// <summary>The laser ceiling as control volts: rig.yml's zapit.ceilingMw through the rig's laser curve (open_rigs.zapit's
@@ -110,15 +110,15 @@ namespace OpenRigs.Zapit
         [Description("The laser ceiling as control volts (ceilingMw through the laser curve, from the launch). Any laser sample above it is refused; 0, the default, refuses any above 0 V.")]
         public double LaserCeilingVolts { get; set; }
 
-        /// <summary>The most an early stop's ramp starts after the EarlyStop, in seconds (B2: 63 to 90 ms measured). A streamed
-        /// trial keeps this less its longest write (to a laser sample at 0 V: 1208 samples in B2's bank) and the bank's longest
+        /// <summary>The most an early stop's ramp starts after the EarlyStop, in seconds (one rig: 63 to 90 ms measured). A streamed
+        /// trial keeps this less its longest write (to a laser sample at 0 V: 1208 samples in one rig's bank) and the bank's longest
         /// scan cycle written ahead of the generation, which must cover the device's onboard buffer and 20 ms more: at 100000
-        /// samples/s with 2500-sample cycles, 6292 samples ahead of a USB-6453's 4095 (B2's), checked at a bank's first
+        /// samples/s with 2500-sample cycles, 6292 samples ahead of a USB-6453's 4095 (one rig's), checked at a bank's first
         /// streamed trial. A lab constant, not a rig.yml setting; TrialRules' hold and laser-cap limits read it too.</summary>
         public const double EarlyStopLeadSeconds = 0.1;
 
         /// <summary>The minimum pulse width of the NI digital filter on the trigger line, in seconds, always applied: an EMI
-        /// spike (about 10 ns on B2's PFI0) does not start a trial. The trigger is a level held about 1 s; the filter delays the
+        /// spike (about 10 ns on one rig's PFI0) does not start a trial. The trigger is a level held about 1 s; the filter delays the
         /// recognised edge by about its width. A lab constant, not a rig.yml setting.</summary>
         public const double TriggerFilterSeconds = 1e-4;
 
@@ -207,7 +207,7 @@ namespace OpenRigs.Zapit
         static IZapitDevice CreateNi(ZapitWiring wiring) => new NiZapitDevice(wiring);
 
         /// <summary>The shortest write of a streamed trial, in seconds of samples: NI's writes are slow calls (up to 11 ms on
-        /// B2's USB-6453). Internal and settable only so a hardware check can stream a laser-off bank in a real bank's writes.</summary>
+        /// a USB-6453). Internal and settable only so a hardware check can stream a laser-off bank in a real bank's writes.</summary>
         internal static double StreamMinWriteSeconds = 0.005;
 
         /// <summary>How far past the onboard FIFO a streamed trial must keep written ahead, in seconds: the feeder's slack.</summary>
@@ -278,7 +278,7 @@ namespace OpenRigs.Zapit
         // A streamed trial's samples, under the device gate: the trial as armed (its cycles, then its ramp tail), or, cut by
         // an early stop at RampFrom, its cycles to there and the same ramp tail, which ends with laser and LED at 0 V. The
         // feeder writes nothing past End: a trial cut short runs out of samples there and its DAQ stops itself, holding that
-        // last sample, in about 10 ms; NI's Stop of a task still running takes about 110 ms on B2's USB-6453. Every write
+        // last sample, in about 10 ms; NI's Stop of a task still running takes about 110 ms on a USB-6453. Every write
         // ends on a laser sample at 0 V, which a DAQ that runs out of samples holds.
         sealed class Feed
         {
@@ -492,7 +492,7 @@ namespace OpenRigs.Zapit
                 // Any bank ZapitDaq will not take (one that does not read or match its hashes, built for another sample rate,
                 // over the ceiling, or with laser volts outside LaserOffVolts to LaserMaxVolts, as a power below the laser curve's
                 // threshold gives): Refused, never an error, so the setup experiment runs on and shows why, and any bank loaded
-                // before stays. LoadBank touches no device. (B2, 28 Nov 2026: a bank at 0.15 mW, its laser at -0.04 V, stopped
+                // before stays. LoadBank touches no device. (28 Nov 2026: a bank at 0.15 mW, its laser at -0.04 V, stopped
                 // the workflow, and the person saw only that the waveforms were not loaded.)
                 ZapitBank loaded;
                 try
@@ -560,7 +560,7 @@ namespace OpenRigs.Zapit
                 var samples = loaded.Assemble(command.Condition, variant, cycles);
                 RefuseLaser(Laser(samples), $"Trial {command.Trial}'s bank samples");   // every sample written, streamed or not, comes from these
                 // A trial an EarlyStop may end (until stopped, or no duration) is streamed; one whose end is fixed at Arm is
-                // written whole, regeneration allowed, as it ran on B2.
+                // written whole, regeneration allowed, as it ran on a rig.
                 Feed? streamed = null;
                 if (command.UntilStopped || command.DurationSeconds == 0)
                 {
@@ -852,7 +852,7 @@ namespace OpenRigs.Zapit
 
             // fresh: read the DAQ's count of a streamed trial (Arm, EarlyStop) rather than the feeder's last; the monitor takes the
             // feeder's, so the feeder is not kept waiting on the DAQ's slow calls (IsDone up to 16 ms, the count up to 4 ms on
-            // B2's USB-6453). A streamed trial is over once its samples to write are all generated.
+            // a USB-6453). A streamed trial is over once its samples to write are all generated.
             void Poll(Trial current, bool fresh = true)
             {
                 long generated;
@@ -875,7 +875,7 @@ namespace OpenRigs.Zapit
                                 var count = device.SamplesGenerated;
                                 f.ReadAt = Stopwatch.GetTimestamp();
                                 f.Generated = Math.Max(f.Generated, count);
-                                // Once they run out NI's count reads on past the samples written (about 52 more on B2's USB-6453), the read not failing.
+                                // Once they run out NI's count reads on past the samples written (about 52 more on a USB-6453), the read not failing.
                                 if (f.Written < f.End && count >= f.Written)
                                     throw new InvalidOperationException($"The DAQ had generated {count} of the {f.Written} samples written: it ran out of samples (NI's -200290, the generation stopped to prevent the regeneration of old samples).");
                             }
@@ -945,7 +945,7 @@ namespace OpenRigs.Zapit
             // Tops up the streamed trial to its target written ahead, in writes of a chunk, so none waits on NI and the device
             // gate is never held long. With all its samples written there is nothing to write, so the feeder asks NI whether
             // the task is done (a slow call): at its end it is, and a trial cut short has run out of samples there, which NI
-            // reports as an error, not always with its count of samples generated reaching the samples written (B2, 26 Nov 2026).
+            // reports as an error, not always with its count of samples generated reaching the samples written (26 Nov 2026).
             void TopUp(Feed f)
             {
                 if (f.Written >= f.End)

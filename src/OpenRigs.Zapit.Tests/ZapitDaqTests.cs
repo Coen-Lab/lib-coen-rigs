@@ -52,7 +52,7 @@ namespace OpenRigs.Zapit.Tests
             return arm;
         }
 
-        // The node on the simulated twin, on a clock the test moves. The twin refuses a write NI's would block on (B2's
+        // The node on the simulated twin, on a clock the test moves. The twin refuses a write NI's would block on (one rig's
         // USB-6453: about 8000 samples past the generation), and Now moves the clock in 10 ms steps, each once the feeder has
         // 5000 samples written ahead, as the host's clock lets it; Jump moves it at once (an underflow, if a trial streams).
         sealed class Harness : IDisposable
@@ -280,7 +280,7 @@ namespace OpenRigs.Zapit.Tests
             Assert.IsNull(h.Error);
         }
 
-        // The early stop lands within the lead and in phase with the scan wherever in a cycle it comes, on B2's FIFO; the
+        // The early stop lands within the lead and in phase with the scan wherever in a cycle it comes, on one rig's FIFO; the
         // trial is Stopped once its ramp has played, not before.
         [TestMethod]
         public void AnEarlyStopRampsWithinTheLeadOnACycleBoundaryWhereverItComes()
@@ -312,7 +312,7 @@ namespace OpenRigs.Zapit.Tests
                 }
         }
 
-        // A trial whose end is fixed at Arm (a duration, not UntilStopped) is written whole, as it ran on B2; an EarlyStop once
+        // A trial whose end is fixed at Arm (a duration, not UntilStopped) is written whole, as it ran on a rig; an EarlyStop once
         // it plays writes nothing (NI's write into its running buffer waits until those samples are generated, holding the
         // gate): its own ramp ends it where it was armed to.
         [TestMethod]
@@ -489,7 +489,7 @@ namespace OpenRigs.Zapit.Tests
         }
 
         // 26 Nov 2026: a DAQ that runs out of samples holds the last one written, so every write ends on a laser sample at
-        // 0 V (the galvos' blanking: in B2's bank two 43-sample runs per 2500-sample cycle, whose last sample has the laser on).
+        // 0 V (the galvos' blanking: in one rig's bank two 43-sample runs per 2500-sample cycle, whose last sample has the laser on).
         // An underflow wherever it comes, in each laser-on condition of the contract bank (condition 3's runs are 4 to 6
         // samples long), holds the laser at 0 V.
         [TestMethod]
@@ -575,7 +575,7 @@ namespace OpenRigs.Zapit.Tests
             AssertZeros(h.Device.Outputs);
         }
 
-        // B2, 26 Nov 2026: a trial cut short ran out of samples at its ramp's end but NI's count stayed short of it, and the
+        // 26 Nov 2026: a trial cut short ran out of samples at its ramp's end but NI's count stayed short of it, and the
         // trial never ended (no Stopped in 6 s). With all its samples written the feeder asks whether the task is done, which
         // reports the run-out: Stopped.
         [TestMethod]
@@ -1080,7 +1080,7 @@ namespace OpenRigs.Zapit.Tests
             StringAssert.Contains(h.Refusal(Load(path)), "Settings_ZapitBank_T.bin does not match the hash in Settings_ZapitBank_T.json");
         }
 
-        // B2, 28 Nov 2026: a bank at 0.15 mW (below the laser curve's threshold on B2's laserMinMaxControlVolts [-0.04, 5])
+        // 28 Nov 2026: a bank at 0.15 mW (below the laser curve's threshold on one rig's laserMinMaxControlVolts [-0.04, 5])
         // holds laser samples at -0.04 V; LoadBank stopped the workflow and the person saw only that the waveforms were not
         // loaded. Any bank ZapitDaq will not take is Refused with why, the experiment running on, a good bank loading after it.
         [TestMethod]
@@ -1236,7 +1236,7 @@ namespace OpenRigs.Zapit.Tests
             return path;
         }
 
-        // B2's line, 0 to 50.1 mW over -0.04 to 5 V: the laser is off at -0.04 V, its 0 mW (0 V is about +0.4 mW on it).
+        // One rig's line, 0 to 50.1 mW over -0.04 to 5 V: the laser is off at -0.04 V, its 0 mW (0 V is about +0.4 mW on it).
         // Every zero puts it there, from the start, a Point to the off level is taken and one below it refused, and a bank
         // built on that line loads, its laser-off trial holds the laser there throughout and a streamed laser-on trial
         // ends there. A rig whose line starts at 0 V keeps 0 V (LaserOffVolts' default: every other test here).
@@ -1296,8 +1296,8 @@ namespace OpenRigs.Zapit.Tests
                 commands.OnNext(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LaserVolts = 0.3 });
             StringAssert.Contains(error?.Message, "ceilingMw is 0");
         }
-        // Lab constants, not rig.yml settings (26 Nov 2026): NI's 100 us trigger filter (B2's PFI0 EMI spikes are about 10 ns; the
-        // trigger is a level held about 1 s) and the 0.1 s early-stop lead that decision-making's TrialRules reads too. The twin
+        // Lab constants, not rig.yml settings (26 Nov 2026): NI's 100 us trigger filter (one rig's PFI0 EMI spikes are about 10 ns; the
+        // trigger is a level held about 1 s) and the 0.1 s early-stop lead that a task's TrialRules reads too. The twin
         // has no filter, so only NI's device applies it: this pins the value it applies.
         [TestMethod]
         public void TheTriggerFilterAndEarlyStopLeadAreLabConstants()

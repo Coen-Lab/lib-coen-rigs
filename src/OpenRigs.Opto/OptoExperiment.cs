@@ -139,7 +139,9 @@ namespace OpenRigs.Opto
         /// <summary>Gets the device's bank timing; null with no device, or when the bank or conditions file could not be had.</summary>
         public BankTiming Timing { get; private set; }
 
-        /// <summary>Gets the laser's cap from the trigger, in seconds: Outcome's derived cap, StimulusOff's longest laserDurationSeconds; infinity under Duration or with no device.</summary>
+        /// <summary>Gets the laser's cap from the trigger, in seconds: Outcome's derived cap, StimulusOff's longest laserDurationSeconds; infinity under Duration or with no device.
+        /// Under StimulusOff each trial's own laserDurationSeconds caps it when shorter (LaserTiming.CapOf), which is the cap Limit holds
+        /// each combination to: so a StimulusOff task's trials must be IOptoDurationTrial, as a Duration task's must.</summary>
         public double LaserCapSeconds { get; private set; }
 
         /// <summary>Gets the ZapitTrigger line's pulse width the workflow writes at Go, in ms (OptoTrials' ZapitTriggerPulseWidth): the
@@ -254,13 +256,13 @@ namespace OpenRigs.Opto
 
         /// <summary>The task's longest trial from its trigger, in seconds (open_rigs.rigs.opto zapit_trial_seconds, the same rule): the
         /// shortest lead plus trial end, plus the shortest interval less the lead, over these combinations, less the ramp-down and the
-        /// device's arm lead; 0 when none is left.</summary>
+        /// device's arm lead; 0 when none is left, and at most ZapitBank.LongestTrialSeconds, the longest Zapit trial.</summary>
         public static double TrialBufferSeconds(IEnumerable<IOptoTask> combinations, OptoDevice device, BankTiming timing)
         {
             var list = combinations.ToList();
             if (list.Count == 0) return 0;
             var gap = list.Min(t => t.Optogenetics.LaserToStimulusSeconds + TrialEndSeconds(t)) + list.Min(t => t.ItiMinSeconds - t.Optogenetics.LaserToStimulusSeconds);
-            return Math.Max(gap - timing.RampDownSeconds - ArmLeadSeconds(device), 0);
+            return Math.Min(Math.Max(gap - timing.RampDownSeconds - ArmLeadSeconds(device), 0), ZapitBank.LongestTrialSeconds);
         }
 
         /// <summary>The ZapitTrigger pulse width for a trial buffer, in ms: the buffer, at most ZapitBank.LongestTrialSeconds, plus

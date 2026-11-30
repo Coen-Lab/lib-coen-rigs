@@ -289,7 +289,7 @@ namespace OpenRigs.Zapit.Tests
             Assert.IsNull(rig.Error);
         }
 
-        // B2's line puts the laser's off level at -0.04 V (0 mW): the backgrounds point there, an aim or grid at it is taken
+        // One rig's line puts the laser's off level at -0.04 V (0 mW): the backgrounds point there, an aim or grid at it is taken
         // (at ceilingMw 0 too) and one below it refused.
         [TestMethod]
         public void OnB2sLineTheBackgroundsAndAnAimTakeTheLasersOffLevel()

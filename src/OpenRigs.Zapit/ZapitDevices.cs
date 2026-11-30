@@ -58,7 +58,7 @@ namespace OpenRigs.Zapit
 
         /// <summary>Appends <paramref name="samples"/> to the streamed task's samples. Once started, a write returns only when
         /// its last sample is within about the onboard FIFO and the USB transfers in flight of the generation (about 8000
-        /// samples on B2's USB-6453; a 27000-sample write blocked about 240 ms), so ZapitDaq writes small chunks.</summary>
+        /// samples on a USB-6453; a 27000-sample write blocked about 240 ms), so ZapitDaq writes small chunks.</summary>
         void Write(double[,] samples);
 
         /// <summary>Starts the streamed task: it generates from its trigger, or at once with none.</summary>
@@ -192,7 +192,7 @@ namespace OpenRigs.Zapit
                 {
                     task.Triggers.StartTrigger.ConfigureDigitalEdgeTrigger(triggerTerminal, DigitalEdgeStartTriggerEdge.Rising);
                     // The trigger is a level held about 1 s (DO3 high for the trial), so a 100 us filter rejects EMI spikes
-                    // (about 10 ns on B2's PFI0) without missing a trigger. It delays the recognised edge by about its width.
+                    // (about 10 ns on one rig's PFI0) without missing a trigger. It delays the recognised edge by about its width.
                     // The minimum pulse width must be set before the filter is enabled, or DAQmx refuses the enable.
                     try
                     {
@@ -318,7 +318,7 @@ namespace OpenRigs.Zapit
         long onboardSamples;
 
         /// <summary>The most samples a write after the start may end past the generation (0, the default: no limit); NI's
-        /// write blocks beyond about the onboard FIFO and the USB transfers in flight (about 8000 on B2's USB-6453).</summary>
+        /// write blocks beyond about the onboard FIFO and the USB transfers in flight (about 8000 on a USB-6453).</summary>
         public long WriteAheadLimitSamples { get; set; }
 
         /// <summary>The most samples one write held once its streamed task had started.</summary>
@@ -334,7 +334,7 @@ namespace OpenRigs.Zapit
         public int Underflows { get; private set; }
 
         /// <summary>How far short of the samples written <see cref="SamplesGenerated"/> stays once a streamed task has run out
-        /// of samples (0 by default): on B2's USB-6453 NI's count once stayed short of a cut trial's end (26 Nov 2026; forced
+        /// of samples (0 by default): on a USB-6453 NI's count once stayed short of a cut trial's end (26 Nov 2026; forced
         /// underflows read about 52 past the samples written), so only <see cref="IsDone"/>, a write
         /// or the stop reported the end.</summary>
         public long UnderflowCountShortSamples { get; set; }

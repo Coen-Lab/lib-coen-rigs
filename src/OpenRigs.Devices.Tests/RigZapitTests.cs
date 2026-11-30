@@ -62,7 +62,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // ZapitDaq's off level: 0 mW on the linear line (open_rigs.zapit's laser_off_volts without a curve), within the
-        // control range, never above 0 V. B2's [0, 50.1] mW over [-0.04, 5] V puts it at -0.04 V; a line from 0 V keeps 0 V.
+        // control range, never above 0 V. One rig's [0, 50.1] mW over [-0.04, 5] V puts it at -0.04 V; a line from 0 V keeps 0 V.
         [TestMethod]
         public void TheLaserIsOffAtTheLinearLinesZeroMwVolts()
         {

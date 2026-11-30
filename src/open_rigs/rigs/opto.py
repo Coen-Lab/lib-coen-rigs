@@ -273,7 +273,7 @@ def laser_limit(combinations: Sequence[Mapping], device: OptoDevice, bank_timing
 
 def trigger_pulse_width_ms(combinations, ramp_down_seconds: float) -> tuple[int, str]:
     """The ZapitTrigger line's pulse width the workflow writes at Go, in ms, and why there is none ("" when there is): the task's
-    longest trial (zapit_trial_seconds, at most LONGEST_TRIAL_SECONDS) plus TRIGGER_PULSE_MARGIN_SECONDS, rounded up
+    longest trial (zapit_trial_seconds, itself at most LONGEST_TRIAL_SECONDS) plus TRIGGER_PULSE_MARGIN_SECONDS, rounded up
     (OptoExperiment.TriggerPulseWidthMs); refused above MAX_PULSE_WIDTH_MS, the Behavior board's PulseDO register (U16 ms).
     rig.yml's ZapitTrigger line is a TaskPulse: its width is never the rig's."""
     seconds, why = zapit_trial_seconds(combinations, ramp_down_seconds)
@@ -338,18 +338,19 @@ def zapit_trial_seconds(combinations, ramp_down_seconds: float) -> tuple[float, 
     """The task's Zapit trial buffer in seconds, for an experiment on Zapit-Bonsai that may draw any of `combinations`, and
     why the experiment cannot run ("" when it can). The rig app that launches the experiment calls it at launch and at Go. Each
     combination is a whole taskParameters, by alias as JSON (a trainingStages row or a trial condition over the task's own):
-    the buffer comes from trialStructure.itiMinSeconds, stimulusToResponseWindowSeconds, responseWindowSeconds and
-    responseWindowAlwaysFull, and optogenetics.laserToStimulusSeconds alone:
+    the buffer comes from trialStructure.itiMinSeconds, stimulusToResponseWindowSeconds and responseWindowSeconds, and
+    optogenetics.laserToStimulusSeconds alone:
 
-    - a trial's end: stimulusToResponseWindowSeconds + responseWindowSeconds (0 without), the window counted unless
-      trialStructure.responseWindowAlwaysFull is explicitly false (the next interval then starts at the choice, so a window of 0);
+    - a trial's end: stimulusToResponseWindowSeconds + responseWindowSeconds (0 without), as OptoExperiment.TrialEndSeconds
+      and laser_limit count it, whatever responseWindowAlwaysFull says;
     - the shortest laser trigger to the next trigger: the shortest lead plus trial end, plus the shortest interval less the
       lead, each over the combinations (any may follow any);
     - less OpenRigs.Trials OptoLimits.OverheadSeconds: the conditions file's largest ramp-down (`ramp_down_seconds`) plus
       Zapit's ZAPIT_ARM_SECONDS arm time.
 
     Why not: OptoLimits.LeadProblem's words (a combination's lead plus the arm time must fit its own interval), a combination
-    lacking a timing field, or no buffer left (0). A trial is at most LONGEST_TRIAL_SECONDS whatever the buffer."""
+    lacking a timing field, or no buffer left (0). The buffer is at most LONGEST_TRIAL_SECONDS, the longest Zapit trial
+    (OptoExperiment.TrialBufferSeconds the same)."""
     leads, ends, itis = [], [], []
     for combination in combinations:
         structure = _structure(combination)
@@ -364,8 +365,6 @@ def zapit_trial_seconds(combinations, ramp_down_seconds: float) -> tuple[float, 
         window = structure.get("responseWindowSeconds") or 0.0
         if isinstance(window, bool) or not isinstance(window, (int, float)) or not math.isfinite(window):
             return 0.0, f"trialStructure.responseWindowSeconds: it is {window!r}, not a number, so the task's Zapit trial buffer cannot be worked out"
-        if structure.get("responseWindowAlwaysFull") is False:
-            window = 0.0
         lead, iti = numbers["optogenetics.laserToStimulusSeconds"], numbers["trialStructure.itiMinSeconds"]
         if lead + ZAPIT_ARM_SECONDS > iti + 1e-9:  # OptoLimits.LeadProblem
             where = _where(combination) or " in the Task's Own Parameters"
@@ -382,7 +381,7 @@ def zapit_trial_seconds(combinations, ramp_down_seconds: float) -> tuple[float, 
     if not math.isfinite(ramp) or ramp < 0:
         return 0.0, f"the Zapit conditions file's largest ramp-down is {ramp:g} s, so the task's Zapit trial buffer cannot be worked out"
     overhead = ramp + ZAPIT_ARM_SECONDS  # OptoLimits.OverheadSeconds
-    seconds = max(gap - overhead, 0.0)
+    seconds = min(max(gap - overhead, 0.0), LONGEST_TRIAL_SECONDS)
     if seconds <= 1e-9:
         return 0.0, (f"trialStructure.itiMinSeconds: the shortest laser trigger to the next ({gap:g} s) leaves no Zapit trial buffer "
                      f"after the Zapit conditions file's {ramp:g} s ramp-down and Zapit's {ZAPIT_ARM_SECONDS:g} s arm time: "

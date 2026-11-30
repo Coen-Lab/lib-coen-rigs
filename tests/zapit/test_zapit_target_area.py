@@ -92,8 +92,8 @@ def test_a_drawn_rectangle_holds_the_grid():
 
 
 @pytest.mark.parametrize("name, box", [
-    ("still_skull_B2.png", (290, 150, 820, 750)),            # B2, 24 Nov 2026: the skull, ring around it
-    ("still_skull_offcentre_B2.png", (540, 160, 1040, 730)),  # B2, 23 Nov 2026: the skull right of centre
+    ("still_skull_B2.png", (290, 150, 820, 750)),            # 24 Nov 2026: the skull, ring around it
+    ("still_skull_offcentre_B2.png", (540, 160, 1040, 730)),  # 23 Nov 2026: the skull right of centre
 ])
 def test_the_skull_is_found_on_b2_stills(name, box):
     image = cv2.imread(str(DATA / name), cv2.IMREAD_UNCHANGED)
