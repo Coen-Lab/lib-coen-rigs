@@ -33,7 +33,7 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(3, rig.Camera.Count);
             Assert.AreEqual(2, rig.SpeakerArray.PenaltySoundChannel);
             Assert.AreEqual("../shared/sounds/background_noise.wav", rig.SpeakerArray.BackgroundNoise);
-            Assert.IsNotNull(rig.Zapit);
+            Assert.IsNull(rig.Zapit);
         }
 
         [TestMethod]
