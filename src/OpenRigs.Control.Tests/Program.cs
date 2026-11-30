@@ -425,7 +425,10 @@ namespace OpenRigs.Control.Tests
                 }
                 server.Dispose();
 
-                // The teardown, or an error, during the delay: no hold, no throw, and the run ended on an error.
+                // The teardown, or an error, during the delay: no hold, no throw, and the run ended on an error. A hold is
+                // armed, as headless Bonsai's EndAfterStop arms it, so a stop thrown would start one (grace 0: no watch).
+                var armed = EndAfterStop.Start(0, 0.3);
+                var lastHold = EndAfterStop.LastHold;
                 foreach (var teardown in new[] { true, false })
                 {
                     Exception thrown = null;
@@ -439,10 +442,13 @@ namespace OpenRigs.Control.Tests
                         else state.EndOnError();   // as an error reaching Bonsai's player (TeardownWatchdog.Errored)
                         Thread.Sleep(1500);
                     }
-                    Check((teardown ? "a teardown" : "an error") + " during the delay throws nothing, holds nothing, and the run ended on an error", thrown == null && !state.StopThrown && !state.EndedOnStop && state.EndedOnError && EndAfterStop.LastHold == null,
-                        (thrown == null ? "" : "thrown; ") + state.StopThrown + " " + state.EndedOnError + " " + EndAfterStop.LastHold);
+                    Check((teardown ? "a teardown" : "an error") + " during the delay throws nothing, holds nothing, and the run ended on an error", thrown == null && !state.StopThrown && !state.EndedOnStop && state.EndedOnError && EndAfterStop.LastHold == lastHold,
+                        (thrown == null ? "" : "thrown; ") + state.StopThrown + " " + state.EndedOnError + (EndAfterStop.LastHold == lastHold ? "" : " a new hold"));
                     run.Dispose();
                 }
+                armed.Dispose();
+                EndAfterStop.Start(0, 0).Dispose();   // disarmed again for the checks below
+                if (EndAfterStop.LastHold != null) EndAfterStop.LastHold.Join(2000);
                 stage.Dispose();
                 valves.Dispose();
             }
