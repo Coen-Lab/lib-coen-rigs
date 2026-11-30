@@ -4,6 +4,7 @@ using System.Linq;
 using System.Text.RegularExpressions;
 using System.Xml;
 using Bonsai;
+using Bonsai.Dag;
 using Bonsai.Expressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenRigs.Control;
@@ -49,16 +50,43 @@ namespace OpenRigs.Devices.Tests
         }
 
         // The stage draws the spouts out at the controller's stop (OnStopping), given 2 s before the workflow ends: five
-        // times the computed retract (1500 steps at 280 us on separate motors in parallel, about 0.4 s).
+        // times the computed retract (1500 steps at 280 us on separate motors in parallel, about 0.4 s). The stop reaches the
+        // stage's third input behind Homed, through a gate that is its own branch (an AsyncSubject the stage subscribes to),
+        // never an input of the stage like the commands' gate: Bonsai subscribes a node's inputs only as it subscribes the
+        // node, and the stage merges commands before the stop, so a gate on its input would take Homed after the commands'.
         [TestMethod]
         public void TheStageAsksForTwoSecondsAtTheStop()
         {
             var text = Resource("LickSpoutStage.bonsai");
             WorkflowBuilder builder;
             using (var reader = XmlReader.Create(new StringReader(text))) builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
-            var declared = builder.Workflow.Select(n => ExpressionBuilder.GetWorkflowElement(n.Value)).OfType<DeclareControls>().Single();
+            var graph = builder.Workflow;
+            Func<Node<ExpressionBuilder, ExpressionBuilderArgument>, object> element = n => ExpressionBuilder.GetWorkflowElement(n.Value);
+            Func<Node<ExpressionBuilder, ExpressionBuilderArgument>, string, Node<ExpressionBuilder, ExpressionBuilderArgument>> input = (node, label) =>
+                graph.Single(n => n.Successors.Any(e => e.Target == node && e.Label.Name == label));
+            Func<object, string> subscribed = e => e is SubscribeSubject ? ((SubscribeSubject)e).Name : null;
+            Func<string, Node<ExpressionBuilder, ExpressionBuilderArgument>> publisher = name =>
+                graph.Single(n => n.Value is SubjectExpressionBuilder && ((SubjectExpressionBuilder)n.Value).Name == name);
+
+            var declared = graph.Select(element).OfType<DeclareControls>().Single();
             Assert.AreEqual(2, declared.StopDelaySeconds);
-            Assert.AreEqual(1, builder.Workflow.Select(n => ExpressionBuilder.GetWorkflowElement(n.Value)).OfType<OnStopping>().Count());
+            var stage = graph.Single(n => element(n) is LickSpoutStage);
+
+            var commandsGate = input(stage, "Source1");
+            Assert.IsInstanceOfType(element(commandsGate), typeof(Bonsai.Reactive.SubscribeWhen), "the commands are gated on Homed");
+            Assert.AreEqual("LickSpoutStage.Homed", subscribed(element(input(commandsGate, "Source2"))));
+
+            var stop = subscribed(element(input(stage, "Source3")));
+            Assert.IsNotNull(stop, "the stage's third input is a subject, not a gate of its own");
+            var kept = publisher(stop);
+            Assert.IsInstanceOfType(kept.Value, typeof(Bonsai.Reactive.AsyncSubject));
+            Assert.AreEqual(0, kept.Successors.Count, "the stop's gate is its own branch, subscribed before the stage");
+            var stopGate = input(kept, "Source1");
+            Assert.IsInstanceOfType(element(stopGate), typeof(Bonsai.Reactive.SubscribeWhen), "the stop is gated on Homed");
+            Assert.AreEqual("LickSpoutStage.Homed", subscribed(element(input(stopGate, "Source2"))));
+            var stopping = publisher(subscribed(element(input(stopGate, "Source1"))));
+            Assert.IsInstanceOfType(element(input(input(stopping, "Source1"), "Source1")), typeof(OnStopping), "the stop is the controller's Stopping event, taken once");
+            Assert.IsFalse(stopGate.Successors.Any(e => e.Target == stage), "the stop's gate is not an input of the stage");
         }
     }
 }
