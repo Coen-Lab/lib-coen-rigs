@@ -1,25 +1,21 @@
-"""A conditioned task's trial optogenetics: the task file's block, its Go rules and the migration from the old block.
+"""A conditioned task's trial optogenetics: the task file's block and its Go rules.
 
-The task file's optogenetics.device chooses the opto system (none, zapitBonsai or zapitMatlab) and laserEnd when each laser
+The task file's optogenetics.device chooses the opto system (none or zapitBonsai) and laserEnd when each laser
 ends (duration, stimulusOff or outcome). The rules here are OpenRigs.Opto OptoExperiment's, one rule for every device:
 the C# runs them at Go, this module before it (the task's model) and in the launching app (laser_limit,
 trigger_pulse_width_ms, zapit_trial_seconds). The laser-limit vectors (VECTORS_PATH) hold both to the same verdicts.
 """
 
-import json
 import math
-import re
-import shutil
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime
 from enum import StrEnum
-from pathlib import Path, PurePosixPath
+from pathlib import PurePosixPath
 from typing import Any, ClassVar
 
-from pydantic import ConfigDict, Field, model_validator
+from pydantic import ConfigDict, Field, field_validator, model_validator
 
-from open_rigs.components.zapit import ZAPIT_ARM_SECONDS, ZAPIT_FREE_MARGIN_SECONDS, ZAPIT_REPLY_MARGIN_SECONDS
+from open_rigs.components.zapit import ZAPIT_ARM_SECONDS, ZAPIT_FREE_MARGIN_SECONDS
 from open_rigs.core.task import TaskBlock
 
 # The laser-limit vectors, relative to the repository root: the source; the launching app's tests hold a byte-identical copy.
@@ -33,7 +29,10 @@ TRIGGER_PULSE_MARGIN_SECONDS = 1.0  # OptoExperiment.TriggerPulseMarginSeconds: 
 MAX_PULSE_WIDTH_MS = 65535  # OpenRigs.Devices PulseLines.MaxPulseWidthMs: a Behavior board PulseDO register, U16 ms
 LONGEST_TRIAL_SECONDS = 60.0  # OpenRigs.Zapit ZapitBank.LongestTrialSeconds: a memory bound, not a rig setting
 EARLY_STOP_LEAD_SECONDS = 0.1  # OpenRigs.Zapit ZapitDaq.EarlyStopLeadSeconds
-STOP_REPLY_MARGIN_SECONDS = 0.25  # OpenRigs.Opto.ZapitMatlab ZapitMatlabOptoSystem.StopReplyMarginSeconds
+
+# The device a record of a MATLAB Zapit run holds (retired 2026): a record label, never a device (OpenRigs.Opto OptoTaskFile).
+ZAPIT_MATLAB_RECORD = "zapitMatlab"
+ZAPIT_MATLAB_RETIRED = "MATLAB Zapit is retired: set the device to zapitBonsai or none"
 
 
 class OptoDevice(StrEnum):
@@ -41,7 +40,13 @@ class OptoDevice(StrEnum):
 
     NONE = "none"
     ZAPIT_BONSAI = "zapitBonsai"
-    ZAPIT_MATLAB = "zapitMatlab"
+
+
+def opto_device(value: Any) -> OptoDevice:
+    """A task's optogenetics.device as an OptoDevice; ValueError ZAPIT_MATLAB_RETIRED for MATLAB Zapit's record label, never none."""
+    if value == ZAPIT_MATLAB_RECORD:
+        raise ValueError(ZAPIT_MATLAB_RETIRED)
+    return OptoDevice(value)
 
 
 class LaserEndMode(StrEnum):
@@ -62,8 +67,8 @@ OPTO_EXPERIMENT_FIELDS = {
 
 @dataclass(frozen=True)
 class BankTiming:
-    """What a laser leaves after its end (OpenRigs.Opto BankTiming): the bank's longest scan cycle (0 for MATLAB Zapit) and
-    the longest ramp-down (the bank's, or the conditions file's), in seconds."""
+    """What a laser leaves after its end (OpenRigs.Opto BankTiming): the bank's longest scan cycle and the longest ramp-down
+    (the bank's, or the conditions file's), in seconds."""
 
     scan_cycle_seconds: float
     ramp_down_seconds: float
@@ -87,7 +92,8 @@ class LaserLimit:
 
 class Optogenetics(TaskBlock):
     """A conditioned task's optogenetics block. device chooses the opto system: zapitBonsai (ZapitDaq on the rig's NI card,
-    its bank built by Zapit's setup before Go), zapitMatlab (MATLAB Zapit over TCP; goes when MATLAB Zapit is retired) or none.
+    its bank built by Zapit's setup before Go) or none. zapitMatlab, MATLAB Zapit's record label, is refused in so many words
+    (ZAPIT_MATLAB_RETIRED), never read as none.
     Every trial of an experiment with a device is sent a condition, laser-off trials at 0 mW, so galvo noise and masking
     light are the same on every trial. A task restricts laserEnd with LASER_ENDS."""
 
@@ -99,7 +105,7 @@ class Optogenetics(TaskBlock):
     model_config = ConfigDict(
         extra="forbid",
         json_schema_extra={
-            "if": {"properties": {"device": {"enum": [OptoDevice.ZAPIT_BONSAI.value, OptoDevice.ZAPIT_MATLAB.value]}}, "required": ["device"],
+            "if": {"properties": {"device": {"enum": [OptoDevice.ZAPIT_BONSAI.value]}}, "required": ["device"],
                    "additionalProperties": True},
             "then": {"properties": {"zapitConditionsPath": {"minLength": 1}, "laserPowerMw": {"type": "number"}}, "required": ["laserPowerMw"],
                      "additionalProperties": True},
@@ -108,7 +114,7 @@ class Optogenetics(TaskBlock):
 
     device: OptoDevice = Field(
         default=OptoDevice.NONE,
-        description="The opto system: none; zapitBonsai, ZapitDaq on this rig's NI card (rig.yml's Zapit-Bonsai fields), opened at launch only when the task file then says zapitBonsai; zapitMatlab, MATLAB Zapit over TCP to rig.yml's zapit host and port (goes when MATLAB Zapit is retired)",
+        description="The opto system: none; zapitBonsai, ZapitDaq on this rig's NI card (rig.yml's Zapit-Bonsai fields), opened at launch only when the task file then says zapitBonsai",
     )
     zapit_conditions_path: str = Field(
         default="",
@@ -139,6 +145,13 @@ class Optogenetics(TaskBlock):
         gt=0,
         description="How long the laser stays on from the trigger (laserEnd duration), or the most it stays on (stimulusOff); required unless laserEnd is outcome, and absent then",
     )
+
+    @field_validator("device", mode="before")
+    @classmethod
+    def _retired_device(cls, value: Any) -> Any:
+        if value == ZAPIT_MATLAB_RECORD:
+            raise ValueError(ZAPIT_MATLAB_RETIRED)
+        return value
 
     @property
     def on(self) -> bool:
@@ -222,14 +235,12 @@ def outcome_cap_seconds(combinations: Sequence[Mapping]) -> float | None:
 def overhead_seconds(device: OptoDevice, laser_end: LaserEndMode, bank_timing: BankTiming) -> float:
     """What a device needs after a laser's end before the next trigger (OptoExperiment.OverheadSeconds): Zapit-Bonsai a scan
     cycle, the ramp-down, the 0.05 s free margin, with an early stop (stimulusOff, outcome) ZapitDaq's 0.1 s early-stop lead, and
-    the 0.2 s arm time; Zapit-MATLAB the ramp-down, the 0.2 s reply margin and with an early stop the 0.25 s stop reply margin."""
+    the 0.2 s arm time."""
     early = LaserEndMode(laser_end) != LaserEndMode.DURATION
-    device = OptoDevice(device)
+    device = opto_device(device)
     if device == OptoDevice.ZAPIT_BONSAI:
         return (bank_timing.scan_cycle_seconds + bank_timing.ramp_down_seconds + ZAPIT_FREE_MARGIN_SECONDS
                 + (EARLY_STOP_LEAD_SECONDS if early else 0.0) + ZAPIT_ARM_SECONDS)
-    if device == OptoDevice.ZAPIT_MATLAB:
-        return bank_timing.ramp_down_seconds + (STOP_REPLY_MARGIN_SECONDS if early else 0.0) + ZAPIT_REPLY_MARGIN_SECONDS
     return 0.0
 
 
@@ -244,7 +255,7 @@ def laser_limit(combinations: Sequence[Mapping], device: OptoDevice, bank_timing
     weighted one within the shortest lead plus trial end, plus the shortest interval less the lead, over the weighted
     combinations, less that overhead (limit_seconds, whichever rule refuses). Each combination is a whole taskParameters, by alias as JSON, and may carry a "weight"
     (1 without): weight 0 is held to its own limit only."""
-    device = OptoDevice(device)
+    device = opto_device(device)
     weighted = [c for c in combinations if (c or {}).get("weight", 1) > 0]
     if device == OptoDevice.NONE or not weighted:
         return LaserLimit(0.0, math.inf, True, "")
@@ -277,8 +288,7 @@ def trigger_pulse_width_ms(combinations, ramp_down_seconds: float) -> tuple[int,
     laser's end, at most LONGEST_TRIAL_SECONDS, plus TRIGGER_PULSE_MARGIN_SECONDS, rounded up (OptoExperiment.TriggerPulseWidthMs).
     The ramp-down cancels out: the width is the shortest trigger to the next less the arm time, so a longer ramp-down never
     shortens it. Refused above MAX_PULSE_WIDTH_MS, the Behavior board's PulseDO register (U16 ms).
-    Every device writes it, since each raises the line at its trigger (MATLAB Zapit without hardware triggering too, for its
-    masking light). rig.yml's ZapitTrigger line is a TaskPulse: its width is never the rig's."""
+    rig.yml's ZapitTrigger line is a TaskPulse: its width is never the rig's."""
     seconds, why = zapit_trial_seconds(combinations, ramp_down_seconds)
     if why:
         return 0, why
@@ -299,8 +309,11 @@ def optogenetics_problems(task: Mapping, combinations: Sequence[Mapping], bank_t
     before Go (BankTiming.none(): the arm time alone; Go has the last word)."""
     combinations = list(combinations) or [task]
     timing = bank_timing or BankTiming.none()
-    device = OptoDevice(_opto(task).get("device") or OptoDevice.NONE)
-    arm = ZAPIT_REPLY_MARGIN_SECONDS if device == OptoDevice.ZAPIT_MATLAB else ZAPIT_ARM_SECONDS
+    device_value = _opto(task).get("device") or OptoDevice.NONE
+    if device_value == ZAPIT_MATLAB_RECORD:
+        return [ZAPIT_MATLAB_RETIRED]
+    device = OptoDevice(device_value)
+    arm = ZAPIT_ARM_SECONDS
     problems: list[str] = []
     for c in combinations:
         lead, iti, window = _lead(c), _iti(c), _window(c)
@@ -408,104 +421,3 @@ def zapit_open_ended_laser(combinations) -> str:
         elif not (_number(opto.get("laserDurationSeconds")) or 0) > 0:
             return f"optogenetics.laserDurationSeconds: Zapit needs a laser duration, and none is set{where}"
     return ""
-
-
-# The migration from the old block (enabled, or zapitBonsai and zapitMatlab) to device: run once per place, backups first.
-_OLD_KEYS = ("enabled", "zapitBonsai", "zapitMatlab", "laserCapSeconds")
-# A project whose old enabled: true was MATLAB Zapit (its name before any @branch ends so); any other's was ignored (none).
-_ENABLED_MEANT_MATLAB = "-navigation"
-
-
-def _truthy(value: Any) -> bool:
-    return str(value).strip().strip('"').strip("'").lower() == "true"
-
-
-def _old_device(old: Mapping[str, Any], project: str) -> OptoDevice:
-    if _truthy(old.get("zapitBonsai")):
-        return OptoDevice.ZAPIT_BONSAI
-    if _truthy(old.get("zapitMatlab")):
-        return OptoDevice.ZAPIT_MATLAB
-    if _truthy(old.get("enabled")) and project.split("@")[0].endswith(_ENABLED_MEANT_MATLAB):
-        return OptoDevice.ZAPIT_MATLAB
-    return OptoDevice.NONE
-
-
-def migrate_task_file(text: str, project: str) -> str:
-    """A task file's text with its taskParameters' optogenetics block moved to device: enabled, zapitBonsai, zapitMatlab and
-    laserCapSeconds removed and device written first in the block; a block with no laserEnd (until the outcome) gains
-    laserEnd: outcome and loses laserDurationSeconds. The text unchanged when the block has none of the old keys. Lines
-    outside the block, and the block's other lines with their comments, are kept as they are."""
-    lines = text.splitlines(keepends=True)
-    start = next((i for i, line in enumerate(lines) if re.match(r"^(\s+)optogenetics:\s*(#.*)?$", line)), None)
-    if start is None:
-        return text
-    outer = len(lines[start]) - len(lines[start].lstrip())
-    end = start + 1
-    while end < len(lines) and (not lines[end].strip() or len(lines[end]) - len(lines[end].lstrip()) > outer):
-        end += 1
-    block = lines[start + 1:end]
-    key = re.compile(r"^(\s+)([A-Za-z]+):\s*([^#\n]*?)\s*(#.*)?$")
-    found = {m.group(2): m.group(3) for line in block if (m := key.match(line.rstrip("\r\n")))}
-    if not any(k in found for k in _OLD_KEYS):
-        return text
-    indent = next((m.group(1) for line in block if (m := key.match(line.rstrip("\r\n")))), " " * (outer + 2))
-    newline = "\r\n" if lines[start].endswith("\r\n") else "\n"
-    outcome = "laserEnd" not in found
-    drop = set(_OLD_KEYS) | ({"laserDurationSeconds"} if outcome else set())
-    kept = [line for line in block if not ((m := key.match(line.rstrip("\r\n"))) and m.group(2) in drop)]
-    added = [f"{indent}device: {_old_device(found, project).value}{newline}"]
-    if outcome:
-        kept.append(f"{indent}laserEnd: {LaserEndMode.OUTCOME.value}{newline}")
-    return "".join(lines[:start + 1] + added + kept + lines[end:])
-
-
-def migrate_values(values: Mapping[str, str], project: str) -> dict[str, str]:
-    """A launch's dotted task values (Experiments.jsonl task_values, go_values: keys such as
-    taskParameters.optogenetics.zapitBonsai, values JSON text such as "true") with the old opto keys replaced by device (JSON
-    text, such as "\\"zapitMatlab\\""); unchanged when they have none. project is the workflow's, before any @branch."""
-    out = dict(values)
-    prefixes = {key.rsplit(".", 1)[0] for key in values if key.rsplit(".", 1)[-1] in _OLD_KEYS and key.rsplit(".", 1)[0].endswith("optogenetics")}
-    for prefix in prefixes:
-        old = {name: values.get(f"{prefix}.{name}") for name in _OLD_KEYS if f"{prefix}.{name}" in values}
-        for name in old:
-            del out[f"{prefix}.{name}"]
-        out[f"{prefix}.device"] = json.dumps(_old_device(old, project).value)
-    return out
-
-
-def migrate_experiments_jsonl(path: Path, backup_dir: Path) -> int:
-    """Each line of an Experiments.jsonl with every *_values dict moved by migrate_values, a go line taking its project from
-    the launch line of the same run. Writes the file, after a copy to backup_dir (<stem>_<time>_opto-device<ext>), only when a
-    line changed; returns how many did."""
-    path = Path(path)
-    raw = path.read_bytes().decode("utf-8")
-    newline = "\r\n" if "\r\n" in raw else "\n"
-    lines = raw.splitlines()
-    projects: dict[str, str] = {}
-    out, changed = [], 0
-    for line in lines:
-        if not line.strip():
-            out.append(line)
-            continue
-        record = json.loads(line)
-        if record.get("project") and record.get("run"):
-            projects[record["run"]] = record["project"]
-        project = record.get("project") or projects.get(record.get("run", ""), "")
-        moved = False
-        for key, values in list(record.items()):
-            if key.endswith("_values") and isinstance(values, dict):
-                new = migrate_values(values, project)
-                if new != values:
-                    record[key] = new
-                    moved = True
-        if moved:
-            changed += 1
-            line = json.dumps(record, ensure_ascii=False, separators=(",", ":"))
-        out.append(line)
-    if changed:
-        backup_dir = Path(backup_dir)
-        backup_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-        shutil.copy2(path, backup_dir / f"{path.stem}_{stamp}_opto-device{path.suffix}")
-        path.write_bytes((newline.join(out) + (newline if raw.endswith(("\n", "\r\n")) else "")).encode("utf-8"))
-    return changed

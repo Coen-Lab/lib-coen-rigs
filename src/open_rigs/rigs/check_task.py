@@ -23,6 +23,7 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from open_rigs.components.zapit import RAMP_DOWN_CONTEXT, bank_ramp_down_seconds, max_ramp_down_seconds
+from open_rigs.rigs.opto import ZAPIT_MATLAB_RECORD, ZAPIT_MATLAB_RETIRED, OptoDevice
 
 GROUP = "open_rigs.task"
 
@@ -38,9 +39,9 @@ def model() -> type[BaseModel]:
 def context(parameters: dict, bank: str | None = None) -> dict:
     """The validation context from files the task names, where they are (the rig): with optogenetics on, the largest
     ramp-down (RAMP_DOWN_CONTEXT) of the ZapitDaq experiment's bank when given, else of its Zapit conditions file. None
-    readable: {}, and the workflow checks at Go. Optogenetics is on with optogenetics.device zapitBonsai or zapitMatlab."""
+    readable: {}, and the workflow checks at Go. Optogenetics is on with optogenetics.device zapitBonsai."""
     opto = parameters.get("optogenetics") or {}
-    if opto.get("device") not in ("zapitBonsai", "zapitMatlab"):
+    if opto.get("device") != OptoDevice.ZAPIT_BONSAI:
         return {}
     if bank:
         try:
@@ -57,7 +58,10 @@ def context(parameters: dict, bank: str | None = None) -> dict:
 
 
 def problems(parameters_model: type[BaseModel], parameters: dict, bank: str | None = None) -> list[str]:
-    """What the model refuses in a task's taskParameters, each in its words, its field's path before it when it has one."""
+    """What the model refuses in a task's taskParameters, each in its words, its field's path before it when it has one.
+    optogenetics.device zapitMatlab, MATLAB Zapit's record label, is refused alone, in so many words (ZAPIT_MATLAB_RETIRED)."""
+    if (parameters.get("optogenetics") or {}).get("device") == ZAPIT_MATLAB_RECORD:
+        return [ZAPIT_MATLAB_RETIRED]
     try:
         parameters_model.model_validate(parameters, context=context(parameters, bank))
     except ValidationError as error:

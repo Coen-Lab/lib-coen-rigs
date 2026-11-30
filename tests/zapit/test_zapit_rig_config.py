@@ -66,16 +66,16 @@ def test_read_from_a_rig_yml(tmp_path):
         read_rig_zapit(p)
 
 
-def test_legacy_keys_are_ignored_and_new_keys_read():
-    r = ZapitRig.from_dict({**BLOCK, "host": "localhost", "port": 1, "hardwareTriggered": True,
-                            "blankingTimesMs": [0.4, -0.1, 0.2]})
+def test_new_keys_are_read():
+    r = ZapitRig.from_dict({**BLOCK, "blankingTimesMs": [0.4, -0.1, 0.2]})
     assert r.blanking_times_ms == (0.4, -0.1, 0.2)
     d = ZapitRig.from_dict(BLOCK)
     assert d.blanking_times_ms == (0.3, -0.12, 0.25)
 
 
 @pytest.mark.parametrize("change", [{"blankingTimesMs": [0.3, 0.1]}, {"blankingTimesMs": "x"},
-                                    {"blankingTimesMs": [0, 0, 0]}, {"hostname": "x"}])
+                                    {"blankingTimesMs": [0, 0, 0]}, {"hostname": "x"}, {"host": "localhost"}, {"port": 1488},
+                                    {"hardwareTriggered": True}])
 def test_bad_new_keys_are_refused(change):
     with pytest.raises(ZapitConfigError):
         ZapitRig.from_dict({**BLOCK, **change})

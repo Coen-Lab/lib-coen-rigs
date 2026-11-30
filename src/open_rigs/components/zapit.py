@@ -1,7 +1,5 @@
-"""Zapit, a rig's optostimulation, in either of two forms while both run: MATLAB Zapit, the server a rig's tasks arm each
-trial over TCP (host, port, hardwareTriggered), and ZapitDaq (OpenRigs.Zapit), the workflow's own NI DAQ driving two
-galvos, the laser and the masking LED, with its Basler camera (the Zapit-Bonsai fields, open_rigs.zapit's key names). A blue rig
-running both carries both sets in its one zapit block."""
+"""Zapit, a rig's optostimulation: ZapitDaq (OpenRigs.Zapit), the workflow's own NI DAQ driving two galvos, the laser and
+the masking LED, with its Basler camera (the Zapit-Bonsai fields, open_rigs.zapit's key names)."""
 import json
 import math
 import re
@@ -14,9 +12,6 @@ from swc.aeon.schema import BaseSchema
 
 from open_rigs.core.artefacts import ArtefactPath
 
-# How long before its trigger Zapit's armed reply must be in, in seconds (OpenRigs.Devices ZapitTrial.ReplyMarginSeconds):
-# every task using Zapit leaves this much between arming Zapit and the trigger.
-ZAPIT_REPLY_MARGIN_SECONDS = 0.2
 # The most ZapitDaq's Arm may take, in seconds: building the trial's buffer, writing it and starting the task (its Armed
 # event's ArmSeconds; OpenRigs.Opto.ZapitBonsai ZapitDaqTrial.ArmSeconds). Every task on ZapitDaq arms at least this long before its
 # trigger. To be measured on a rig (a 2.8 s trial at 100 kS/s).
@@ -26,7 +21,7 @@ ZAPIT_ARM_SECONDS = 0.2
 # the trigger plus the trial's whole length (whole scan cycles and the ramp) plus this, so a laserDurationSeconds limit
 # subtracts this, the ramp and one scan cycle.
 ZAPIT_FREE_MARGIN_SECONDS = 0.05
-# The longest Zapit ramp-down a task may ask for, in seconds (OpenRigs.Devices ZapitConditions.MaximumRampDownSeconds).
+# The longest Zapit ramp-down a task may ask for, in seconds.
 ZAPIT_MAX_RAMP_DOWN_SECONDS = 0.5
 # The validation context key a task model reads its conditions file's largest ramp-down from (open_rigs.rigs.check_task
 # puts it there on the rig, where the file is); without it the workflow checks the file at Go.
@@ -41,9 +36,8 @@ def ramp_down_from(context) -> float:
 
 def max_ramp_down_seconds(path: str | Path) -> float:
     """A Zapit conditions file's highest offRampDownDuration_ms over its stimLocationsNN conditions, in seconds
-    (ZapitConditions.Check's MaxRampDownSeconds; the file's other checks are the workflow's, at Go). ValueError for a
-    condition with none. A condition gives it in its Attributes, as Zapit writes it (stim_config), or at its top level, as
-    ZapitConditions' pattern finds it anywhere in the condition."""
+    (the file's other checks are the workflow's, at Go). ValueError for a condition with none. A condition gives it in its
+    Attributes, as Zapit writes it (stim_config), or at its top level."""
     doc = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
     conditions = {k: v for k, v in doc.items() if re.fullmatch(r"stimLocations\d+", str(k))}
 
@@ -107,17 +101,10 @@ ZAPIT_DAQ_REQUIRED = ("device", "galvo_x_channel", "galvo_y_channel", "laser_cha
 
 
 class Zapit(BaseSchema):
-    """Zapit on this rig: MATLAB Zapit's TCP endpoint (host, port, hardwareTriggered: the tcpServer section of its settings
-    file; the trigger line is the board's ZapitTrigger in wiring), ZapitDaq's NI DAQ wiring, laser limits and camera (the
-    Zapit-Bonsai fields, all given once device is), or both while a rig runs both. A channel is named on its own (ao0, PFI0)
-    beside the device; OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0)."""
+    """Zapit on this rig: ZapitDaq's NI DAQ wiring, laser limits and camera (the Zapit-Bonsai fields, all given once device
+    is; the trigger line is the board's ZapitTrigger in wiring). A channel is named on its own (ao0, PFI0) beside the device;
+    OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0)."""
 
-    host: str = Field(default="127.0.0.1", description="Host name or IP address of the PC running Zapit.")
-    port: int = Field(default=1488, ge=1, le=65535, description="TCP port the Zapit server listens on.")
-    hardware_triggered: bool = Field(
-        default=False,
-        description="True: Zapit arms its DAQ on the TCP command and the ZapitTrigger line starts the stimulus. False: Zapit starts the stimulus on receipt of the command.",
-    )
     device: Optional[str] = Field(default=None, pattern=r"^\S+$", examples=["Dev1"], description="ZapitDaq's NI device, as NI MAX names it; with it, every Zapit-Bonsai field below is given.")
     galvo_x_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao0"], description="The AO line driving the X galvo.")
     galvo_y_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao1"], description="The AO line driving the Y galvo.")
@@ -125,7 +112,7 @@ class Zapit(BaseSchema):
     led_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao3"], description="The AO line driving the masking LED.")
     photodiode_channel: Optional[str] = Field(default=None, pattern=r"^ai\d+$", examples=["ai0"], description="The AI line reading the photodiode, for the laser curve.")
     laser_enable_channel: Optional[str] = Field(default=None, pattern=r"^port\d+/line\d+$", examples=["port0/line0"], description="The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.")
-    blanking_times_ms: Optional[List[Annotated[float, Field(allow_inf_nan=False)]]] = Field(default=None, min_length=3, max_length=3, description="The laser blanking time, onset shift and offset shift, in ms, as open_rigs.zapit reads them. Absent, open_rigs.zapit uses MATLAB's 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.")
+    blanking_times_ms: Optional[List[Annotated[float, Field(allow_inf_nan=False)]]] = Field(default=None, min_length=3, max_length=3, description="The laser blanking time, onset shift and offset shift, in ms, as open_rigs.zapit reads them. Absent, open_rigs.zapit uses 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.")
     trigger_channel: Optional[str] = Field(default=None, pattern=r"^PFI\d+$", examples=["PFI0"], description="The PFI line the Behavior board's ZapitTrigger line is cabled to; each trial starts on it.")
     sample_rate: Optional[float] = Field(default=None, allow_inf_nan=False, gt=0, examples=[100000], description="AO samples a second, per channel; every bank is built at it.")
     laser_min_max_mw: Optional[List[Annotated[float, Field(allow_inf_nan=False)]]] = Field(default=None, min_length=2, max_length=2, description="The laser's lowest and highest power, in mW, at laserMinMaxControlVolts.")
@@ -139,7 +126,7 @@ class Zapit(BaseSchema):
 
     @property
     def has_daq(self) -> bool:
-        """Whether the block gives ZapitDaq's fields (zapit.device), not MATLAB Zapit's alone."""
+        """Whether the block gives ZapitDaq's fields (zapit.device)."""
         return self.device is not None
 
     @model_validator(mode="after")
@@ -149,7 +136,7 @@ class Zapit(BaseSchema):
             fields = type(self).model_fields
             missing = [fields[name].alias or name for name in ZAPIT_DAQ_REQUIRED if getattr(self, name) is None]
             raise ValueError(f"zapit gives some of ZapitDaq's fields ({', '.join(fields[n].alias or n for n in given)}) but not {', '.join(missing)}: "
-                             "a block with ZapitDaq's gives them all (MATLAB Zapit's host, port and hardwareTriggered alone give none)")
+                             "a block with ZapitDaq's gives them all")
         for name, pair in (("laserMinMaxMw", self.laser_min_max_mw), ("laserMinMaxControlVolts", self.laser_min_max_control_volts)):
             if pair is not None and not pair[1] > pair[0]:
                 raise ValueError(f"zapit.{name} must rise from the first value to the second, not {pair}")

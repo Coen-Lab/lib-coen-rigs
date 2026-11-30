@@ -1,5 +1,5 @@
 """A conditioned task's trial optogenetics (open_rigs.rigs.opto): the block, the Go rules C#'s OpenRigs.Opto OptoExperiment
-shares, the trial buffer and the migration from the old block."""
+shares, and the trial buffer."""
 
 import json
 import re
@@ -15,9 +15,7 @@ from open_rigs.rigs.opto import (
     OptoDevice,
     Optogenetics,
     laser_limit,
-    migrate_experiments_jsonl,
-    migrate_task_file,
-    migrate_values,
+    opto_device,
     optogenetics_problems,
     outcome_cap_seconds,
     overhead_seconds,
@@ -41,6 +39,19 @@ def test_the_block_defaults_to_no_device_and_has_no_lab_default_for_the_design()
 def test_an_old_key_is_an_unknown_key(old):
     with pytest.raises(ValidationError, match="Extra inputs are not permitted"):
         Optogenetics.model_validate({**OPTO, old: True})
+
+
+def test_matlab_zapit_s_record_label_is_no_device_and_never_none():
+    said = "MATLAB Zapit is retired: set the device to zapitBonsai or none"
+    assert opto.ZAPIT_MATLAB_RETIRED == said
+    with pytest.raises(ValidationError, match=said):
+        Optogenetics.model_validate({**ON, "device": "zapitMatlab"})
+    with pytest.raises(ValueError, match=said):
+        opto_device("zapitMatlab")
+    with pytest.raises(ValueError, match=said):
+        laser_limit([_task(device="zapitMatlab")], "zapitMatlab", BankTiming(0, 0.25))  # pyright: ignore[reportArgumentType]
+    assert optogenetics_problems(_task(device="zapitMatlab"), []) == [said]
+    assert opto_device("none") == OptoDevice.NONE and "zapitMatlab" not in {d.value for d in OptoDevice}
 
 
 def test_a_device_needs_a_file_and_a_power():
@@ -83,7 +94,7 @@ def test_the_schema_holds_the_launcher_s_rules():
     # One if/then, each open (the launcher closes every object that lists properties; Bonsai.Sgen takes no allOf or else).
     schema = Optogenetics.model_json_schema(by_alias=True)
     assert "allOf" not in schema and "else" not in schema
-    assert schema["if"]["properties"]["device"] == {"enum": ["zapitBonsai", "zapitMatlab"]}
+    assert schema["if"]["properties"]["device"] == {"enum": ["zapitBonsai"]}
     assert schema["then"]["required"] == ["laserPowerMw"]
     assert schema["if"]["additionalProperties"] is True and schema["then"]["additionalProperties"] is True
 
@@ -103,7 +114,7 @@ def test_the_problems_are_the_lead_and_with_a_device_the_laser_s_end_and_limit()
     assert "laserEnd outcome needs trialStructure.responseWindowSeconds" in optogenetics_problems(_task(end="outcome"), [_task(end="outcome", window=None)])[0]
     assert "the cap would end the laser before the stimulus off" in optogenetics_problems(_task(end="stimulusOff"), [_task(end="stimulusOff", stimulus=2.5)])[0]
     assert "must be at most" in optogenetics_problems(_task(duration=5.0), [_task(duration=5.0)])[0]
-    ramp = optogenetics_problems(_task(device="zapitMatlab"), [_task(device="zapitMatlab", iti=0.6)], BankTiming(0, 0.5))
+    ramp = optogenetics_problems(_task(), [_task(iti=0.6)], BankTiming(0, 0.5))
     assert any("the Zapit ramp-down (0.5 s) must be at most 0.3 s" in p for p in ramp)
 
 
@@ -116,8 +127,6 @@ def test_each_device_s_overhead():
     bank = BankTiming(0.025, 0.25)
     assert overhead_seconds(OptoDevice.ZAPIT_BONSAI, LaserEndMode.DURATION, bank) == pytest.approx(0.525)
     assert overhead_seconds(OptoDevice.ZAPIT_BONSAI, LaserEndMode.OUTCOME, bank) == pytest.approx(0.625)
-    assert overhead_seconds(OptoDevice.ZAPIT_MATLAB, LaserEndMode.DURATION, BankTiming(0, 0.25)) == pytest.approx(0.45)
-    assert overhead_seconds(OptoDevice.ZAPIT_MATLAB, LaserEndMode.OUTCOME, BankTiming(0, 0.25)) == pytest.approx(0.7)
     assert overhead_seconds(OptoDevice.NONE, LaserEndMode.OUTCOME, bank) == 0
 
 
@@ -127,7 +136,7 @@ def _vectors():
 
 def test_laser_limit_agrees_with_every_vector():
     vectors = _vectors()
-    assert len(vectors) >= 270
+    assert len(vectors) >= 263
     for vector in vectors:
         o = vector["taskParameters"]["optogenetics"]
         rows = [{"weight": c["weight"],
@@ -146,14 +155,14 @@ def test_laser_limit_agrees_with_every_vector():
 def test_the_vectors_hold_each_device_and_laser_end():
     vectors = _vectors()
     assert {(v["taskParameters"]["optogenetics"]["device"], v["taskParameters"]["optogenetics"]["laserEnd"]) for v in vectors} == {
-        (d, e) for d in ("zapitBonsai", "zapitMatlab") for e in ("duration", "stimulusOff", "outcome")}
+        ("zapitBonsai", e) for e in ("duration", "stimulusOff", "outcome")}
 
 
 def test_the_trigger_pulse_width_is_the_task_s_longest_trial_plus_a_second():
     # A task's 12 s window stages: 0.1 + 12 + 2.4 = 14.5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm: 14.05 s; the line is
     # held that and the 0.25 s ramp-down, 14.3 s, so 15300 ms.
-    stage = [_task(device="zapitMatlab", end="outcome", to_window=0, window=12)]
-    assert laser_limit(stage, OptoDevice.ZAPIT_MATLAB, BankTiming(0, 0.25)).ok
+    stage = [_task(end="outcome", to_window=0, window=12)]
+    assert laser_limit(stage, OptoDevice.ZAPIT_BONSAI, BankTiming(0, 0.25)).ok
     assert trigger_pulse_width_ms(stage, 0.25) == (15300, "")
     # A longer ramp-down never shortens the width: the line is held through it (14.5 - 0.2 s whatever the ramp-down).
     widths = [trigger_pulse_width_ms(stage, ramp)[0] for ramp in (0.0, 0.25, 0.5, 1.0, 2.0)]
@@ -161,17 +170,6 @@ def test_the_trigger_pulse_width_is_the_task_s_longest_trial_plus_a_second():
     # Never past the longest Zapit trial: 60 s and the second.
     assert trigger_pulse_width_ms([_task(iti=200)], 0.25) == (61000, "")
     assert trigger_pulse_width_ms([_task(iti=0.25)], 0.25)[1].startswith("trialStructure.itiMinSeconds")
-
-
-def test_matlab_without_hardware_triggering_writes_the_task_s_width():
-    # ZapitTrials raises the line (its masking light) at every trigger, hardware triggered or not, so the width is the task's for
-    # MATLAB Zapit too, never the 61 s held before Go; OptoExperiment.Create derives it outside any hardwareTriggered branch.
-    stage = [_task(device="zapitMatlab", end="outcome", to_window=0, window=12)]
-    setup_ms = int((opto.LONGEST_TRIAL_SECONDS + opto.TRIGGER_PULSE_MARGIN_SECONDS) * 1000)
-    assert trigger_pulse_width_ms(stage, 0.25) == (15300, "") and 15300 < setup_ms
-    create = (ROOT / "src/OpenRigs.Opto/OptoExperiment.cs").read_text(encoding="utf-8").split("public static OptoExperiment Create<")[1]
-    derive = create.index("pulseWidthMs = PulseWidthMs(")
-    assert "if (hardwareTriggered)" not in create[create.rindex("if (timing != null)", 0, derive):derive]
 
 
 def _cs(name: str, path: str) -> float:
@@ -193,76 +191,8 @@ def test_the_constants_are_csharp_s():
     assert f"ZapitSetupPulseWidthMs = {int((opto.LONGEST_TRIAL_SECONDS + opto.TRIGGER_PULSE_MARGIN_SECONDS) * 1000)};" in devices
     assert opto.LONGEST_TRIAL_SECONDS == _cs("LongestTrialSeconds", "src/OpenRigs.Zapit/ZapitBank.cs")
     assert opto.EARLY_STOP_LEAD_SECONDS == _cs("EarlyStopLeadSeconds", "src/OpenRigs.Zapit/ZapitDaq.cs")
-    assert opto.STOP_REPLY_MARGIN_SECONDS == _cs("StopReplyMarginSeconds", "src/OpenRigs.Opto.ZapitMatlab/ZapitMatlabOpto.cs")
-
-
-DM_OLD = """taskParameters:
-  optogenetics:
-    zapitBonsai: false   # Zapit-Bonsai
-    zapitMatlab: false
-    zapitConditionsPath: ""
-    laserPowerMw: 3.0
-    laserOnProbability: 0.5
-    laserToStimulusSeconds: 0.1
-    trialsBeforeLaser: 20
-    laserEnd: duration
-    laserDurationSeconds: 2.5
-  taskType: localization
-"""
-
-NAV_OLD = """taskParameters:
-  optogenetics:
-    enabled: false
-    zapitConditionsPath: ""
-    laserPowerMw: null
-    laserOnProbability: 0.5
-    laserToStimulusSeconds: 0.1
-    trialsBeforeLaser: 20
-  track: {}
-"""
-
-
-def test_migrate_task_file_moves_each_old_block_to_device():
-    dm = migrate_task_file(DM_OLD, "task-a")
-    assert "zapitBonsai:" not in dm and "zapitMatlab:" not in dm
-    assert dm.splitlines()[2] == "    device: none" and "    laserEnd: duration\n    laserDurationSeconds: 2.5\n  taskType" in dm
-    assert migrate_task_file(dm, "task-a") == dm, "a migrated file is left alone"
-    assert "device: zapitBonsai" in migrate_task_file(DM_OLD.replace("zapitBonsai: false", "zapitBonsai: true"), "x")
-    nav = migrate_task_file(NAV_OLD, "task-navigation")
-    assert "enabled" not in nav and "    device: none\n" in nav and "    laserEnd: outcome\n  track: {}" in nav
-    assert "device: zapitMatlab" in migrate_task_file(NAV_OLD.replace("enabled: false", "enabled: true"), "task-navigation@opto-lib")
-    assert "device: none" in migrate_task_file(NAV_OLD.replace("enabled: false", "enabled: true"), "task-decisions"), "enabled: true elsewhere was ignored"
-    assert migrate_task_file("taskParameters:\r\n  optogenetics:\r\n    enabled: true\r\n    laserCapSeconds: 3\r\n", "a-navigation").endswith(
-        "    device: zapitMatlab\r\n    laserEnd: outcome\r\n")
-
-
-def test_migrate_values_maps_the_dotted_old_keys():
-    p = "taskParameters.optogenetics."
-    assert migrate_values({p + "zapitBonsai": "true", p + "laserPowerMw": "3"}, "x-decisions") == {p + "laserPowerMw": "3", p + "device": '"zapitBonsai"'}
-    assert migrate_values({p + "zapitMatlab": "true", p + "zapitBonsai": "false"}, "x") == {p + "device": '"zapitMatlab"'}
-    assert migrate_values({p + "enabled": "true"}, "x-navigation@zapit-mono12") == {p + "device": '"zapitMatlab"'}
-    assert migrate_values({p + "enabled": "true"}, "x-decisions") == {p + "device": '"none"'}
-    assert migrate_values({p + "laserPowerMw": "3"}, "x") == {p + "laserPowerMw": "3"}
-
-
-def test_migrate_experiments_jsonl_takes_a_go_line_s_project_from_its_launch(tmp_path):
-    p = "taskParameters.optogenetics."
-    lines = [
-        {"version": 1, "kind": "launch", "run": "r1", "project": "x-navigation@b", "task_values": {p + "enabled": "true", p + "laserPowerMw": "3"}},
-        {"version": 1, "kind": "go", "run": "r1", "task_values": {p + "enabled": "true"}},
-        {"version": 1, "kind": "launch", "run": "r2", "project": "x-decisions", "task_values": {p + "zapitBonsai": "true"}},
-        {"version": 1, "kind": "folder", "run": "r2"},
-    ]
-    path = tmp_path / "Experiments.jsonl"
-    path.write_text("\n".join(json.dumps(line, separators=(",", ":")) for line in lines) + "\n", encoding="utf-8")
-    assert migrate_experiments_jsonl(path, tmp_path / "_backups") == 3
-    moved = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
-    assert moved[0]["task_values"] == {p + "laserPowerMw": "3", p + "device": '"zapitMatlab"'}
-    assert moved[1]["task_values"] == {p + "device": '"zapitMatlab"'}
-    assert moved[2]["task_values"] == {p + "device": '"zapitBonsai"'}
-    assert moved[3] == lines[3]
-    assert len(list((tmp_path / "_backups").glob("Experiments_*_opto-device.jsonl"))) == 1
-    assert migrate_experiments_jsonl(path, tmp_path / "_backups") == 0, "run twice, the second changes nothing"
+    task = (ROOT / "src/OpenRigs.Opto/OptoTask.cs").read_text(encoding="utf-8")
+    assert f'ZapitMatlabRecord = "{opto.ZAPIT_MATLAB_RECORD}";' in task and f'ZapitMatlabRetired = "{opto.ZAPIT_MATLAB_RETIRED}";' in task
 
 
 def _combination(iti: float | None = 2.5, to_window=0.5, window: float | None = 2.0, lead=0.1, always_full=True, label=None, device="none", duration=2.5):
