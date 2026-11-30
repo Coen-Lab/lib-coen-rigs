@@ -64,7 +64,7 @@ namespace OpenRigs.Zapit.Tests
         }
 
         // 0 mW trials (the galvos move, no light) and a laser at its off level: low throughout, on the bank's off level even
-        // where it is above the rig's (the contract bank's 0 V on B2's -0.04 V line).
+        // where it is above the rig's (the contract bank's 0 V on a -0.04 V line).
         [TestMethod]
         public void TheLaserEnableLineStaysLowOnLaserOffTrialsAndAtTheOffLevel()
         {
