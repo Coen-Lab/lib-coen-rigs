@@ -546,14 +546,16 @@ namespace OpenRigs.Zapit
     [WorkflowElementCategory(ElementCategory.Combinator)]
     public class ZapitVideoCropAtGo
     {
-        /// <summary>Each Go, once the latest of <paramref name="videoCrop"/> is a confirmed video crop; else an error naming it.</summary>
+        /// <summary>Each Go, once the latest of <paramref name="videoCrop"/> is a confirmed video crop; else an error naming it.
+        /// It never completes, so <paramref name="videoCrop"/> stays subscribed after Go.</summary>
         public IObservable<TGo> Process<TGo>(IObservable<ZapitSetupStep> videoCrop, IObservable<TGo> go) => Observable.Create<TGo>(observer =>
         {
             var gate = new object();
             ZapitSetupStep? last = null;
+            // Go's completion is not passed on: the video crop's answers, subscribed through here, run on to their metric.
             return new CompositeDisposable(
                 videoCrop.Subscribe(step => { lock (gate) last = step; }, observer.OnError),
-                go.Select(g => { lock (gate) Check(last); return g; }).Subscribe(observer));
+                go.Select(g => { lock (gate) Check(last); return g; }).Subscribe(observer.OnNext, observer.OnError));
         });
 
         /// <summary>Throws, naming Zapit-Main.VideoCrop's latest value, unless <paramref name="last"/> is Cropped or Full Frame.</summary>

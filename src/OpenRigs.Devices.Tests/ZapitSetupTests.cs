@@ -79,29 +79,57 @@ namespace OpenRigs.Devices.Tests
             });
         }
 
-        // rig.yml's zapit.camera.recordCrop: true (the default), the crop cuts the mp4 too, so from Go each crop is refused
-        // by the camera, naming the crop in force (and Camera-Zapit.Settings stays open); false, the crop is for the live
-        // view only and is taken after Go too.
+        // The video crop (the mp4's frame) is on its own metric and cuts Image alone; from Go each request is refused by the
+        // camera, naming the video crop in force (and Camera-Zapit.Settings stays open). The crop (the live view's) cuts
+        // View alone and is taken after Go too.
         [TestMethod]
         [Timeout(60000)]
-        public void ARecordedCropIsFixedFromGoAViewOnlyCropIsNot()
+        public void TheVideoCropIsFixedFromGoTheCropIsNot()
         {
-            foreach (var recorded in new[] { true, false })
+            RunPiece((socket, bank) =>
             {
-                RunPiece((socket, bank) =>
+                Assert.AreEqual("Cropping #1 16,16,32,16", Command(socket, "Zapit-Main.VideoCrop", "#1 16,16,32,16", "Zapit-Main.VideoCrop", "Cropping"));
+                SimulatedZapitCamera.SendFrame();
+                Assert.AreEqual("Cropped #1 16,16,32,16", Command(socket, "Zapit-Main.VideoCrop", null, "Zapit-Main.VideoCrop", "Cropped"));
+                Assert.IsNull((string)Ask(socket, new { cmd = "status" })["metrics"]?["Zapit-Main.Crop"], "the video crop answers on its own metric");
+                Assert.AreEqual(new OpenCV.Net.Size(32, 16), SimulatedZapitCamera.Last.Image.Size);
+                Assert.AreEqual(new OpenCV.Net.Size(64, 48), SimulatedZapitCamera.Last.View.Size, "the live view stays whole");
+                Assert.IsTrue((bool)Ask(socket, new { cmd = "go" })["ok"], "Go refused");
+
+                Assert.IsTrue((bool)Ask(socket, new { cmd = "command", name = "Zapit-Main.VideoCrop", args = "#2 full" })["ok"]);
+                Thread.Sleep(300);
+                SimulatedZapitCamera.SendFrame();
+                Assert.AreEqual("Refused #2 " + OpenRigs.Zapit.ZapitCropRequest.FixedReason + "; Now Cropped 16,16,32,16",
+                    Command(socket, "Zapit-Main.VideoCrop", null, "Zapit-Main.VideoCrop", "Refused "), "a video crop after Go is refused, naming the one in force");
+
+                Assert.AreEqual("Cropping #1 0,0,32,32", Command(socket, "Zapit-Main.Crop", "#1 0,0,32,32", "Zapit-Main.Crop", "Cropping"));
+                SimulatedZapitCamera.SendFrame();
+                Assert.AreEqual("Cropped #1 0,0,32,32", Command(socket, "Zapit-Main.Crop", null, "Zapit-Main.Crop", "Cropped"), "the crop is taken after Go");
+                Assert.AreEqual(new OpenCV.Net.Size(32, 32), SimulatedZapitCamera.Last.View.Size);
+                Assert.AreEqual(new OpenCV.Net.Size(32, 16), SimulatedZapitCamera.Last.Image.Size, "the mp4 keeps its frame");
+            });
+        }
+
+        // Go with no video crop the camera has confirmed (none sent, or one not yet answered) stops the workflow naming why.
+        [TestMethod]
+        [Timeout(60000)]
+        public void GoWithoutAConfirmedVideoCropStopsTheWorkflow()
+        {
+            foreach (var sent in new[] { null, "#1 16,16,32,16" })
+            {
+                for (var attempt = 1; ; attempt++)
                 {
-                    Command(socket, "Zapit-Main.Crop", "#1 16,16,32,16", "Zapit-Main.Crop", "Cropping");
-                    SimulatedZapitCamera.SendFrame();
-                    Assert.AreEqual("Cropped #1 16,16,32,16", Command(socket, "Zapit-Main.Crop", null, "Zapit-Main.Crop", "Cropped"));
-                    Assert.IsTrue((bool)Ask(socket, new { cmd = "go" })["ok"], "Go refused");
-                    Assert.IsTrue((bool)Ask(socket, new { cmd = "command", name = "Zapit-Main.Crop", args = "#2 full" })["ok"]);
-                    Thread.Sleep(300);
-                    SimulatedZapitCamera.SendFrame();
-                    Thread.Sleep(500);
-                    var metric = (string)Ask(socket, new { cmd = "status" })["metrics"]["Zapit-Main.Crop"];
-                    Assert.AreEqual(recorded ? "Refused #2 " + OpenRigs.Zapit.ZapitCropRequest.FixedReason + "; Now Cropped 16,16,32,16" : "Full Frame #2", metric,
-                        recorded ? "a recorded crop after Go is refused, naming the crop in force" : "a view-only crop is taken after Go");
-                }, "  camera:\n    serialNumber: '40123456'\n" + (recorded ? "" : "    recordCrop: false\n"));
+                    var error = RunPiece(TestPorts.Free(), (socket, bank) =>
+                    {
+                        if (sent != null) Command(socket, "Zapit-Main.VideoCrop", sent, "Zapit-Main.VideoCrop", "Cropping");
+                        Ask(socket, new { cmd = "go" });
+                        Thread.Sleep(500);
+                    }, "");
+                    if (attempt < 3 && TestPorts.Taken(error)) continue;
+                    Assert.IsNotNull(error, "Go went on with no confirmed video crop");
+                    StringAssert.Contains(error.ToString(), "No Zapit video crop was confirmed before Go (" + (sent == null ? "none was sent" : "Zapit-Main.VideoCrop reads Cropping #1 16,16,32,16"));
+                    break;
+                }
             }
         }
 
@@ -154,6 +182,9 @@ namespace OpenRigs.Devices.Tests
                 Assert.AreEqual(1, TwinTriggers());
 
                 Assert.AreEqual("set DO3, clear DO3, clear DO3, clear DO3, set DO3", WaitForLines(socket, "Zapit-Main.Trigger", "on", "set DO3, clear DO3, clear DO3, clear DO3, set DO3"), "Trigger on with nothing armed raises the line");
+                Command(socket, "Zapit-Main.VideoCrop", "#1 full", "Zapit-Main.VideoCrop", "Cropping");   // Go needs a confirmed video crop
+                SimulatedZapitCamera.SendFrame();
+                Assert.AreEqual("Full Frame #1", Command(socket, "Zapit-Main.VideoCrop", null, "Zapit-Main.VideoCrop", "Full"));
                 Assert.IsTrue((bool)Ask(socket, new { cmd = "go" })["ok"], "Go refused");
                 Assert.AreEqual("set DO3, clear DO3, clear DO3, clear DO3, set DO3, clear DO3", WaitForLines(socket, null, null, "set DO3, clear DO3, clear DO3, clear DO3, set DO3, clear DO3"), "Go clears the line, no play armed");
             });
@@ -309,8 +340,8 @@ namespace OpenRigs.Devices.Tests
 
     /// <summary>
     /// The Zapit camera on 64 x 48 frames sent by the test (SendFrame), each made by ZapitPylonCapture's own per-frame code
-    /// (ZapitFrameDepth.Frame): each Camera-Zapit.Settings crop is kept (ZapitCropState), and a frame is cut to it,
-    /// answering from that frame (ZapitFrame.CropReports).
+    /// (ZapitFrameDepth.Frame): each Camera-Zapit.Settings crop and video crop is kept (ZapitCropState), and a frame is cut
+    /// to them, answering from that frame (ZapitFrame.CropReports, VideoCropReports).
     /// </summary>
     public class SimulatedZapitCamera : Combinator<OpenRigs.Zapit.ZapitCameraSettings, ZapitCameraFrame>
     {
@@ -318,6 +349,9 @@ namespace OpenRigs.Devices.Tests
 
         /// <summary>One frame from the camera, cut to the crop it holds.</summary>
         public static void SendFrame() => Frames.OnNext(0);
+
+        /// <summary>The last frame sent.</summary>
+        public static OpenRigs.Zapit.ZapitFrame Last;
 
         /// <summary>Every Camera-Zapit.Settings the camera was sent, in order.</summary>
         public static readonly System.Collections.Concurrent.ConcurrentQueue<OpenRigs.Zapit.ZapitCameraSettings> Received = new System.Collections.Concurrent.ConcurrentQueue<OpenRigs.Zapit.ZapitCameraSettings>();
@@ -327,19 +361,21 @@ namespace OpenRigs.Devices.Tests
         {
             return Observable.Create<ZapitCameraFrame>(observer =>
             {
-                var state = new OpenRigs.Zapit.ZapitCropState();
-                var settings = source.Subscribe(s => { Received.Enqueue(s); state.Apply(s); });
+                var crop = new OpenRigs.Zapit.ZapitCropState();
+                var videoCrop = new OpenRigs.Zapit.ZapitCropState();
+                var settings = source.Subscribe(s => { Received.Enqueue(s); (s.VideoCrop ? videoCrop : crop).Apply(s); });
                 var frames = Frames.Subscribe(_ =>
                 {
                     var whole = new OpenCV.Net.IplImage(new OpenCV.Net.Size(64, 48), OpenCV.Net.IplDepth.U8, 1);
-                    observer.OnNext(new ZapitCameraFrame { Value = OpenRigs.Zapit.ZapitFrameDepth.Frame(whole, false, state, 0, 0) });
+                    Last = OpenRigs.Zapit.ZapitFrameDepth.Frame(whole, false, crop, videoCrop, 0, 0);
+                    observer.OnNext(new ZapitCameraFrame { Value = Last });
                 });
                 return new System.Reactive.Disposables.CompositeDisposable(settings, frames);
             });
         }
     }
 
-    /// <summary>A Camera-Zapit.Data element as ZapitSetup reads it: Value.Still for the stills, Value.CropReports for the crop's answer.</summary>
+    /// <summary>A Camera-Zapit.Data element as ZapitSetup reads it: Value.Still for the stills, Value.CropReports and Value.VideoCropReports for the crops' answers.</summary>
     public class ZapitCameraFrame
     {
         /// <summary>The camera's frame.</summary>
