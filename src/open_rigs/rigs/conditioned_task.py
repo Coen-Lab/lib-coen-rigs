@@ -395,7 +395,8 @@ def task_schema_cs(experiment_fields, list_fields, trial_types) -> str:
     )
 
 
-EXTENSIONS_ROOT = Path("./src/Extensions/")
+# Not src\Extensions, which Bonsai would compile at every start: build-extensions.ps1 builds it once.
+EXTENSIONS_ROOT = Path("./src/TaskLogic/")
 
 
 def regenerate(logic: type, parameters: type, schema_file: Path, extensions_root: Path = EXTENSIONS_ROOT) -> None:
