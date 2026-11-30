@@ -407,6 +407,8 @@ namespace OpenRigs.Control.Tests
                     var state = ControlState.Current;
                     state.SetPhase(ExperimentPhase.Ready);
                     Check("the largest declared delay is taken, a removed piece's gone", state.StopDelaySeconds == 1, state.StopDelaySeconds.ToString());
+                    // A status first, so the stop's time below does not count NetMQ's connect.
+                    Ask(socket, new { cmd = "status" });
                     var watch = Stopwatch.StartNew();
                     Check("the stop is answered at once", Ok(Ask(socket, new { cmd = "stop", why = "first", by = "Jo Bloggs" })) && watch.ElapsedMilliseconds < 500, watch.ElapsedMilliseconds + " ms");
                     WaitFor(() => { lock (delayed) return delayed.Exists(e => e.Kind == ControlEventKind.Stopping); });
