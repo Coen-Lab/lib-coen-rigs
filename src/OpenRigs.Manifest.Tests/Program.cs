@@ -73,8 +73,15 @@ namespace OpenRigs.Manifest.Tests
             typeof(ControlState).GetProperty(property).SetValue(state, value);
         }
 
-        // The controller's stop, as ControlServer handles {"cmd": "stop", "why": ...}.
+        // The controller's stop, as ControlServer handles {"cmd": "stop", "why": ...} with no piece's stop delay: thrown at once.
         static void Stop(ControlState state, string why)
+        {
+            StopRequested(state, why);
+            Set(state, "StopThrown", true);
+        }
+
+        // The controller's stop during a piece's stop delay, not yet thrown.
+        static void StopRequested(ControlState state, string why)
         {
             Set(state, "StopReason", why);
             state.SetPhase(ExperimentPhase.Stopping);
@@ -571,6 +578,37 @@ namespace OpenRigs.Manifest.Tests
                         var text = File.ReadAllText(Path.Combine(folder, ManifestWriter.FileName));
                         var want = finishedFirst ? "completed" : "stopped";
                         Check("a run's error after " + (finishedFirst ? "Finished is completed" : "the controller's stop is stopped") + ", not error", Field(text, "run.outcome") == want && Field(text, "run.error") == "null", Field(text, "run.outcome") + " " + Field(text, "run.error"));
+                    }
+                }
+                {
+                    // A piece's stop delay: the stop is written as it comes, and counts at the end once thrown; an error
+                    // during the delay, before the throw, is how the run ended.
+                    foreach (var thrown in new[] { true, false })
+                    {
+                        var control = Controller();
+                        var folder = Path.Combine(root, "sub-TC002", "ses-delay" + thrown + "_2026-10-30T19-57-12");
+                        var path = new Subject<string>();
+                        var run = new Subject<int>();
+                        var recorder = new ManifestRecorder(null, "", null, ExpectedPlan.Create("", null, n => null));
+                        var subscription = recorder.Process(path, run).Subscribe(_ => { }, _ => { });
+                        control.SetPhase(ExperimentPhase.Recording);
+                        path.OnNext(folder);
+                        StopRequested(control, "mouse unwell");
+                        var manifest = Path.Combine(folder, ManifestWriter.FileName);
+                        var during = "";
+                        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.ElapsedMilliseconds < 2000; System.Threading.Thread.Sleep(50))
+                        {
+                            try { during = File.ReadAllText(manifest); } catch (IOException) { continue; }
+                            if (Field(during, "run.outcome") != "running") break;
+                        }
+                        if (thrown) Check("a stop in its delay is written as it comes, stopped and not final", Field(during, "run.outcome") == "stopped" && Field(during, "run.final") == "false", Field(during, "run.outcome") + " " + Field(during, "run.final"));
+                        if (thrown) Set(control, "StopThrown", true);
+                        run.OnError(new InvalidOperationException(thrown ? "Experiment stopped: mouse unwell" : "a device failed during the stop's delay"));
+                        Finished(subscription);
+                        Set(null, "Current", null);
+                        var text = File.ReadAllText(manifest);
+                        if (thrown) Check("... stopped and final once thrown", Field(text, "run.outcome") == "stopped" && Field(text, "run.final") == "true" && Field(text, "run.error") == "null", Field(text, "run.outcome") + " " + Field(text, "run.final") + " " + Field(text, "run.error"));
+                        else Check("an error during the stop's delay is an error, with its message", Field(text, "run.outcome") == "error" && Field(text, "run.error") == "a device failed during the stop's delay", Field(text, "run.outcome") + " " + Field(text, "run.error"));
                     }
                 }
                 {
