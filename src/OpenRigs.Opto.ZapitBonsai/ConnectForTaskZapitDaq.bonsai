@@ -89,6 +89,7 @@
                 <Property Name="LaserChannel" Selector="LaserChannelPath" />
                 <Property Name="LedChannel" Selector="LedChannelPath" />
                 <Property Name="PhotodiodeChannel" Selector="PhotodiodeChannelPath" />
+                <Property Name="LaserEnableChannel" Selector="LaserEnableChannelPath" />
                 <Property Name="TriggerTerminal" Selector="TriggerTerminal" />
                 <Property Name="SampleRate" Selector="SampleRate" />
                 <Property Name="CeilingMw" Selector="LaserCeilingMw" />
@@ -102,6 +103,7 @@
                 <zap:GalvoXChannel>UNMAPPED</zap:GalvoXChannel>
                 <zap:GalvoYChannel>UNMAPPED</zap:GalvoYChannel>
                 <zap:LaserChannel>UNMAPPED</zap:LaserChannel>
+                <zap:LaserEnableChannel />
                 <zap:LedChannel>UNMAPPED</zap:LedChannel>
                 <zap:PhotodiodeChannel>UNMAPPED</zap:PhotodiodeChannel>
                 <zap:PhotodiodeTerminalConfiguration>Rse</zap:PhotodiodeTerminalConfiguration>

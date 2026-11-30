@@ -1872,6 +1872,23 @@
           ],
           "title": "PhotodiodeChannel"
         },
+        "laserEnableChannel": {
+          "anyOf": [
+            {
+              "pattern": "^port\\d+/line\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.",
+          "examples": [
+            "port0/line0"
+          ],
+          "title": "LaserEnableChannel"
+        },
         "blankingTimesMs": {
           "anyOf": [
             {

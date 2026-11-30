@@ -27,6 +27,10 @@ namespace OpenRigs.Devices.Rigs
         [JsonIgnore, YamlIgnore]
         public string PhotodiodeChannelPath { get { return Path(PhotodiodeChannel); } }
 
+        /// <summary>Gets the laser's digital enable DO line as ZapitDaq takes it, such as Dev1/port0/line0: empty, no line, when laserEnableChannel is absent.</summary>
+        [JsonIgnore, YamlIgnore]
+        public string LaserEnableChannelPath { get { return string.IsNullOrEmpty(LaserEnableChannel) ? "" : Path(LaserEnableChannel); } }
+
 
         /// <summary>Gets the trigger's PFI terminal as ZapitDaq takes it, such as /Dev1/PFI0.</summary>
         [JsonIgnore, YamlIgnore]

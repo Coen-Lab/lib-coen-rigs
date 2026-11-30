@@ -4412,6 +4412,8 @@ namespace OpenRigs.Devices.Rigs
     
         private string _photodiodeChannel;
     
+        private string _laserEnableChannel;
+    
         private System.Collections.Generic.List<double> _blankingTimesMs;
     
         private string _triggerChannel;
@@ -4454,6 +4456,7 @@ namespace OpenRigs.Devices.Rigs
             _laserChannel = other._laserChannel;
             _ledChannel = other._ledChannel;
             _photodiodeChannel = other._photodiodeChannel;
+            _laserEnableChannel = other._laserEnableChannel;
             _blankingTimesMs = other._blankingTimesMs;
             _triggerChannel = other._triggerChannel;
             _sampleRate = other._sampleRate;
@@ -4628,6 +4631,24 @@ namespace OpenRigs.Devices.Rigs
             set
             {
                 _photodiodeChannel = value;
+            }
+        }
+    
+        /// <summary>
+        /// The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("laserEnableChannel")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="laserEnableChannel")]
+        [System.ComponentModel.DescriptionAttribute(@"The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.")]
+        public string LaserEnableChannel
+        {
+            get
+            {
+                return _laserEnableChannel;
+            }
+            set
+            {
+                _laserEnableChannel = value;
             }
         }
     
@@ -4857,6 +4878,7 @@ namespace OpenRigs.Devices.Rigs
             stringBuilder.Append("LaserChannel = " + _laserChannel + ", ");
             stringBuilder.Append("LedChannel = " + _ledChannel + ", ");
             stringBuilder.Append("PhotodiodeChannel = " + _photodiodeChannel + ", ");
+            stringBuilder.Append("LaserEnableChannel = " + _laserEnableChannel + ", ");
             stringBuilder.Append("BlankingTimesMs = " + _blankingTimesMs + ", ");
             stringBuilder.Append("TriggerChannel = " + _triggerChannel + ", ");
             stringBuilder.Append("SampleRate = " + _sampleRate + ", ");
