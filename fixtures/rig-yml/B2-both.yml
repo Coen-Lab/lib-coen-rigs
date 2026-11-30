@@ -1,4 +1,4 @@
-# BLUE-OPTO-2's rig.yml as it is on the share, with ZapitDaq's fields added beside MATLAB Zapit's (both while the rig runs both) and Camera-Zapit on the camera trigger.
+# BLUE-OPTO-2's rig.yml as it is on the share, with ZapitDaq's fields added and Camera-Zapit on the camera trigger.
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Coen-Lab/lib-open-rigs/main/src/open_rigs/schemas/lab_rig.json
 # BLUE-OPTO-2, in the lab rig model (lib-open-rigs open_rigs.rigs.lab_rig, laid out as its rig-template.yml).
 # Production (ActiveExperiments) does not read this file.
@@ -135,9 +135,6 @@ speakerArray:
       filter: calibration/Speaker-Centre.json
 
 zapit:
-  host: 127.0.0.1
-  port: 1488
-  hardwareTriggered: true
   device: Dev1
   galvoXChannel: ao0
   galvoYChannel: ao1

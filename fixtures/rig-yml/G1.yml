@@ -170,12 +170,6 @@ speakerArray:
   #   layer4_-90:    { position: { azimuth: -90,    elevation: -15 }, channel: 24 }
   #   layer4_-120:   { position: { azimuth: -120,   elevation: -15 }, channel: 25 }
 
-# Zapit optogenetics server (tcpServer section of the Zapit settings file). Contacted only when the
-# task has optogenetics on, so a rig without it can leave the defaults.
-zapit:
-  host: 127.0.0.1         # PC running Zapit; 127.0.0.1 when Zapit runs on this rig PC
-  port: 1488
-  hardwareTriggered: false  # true once wiring's ZapitTrigger line is cabled to the Zapit DAQ trigger input
 # Default absolute stage position at experiment start (steps)
 lickSpoutDefaultPosition:   # mean of the two-spout mice on this rig
   baseTransverse: 6150

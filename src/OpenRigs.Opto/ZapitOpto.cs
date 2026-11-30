@@ -2,9 +2,7 @@ using Bonsai;
 using Bonsai.Harp;
 using Harp.Behavior;
 using OpenRigs.Devices;
-using OpenRigs.Devices.Zapit;
 using OpenRigs.Opto.ZapitBonsai;
-using OpenRigs.Opto.ZapitMatlab;
 using OpenRigs.Trials;
 using OpenRigs.Zapit;
 using System;
@@ -17,14 +15,12 @@ namespace OpenRigs.Opto
     public static class ZapitOpto
     {
         /// <summary>
-        /// The trials as TrialLoop runs them, on the first rules' device (the rules an <see cref="IOptoRules"/>): Zapit-MATLAB
-        /// on <paramref name="zapitReplies"/> (ZapitMatlabOpto.Observe), else, Zapit-Bonsai or none, on
-        /// <paramref name="zapitEvents"/> (ZapitBonsaiOpto.Observe; with none nothing is armed). zapitReplies may be null or
-        /// Observable.Never unless the device is Zapit-MATLAB.
+        /// The trials as TrialLoop runs them, on the first rules' device (the rules an <see cref="IOptoRules"/>), Zapit-Bonsai or
+        /// none, on <paramref name="zapitEvents"/> (ZapitBonsaiOpto.Observe; with none nothing is armed).
         /// </summary>
         public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome>(
             IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks,
-            IObservable<ZapitDaqEvent> zapitEvents, IObservable<ZapitReply> zapitReplies, IObservable<double> wheelCm = null)
+            IObservable<ZapitDaqEvent> zapitEvents, IObservable<double> wheelCm = null)
             where TTrial : class, ITrial
             where TOutcome : class, ITrialOutcome
         {
@@ -34,14 +30,22 @@ namespace OpenRigs.Opto
             {
                 var opto = r as IOptoRules;
                 if (opto == null) throw new InvalidOperationException(string.Format("The task's rules ({0}) are not IOptoRules, so the loop cannot tell their opto device.", r == null ? "null" : r.GetType().Name));
-                var once = Observable.Return(r);
-                if (opto.OptoDevice == OptoDevice.ZapitMatlab)
-                {
-                    if (zapitReplies == null) throw new ArgumentNullException("zapitReplies", "optogenetics.device is zapitMatlab, so the loop needs MATLAB Zapit's replies (ZapitReplies).");
-                    return ZapitMatlabOpto.Observe(once, clock, licks, zapitReplies, wheelCm);
-                }
-                return ZapitBonsaiOpto.Observe(once, clock, licks, zapitEvents, wheelCm);
+                return ZapitBonsaiOpto.Observe(Observable.Return(r), clock, licks, zapitEvents, wheelCm);
             });
+        }
+    }
+
+    /// <summary>Stops the workflow at Start when the task file at launch records optogenetics.device zapitMatlab, MATLAB Zapit's record
+    /// label, which no experiment runs (<see cref="OptoTaskFile.RefuseRetired"/>); passes the path on otherwise.</summary>
+    [Combinator]
+    [Description("Stops the workflow when the task file at the input path (TaskPath) records optogenetics.device zapitMatlab, MATLAB Zapit's record label (retired): set the device to zapitBonsai or none. Passes the path on otherwise.")]
+    [WorkflowElementCategory(ElementCategory.Sink)]
+    public class RefuseRetiredOptoDevice
+    {
+        /// <summary>Checks the task file at each path.</summary>
+        public IObservable<string> Process(IObservable<string> source)
+        {
+            return source.Do(OptoTaskFile.RefuseRetired);
         }
     }
 

@@ -8,7 +8,7 @@ using OpenRigs.Zapit;
 
 namespace OpenRigs.Trials.Tests
 {
-    /// <summary>The trial loop with ZapitDaq arming its laser trials (TrialLoopTests covers MATLAB Zapit's).</summary>
+    /// <summary>The trial loop with ZapitDaq arming its laser trials (TrialLoopTests covers a system that never confirms a start).</summary>
     [TestClass]
     public class TrialLoopZapitDaqTests
     {
@@ -122,7 +122,7 @@ namespace OpenRigs.Trials.Tests
         }
 
         [TestMethod]
-        public void MatlabZapitLeavesThePowerToTheTrial()
+        public void ASystemThatGivesNoPowerLeavesThePowerToTheTrial()
         {
             var rig = new LoopRig(new StubRules
             {
@@ -163,7 +163,7 @@ namespace OpenRigs.Trials.Tests
         }
 
         [TestMethod]
-        public void ZapitDaqRefusesMatlabZapitsSoftwareTriggering()
+        public void ZapitDaqRefusesSoftwareTriggering()
         {
             var rules = new StubRules { Laser = LaserTiming.UntilOutcome(false, 0, double.PositiveInfinity) };
             StringAssert.Contains(Refusal(() => new TrialLoop<StubTrial, string, StubOutcome>(rules, true, ZapitBonsaiOptoSystem.Instance)), "ZapitDaq arms every trial before its trigger");

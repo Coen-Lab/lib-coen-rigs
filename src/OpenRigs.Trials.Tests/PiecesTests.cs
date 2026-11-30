@@ -11,7 +11,6 @@ using Harp.Behavior;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
 using OpenRigs.Audio;
-using OpenRigs.Devices.Zapit;
 using OpenRigs.Tests;
 
 namespace OpenRigs.Trials.Tests
@@ -145,18 +144,15 @@ namespace OpenRigs.Trials.Tests
     public class PieceZapitRun
     {
         public string Stop { get; set; }
-        public bool HardwareTriggered { get; set; }
-        public bool ZapitDaq { get; set; }
         public double LaserCapSeconds { get; set; }
 
         public IObservable<PieceRules> Process()
         {
             return Observable.Defer(() =>
             {
-                var hardwareTriggered = ZapitDaq || HardwareTriggered;
-                var laser = Stop == "Duration" ? LaserTiming.ForDuration(hardwareTriggered, 0.5)
-                    : Stop == "UntilOutcome" ? LaserTiming.UntilOutcome(hardwareTriggered, 0, LaserCapSeconds)
-                    : Stop == "UntilStimulusOff" ? LaserTiming.UntilStimulusOff(hardwareTriggered, 0, LaserCapSeconds) : null;
+                var laser = Stop == "Duration" ? LaserTiming.ForDuration(0.5)
+                    : Stop == "UntilOutcome" ? LaserTiming.UntilOutcome(0, LaserCapSeconds)
+                    : Stop == "UntilStimulusOff" ? LaserTiming.UntilStimulusOff(0, LaserCapSeconds) : null;
                 return Observable.Timer(TimeSpan.FromSeconds(0.1)).Select(_ => new PieceRules { Laser = laser });
             });
         }
@@ -233,12 +229,6 @@ namespace OpenRigs.Trials.Tests
         public IObservable<string> Process(IObservable<Mat> source) { return source.Select(m => "penalty " + m.Rows); }
 
         public IObservable<string> Process(IObservable<TimeSpan> source) { return source.Select(t => "flash lasts " + t.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
-
-        public IObservable<string> Process(IObservable<ZapitCommand> source)
-        {
-            return source.Select(c => "zapit " + c.Command + (c.Command == ZapitCommandType.StartStimulus
-                ? " condition " + c.ConditionNumber + " hardware " + c.HardwareTriggered + " duration " + c.StimDuration.GetValueOrDefault().ToString(System.Globalization.CultureInfo.InvariantCulture) : ""));
-        }
 
         public IObservable<string> Process(IObservable<OpenRigs.Zapit.ZapitDaqCommand> source)
         {
@@ -358,83 +348,6 @@ namespace OpenRigs.Trials.Tests
         {
             var result = RunFlash(0.05);
             StringAssert.Contains(InProcessWorkflow.Innermost(result.Item2), "the penalty sound lasts 0.1 s, longer than penalty.incorrect.timeoutSeconds in the test (0.05 s) with a flash");
-        }
-
-        static List<string> RunZapit(string stop, bool hardwareTriggered, double laserCapSeconds, double outcomeAt, double laserOffAt = 0, double laserCapAt = 0)
-        {
-            return Run("ZapitTrials.bonsai", 1.6, xml => xml.Replace("TIMED", stop == "Duration" || stop == "UntilStimulusOff" ? "true" : "false").Replace("STOP", stop).Replace("HARDWARE", hardwareTriggered ? "true" : "false")
-                .Replace("LASER_CAP_AT", laserCapAt.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                .Replace("LASER_CAP", laserCapSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                .Replace("OUTCOME_AT", outcomeAt.ToString(System.Globalization.CultureInfo.InvariantCulture))
-                .Replace("LASER_OFF_AT", laserOffAt.ToString(System.Globalization.CultureInfo.InvariantCulture)));
-        }
-
-        // ForDuration: the StartStimulus carries the duration, at Arm on a hardware-triggered rig; nothing stops it at the outcome.
-        [TestMethod]
-        public void ZapitTrialsForDurationSendsTheDurationAndNoStop()
-        {
-            CollectionAssert.AreEquivalent(new[] { "zapit StartStimulus condition 3 hardware True duration 0.5", "line set", "line clear" },
-                RunZapit("Duration", true, 0, 0.6));
-        }
-
-        // UntilOutcome on a rig without hardware triggering: the StartStimulus at the trigger, with no duration, and one
-        // StopZapit at the outcome.
-        [TestMethod]
-        public void ZapitTrialsUntilOutcomeStopsAtTheOutcome()
-        {
-            CollectionAssert.AreEquivalent(new[] { "line set", "zapit StartStimulus condition 3 hardware False duration 0", "zapit StopStimulus", "line clear" },
-                RunZapit("UntilOutcome", false, 10, 0.6));
-        }
-
-        // No outcome and no LaserCap: LaserBackstop stops it LaserCapSeconds after the trigger on the computer's clock.
-        [TestMethod]
-        public void ZapitTrialsUntilOutcomeWithNoOutcomeStopsAtTheBackstop()
-        {
-            CollectionAssert.AreEquivalent(new[] { "zapit StartStimulus condition 3 hardware True duration 0", "line set", "zapit StopStimulus", "line clear" },
-                RunZapit("UntilOutcome", true, 0.2, 0));
-        }
-
-        // UntilStimulusOff: the StartStimulus with no duration, though the trial has its own; the outcome does not stop it, its LaserOff does.
-        [TestMethod]
-        public void ZapitTrialsUntilStimulusOffStopsAtLaserOffNotTheOutcome()
-        {
-            CollectionAssert.AreEquivalent(new[] { "line set", "zapit StartStimulus condition 3 hardware False duration 0", "line clear" },
-                RunZapit("UntilStimulusOff", false, 10, 0.6));
-            CollectionAssert.AreEquivalent(new[] { "line set", "zapit StartStimulus condition 3 hardware False duration 0", "zapit StopStimulus", "line clear" },
-                RunZapit("UntilStimulusOff", false, 10, 0.6, 0.7));
-        }
-
-        // UntilStimulusOff with the stimulus still on at the LaserCap: the cap stops it, and the LaserOff after it sends nothing more.
-        [TestMethod]
-        public void ZapitTrialsUntilStimulusOffStopsOnceAtTheLaserCap()
-        {
-            CollectionAssert.AreEquivalent(new[] { "line set", "zapit StartStimulus condition 3 hardware False duration 0", "zapit StopStimulus", "line clear" },
-                RunZapit("UntilStimulusOff", false, 10, 0.5, 0.7, 0.6));
-        }
-
-        // UntilStimulusOff on a hardware-triggered rig: the StartStimulus at Arm with no duration, stopped at its LaserOff.
-        [TestMethod]
-        public void ZapitTrialsUntilStimulusOffOnAHardwareTriggeredRigArmsWithNoDuration()
-        {
-            CollectionAssert.AreEquivalent(new[] { "zapit StartStimulus condition 3 hardware True duration 0", "line set", "zapit StopStimulus", "line clear" },
-                RunZapit("UntilStimulusOff", true, 10, 0.5, 0.7));
-        }
-
-        // A stimulus already off at the trigger: the loop's Trigger and LaserOff in one tick; the laser is started, then stopped.
-        [TestMethod]
-        public void ZapitTrialsUntilStimulusOffStopsALaserOffInTheTriggersTick()
-        {
-            var outputs = RunZapit("UntilStimulusOff", false, 10, 0.6, 0.4);
-            CollectionAssert.AreEquivalent(new[] { "line set", "zapit StartStimulus condition 3 hardware False duration 0", "zapit StopStimulus", "line clear" }, outputs, string.Join(", ", outputs));
-            Assert.IsTrue(outputs.IndexOf("zapit StartStimulus condition 3 hardware False duration 0") < outputs.IndexOf("zapit StopStimulus"), "Stopped before it was started: " + string.Join(", ", outputs));
-        }
-
-        // Rules with no laser: no Zapit command, and the trigger line left alone even at a Trigger event, so a workflow can include
-        // ZapitTrials and ZapitDaqTrials and give its rules to one per experiment (26 Nov 2026; it was written at every Trigger).
-        [TestMethod]
-        public void ZapitTrialsWithoutALaserSendsNoCommand()
-        {
-            CollectionAssert.AreEquivalent(new string[0], RunZapit("None", true, 0, 0.6));
         }
 
         // Every laser trial has its own duration (TIMED), so an Arm's duration 0 proves UntilStopped sent none.
