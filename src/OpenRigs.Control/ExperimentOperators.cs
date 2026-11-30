@@ -27,6 +27,24 @@ namespace OpenRigs.Control
     }
 
     /// <summary>
+    /// Passes the controller's stop through as it comes, before the workflow ends, when a piece declared a stop delay
+    /// (DeclareControls StopDelaySeconds): the piece makes its hardware safe in that time.
+    /// </summary>
+    [Combinator]
+    [WorkflowElementCategory(ElementCategory.Transform)]
+    [Description("Passes the controller's stop through as it comes, when a piece declared a stop delay, so the piece can make its hardware safe before the workflow ends.")]
+    public class OnStopping
+    {
+        /// <summary>Passes the Stopping event through.</summary>
+        /// <param name="source">ControlServer's events.</param>
+        /// <returns>The Stopping event.</returns>
+        public IObservable<ControlEvent> Process(IObservable<ControlEvent> source)
+        {
+            return source.Where(e => e.Kind == ControlEventKind.Stopping);
+        }
+    }
+
+    /// <summary>
     /// Passes the arguments of one declared command through, dropping everything else.
     /// </summary>
     [Combinator]

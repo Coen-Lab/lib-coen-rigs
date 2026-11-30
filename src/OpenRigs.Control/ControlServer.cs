@@ -167,7 +167,9 @@ namespace OpenRigs.Control
         /// <summary>A declared command, each time it is sent.</summary>
         Command,
         /// <summary>A parameter's new value, each time a controller sets one before Go.</summary>
-        Set
+        Set,
+        /// <summary>The controller's stop, once, when a piece declared a stop delay: the workflow ends that delay after it.</summary>
+        Stopping
     }
 
     /// <summary>
@@ -205,6 +207,7 @@ namespace OpenRigs.Control
         {
             return Kind == ControlEventKind.Go ? "Go " + string.Join(", ", Parameters.Select(p => p.Key + "=" + p.Value))
                 : Kind == ControlEventKind.Set ? "Set " + Name + "=" + Arguments
+                : Kind == ControlEventKind.Stopping ? "Stopping " + Arguments
                 : "Command " + Name + " " + Arguments;
         }
     }
@@ -269,16 +272,37 @@ namespace OpenRigs.Control
         internal bool EndedOnError { get { return endedOnError; } }
         volatile bool endedOnError;
 
-        // The workflow began to end: on an error, unless the controller's stop came first. Kept from then on.
+        // The workflow began to end: on an error, unless the controller's stop was thrown first. Kept from then on. An error
+        // or a teardown during a stop's delay (a piece's StopDelaySeconds) is one: the stop is then never thrown.
         internal void EndOnError()
         {
-            lock (gate) { if (StopReason == null) endedOnError = true; }
+            lock (gate) { if (!stopThrown) endedOnError = true; }
+        }
+
+        /// <summary>Whether the controller's stop was thrown into the workflow (ExperimentStoppedException): at once, or
+        /// after the largest stop delay a piece declared. StopReason is set from the stop itself, before any delay.</summary>
+        public bool StopThrown { get { return stopThrown; } internal set { stopThrown = value; } }
+        volatile bool stopThrown;
+
+        // The stop's throw, at its deadline: taken unless the workflow already began to end on an error or its teardown.
+        internal bool ThrowStop()
+        {
+            lock (gate)
+            {
+                if (endedOnError) return false;
+                stopThrown = true;
+                return true;
+            }
         }
 
         // Whether the run ended on the controller's stop, not an error: headless Bonsai exits 0 then, else 1. Read with no
-        // lock, as Bonsai exits: a thread held up may hold it. The stop and the error exclude each other (both are set
+        // lock, as Bonsai exits: a thread held up may hold it. The throw and the error exclude each other (both are set
         // under the lock, each only without the other), so a read between them can only see the first.
-        internal bool EndedOnStop { get { return !endedOnError && StopReason != null; } }
+        internal bool EndedOnStop { get { return !endedOnError && stopThrown; } }
+
+        // The seconds the controller's stop waits before its throw: the largest any running piece declares.
+        internal double StopDelaySeconds { get { lock (gate) return declarations.Max(d => d.StopDelaySeconds); } }
+        readonly List<PieceDeclaration> declarations = new List<PieceDeclaration>();
 
         /// <summary>Who launched the experiment, as the controller's Go named them; null if it named nobody.</summary>
         public Person LaunchedBy { get; internal set; }
@@ -405,6 +429,7 @@ namespace OpenRigs.Control
                 foreach (var c in piece.Commands) commandOwners[c.Name] = piece.Piece;
                 Parameters.AddRange(piece.Parameters);
                 Commands.AddRange(piece.Commands);
+                declarations.Add(piece);
             }
         }
 
@@ -412,6 +437,7 @@ namespace OpenRigs.Control
         {
             lock (gate)
             {
+                declarations.Remove(piece);
                 foreach (var p in piece.Parameters) if (Parameters.Remove(p)) parameterOwners.Remove(p.Name);
                 foreach (var c in piece.Commands) if (Commands.Remove(c)) commandOwners.Remove(c.Name);
             }
@@ -824,8 +850,16 @@ namespace OpenRigs.Control
             // Until the teardown reaches ControlServer, a stop's too, so status says Stopping while the workflow ends.
             using (socket)
             {
+                // A stop waiting out a piece's stop delay, thrown at stopAt; the server answers meanwhile.
+                Exception delayedStop = null;
+                var stopAt = DateTime.MaxValue;
                 while (!cancel.IsCancellationRequested)
                 {
+                    if (delayedStop != null && DateTime.UtcNow >= stopAt)
+                    {
+                        ThrowStop(delayedStop, state, events, watchdog);
+                        delayedStop = null;
+                    }
                     List<string> frames = null;
                     Exception stop = null;
                     ControlEvent emit = null;
@@ -853,13 +887,38 @@ namespace OpenRigs.Control
                     }
                     // After the reply, so work downstream never delays it.
                     if (emit != null) events.OnNext(emit);
-                    if (stop != null)
+                    if (stop == null) continue;
+                    var delay = state.StopDelaySeconds;
+                    if (delay > 0)
                     {
-                        if (watchdog != null) watchdog.Began("the controller's stop");
-                        events.OnError(stop);
+                        // The Stopping event first, so a piece makes its hardware safe while the workflow still runs.
+                        delayedStop = stop;
+                        stopAt = DateTime.UtcNow.AddSeconds(delay);
+                        events.OnNext(new ControlEvent
+                        {
+                            Kind = ControlEventKind.Stopping,
+                            Name = "stop",
+                            Arguments = state.StopReason,
+                            SubjectId = state.SubjectId,
+                            SessionId = state.SessionId,
+                            Parameters = state.Locked(() => state.Parameters.ToDictionary(p => p.Name, p => p.Value)),
+                            Time = DateTime.UtcNow
+                        });
                     }
+                    else ThrowStop(stop, state, events, watchdog);
                 }
             }
+        }
+
+        // The stop's throw, at once or at its delay's end: nothing if the workflow began to end on an error or its teardown
+        // meanwhile, so that run stays one that ended on an error. On the same ordered queue as the events before it.
+        static void ThrowStop(Exception stop, ControlState state, Events events, TeardownWatchdog watchdog)
+        {
+            if (!state.ThrowStop()) return;
+            // Before the teardown starts, so Bonsai stays up while the devices close their ports.
+            EndAfterStop.HoldOnStop();
+            if (watchdog != null) watchdog.Began("the controller's stop");
+            events.OnError(stop);
         }
 
         static JObject Handle(string text, ControlState state, out ControlEvent emit, out Exception stop)
@@ -1005,8 +1064,7 @@ namespace OpenRigs.Control
                     });
                     if (!first) return Ok();
                     state.SetPhase(ExperimentPhase.Stopping);
-                    // Before the teardown starts, so Bonsai stays up while the devices close their ports.
-                    EndAfterStop.HoldOnStop();
+                    // Thrown by Serve after the reply: at once, or after the largest stop delay a piece declared.
                     stop = new ExperimentStoppedException("Experiment stopped: " + why);
                     return Ok();
                 }
