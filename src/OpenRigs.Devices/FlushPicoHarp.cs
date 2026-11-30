@@ -119,7 +119,8 @@ namespace OpenRigs.Devices
         /// <summary>
         /// True if the bytes hold a Harp Read (1) or Read error (9) reply at register 0. A frame is type, length (the
         /// bytes after it), address, port, payload type, payload and a checksum (the sum of every byte before it, mod
-        /// 256). A stream may start mid-frame, so a bad frame advances one byte; an incomplete one waits for more.
+        /// 256). A stream may start mid-frame, so a bad or incomplete frame advances one byte: only a complete,
+        /// checksummed frame counts, and a payload byte that looks like a header never hides a reply after it.
         /// </summary>
         public static bool HasWhoAmIReply(IList<byte> data)
         {
@@ -128,10 +129,10 @@ namespace OpenRigs.Devices
             {
                 var type = data[start];
                 var length = data[start + 1];
-                var validType = type == 0x01 || type == 0x02 || type == 0x03 || type == 0x09 || type == 0x0A || type == 0x0B;
+                var validType = type == 0x01 || type == 0x02 || type == 0x03 || type == 0x09 || type == 0x0A;
                 if (!validType || length < MinFrameLength) { start++; continue; }
                 var end = start + 1 + length; // index of the checksum
-                if (end >= data.Count) return false; // incomplete: wait for more bytes
+                if (end >= data.Count) { start++; continue; } // incomplete, or a payload byte read as a header
                 var sum = 0;
                 for (var i = start; i < end; i++) sum += data[i];
                 if ((byte)sum != data[end]) { start++; continue; }

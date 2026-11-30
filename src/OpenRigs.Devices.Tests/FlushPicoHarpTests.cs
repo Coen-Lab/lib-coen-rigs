@@ -118,9 +118,18 @@ namespace OpenRigs.Devices.Tests
         [TestMethod]
         public void AStreamStartingMidFrameStillFindsTheReply()
         {
+            // The port opened inside a lick event: its tail ends 0x01 then the checksum, which reads as a long frame's
+            // header. The reply already behind it must be found at once, not after more bytes or a second request.
+            Assert.IsTrue(FlushPicoHarp.HasWhoAmIReply(LickEvent.Skip(3).Concat(Reply).ToList()));
             var board = new PicoBoard();
-            board.Send(LickEvent.Skip(3).ToArray()); // the port opened inside a lick event
+            board.Send(LickEvent.Skip(3).ToArray());
             Assert.AreEqual(FlushPicoHarp.Outcome.Answered, FlushPicoHarp.Recover(board));
+        }
+
+        [TestMethod]
+        public void AnIncompleteReplyIsNotAnAnswer()
+        {
+            Assert.IsFalse(FlushPicoHarp.HasWhoAmIReply(Reply.Take(Reply.Length - 1).ToList()));
         }
 
         [TestMethod]
