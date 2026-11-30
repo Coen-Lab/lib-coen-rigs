@@ -4,8 +4,9 @@ param(
 )
 # The lab's Bonsai setup, one copy for every workflow: each one's .bonsai\Setup.ps1 runs this, from the open-rigs it
 # pins (.venv\Lib\site-packages\open_rigs\scripts), on its own .bonsai\. Downloads the Bonsai that Bonsai.config
-# pins when Bonsai.exe is not there yet, puts the workflow's layout in place, and restores the packages.
-# Exits with Bonsai's restore's exit code, or 1 when a package Bonsai.config names was not installed.
+# pins when Bonsai.exe is not there yet, puts the workflow's layout in place, restores the packages and builds the
+# workflow's C# (build-extensions.ps1). Exits with Bonsai's restore's exit code, 1 when a package Bonsai.config names
+# was not installed, or build-extensions.ps1's.
 Push-Location $Environment
 if (!(Test-Path "./Bonsai.exe")) {
     $release = "https://github.com/bonsai-rx/bonsai/releases/latest/download/Bonsai.zip"
@@ -94,4 +95,9 @@ if ($restoreExit -eq 0 -and (Test-Path ".\Packages") -and $committed) {
     }
 }
 Pop-Location
+# The workflow's C#, built once here so Bonsai loads it rather than compiling it at every start (build-extensions.ps1).
+if ($restoreExit -eq 0) {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build-extensions.ps1') -Repo (Split-Path -Parent (Resolve-Path $Environment).Path)
+    $restoreExit = $LASTEXITCODE
+}
 exit $restoreExit

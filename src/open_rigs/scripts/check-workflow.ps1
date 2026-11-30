@@ -1,5 +1,5 @@
 param(
-    # The workflow repository to check: .bonsai\ with its packages restored, src\main.bonsai, src\Extensions.
+    # The workflow repository to check: .bonsai\ with its packages restored, src\main.bonsai, src\Extensions.csproj.
     [Parameter(Mandatory)][string]$Repo,
     # The workflow in src to check (a QC repo has several, one per rig kind); its layout is config\<stem>.layout.
     [string]$Workflow = 'main.bonsai',
@@ -9,7 +9,7 @@ param(
 # The lab's check of a workflow made of the lab's device pieces, one copy for every such workflow: each one's scripts\check-workflow.ps1
 # runs this, from the open-rigs it pins (.venv\Lib\site-packages\open_rigs\scripts), on itself. Without the rig and
 # without opening Bonsai: no window, no device.
-#   1. Compiles src\Extensions under C# 5, the language Bonsai compiles it with (a workflow with no src\Extensions.csproj has no extensions to build).
+#   1. Compiles src\Extensions.csproj under C# 5, the language Bonsai compiles scripts with (build-extensions.ps1; a workflow with no src\Extensions.csproj has no extensions to build).
 #   2. Runs tests\Extensions.Tests.
 #   3. Builds src\<Workflow> (main.bonsai unless -Workflow names another) with Bonsai's own expression builders, as Bonsai does at Start before it subscribes
 #      anything, against the lab's rig template (open_rigs\rigs\rig-template.yml) filled in as a rig with exactly the devices the workflow's pieces drive (workflow_lint.filled_rig), and the lint's hardware rules: every type,
@@ -205,7 +205,7 @@ public class BuiltObjects : System.Linq.Expressions.ExpressionVisitor {
         $schema = @((Get-Content (Join-Path $Repo 'schemas\trial-columns.yml')) | Where-Object { $_ -match '^([A-Za-z]\w*):\s*$' } | ForEach-Object { $Matches[1] })
         if (($columns -join ',') -eq ($schema -join ',')) { "  ok    WorkflowData_Trials's $($columns.Count) columns are schemas\trial-columns.yml's, in its order" }
         else { "  FAIL  WorkflowData_Trials writes $($columns -join ','); schemas\trial-columns.yml lists $($schema -join ',')"; $failed++ }
-    } elseif ($script:plan.logs_trials) { "  FAIL  src\Extensions has no TrialRow, the trial log's row"; $failed++ }
+    } elseif ($script:plan.logs_trials) { "  FAIL  src\Extensions.csproj's build has no TrialRow, the trial log's row"; $failed++ }
     else { "  ok    no trial log (the workflow includes no LogTrials)" }
     # config\main.layout's windows, on the nodes as the editor has them: Bonsai loads each group in topological
     # order, not file order, so a node fed from later in the file moves up and shifts the indices after it. A window
@@ -257,7 +257,7 @@ if ($Step -eq 'Checks') {
         ForEach-Object { $_.GetTypes() } | Where-Object { $_.IsPublic -and $_.Name -like '*TaskLogic' -and $_.Namespace -like '*Task' } | Select-Object -First 1
     # A workflow with NoExperimentFolder has no generated TaskLogic: its task file, if any, is read by an include.
     $taskFiles = if ($script:noRecords) { @() } else { @(Get-ChildItem (Join-Path $Repo 'config') -Filter 'task*.yml' -ErrorAction SilentlyContinue) }
-    if (-not $taskType -and $taskFiles.Count) { "  FAIL  src\Extensions has no generated <Name>Task.<Name>TaskLogic"; exit 1 }
+    if (-not $taskType -and $taskFiles.Count) { "  FAIL  src\Extensions.csproj's build has no generated <Name>Task.<Name>TaskLogic"; exit 1 }
     if ($script:noRecords) { "  ok    NoExperimentFolder: no generated TaskLogic, so no task file read here" }
     elseif (-not $taskFiles.Count) { "  ok    no task file (the workflow takes none)" }
     foreach ($file in $taskFiles) {
@@ -322,18 +322,18 @@ if (Test-Path $nugetConfig) {
 }
 $sourceArgs = @($sources | Select-Object -Unique | ForEach-Object { '--source'; $_ })
 $bad = 0
-"1. Compiling src\Extensions as C# 5..."
+"1. Compiling src\Extensions.csproj as C# 5..."
 Remove-Item $bin -Recurse -Force -ErrorAction SilentlyContinue
 $null = New-Item -ItemType Directory $bin -Force
 if (-not (Test-Path (Join-Path $Repo 'src\Extensions.csproj'))) { "  ok    no extensions to build (no src\Extensions.csproj)" }
 else {
-    $log = & { $ErrorActionPreference = 'Continue'; & dotnet build (Join-Path $Repo 'src\Extensions.csproj') -o $bin -nologo -v q -p:LangVersion=5 @sourceArgs 2>&1 | ForEach-Object { "$_" } }
-    if ($LASTEXITCODE -ne 0) { $log | Where-Object { $_ -match 'error' } | Select-Object -Unique | ForEach-Object { "  $_" }; "  FAILED"; exit 1 }
+    $log = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path (Split-Path -Parent $self) 'build-extensions.ps1') -Repo $Repo -Out $bin
+    if ($LASTEXITCODE -ne 0) { $log | Where-Object { $_ -match '^  ' } | ForEach-Object { "  $_" }; "  FAILED"; exit 1 }
     "  ok"
 }
 "2. tests\Extensions.Tests..."
 $tests = Join-Path $Repo 'tests\Extensions.Tests'
-if (-not (Test-Path $tests)) { "  ok    none (src\Extensions holds no task logic)" }
+if (-not (Test-Path $tests)) { "  ok    none (the workflow's C# holds no task logic)" }
 else {
     & { $ErrorActionPreference = 'Continue'; & dotnet restore $tests -v q @sourceArgs 2>&1 | Out-Null }
     $log = & { $ErrorActionPreference = 'Continue'; & dotnet test $tests --no-restore -nologo 2>&1 | ForEach-Object { "$_" } }
