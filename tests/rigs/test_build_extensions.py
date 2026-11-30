@@ -51,12 +51,14 @@ def test_task_logic_is_built_into_bonsai_extensions(tmp_path):
     assert dll.is_file() and [p.name for p in dll.parent.iterdir()] == ["Extensions.dll"]
 
 
-def test_csharp_in_both_folders_fails(tmp_path):
-    workflow(tmp_path, "TaskLogic")
+def test_csharp_in_both_folders_fails_and_leaves_no_old_build(tmp_path):
+    dll = workflow(tmp_path, "TaskLogic")
     (tmp_path / "src" / "Extensions").mkdir()
     (tmp_path / "src" / "Extensions" / "Old.cs").write_text("class Old { }", encoding="utf-8")
+    dll.parent.mkdir(parents=True)
+    dll.write_text("an old build")
     run = build(tmp_path)
-    assert run.returncode == 1 and "both src\\Extensions and src\\TaskLogic" in run.stdout
+    assert run.returncode == 1 and "both src\\Extensions and src\\TaskLogic" in run.stdout and not dll.exists()
 
 
 @pytest.mark.skipif(not shutil.which("dotnet"), reason="needs the .NET SDK")

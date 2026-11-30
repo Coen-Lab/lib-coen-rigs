@@ -96,8 +96,11 @@ if ($restoreExit -eq 0 -and (Test-Path ".\Packages") -and $committed) {
 }
 Pop-Location
 # The workflow's C#, built once here so Bonsai loads it rather than compiling it at every start (build-extensions.ps1).
+# After a failed restore the old build goes too, so a direct start fails loudly rather than running old logic.
 if ($restoreExit -eq 0) {
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'build-extensions.ps1') -Repo (Split-Path -Parent (Resolve-Path $Environment).Path)
     $restoreExit = $LASTEXITCODE
+} else {
+    Remove-Item (Join-Path $Environment 'Extensions\Extensions.dll') -Force -ErrorAction SilentlyContinue
 }
 exit $restoreExit

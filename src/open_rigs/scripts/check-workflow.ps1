@@ -328,7 +328,7 @@ $null = New-Item -ItemType Directory $bin -Force
 if (-not (Test-Path (Join-Path $Repo 'src\Extensions.csproj'))) { "  ok    no extensions to build (no src\Extensions.csproj)" }
 else {
     $log = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path (Split-Path -Parent $self) 'build-extensions.ps1') -Repo $Repo -Out $bin
-    if ($LASTEXITCODE -ne 0) { $log | Where-Object { $_ -match '^  ' } | ForEach-Object { "  $_" }; "  FAILED"; exit 1 }
+    if ($LASTEXITCODE -ne 0) { $log | ForEach-Object { "  $_" }; "  FAILED"; exit 1 }
     "  ok"
 }
 "2. tests\Extensions.Tests..."
