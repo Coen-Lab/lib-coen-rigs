@@ -77,6 +77,10 @@ Changes considered and not made, with the reason, so they are not proposed again
 - `ZapitDaq.Open()`'s guard (a Point past Handle's check writes nothing after the exit's zeros) is held by `APointPastHandlesCheckWritesNothingAfterTheExitsZeros`; the older test of that name is now `APointInFlightPastTheExitsWaitLeavesTheLinesAtZero`, which holds the end state after `ZeroIfExiting`.
 - The shared laser-limit vectors grew from 205 to 261 (sample rates other than 100 kHz, per-condition laserToStimulus and response windows, a lead of 0 or below, a weight-0 laser over its own limit, every tail 0 at 50 kHz): Python and C# agreed on every one.
 
+## Spouts out at the stop, 30 Nov 2026 (open)
+
+`LickSpoutStage` declares a 2 s stop delay (`StopDelaySeconds`), five times the computed retract (1500 steps at 280 us on separate motors in parallel, about 0.4 s plus the firmware's ramp), and the workflow ends when it has passed. Follow-up: end the delay early on arrival, once each moving motor's `MotorStopped` has come for the retract, so a stop takes only as long as the spouts do. Needs a way for a piece to release the delay (Control) and the drivers' `MotorStopped` joined in the piece; measure the retract on a rig first.
+
 ## Sample registration margin, 26 Nov 2026 (open)
 
 The real pair (`tests/zapit/data`, the two skull stills) registers on 33 to 36 ORB inliers on Windows and 32 on Linux CI, against `MIN_INLIERS` 30; its round trip is 19 um on Windows and 56 um on Linux (limit 25), with the same opencv lock. So a small change in the matched set moves the rigid fit by a few pixels, and `test_the_real_pair_registers_both_ways_and_the_round_trip_lands_within_25_um` is Windows-only until this is fixed. Candidates: more ORB features, or a subpixel refinement (ECC on the contrast-equalised stills) after the rigid refit. Either changes rig behaviour, so test it on a Zapit rig before merging, then drop the skip.
