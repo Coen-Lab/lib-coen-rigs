@@ -11,7 +11,7 @@ using Newtonsoft.Json.Linq;
 namespace OpenRigs.Zapit.Tests
 {
     [TestClass]
-    public class ZapitDaqTests
+    public partial class ZapitDaqTests
     {
         const string Trigger = "/Dev1/PFI0";
         static readonly string DataFolder = Path.Combine(AppContext.BaseDirectory, "Data");
@@ -68,10 +68,11 @@ namespace OpenRigs.Zapit.Tests
             // laserCeilingVolts: null is LaserMaxVolts; DefaultCeiling leaves LaserCeilingVolts unset, its default (0) as a launch without it.
             public const double DefaultCeiling = double.NaN;
 
-            // wrap: a device over the twin, to inject a failure.
-            public Harness(double sampleRate = 100000, double ceilingMw = double.PositiveInfinity, double laserMaxVolts = 5, double? laserCeilingVolts = null, long onboardSamples = 0, Func<SimulatedZapitDevice, IZapitDevice> wrap = null, double laserOffVolts = 0)
+            // wrap: a device over the twin, to inject a failure. laserEnable: a laser-enable line wired.
+            public Harness(double sampleRate = 100000, double ceilingMw = double.PositiveInfinity, double laserMaxVolts = 5, double? laserCeilingVolts = null, long onboardSamples = 0, Func<SimulatedZapitDevice, IZapitDevice> wrap = null, double laserOffVolts = 0, bool laserEnable = false)
             {
                 Device.Clock = () => Volatile.Read(ref now);
+                Device.LaserEnableWired = laserEnable;
                 Device.OnboardSamples = onboardSamples;
                 var node = Node = new ZapitDaq
                 {
@@ -425,6 +426,7 @@ namespace OpenRigs.Zapit.Tests
                 Twin.Write(samples);
             }
             public void StartClocked() => Twin.StartClocked();
+            public double LaserEnableAboveVolts { get => Twin.LaserEnableAboveVolts; set => Twin.LaserEnableAboveVolts = value; }
             public long SamplesGenerated => Twin.SamplesGenerated;
             public long OnboardSamples => Twin.OnboardSamples;
             public bool HasClockedTask => Twin.HasClockedTask;
@@ -723,6 +725,7 @@ namespace OpenRigs.Zapit.Tests
             public void CreateFinite(long samples, double sampleRate, string triggerTerminal) => Twin.CreateFinite(samples, sampleRate, triggerTerminal);
             public void Write(double[,] samples) => Twin.Write(samples);
             public void StartClocked() => Twin.StartClocked();
+            public double LaserEnableAboveVolts { get => Twin.LaserEnableAboveVolts; set => Twin.LaserEnableAboveVolts = value; }
             public long SamplesGenerated => Fail ? throw new InvalidOperationException("DAQmx: the device was removed.") : Twin.SamplesGenerated;
             public long OnboardSamples => Twin.OnboardSamples;
             public bool HasClockedTask => Twin.HasClockedTask;
@@ -767,6 +770,7 @@ namespace OpenRigs.Zapit.Tests
             public void CreateFinite(long samples, double sampleRate, string triggerTerminal) => Twin.CreateFinite(samples, sampleRate, triggerTerminal);
             public void Write(double[,] samples) => Twin.Write(samples);
             public void StartClocked() => Twin.StartClocked();
+            public double LaserEnableAboveVolts { get => Twin.LaserEnableAboveVolts; set => Twin.LaserEnableAboveVolts = value; }
             public long SamplesGenerated => Twin.SamplesGenerated;
             public long OnboardSamples => Twin.OnboardSamples;
             public bool HasClockedTask => Twin.HasClockedTask;
@@ -942,6 +946,7 @@ namespace OpenRigs.Zapit.Tests
             public void CreateFinite(long samples, double sampleRate, string triggerTerminal) => Twin.CreateFinite(samples, sampleRate, triggerTerminal);
             public void Write(double[,] samples) => Twin.Write(samples);
             public void StartClocked() => Twin.StartClocked();
+            public double LaserEnableAboveVolts { get => Twin.LaserEnableAboveVolts; set => Twin.LaserEnableAboveVolts = value; }
             public long SamplesGenerated => Twin.SamplesGenerated;
             public long OnboardSamples => Twin.OnboardSamples;
             public bool HasClockedTask => Twin.HasClockedTask;
@@ -1025,6 +1030,7 @@ namespace OpenRigs.Zapit.Tests
             public void CreateFinite(long samples, double sampleRate, string triggerTerminal) => Twin.CreateFinite(samples, sampleRate, triggerTerminal);
             public void Write(double[,] samples) => Twin.Write(samples);
             public void StartClocked() => Twin.StartClocked();
+            public double LaserEnableAboveVolts { get => Twin.LaserEnableAboveVolts; set => Twin.LaserEnableAboveVolts = value; }
             public long SamplesGenerated => Twin.SamplesGenerated;
             public long OnboardSamples => Twin.OnboardSamples;
             public bool HasClockedTask => Twin.HasClockedTask;
