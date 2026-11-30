@@ -105,6 +105,28 @@ namespace OpenRigs.Devices.Tests
             }
         }
 
+        // The controller's Camera-Zapit.ExposureUs reaches the camera before Go as the exposure alone (30 Nov 2026).
+        [TestMethod]
+        [Timeout(60000)]
+        public void ALiveExposureReachesTheCameraAsTheExposureAlone()
+        {
+            RunPiece((socket, bank) =>
+            {
+                while (SimulatedZapitCamera.Received.TryDequeue(out _)) { }
+                Assert.IsTrue((bool)Ask(socket, new { cmd = "set", name = "Camera-Zapit.ExposureUs", value = "12000" })["ok"], "the exposure was refused");
+                var until = DateTime.UtcNow.AddSeconds(5);
+                OpenRigs.Zapit.ZapitCameraSettings got = null;
+                while (DateTime.UtcNow < until && got == null)
+                {
+                    SimulatedZapitCamera.Received.TryDequeue(out got);
+                    Thread.Sleep(10);
+                }
+                Assert.IsNotNull(got, "no exposure reached the camera");
+                Assert.IsTrue(got.SetExposure);
+                Assert.AreEqual(12000.0, got.ExposureUs);
+            });
+        }
+
         // Play Condition's lines as ZapitSetup routes them (open_rigs.zapit.play relies on it): Trigger on raises the
         // ZapitTrigger line (DO3) and sends the simulated twin its trigger, which starts the armed play; the play's end
         // clears the line; Trigger off clears it without a twin trigger; LaserOff clears it with nothing armed; Go clears
@@ -297,13 +319,16 @@ namespace OpenRigs.Devices.Tests
         /// <summary>One frame from the camera, cut to the crop it holds.</summary>
         public static void SendFrame() => Frames.OnNext(0);
 
+        /// <summary>Every Camera-Zapit.Settings the camera was sent, in order.</summary>
+        public static readonly System.Collections.Concurrent.ConcurrentQueue<OpenRigs.Zapit.ZapitCameraSettings> Received = new System.Collections.Concurrent.ConcurrentQueue<OpenRigs.Zapit.ZapitCameraSettings>();
+
         /// <summary>The camera's frames, each carrying the crop's answer.</summary>
         public override IObservable<ZapitCameraFrame> Process(IObservable<OpenRigs.Zapit.ZapitCameraSettings> source)
         {
             return Observable.Create<ZapitCameraFrame>(observer =>
             {
                 var state = new OpenRigs.Zapit.ZapitCropState();
-                var settings = source.Subscribe(s => state.Apply(s));
+                var settings = source.Subscribe(s => { Received.Enqueue(s); state.Apply(s); });
                 var frames = Frames.Subscribe(_ =>
                 {
                     var whole = new OpenCV.Net.IplImage(new OpenCV.Net.Size(64, 48), OpenCV.Net.IplDepth.U8, 1);

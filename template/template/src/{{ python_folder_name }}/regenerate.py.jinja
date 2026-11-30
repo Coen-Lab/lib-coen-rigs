@@ -23,7 +23,7 @@ def main():
     SCHEMA_ROOT.mkdir(parents=True, exist_ok=True)
     SCHEMA_FILE.write_text(json.dumps(schema, indent=2))
     print(f"Schema written to {SCHEMA_FILE}")
-    os.system("dotnet bonsai.sgen src/DataSchemas/{{ python_folder_name }}.json --output src/Extensions --serializer json --serializer yaml")
+    os.system("dotnet bonsai.sgen src/DataSchemas/{{ python_folder_name }}.json --output src/TaskLogic --serializer json --serializer yaml")
 
 
 if __name__ == "__main__":

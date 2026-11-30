@@ -42,7 +42,7 @@ if (-not $schemaFile) { throw "No JSON schema found in .\src\DataSchemas\. Run '
 $namespace = ($schemaFile.BaseName -split "_" | ForEach-Object { $_.Substring(0,1).ToUpper() + $_.Substring(1) }) -join ""
 
 Write-Output "Generating C# classes (namespace: $namespace, serializers: json yaml)..."
-Push-Location .\src\Extensions
+Push-Location .\src\TaskLogic
 &dotnet bonsai.sgen $schemaFile.FullName --namespace $namespace --serializer json --serializer yaml
 Pop-Location
 
@@ -68,6 +68,6 @@ if (Test-Path -Path $rigConfig) {
 if (-not (Test-Path -Path src\DataSchemas)) {
     New-Item -ItemType Directory -Path src\DataSchemas | Out-Null
 }
-if (-not (Test-Path -Path src\Extensions)) {
-    New-Item -ItemType Directory -Path src\Extensions | Out-Null
+if (-not (Test-Path -Path src\TaskLogic)) {
+    New-Item -ItemType Directory -Path src\TaskLogic | Out-Null
 }

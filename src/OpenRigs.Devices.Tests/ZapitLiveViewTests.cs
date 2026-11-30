@@ -87,6 +87,24 @@ namespace OpenRigs.Devices.Tests
             CollectionAssert.IsSubsetOf(new[] { "Play", "Trigger", "LaserOff" }, names);
         }
 
+        // The Zapit camera's live exposure (30 Nov 2026): Camera-Zapit.ExposureUs declared in ZapitSetup, its values on
+        // Camera-Zapit.Settings as the exposure alone.
+        [TestMethod]
+        public void TheZapitCamerasLiveExposureIsDeclaredAndSentAsTheExposureAlone()
+        {
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(Path.Combine(Folder, "ZapitLiveView.bonsai")))
+            {
+                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            }
+            var setup = Included(Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow, "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai").Workflow;
+            var declared = setup.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
+                .OfType<OpenRigs.Control.DeclareDeviceControls>().Single(d => d.Name == "Camera-Zapit");
+            Assert.AreEqual("ExposureUs", declared.Parameters.Single().Name);
+            var request = setup.Single(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator is OpenRigs.Zapit.ZapitExposureRequest);
+            Assert.IsTrue(request.Successors.Any(s => ExpressionBuilder.Unwrap(s.Target.Value) is MulticastSubject m && m.Name == "Camera-Zapit.Settings"));
+        }
+
         // Whether the combinator's property is mapped from the subject (SubscribeSubject, PropertyMapping, the combinator), at any depth.
         static bool MappedFrom(ExpressionBuilderGraph workflow, Type combinator, string property, string subject)
         {

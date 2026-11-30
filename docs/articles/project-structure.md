@@ -57,7 +57,7 @@ The self-contained Bonsai environment for this project. Running `Setup.cmd` inst
 The Python module where you define your experiment schemas. This is the main file you will edit when specifying experiment parameters. The module name is derived automatically from your `prefix` and `project_name` inputs.
 
 **src/Extensions.csproj**
-A .NET project that Bonsai uses to compile the generated C# schema classes (produced by `regenerate.py`). You generally do not need to edit this file directly.
+A .NET project that builds the workflow's C# in `src/TaskLogic` (the generated schema classes from `regenerate.py`, and any task logic) into `.bonsai/Extensions/Extensions.dll`, which Bonsai loads at start; `.bonsai/Setup.ps1` builds it. Not `src/Extensions`: beside the csproj, Bonsai would compile that at every start. You generally do not need to edit this file directly.
 
 **examples/**
 Jinja-templated example scripts that demonstrate how to instantiate each schema. These are useful as a starting point for creating parameter JSON files to pass to a running experiment.
@@ -73,7 +73,7 @@ Helper scripts for deploying the project to a rig machine. See the [Build and De
 Before opening Bonsai you need to run `regenerate.py` at least once. This script:
 
 1. Combines the `rig.py` and `task.py` schemas into a single JSON schema file at `src/DataSchemas/<python_folder_name>.json`
-2. Calls `Bonsai.Sgen` to generate `src/Extensions/<python_class_prefix>.Generated.cs` — the C# classes Bonsai will use to read your parameter files
+2. Calls `Bonsai.Sgen` to generate `src/TaskLogic/<python_class_prefix>.Generated.cs` — the C# classes Bonsai will use to read your parameter files
 
 ```
 uv run src/open_rigs_my_experiment/regenerate.py

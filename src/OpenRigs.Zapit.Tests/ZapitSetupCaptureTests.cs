@@ -562,6 +562,42 @@ namespace OpenRigs.Zapit.Tests
             Assert.IsFalse(exposure.GridApplied);
         }
 
+        // The controller's live exposure sets the exposure alone, auto exposure off: gain, DigitalShift and pixel format as the .pfs left them.
+        [TestMethod]
+        public void ALiveExposureSetsTheExposureAloneWithAutoExposureOff()
+        {
+            var camera = new Features(new Dictionary<string, object> { ["ExposureTime"] = 31000.0, ["Gain"] = 2.0, ["DigitalShift"] = 4L, ["ExposureAuto"] = "Continuous", ["GainAuto"] = "Continuous", ["PixelFormat"] = "Mono12" });
+            var exposure = new CameraExposure(camera);
+            exposure.Apply(new ZapitCameraSettings { SetExposure = true, ExposureUs = 12000 });
+            CollectionAssert.AreEqual(new[] { "ExposureAuto=Off", "ExposureTime=12000" }, camera.Writes);
+            Assert.IsFalse(exposure.GridApplied);
+        }
+
+        // A live exposure during a grid run leaves the grid's exposure on the camera and is what the run puts back.
+        [TestMethod]
+        public void ALiveExposureDuringAGridRunIsWhatTheRunPutsBack()
+        {
+            var camera = new Features(new Dictionary<string, object> { ["ExposureTime"] = 31000.0, ["Gain"] = 2.0, ["ExposureAuto"] = "Continuous" });
+            var exposure = new CameraExposure(camera);
+            exposure.Apply(new ZapitCameraSettings { ExposureUs = 2000, GainDb = 0 });
+            exposure.Apply(new ZapitCameraSettings { SetExposure = true, ExposureUs = 12000 });
+            Assert.AreEqual(2000.0, camera.Values["ExposureTime"]);
+            exposure.Apply(new ZapitCameraSettings { Restore = true });
+            Assert.AreEqual(12000.0, camera.Values["ExposureTime"]);
+            Assert.AreEqual("Off", camera.Values["ExposureAuto"]);
+            Assert.AreEqual(2.0, camera.Values["Gain"]);
+        }
+
+        // Camera-Zapit.ExposureUs's values become exposure-only settings for Camera-Zapit.Settings.
+        [TestMethod]
+        public void TheExposureRequestIsAnExposureOnlySetting()
+        {
+            var settings = System.Reactive.Linq.Observable.ToEnumerable(new ZapitExposureRequest().Process(System.Reactive.Linq.Observable.Return(15000.0))).Single();
+            Assert.IsTrue(settings.SetExposure);
+            Assert.AreEqual(15000.0, settings.ExposureUs);
+            Assert.AreEqual("exposure 15000 us", settings.ToString());
+        }
+
         static IplImage Row(IplDepth depth, params int[] values)
         {
             var image = new IplImage(new Size(values.Length, 1), depth, 1);

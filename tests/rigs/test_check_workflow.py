@@ -47,7 +47,7 @@ def test_a_package_is_found_only_at_the_version_bonsai_config_names(tmp_path, wa
     run = check(environment(tmp_path, {"OpenRigs.Core": wanted}, [folder]))
     if found is None:
         assert "lacks" not in run.stdout + run.stderr
-        assert "1. Compiling src\\Extensions as C# 5..." in run.stdout
+        assert "1. Compiling src\\Extensions.csproj as C# 5..." in run.stdout
     else:
         assert run.returncode == 1
         assert run.stdout.splitlines() == [lacks("OpenRigs.Core", wanted, found)]
@@ -59,7 +59,7 @@ def test_with_every_package_present_the_check_goes_on_to_the_build(tmp_path):
                        ["Bonsai.Core.2.9.0", "openal.redist.2.0.7.0", "OpenRigs.Core.0.1.1-fork-lab.14"])
     run = check(repo)
     assert "lacks" not in run.stdout + run.stderr
-    assert "1. Compiling src\\Extensions as C# 5..." in run.stdout
+    assert "1. Compiling src\\Extensions.csproj as C# 5..." in run.stdout
 
 
 @windows_only
@@ -103,7 +103,7 @@ def test_a_workflow_other_than_main_is_checked_when_named(tmp_path):
     assert missing.returncode == 1
     assert missing.stdout.splitlines() == [f"check-workflow: {repo} has no src\\box.bonsai."]
     (repo / "src" / "box.bonsai").write_text("<WorkflowBuilder />", encoding="utf-8")
-    assert "1. Compiling src\\Extensions as C# 5..." in check(repo, "-Workflow", "box.bonsai").stdout
+    assert "1. Compiling src\\Extensions.csproj as C# 5..." in check(repo, "-Workflow", "box.bonsai").stdout
 
 
 @windows_only
@@ -112,7 +112,7 @@ def test_a_workflow_with_no_extensions_project_has_no_extensions_to_build(tmp_pa
     repo = environment(tmp_path, {"OpenRigs.Core": "0.1.1-fork-lab.14"}, ["OpenRigs.Core.0.1.1-fork-lab.14"])
     run = check(repo)
     lines = run.stdout.splitlines()
-    assert lines[:2] == ["1. Compiling src\\Extensions as C# 5...", "  ok    no extensions to build (no src\\Extensions.csproj)"]
+    assert lines[:2] == ["1. Compiling src\\Extensions.csproj as C# 5...", "  ok    no extensions to build (no src\\Extensions.csproj)"]
     assert lines[2] == "2. tests\\Extensions.Tests..."
 
 
