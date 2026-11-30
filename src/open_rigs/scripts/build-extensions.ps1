@@ -4,10 +4,10 @@ param(
     # Where the build goes. Left out, Extensions.dll alone is put in .bonsai\Extensions, where Bonsai loads it at start.
     [string]$Out = ''
 )
-# The workflow's C# built ahead of time, one copy for every workflow: setup-bonsai.ps1, check-workflow.ps1 and
-# app-rig-control's launch run it from the open-rigs a workflow pins. Bonsai compiles the scripts itself only when
+# The workflow's C# built ahead of time, one copy for every workflow: setup-bonsai.ps1, check-workflow.ps1 and a
+# launcher run it from the open-rigs a workflow pins. Bonsai compiles the scripts itself only when
 # src\Extensions\ and src\Extensions.csproj both sit beside the workflow, and that took ~15 s of every start
-# (BLUE-OPTO-2, 30 Nov 2026), so the lab keeps them in src\TaskLogic\ and Bonsai loads this build instead.
+# (measured on a rig, 30 Nov 2026), so a workflow keeps them in src\TaskLogic\ and Bonsai loads this build instead.
 # Exit 0 when built, or when there is nothing to build; 1 when the build failed.
 $ErrorActionPreference = 'Stop'
 $Repo = (Resolve-Path $Repo).Path

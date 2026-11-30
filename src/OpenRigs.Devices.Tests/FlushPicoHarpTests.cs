@@ -127,6 +127,16 @@ namespace OpenRigs.Devices.Tests
         }
 
         [TestMethod]
+        public void AReplyNotFromTheDevicesOwnPortIsNotAnAnswer()
+        {
+            // A dead board's event bytes can read as a type 1 header at address 0; the device's reply is on port 0xFF.
+            var notFromTheDevice = Reply.ToArray();
+            notFromTheDevice[3] = 0x00;
+            notFromTheDevice[notFromTheDevice.Length - 1] -= 0xFF;
+            Assert.IsFalse(FlushPicoHarp.HasWhoAmIReply(notFromTheDevice.ToList()));
+        }
+
+        [TestMethod]
         public void AnIncompleteReplyIsNotAnAnswer()
         {
             Assert.IsFalse(FlushPicoHarp.HasWhoAmIReply(Reply.Take(Reply.Length - 1).ToList()));
