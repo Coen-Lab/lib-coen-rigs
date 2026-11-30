@@ -29,7 +29,7 @@ LASER_CAP_MARGIN_SECONDS = 0.25  # OptoExperiment.LaserCapMarginSeconds: the out
 LEAD_STEP_SECONDS = 0.05  # OptoExperiment.LeadStepSeconds: laserToStimulusSeconds is whole steps
 MAX_LEAD_SECONDS = 0.2  # OptoExperiment.MaxLeadSeconds: the furthest the trigger may come before stimulus onset
 UNLIMITED_WINDOW_TRIGGER_AFTER_SECONDS = 2.0  # OptoExperiment.UnlimitedWindowTriggerAfterSeconds
-TRIGGER_PULSE_MARGIN_SECONDS = 1.0  # OptoExperiment.TriggerPulseMarginSeconds: the ZapitTrigger pulse past the task's longest trial
+TRIGGER_PULSE_MARGIN_SECONDS = 1.0  # OptoExperiment.TriggerPulseMarginSeconds: the ZapitTrigger pulse past the task's longest trial and ramp-down
 MAX_PULSE_WIDTH_MS = 65535  # OpenRigs.Devices PulseLines.MaxPulseWidthMs: a Behavior board PulseDO register, U16 ms
 LONGEST_TRIAL_SECONDS = 60.0  # OpenRigs.Zapit ZapitBank.LongestTrialSeconds: a memory bound, not a rig setting
 EARLY_STOP_LEAD_SECONDS = 0.1  # OpenRigs.Zapit ZapitDaq.EarlyStopLeadSeconds
@@ -277,13 +277,15 @@ def trigger_pulse_width_ms(combinations, ramp_down_seconds: float) -> tuple[int,
     laser's end, at most LONGEST_TRIAL_SECONDS, plus TRIGGER_PULSE_MARGIN_SECONDS, rounded up (OptoExperiment.TriggerPulseWidthMs).
     The ramp-down cancels out: the width is the shortest trigger to the next less the arm time, so a longer ramp-down never
     shortens it. Refused above MAX_PULSE_WIDTH_MS, the Behavior board's PulseDO register (U16 ms).
-    rig.yml's ZapitTrigger line is a TaskPulse: its width is never the rig's."""
+    Every device writes it, since each raises the line at its trigger (MATLAB Zapit without hardware triggering too, for its
+    masking light). rig.yml's ZapitTrigger line is a TaskPulse: its width is never the rig's."""
     seconds, why = zapit_trial_seconds(combinations, ramp_down_seconds)
     if why:
         return 0, why
     width = math.ceil((min(seconds + float(ramp_down_seconds), LONGEST_TRIAL_SECONDS) + TRIGGER_PULSE_MARGIN_SECONDS) * 1000 - 1e-6)
     if width > MAX_PULSE_WIDTH_MS:
-        return width, (f"the ZapitTrigger line's pulse width, the task's longest trial plus {TRIGGER_PULSE_MARGIN_SECONDS:g} s, is {width} ms, "
+        return width, (f"the ZapitTrigger line's pulse width, the task's longest trial and its {float(ramp_down_seconds):g} s ramp-down plus "
+                       f"{TRIGGER_PULSE_MARGIN_SECONDS:g} s, is {width} ms, "
                        f"more than the {MAX_PULSE_WIDTH_MS} ms a Behavior board's pulse can be")
     return width, ""
 

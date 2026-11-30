@@ -1605,7 +1605,7 @@
       "type": "object"
     },
     "TaskPulse": {
-      "description": "A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the\nZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial plus 1 s, at Go;\nthe longest Zapit trial plus 1 s before Go).",
+      "description": "A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the\nZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial and its ramp-down plus 1 s, at Go;\nthe longest Zapit trial plus 1 s before Go).",
       "properties": {
         "discriminatorType": {
           "const": "TaskPulse",

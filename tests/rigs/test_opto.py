@@ -163,6 +163,17 @@ def test_the_trigger_pulse_width_is_the_task_s_longest_trial_plus_a_second():
     assert trigger_pulse_width_ms([_task(iti=0.25)], 0.25)[1].startswith("trialStructure.itiMinSeconds")
 
 
+def test_matlab_without_hardware_triggering_writes_the_task_s_width():
+    # ZapitTrials raises the line (its masking light) at every trigger, hardware triggered or not, so the width is the task's for
+    # MATLAB Zapit too, never the 61 s held before Go; OptoExperiment.Create derives it outside any hardwareTriggered branch.
+    stage = [_task(device="zapitMatlab", end="outcome", to_window=0, window=12)]
+    setup_ms = int((opto.LONGEST_TRIAL_SECONDS + opto.TRIGGER_PULSE_MARGIN_SECONDS) * 1000)
+    assert trigger_pulse_width_ms(stage, 0.25) == (15300, "") and 15300 < setup_ms
+    create = (ROOT / "src/OpenRigs.Opto/OptoExperiment.cs").read_text(encoding="utf-8").split("public static OptoExperiment Create<")[1]
+    derive = create.index("pulseWidthMs = PulseWidthMs(")
+    assert "if (hardwareTriggered)" not in create[create.rindex("if (timing != null)", 0, derive):derive]
+
+
 def _cs(name: str, path: str) -> float:
     text = (ROOT / path).read_text(encoding="utf-8")
     found = re.search(rf"const double {name} = ([\d.]+);", text)

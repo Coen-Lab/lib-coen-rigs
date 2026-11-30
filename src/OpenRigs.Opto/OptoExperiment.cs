@@ -93,7 +93,7 @@ namespace OpenRigs.Opto
         /// <summary>The furthest after stimulus onset the trigger may come without a response window, in seconds (UNLIMITED_WINDOW_TRIGGER_AFTER_SECONDS).</summary>
         public const double UnlimitedWindowTriggerAfterSeconds = 2.0;
 
-        /// <summary>How much longer than the task's longest trial the ZapitTrigger line's pulse width is, in seconds (TRIGGER_PULSE_MARGIN_SECONDS).</summary>
+        /// <summary>How much longer than the task's longest trial and its ramp-down the ZapitTrigger line's pulse width is, in seconds (TRIGGER_PULSE_MARGIN_SECONDS).</summary>
         public const double TriggerPulseMarginSeconds = 1.0;
 
         /// <summary>The refusal of Zapit-Bonsai on a rig whose rig.yml has no Zapit-Bonsai fields.</summary>
@@ -146,8 +146,8 @@ namespace OpenRigs.Opto
 
         /// <summary>Gets the ZapitTrigger line's pulse width the workflow writes at Go, in ms (OptoTrials' ZapitTriggerPulseWidth): the
         /// task's longest trial (<see cref="TrialBufferSeconds"/>) and the ramp-down the line is held past the laser, at most ZapitBank.LongestTrialSeconds, plus TriggerPulseMarginSeconds,
-        /// rounded up, so the board ends the line if the workflow dies; 0 when the line is not used (no device, or MATLAB Zapit on a rig
-        /// that is not hardware triggered) or with problems.</summary>
+        /// rounded up, so the board ends the line if the workflow dies; for every device, since each raises the line at its trigger
+        /// (MATLAB Zapit without hardware triggering too, for its masking light); 0 with no device, which never raises it, or with problems.</summary>
         public int TriggerPulseWidthMs { get; private set; }
 
         /// <summary>
@@ -221,14 +221,13 @@ namespace OpenRigs.Opto
                 {
                     problems.Add(string.Format("the laser ({0} s) with its {1} s ramp-down is longer than ZapitBank.LongestTrialSeconds ({2} s), the longest Zapit trial", longest, timing.RampDownSeconds, ZapitBank.LongestTrialSeconds));
                 }
-                if (hardwareTriggered)
+                // Every device raises the line at each trigger (MATLAB Zapit without hardware triggering too, its masking light), so
+                // every device writes the width.
+                pulseWidthMs = PulseWidthMs(TrialBufferSeconds(weighted.Select(c => c.Item2), device, timing) + timing.RampDownSeconds);
+                if (pulseWidthMs > OpenRigs.Devices.PulseLines.MaxPulseWidthMs)
                 {
-                    pulseWidthMs = PulseWidthMs(TrialBufferSeconds(weighted.Select(c => c.Item2), device, timing) + timing.RampDownSeconds);
-                    if (pulseWidthMs > OpenRigs.Devices.PulseLines.MaxPulseWidthMs)
-                    {
-                        problems.Add(string.Format("the ZapitTrigger line's pulse width, the task's longest trial plus {0} s, is {1} ms, more than the {2} ms a Behavior board's pulse can be",
-                            TriggerPulseMarginSeconds, pulseWidthMs, OpenRigs.Devices.PulseLines.MaxPulseWidthMs));
-                    }
+                    problems.Add(string.Format("the ZapitTrigger line's pulse width, the task's longest trial and its {0} s ramp-down plus {1} s, is {2} ms, more than the {3} ms a Behavior board's pulse can be",
+                        timing.RampDownSeconds, TriggerPulseMarginSeconds, pulseWidthMs, OpenRigs.Devices.PulseLines.MaxPulseWidthMs));
                 }
             }
 

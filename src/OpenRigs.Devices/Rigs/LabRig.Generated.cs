@@ -4054,12 +4054,12 @@ namespace OpenRigs.Devices.Rigs
 
     /// <summary>
     /// A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the
-    ///ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial plus 1 s, at Go;
+    ///ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial and its ramp-down plus 1 s, at Go;
     ///the longest Zapit trial plus 1 s before Go).
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
     [System.ComponentModel.DescriptionAttribute(@"A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the
-    ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial plus 1 s, at Go;
+    ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial and its ramp-down plus 1 s, at Go;
     the longest Zapit trial plus 1 s before Go).")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]

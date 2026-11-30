@@ -62,7 +62,7 @@ class CalibratedPulse(DiscriminatorTypeMixin, BaseSchema):
 
 class TaskPulse(DiscriminatorTypeMixin, BaseSchema):
     """A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the
-    ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial plus 1 s, at Go;
+    ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial and its ramp-down plus 1 s, at Go;
     the longest Zapit trial plus 1 s before Go)."""
 
 

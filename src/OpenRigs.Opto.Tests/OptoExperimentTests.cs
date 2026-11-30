@@ -190,11 +190,17 @@ namespace OpenRigs.Opto.Tests
         }
 
         [TestMethod]
-        public void MatlabWithoutHardwareTriggeringWritesNoTriggerPulse()
+        public void MatlabWithoutHardwareTriggeringWritesTheTasksWidth()
         {
-            var experiment = Create(new FakeOptoTask(), OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, false));
-            Assert.AreEqual(0, experiment.Problems.Count, string.Join("; ", experiment.Problems));
-            Assert.AreEqual(0, experiment.TriggerPulseWidthMs, "no line to hold");
+            // ZapitTrials raises the line (and its masking light) at every trigger without hardware triggering too, so the board
+            // must end it at the task's width, never the 61 s it holds before Go.
+            var task = new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 };
+            var soft = Create(task, OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, false));
+            Assert.AreEqual(0, soft.Problems.Count, string.Join("; ", soft.Problems));
+            Assert.AreEqual(15300, soft.TriggerPulseWidthMs);
+            Assert.AreEqual(Create(task, OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, true)).TriggerPulseWidthMs, soft.TriggerPulseWidthMs, "the same width hardware triggered or not");
+            var write = new ZapitTriggerPulseWidth().Process(Observable.Return(Tuple.Create((IOptoRules)new FakeOptoRules { OptoDevice = OptoDevice.ZapitMatlab, TriggerPulseWidthMs = soft.TriggerPulseWidthMs }, Harp.Behavior.DigitalOutputs.DO3))).SingleAsync().Wait();
+            Assert.AreEqual((ushort)15300, write.GetPayloadUInt16(), "written to PulseDO3 at Go");
         }
 
         [TestMethod]
