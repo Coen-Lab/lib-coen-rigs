@@ -771,7 +771,7 @@
       "type": "object"
     },
     "LabRig": {
-      "description": "A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, Zapit and the video encoder.",
+      "description": "A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, a microphone, Zapit and the video encoder.",
       "properties": {
         "rootPath": {
           "description": "The root path on which to log all data.",
@@ -852,6 +852,19 @@
           "default": null,
           "description": "Speaker array and audio output device.",
           "title": "SpeakerArray"
+        },
+        "microphone": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Microphone"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The microphone recorded from Go to stop (OpenRigs.Devices Microphone); a rig without one has none.",
+          "title": "Microphone"
         },
         "lickSpoutDefaultPosition": {
           "anyOf": [
@@ -1012,6 +1025,40 @@
         }
       },
       "title": "LiveView",
+      "type": "object"
+    },
+    "Microphone": {
+      "description": "A microphone recorded on one channel of 16-bit samples through OpenAL (Bonsai.Audio AudioCapture).",
+      "properties": {
+        "deviceName": {
+          "description": "The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
+          "examples": [
+            "Microphone (UltraMic 192K 16 bi"
+          ],
+          "title": "DeviceName",
+          "type": "string"
+        },
+        "sampleRate": {
+          "default": 192000,
+          "description": "Capture sampling rate, in Hz: the WAV's.",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "title": "SampleRate",
+          "type": "integer"
+        },
+        "bufferLengthMs": {
+          "default": 100,
+          "description": "The length of each buffer read from the device, in milliseconds: one row of the buffers' CSV each.",
+          "exclusiveMinimum": 0,
+          "title": "BufferLengthMs",
+          "type": "number"
+        }
+      },
+      "required": [
+        "deviceName"
+      ],
+      "title": "Microphone",
       "type": "object"
     },
     "MotorLine": {
