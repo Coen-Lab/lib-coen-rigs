@@ -30,7 +30,7 @@ Zapit's reply to each StartStimulus is checked by `ZapitTrial.CheckArmed` (throu
 
 ## In a workflow
 
-A task's `src\Extensions` implements `ITrialRules<Trial, TUpdate, TOutcome>` (its `Trial` an `ITrial`, and an `IOptoTrial` if its trials are laser trials; its outcome a `TrialOutcome<TrialRow>`, or a class derived from it that adds what else the outcome sets off, such as the spouts) and declares:
+A task's `src\TaskLogic` implements `ITrialRules<Trial, TUpdate, TOutcome>` (its `Trial` an `ITrial`, and an `IOptoTrial` if its trials are laser trials; its outcome a `TrialOutcome<TrialRow>`, or a class derived from it that adds what else the outcome sets off, such as the spouts) and declares:
 
 ```csharp
 [Combinator]

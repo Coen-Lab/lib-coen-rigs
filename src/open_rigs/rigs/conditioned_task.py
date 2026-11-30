@@ -401,6 +401,9 @@ EXTENSIONS_ROOT = Path("./src/TaskLogic/")
 
 def regenerate(logic: type, parameters: type, schema_file: Path, extensions_root: Path = EXTENSIONS_ROOT) -> None:
     """A conditioned task's regenerate-schemas: TaskSchema.Generated.cs, the task logic's JSON schema and its Bonsai.Sgen C#."""
+    old = extensions_root.parent / "Extensions"
+    if any(old.glob("*.cs")):
+        raise SystemExit(f"{old} still holds the task's C#: move it to {extensions_root} (git mv), then regenerate")
     schema_file.parent.mkdir(parents=True, exist_ok=True)
     (extensions_root / "TaskSchema.Generated.cs").write_text(task_schema_cs(parameters.EXPERIMENT_FIELDS, parameters.list_fields(), parameters.TRIAL_TYPES), encoding="utf-8")
     schema = pydantic.RootModel[logic].model_json_schema(by_alias=True, mode="serialization", union_format="primitive_type_array")

@@ -181,3 +181,10 @@ def test_the_validation_s_context_reaches_each_combination_and_between_trials():
     Timed.model_validate(task(set={"contrasts": [0.5, 1.0]}), context={"ramp": 0.4})
     assert set(seen[:-1]) == {0.4} and seen[-1] == ("between", {"ramp": 0.4})
     Params.model_validate(task(), context={})  # a hook with no context argument, validated with none
+
+
+def test_regenerate_refuses_a_task_still_in_src_extensions(tmp_path):
+    (tmp_path / "Extensions").mkdir()
+    (tmp_path / "Extensions" / "TrialLogic.cs").write_text("class Trial { }", encoding="utf-8")
+    with pytest.raises(SystemExit, match="move it to"):
+        ct.regenerate(object, object, tmp_path / "schema.json", tmp_path / "TaskLogic")

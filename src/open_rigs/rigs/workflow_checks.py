@@ -48,6 +48,7 @@ def tests(root: Path) -> dict[str, Callable[[], None]]:
 
     def test_the_extensions_readme_names_every_public_class():
         folder = root / "src" / "TaskLogic"
+        assert folder.is_dir(), "the task's C# belongs in src\\TaskLogic (src\\Extensions is compiled by Bonsai at every start)"
         readme = (folder / "README.md").read_text(encoding="utf-8-sig")
         code = "".join(f.read_text(encoding="utf-8-sig") for f in folder.glob("*.cs") if not f.name.endswith(".Generated.cs"))
         classes = set(re.findall(r"^public (?:static )?class (\w+)", code, re.M))

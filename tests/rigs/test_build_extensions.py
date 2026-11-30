@@ -51,8 +51,26 @@ def test_task_logic_is_built_into_bonsai_extensions(tmp_path):
     assert dll.is_file() and [p.name for p in dll.parent.iterdir()] == ["Extensions.dll"]
 
 
+def test_csharp_in_both_folders_fails(tmp_path):
+    workflow(tmp_path, "TaskLogic")
+    (tmp_path / "src" / "Extensions").mkdir()
+    (tmp_path / "src" / "Extensions" / "Old.cs").write_text("class Old { }", encoding="utf-8")
+    run = build(tmp_path)
+    assert run.returncode == 1 and "both src\\Extensions and src\\TaskLogic" in run.stdout
+
+
 @pytest.mark.skipif(not shutil.which("dotnet"), reason="needs the .NET SDK")
-def test_code_beyond_csharp_5_fails_the_build(tmp_path):
+def test_a_leftover_extensions_folder_without_csharp_still_builds(tmp_path):
+    dll = workflow(tmp_path, "TaskLogic")
+    (tmp_path / "src" / "Extensions" / "obj").mkdir(parents=True)
+    run = build(tmp_path)
+    assert run.returncode == 0 and dll.is_file(), run.stdout + run.stderr
+
+
+@pytest.mark.skipif(not shutil.which("dotnet"), reason="needs the .NET SDK")
+def test_code_beyond_csharp_5_fails_the_build_and_leaves_no_old_build(tmp_path):
     dll = workflow(tmp_path, "TaskLogic", 'public class TrialRow { public string Name => "x"; }')
+    dll.parent.mkdir(parents=True)
+    dll.write_text("an old build")
     run = build(tmp_path)
     assert run.returncode == 1 and "did not build" in run.stdout and not dll.exists()

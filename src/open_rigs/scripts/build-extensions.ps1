@@ -15,10 +15,16 @@ $project = Join-Path $Repo 'src\Extensions.csproj'
 $bonsaiDir = Join-Path $Repo '.bonsai'
 $installed = Join-Path $bonsaiDir 'Extensions\Extensions.dll'
 if (-not (Test-Path $project)) { "build-extensions: no src\Extensions.csproj, nothing to build"; exit 0 }
+function Test-CSharp([string]$folder) { @(Get-ChildItem (Join-Path $Repo $folder) -Filter *.cs -Recurse -File -ErrorAction SilentlyContinue).Count -gt 0 }
+$scripts = Test-CSharp 'src\Extensions'
+if ($scripts -and (Test-CSharp 'src\TaskLogic')) {
+    "build-extensions: both src\Extensions and src\TaskLogic hold C#; keep it in src\TaskLogic only"
+    exit 1
+}
+# Never an old build left behind: a session would run on the logic it holds, not the source's.
+if (-not $Out -and (Test-Path $installed)) { Remove-Item $installed -Force }
 # Still in src\Extensions: Bonsai compiles it at every start, and a build beside it would clash with the scripts.
-$scripts = Test-Path (Join-Path $Repo 'src\Extensions') -PathType Container
 if ($scripts -and -not $Out) {
-    if (Test-Path $installed) { Remove-Item $installed -Force }
     "build-extensions: Bonsai compiles src\Extensions at each start; move it to src\TaskLogic to build it once here"
     exit 0
 }
