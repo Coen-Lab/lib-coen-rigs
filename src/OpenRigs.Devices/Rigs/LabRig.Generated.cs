@@ -4382,8 +4382,6 @@ namespace OpenRigs.Devices.Rigs
     
         private double? _ceilingMw;
     
-        private double? _maxTrialSeconds;
-    
         private double? _micronsPerPixel;
     
         private double? _voltsPerPixel;
@@ -4420,7 +4418,6 @@ namespace OpenRigs.Devices.Rigs
             _laserMinMaxMw = other._laserMinMaxMw;
             _laserMinMaxControlVolts = other._laserMinMaxControlVolts;
             _ceilingMw = other._ceilingMw;
-            _maxTrialSeconds = other._maxTrialSeconds;
             _micronsPerPixel = other._micronsPerPixel;
             _voltsPerPixel = other._voltsPerPixel;
             _invertXScanner = other._invertXScanner;
@@ -4707,25 +4704,6 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// ZapitDaq's longest trial buffer in seconds, chosen per rig and required with the other Zapit-Bonsai fields: a task's laser above it is refused at Go.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("maxTrialSeconds")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="maxTrialSeconds")]
-        [System.ComponentModel.DescriptionAttribute("ZapitDaq\'s longest trial buffer in seconds, chosen per rig and required with the " +
-            "other Zapit-Bonsai fields: a task\'s laser above it is refused at Go.")]
-        public double? MaxTrialSeconds
-        {
-            get
-            {
-                return _maxTrialSeconds;
-            }
-            set
-            {
-                _maxTrialSeconds = value;
-            }
-        }
-    
-        /// <summary>
         /// The Zapit camera's scale at the sample, in microns a pixel.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("micronsPerPixel")]
@@ -4843,7 +4821,6 @@ namespace OpenRigs.Devices.Rigs
             stringBuilder.Append("LaserMinMaxMw = " + _laserMinMaxMw + ", ");
             stringBuilder.Append("LaserMinMaxControlVolts = " + _laserMinMaxControlVolts + ", ");
             stringBuilder.Append("CeilingMw = " + _ceilingMw + ", ");
-            stringBuilder.Append("MaxTrialSeconds = " + _maxTrialSeconds + ", ");
             stringBuilder.Append("MicronsPerPixel = " + _micronsPerPixel + ", ");
             stringBuilder.Append("VoltsPerPixel = " + _voltsPerPixel + ", ");
             stringBuilder.Append("InvertXScanner = " + _invertXScanner + ", ");

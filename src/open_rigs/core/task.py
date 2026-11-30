@@ -5,7 +5,6 @@ from pydantic import ConfigDict, Field, WithJsonSchema, model_validator
 
 from swc.aeon.schema import BaseSchema
 
-from open_rigs.components.zapit import ZAPIT_ARM_SECONDS, ZAPIT_REPLY_MARGIN_SECONDS
 from open_rigs.core.base import Double
 
 # The most one reward may ask for, in ul (OpenRigs.Core LoadRewardLine.DefaultMaxRewardUl, a RewardValve piece's MaxRewardUl).
@@ -23,7 +22,7 @@ class Task(BaseSchema):
 
 
 # The lab's task blocks, one model each so every task names and checks them alike. A task's own
-# model takes LickQuietWait, WheelQuietWait, Iti, ResponseWindow, AutoReward or Optogenetics by inheritance,
+# model takes LickQuietWait, WheelQuietWait, Iti, ResponseWindow or AutoReward by inheritance (optogenetics is open_rigs.rigs.opto's),
 # which keeps its keys where they are in the task file, and Penalty and Reward as its penalty and reward fields. A setting sits on the training
 # stage rows only if some stage of the task changes it; otherwise it is a task-level setting, under the same name.
 
@@ -205,192 +204,6 @@ class AutoReward(TaskBlock):
     auto_reward_probability: float = Field(
         ge=0, le=1, description="Probability that a trial is an auto-reward trial, rewarded without a correct response (how is the task's); 0: never, 1: every trial"
     )
-
-
-class Optogenetics(TaskBlock):
-    """Zapit optogenetic stimulation: what every task's optogenetics block holds. A task adds its own laser timing.
-
-    Every trial of an optogenetics experiment sends Zapit a condition from the conditions file loaded in Zapit, laser-on
-    trials with the laser on and the others with it off, so galvo noise and masking light are the same on every trial.
-    Zapit's host, port and triggering are rig.yml's zapit block. laserOnProbability, laserToStimulusSeconds and
-    trialsBeforeLaser have no lab default: each task file gives them.
-    """
-
-    # The same rules as _power_when_on's, in the JSON schema: the launching app checks the task file against the
-    # schema, not this model, so a ticked Zapit with no conditions file was sent at Go and the workflow
-    # stopped at trial 1. additionalProperties is spelt out because the launching app closes
-    # every object that lists properties.
-    model_config = ConfigDict(
-        json_schema_extra={
-            "if": {"properties": {"enabled": {"const": True}}, "required": ["enabled"], "additionalProperties": True},
-            "then": {
-                "properties": {"zapitConditionsPath": {"minLength": 1}, "laserPowerMw": {"type": "number"}},
-                "required": ["laserPowerMw"],
-                "additionalProperties": True,
-            },
-        }
-    )
-
-    enabled: bool = Field(
-        default=False,
-        description="Whether this is an optogenetics experiment, Zapit running it: every trial sends it a condition from the conditions file (laser off at 0 mW on laser-off trials: the galvos move and the masking light shows), and the launching app checks Zapit is answering before Go",
-    )
-    zapit_conditions_path: str = Field(
-        default="",
-        description="Path to the Zapit conditions file loaded in Zapit. Its top-level stimLocations01, stimLocations02, ... entries are the conditions, numbered 1 to N with no gaps. The launching app keeps a copy beside the task file at Go",
-    )
-    laser_power_mw: float | None = Field(
-        default=None,
-        gt=0,
-        description="Laser power on laser-on trials, in mW, the same for every condition: sent to Zapit with each StartStimulus (overriding the conditions file's power; Zapit's laser calibration turns it into volts) and logged as laserPowerMw (0 on laser-off trials). Required with optogenetics on",
-    )
-    laser_on_probability: float = Field(
-        ge=0,
-        le=1,
-        description="Probability that a trial after trialsBeforeLaser is a laser-on trial, shared equally by every condition in the conditions file; all other trials are laser-off trials, sent a condition with the laser off",
-    )
-    laser_to_stimulus_seconds: float = Field(
-        description="Signed, in seconds: the trigger (the ZapitTrigger line) comes this long before the stimulus; 0 with it; negative after it. The trial's start is the end of the interval less the lead, max(this, 0), once the quiet waits hold, and the stimulus comes the lead after the trial's start in every experiment, optogenetics on or off, so timing never reveals Zapit; the trigger only with optogenetics. Zapit is armed during the interval and adds no time. Refused above itiMinSeconds - 0.2 s (Zapit's reply margin); each task adds its own limits",
-    )
-    trials_before_laser: int = Field(
-        ge=0, description="Trials at the experiment's start with no laser-on trial among them (each still sends Zapit a condition, at 0 mW); laserOnProbability applies from the next trial"
-    )
-
-    @model_validator(mode="after")
-    def _power_when_on(self):
-        if self.enabled and not self.zapit_conditions_path:
-            raise ValueError("optogenetics is enabled but zapit_conditions_path is empty")
-        if self.enabled and self.laser_power_mw is None:
-            raise ValueError("optogenetics is enabled but laser_power_mw is not set")
-        return self
-
-    def check_lead_fits(self, iti_min_seconds: float) -> None:
-        """Refuses a lead that, with Zapit's reply margin, does not fit in the shortest interval (OpenRigs.Devices
-        ZapitTrial.LeadProblem, the same rule). Each task's model calls it with its trial_structure.iti_min_seconds."""
-        lead = self.laser_to_stimulus_seconds
-        if lead + ZAPIT_REPLY_MARGIN_SECONDS > iti_min_seconds + 1e-9:
-            raise ValueError(
-                f"optogenetics.laser_to_stimulus_seconds ({lead} s) plus Zapit's {ZAPIT_REPLY_MARGIN_SECONDS} s reply margin must be at most "
-                f"trial_structure.iti_min_seconds ({iti_min_seconds} s), the shortest interval"
-            )
-
-    def check_zapit_free_in_time(
-        self, iti_min_seconds: float, *, laser_duration_seconds: float, ramp_down_seconds: float = 0.0, response_delay_seconds: float = 0.0
-    ) -> None:
-        """Refuses a laser duration (LaserTiming.ForDuration, or the cap of LaserTiming.UntilStimulusOff; each trial's own: call it on every combination) that leaves Zapit
-        busy at the next trial's trigger, less its reply margin (OpenRigs.Trials TrialLoop stops there naming the last laser: the
-        same rule). Off unless enabled. response_delay_seconds is the soonest an outcome follows the stimulus; the next trigger
-        comes at the soonest iti_min_seconds - laser_to_stimulus_seconds after an outcome. A laser until the outcome holds the
-        line for the conditions file's MaxRampDownSeconds (ZapitConditions.Check), read at connect, so the workflow checks it."""
-        if not self.enabled:
-            return
-        margin = ZAPIT_REPLY_MARGIN_SECONDS
-        longest = response_delay_seconds + iti_min_seconds - ramp_down_seconds - margin
-        if laser_duration_seconds > longest + 1e-9:
-            raise ValueError(
-                f"optogenetics.laser_duration_seconds ({laser_duration_seconds} s) must be at most {longest:g} s (response_delay_seconds + "
-                f"trial_structure.iti_min_seconds - the {ramp_down_seconds} s ramp-down - Zapit's {margin} s reply margin): the next trial's "
-                "StartStimulus goes once the laser and its ramp-down are done"
-            )
-
-    def check_ramp_down_fits(self, iti_min_seconds: float, ramp_down_seconds: float) -> None:
-        """Refuses a ramp-down that leaves Zapit busy at the next trigger when the laser runs until the outcome
-        (LaserTiming.UntilOutcome): the trigger line is held the ramp-down past the outcome, and the next trigger comes at the
-        soonest iti_min_seconds - laser_to_stimulus_seconds after it, less the reply margin. Off unless enabled.
-        ramp_down_seconds is the conditions file's largest (ramp_down_from a validation's context; 0 without it)."""
-        if not self.enabled:
-            return
-        margin = ZAPIT_REPLY_MARGIN_SECONDS
-        hold_max = iti_min_seconds - self.laser_to_stimulus_seconds - margin
-        if ramp_down_seconds > hold_max + 1e-9:
-            raise ValueError(
-                f"the Zapit conditions file's largest ramp-down ({ramp_down_seconds:g} s) must be at most {hold_max:g} s "
-                f"(trial_structure.iti_min_seconds - optogenetics.laser_to_stimulus_seconds - Zapit's {margin} s reply margin): "
-                "the trigger line is held that long past the outcome and the next trial is armed once it falls"
-            )
-
-
-def zapit_trial_seconds(combinations, ramp_down_seconds: float) -> tuple[float, str]:
-    """The task's Zapit trial buffer in seconds, which must fit ZapitDaq's MaxTrialSeconds (rig.yml's zapit.maxTrialSeconds,
-    the rig's chosen limit this does not write to), for an experiment on Zapit-Bonsai that may draw any of `combinations`, and why the
-    experiment cannot run ("" when it can). The rig app that launches the experiment, not this library, calls it at Go. Each
-    combination is a whole taskParameters, by alias as JSON (a trainingStages row or a trial condition over the task's own): every task runs the same trial loop and the
-    standard task blocks, so the buffer comes from trialStructure.itiMinSeconds, stimulusToResponseWindowSeconds,
-    responseWindowSeconds and responseWindowAlwaysFull, and optogenetics.laserToStimulusSeconds alone:
-
-    - a trial's end (OpenRigs.Trials TrialEndSeconds): stimulusToResponseWindowSeconds + responseWindowSeconds (0 without),
-      the window counted unless trialStructure.responseWindowAlwaysFull is explicitly false (the next interval then starts
-      at the choice, so a window of 0). An absent flag counts as true: a task that fixes the field to true (decision-
-      making) leaves it out of its task files, and counting that as false would refuse its standard laser. A task
-      without the ResponseWindowAlwaysFull block, whose choice does end the trial, is then given the longer buffer;
-      a laser that overruns it stops the experiment at the next Arm (ZapitDaq refuses to arm while a trial plays), never
-      fires late;
-    - the shortest laser trigger to the next trigger: the shortest lead plus trial end, plus the shortest interval less
-      the lead, each over the combinations (any may follow any);
-    - less OpenRigs.Trials OptoLimits.OverheadSeconds: BusyAfterEndSeconds, the conditions file's largest ramp-down
-      (`ramp_down_seconds`), plus ArmLeadSeconds, Zapit's ZAPIT_ARM_SECONDS arm time.
-
-    The same rule as a task model's _between_trials laserDurationSeconds limit. Why not:
-    OptoLimits.LeadProblem's words (a combination's lead plus the arm time must fit its own interval), a combination
-    lacking a timing field, or no buffer left (0)."""
-    leads, ends, itis = [], [], []
-    for combination in combinations:
-        structure = (combination or {}).get("trialStructure") or {}
-        opto = (combination or {}).get("optogenetics") or {}
-        values = {"trialStructure.itiMinSeconds": structure.get("itiMinSeconds"),
-                  "trialStructure.stimulusToResponseWindowSeconds": structure.get("stimulusToResponseWindowSeconds"),
-                  "optogenetics.laserToStimulusSeconds": opto.get("laserToStimulusSeconds")}
-        numbers: dict[str, float] = {}
-        for name, value in values.items():
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-                return 0.0, f"{name}: it is {value!r}, not a number, so the task's Zapit trial buffer cannot be worked out"
-            numbers[name] = float(value)
-        window = structure.get("responseWindowSeconds") or 0.0
-        if isinstance(window, bool) or not isinstance(window, (int, float)) or not math.isfinite(window):
-            return 0.0, f"trialStructure.responseWindowSeconds: it is {window!r}, not a number, so the task's Zapit trial buffer cannot be worked out"
-        if structure.get("responseWindowAlwaysFull") is False:  # absent counts as true (see the docstring)
-            window = 0.0
-        lead, iti = numbers["optogenetics.laserToStimulusSeconds"], numbers["trialStructure.itiMinSeconds"]
-        if lead + ZAPIT_ARM_SECONDS > iti + 1e-9:  # OptoLimits.LeadProblem
-            label = (combination or {}).get("label")
-            where = f" in Stage {label}" if label else " in the Task's Own Parameters"
-            return 0.0, (f"trialStructure.itiMinSeconds: the shortest interval{where} is {iti:g} s, but optogenetics.laserToStimulusSeconds "
-                         f"({lead:g} s) plus Zapit's {ZAPIT_ARM_SECONDS:g} s arm time must fit within it: lengthen the interval "
-                         "or shorten the lead")
-        leads.append(lead)
-        ends.append(numbers["trialStructure.stimulusToResponseWindowSeconds"] + float(window))
-        itis.append(iti)
-    if not leads:
-        return 0.0, "the task has no trial combination, so the task's Zapit trial buffer cannot be worked out"
-    gap = min(lead + end for lead, end in zip(leads, ends)) + min(iti - lead for lead, iti in zip(leads, itis))
-    ramp = float(ramp_down_seconds)
-    if not math.isfinite(ramp) or ramp < 0:
-        return 0.0, f"the Zapit conditions file's largest ramp-down is {ramp:g} s, so the task's Zapit trial buffer cannot be worked out"
-    overhead = ramp + ZAPIT_ARM_SECONDS  # OptoLimits.OverheadSeconds
-    seconds = max(gap - overhead, 0.0)
-    if seconds <= 1e-9:
-        return 0.0, (f"trialStructure.itiMinSeconds: the shortest laser trigger to the next ({gap:g} s) leaves no Zapit trial buffer "
-                     f"after the Zapit conditions file's {ramp:g} s ramp-down and Zapit's {ZAPIT_ARM_SECONDS:g} s arm time: "
-                     "lengthen it or shorten the conditions file's ramp-down")
-    return seconds, ""
-
-
-def zapit_open_ended_laser(combinations) -> str:
-    """Why Zapit cannot run an experiment that may draw any of `combinations` (as zapit_trial_seconds takes them), "" when it
-    can: a combination whose laser runs until stopped, with no laserDurationSeconds and no laserCapSeconds above 0 (null,
-    absent or 0 mean none: OpenRigs.Trials TrialRules, "0 with no cap (until stopped, at most maxTrialSeconds)"), which
-    Zapit does not allow. A combination with optogenetics off is not asked. Names the field and the stage row
-    (its `label`; the task's own without one)."""
-    for combination in combinations:
-        opto = (combination or {}).get("optogenetics") or {}
-        if opto.get("enabled") is False:
-            continue
-        values = (opto.get("laserDurationSeconds"), opto.get("laserCapSeconds"))
-        if not any(isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0 for v in values):
-            label = (combination or {}).get("label")
-            where = f" in Stage {label}" if label else " in the Task's Own Parameters"
-            return f"optogenetics.laserDurationSeconds: Zapit needs a laser duration (or a laserCapSeconds), and none is set{where}"
-    return ""
 
 
 # The lab's sound levels, in dBFS RMS: the RMS of a sound over its samples outside silent stretches (a silent stretch a

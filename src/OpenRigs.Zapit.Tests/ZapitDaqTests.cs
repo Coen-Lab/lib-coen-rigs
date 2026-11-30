@@ -69,13 +69,13 @@ namespace OpenRigs.Zapit.Tests
             public const double DefaultCeiling = double.NaN;
 
             // wrap: a device over the twin, to inject a failure.
-            public Harness(double sampleRate = 100000, double maxTrialSeconds = 1.0, double ceilingMw = double.PositiveInfinity, double laserMaxVolts = 5, double? laserCeilingVolts = null, long onboardSamples = 0, Func<SimulatedZapitDevice, IZapitDevice> wrap = null, double laserOffVolts = 0)
+            public Harness(double sampleRate = 100000, double ceilingMw = double.PositiveInfinity, double laserMaxVolts = 5, double? laserCeilingVolts = null, long onboardSamples = 0, Func<SimulatedZapitDevice, IZapitDevice> wrap = null, double laserOffVolts = 0)
             {
                 Device.Clock = () => Volatile.Read(ref now);
                 Device.OnboardSamples = onboardSamples;
                 var node = Node = new ZapitDaq
                 {
-                    SampleRate = sampleRate, MaxTrialSeconds = maxTrialSeconds,
+                    SampleRate = sampleRate,
                     TriggerTerminal = Trigger, CeilingMw = ceilingMw, LaserMaxVolts = laserMaxVolts, LaserOffVolts = laserOffVolts, DeviceFactory = () => wrap == null ? Device : wrap(Device),
                 };
                 if (laserCeilingVolts == null) node.LaserCeilingVolts = laserMaxVolts;
@@ -237,7 +237,7 @@ namespace OpenRigs.Zapit.Tests
             h.Send(Load(Unpack()));
             var bank = h.Next(ZapitDaqEventKind.BankLoaded).Bank;
             var variant = bank.Variant(1, true, 40.0);
-            h.Send(Arm(4, 1, true, 40.0, 0));   // until the outcome: finite at the 1 s cap, streamed
+            h.Send(ArmUntilStopped(4, 1, true, 40.0, 0.75));   // until stopped: 0.75 s and the ramp, 1 s, streamed
             var armed = h.Next(ZapitDaqEventKind.Armed);
             Assert.AreEqual(100000, armed.Samples);
             Assert.IsTrue(armed.Streamed);
@@ -287,7 +287,7 @@ namespace OpenRigs.Zapit.Tests
         {
             var path = Unpack();
             for (long at = 20000; at < 22500; at += 250)
-                using (var h = new Harness(onboardSamples: 4095, maxTrialSeconds: 3))
+                using (var h = new Harness(onboardSamples: 4095))
                 {
                     h.Send(Load(path));
                     h.Next(ZapitDaqEventKind.BankLoaded);
@@ -356,7 +356,7 @@ namespace OpenRigs.Zapit.Tests
             int trial = 0;
             ZapitDaqEvent Underflow()
             {
-                h.Send(Arm(++trial, 1, true, 40.0, 0));
+                h.Send(ArmUntilStopped(++trial, 1, true, 40.0, 0.75));
                 h.Next(ZapitDaqEventKind.Armed);
                 h.Device.Trigger();
                 h.Now = at + 0.05;
@@ -443,7 +443,7 @@ namespace OpenRigs.Zapit.Tests
             using var h = new Harness(onboardSamples: 4095, wrap: twin => device = new WriteFails(twin));
             h.Send(Load(Unpack()));
             h.Next(ZapitDaqEventKind.BankLoaded);
-            h.Send(Arm(1, 1, true, 40.0, 0));
+            h.Send(ArmUntilStopped(1, 1, true, 40.0, 0.75));
             h.Next(ZapitDaqEventKind.Armed);
             h.Device.Trigger();
             h.Now = 0.05;
@@ -502,7 +502,7 @@ namespace OpenRigs.Zapit.Tests
                     {
                         h.Send(Load(path));
                         h.Next(ZapitDaqEventKind.BankLoaded);
-                        h.Send(Arm(1, condition, true, 40.0, 0));
+                        h.Send(ArmUntilStopped(1, condition, true, 40.0, 0.75));
                         h.Next(ZapitDaqEventKind.Armed);
                         h.Device.Trigger();
                         h.Now = at;
@@ -541,7 +541,7 @@ namespace OpenRigs.Zapit.Tests
                 h.Next(ZapitDaqEventKind.BankLoaded);
                 h.Send(Arm(1, 1, true, 8.0, 0.05));
                 Assert.IsFalse(h.Next(ZapitDaqEventKind.Armed).Streamed);
-                var message = h.ErrorMessage(Arm(2, 1, true, 8.0, 0));
+                var message = h.ErrorMessage(ArmUntilStopped(2, 1, true, 8.0, 0.75));
                 StringAssert.Contains(message, "The Zapit bank's condition 3 at 2 mW has no laser sample at 0 V in its scan cycle, so a streamed trial's DAQ could hold the laser on");
                 Assert.IsFalse(h.Device.HasClockedTask);
                 AssertZeros(h.Device.Outputs);
@@ -555,7 +555,7 @@ namespace OpenRigs.Zapit.Tests
             using var h = new Harness(onboardSamples: 4095);
             h.Send(Load(Unpack()));
             h.Next(ZapitDaqEventKind.BankLoaded);
-            h.Send(Arm(1, 1, true, 40.0, 0));
+            h.Send(ArmUntilStopped(1, 1, true, 40.0, 0.75));
             h.Next(ZapitDaqEventKind.Armed);
             h.Device.Trigger();
             h.Now = 0.2;
@@ -585,7 +585,7 @@ namespace OpenRigs.Zapit.Tests
             h.Device.UnderflowCountShortSamples = 100;
             h.Send(Load(Unpack()));
             h.Next(ZapitDaqEventKind.BankLoaded);
-            h.Send(Arm(1, 1, true, 40.0, 0));
+            h.Send(ArmUntilStopped(1, 1, true, 40.0, 0.75));
             h.Next(ZapitDaqEventKind.Armed);
             h.Device.Trigger();
             h.Now = 0.2;
@@ -607,7 +607,7 @@ namespace OpenRigs.Zapit.Tests
             h.Send(Load(Unpack()));
             h.Next(ZapitDaqEventKind.BankLoaded);
             h.Node.LaserCeilingVolts = 0.01;
-            StringAssert.Contains(h.ErrorMessage(Arm(1, 1, true, 40.0, 0)), "Trial 1's bank samples drive the laser to");
+            StringAssert.Contains(h.ErrorMessage(ArmUntilStopped(1, 1, true, 40.0, 0.75)), "Trial 1's bank samples drive the laser to");
             Assert.IsFalse(h.Device.HasClockedTask);
             Assert.AreEqual(0, h.Device.SamplesWritten);
             AssertZeros(h.Device.Outputs);
@@ -619,7 +619,7 @@ namespace OpenRigs.Zapit.Tests
             using var h = new Harness();
             h.Send(Load(Unpack()));
             h.Next(ZapitDaqEventKind.BankLoaded);
-            h.Send(Arm(1, 3, true, 2.0, 0));
+            h.Send(ArmUntilStopped(1, 3, true, 2.0, 0.75));
             h.Next(ZapitDaqEventKind.Armed);
             h.Send(EarlyStop(1));
             Assert.AreEqual(0, h.Next(ZapitDaqEventKind.Stopped).SamplesGenerated);
@@ -633,7 +633,7 @@ namespace OpenRigs.Zapit.Tests
             var h = new Harness();
             h.Send(Load(Unpack()));
             h.Next(ZapitDaqEventKind.BankLoaded);
-            h.Send(Arm(1, 1, true, 40.0, 0));
+            h.Send(ArmUntilStopped(1, 1, true, 40.0, 0.75));
             h.Next(ZapitDaqEventKind.Armed);
             h.Device.Trigger();
             h.Now = 0.01;
@@ -651,7 +651,7 @@ namespace OpenRigs.Zapit.Tests
         [TestMethod]
         public void AZeroWhoseEventWaitsOnASubscriberDoesNotBlockAnotherThreadsPoint()
         {
-            var node = new ZapitDaq { SampleRate = 100000, MaxTrialSeconds = 1, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, Simulated = true };
+            var node = new ZapitDaq { SampleRate = 100000, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, Simulated = true };
             var commands = new Subject<ZapitDaqCommand>();
             var setupLock = new object();
             var zeroedWaits = new ManualResetEventSlim();
@@ -691,7 +691,7 @@ namespace OpenRigs.Zapit.Tests
         [TestMethod]
         public void DisposeDoesNotWaitForeverOnAMonitorHeldBySubscriber()
         {
-            var node = new ZapitDaq { SampleRate = 100000, MaxTrialSeconds = 1, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, Simulated = true };
+            var node = new ZapitDaq { SampleRate = 100000, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, Simulated = true };
             var commands = new Subject<ZapitDaqCommand>();
             var setupLock = new object();
             var monitorWaits = new ManualResetEventSlim();
@@ -737,7 +737,7 @@ namespace OpenRigs.Zapit.Tests
         public void ASubscriberThrowingFromOnErrorOnTheMonitorDoesNotEndTheProcess()
         {
             var device = new PollFails();
-            var node = new ZapitDaq { SampleRate = 100000, MaxTrialSeconds = 1, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
+            var node = new ZapitDaq { SampleRate = 100000, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
             var commands = new Subject<ZapitDaqCommand>();
             var thrown = new ManualResetEventSlim();
             var log = new StringWriter();
@@ -785,12 +785,12 @@ namespace OpenRigs.Zapit.Tests
         public void UnsubscribingZeroesEveryLineEvenWhenStoppingFails()
         {
             var device = new StopFails();
-            var node = new ZapitDaq { SampleRate = 100000, MaxTrialSeconds = 1, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
+            var node = new ZapitDaq { SampleRate = 100000, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
             var commands = new Subject<ZapitDaqCommand>();
             var events = new BlockingCollection<ZapitDaqEvent>();
             var subscription = node.Process(commands).Subscribe(events.Add, e => { });
             commands.OnNext(Load(Unpack()));
-            commands.OnNext(Arm(1, 1, true, 40.0, 0));
+            commands.OnNext(ArmUntilStopped(1, 1, true, 40.0, 0.75));
             Assert.IsTrue(device.Twin.HasClockedTask);
             var writes = device.Twin.OnDemandWrites.Count;
             try { subscription.Dispose(); } catch (InvalidOperationException) { }
@@ -1129,34 +1129,30 @@ namespace OpenRigs.Zapit.Tests
         }
 
         [TestMethod]
-        public void EveryTrialIsFiniteAtTheCap()
+        public void ATrialNeedsAFiniteLengthWithinTheLongestTrial()
         {
             var bank = ZapitBank.Load(Unpack());
-            foreach (var condition in bank.Conditions)
-                foreach (var variant in condition.Variants)
-                {
-                    var cycles = bank.Cycles(condition.Condition, variant, 0, 1.0);
-                    Assert.IsTrue(bank.TrialRows(condition.Condition, variant, cycles) <= 100000);
-                    Assert.IsTrue(bank.TrialRows(condition.Condition, variant, cycles + 1) > 100000);
-                }
-            Assert.AreEqual(30, bank.Cycles(1, bank.Variant(1, true, 2.0), 0, 1.0));   // 30 x 2500 + 25000 = the cap
-            using var h = new Harness();
-            h.Send(Load(Unpack()));
-            h.Next(ZapitDaqEventKind.BankLoaded);
-            StringAssert.Contains(h.ErrorMessage(Arm(1, 1, true, 2.0, 1.0)), "longer than maxTrialSeconds (1 s)");
-            // Trials whose rows pass int are refused, not wrapped round to a short or negative trial.
-            foreach (var seconds in new[] { 30000, 42949.6, 1e12 })
-                StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => bank.Cycles(1, bank.Variant(1, true, 2.0), seconds, 6)).Message, "longer than maxTrialSeconds (6 s)");
-            Assert.AreEqual(30, bank.Cycles(1, bank.Variant(1, true, 2.0), 0, 1.0));
+            var variant = bank.Variant(1, true, 2.0);
+            Assert.AreEqual(30, bank.Cycles(1, variant, 0.75));   // 30 x 2500 rows, then the ramp tail
+            foreach (var seconds in new[] { 0, -1, double.NaN, double.PositiveInfinity })
+                StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => bank.Cycles(1, variant, seconds)).Message, "needs a finite length above 0 s");
+            // The longest trial is a memory bound: one whose rows pass it (or int) is refused, never wrapped round to a short trial.
+            Assert.IsTrue(bank.TrialRows(1, variant, bank.Cycles(1, variant, 59)) <= ZapitBank.LongestTrialSeconds * bank.SampleRate);
+            foreach (var seconds in new[] { 60.0, 30000, 42949.6, 1e12 })
+                StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => bank.Cycles(1, variant, seconds)).Message, "longer than ZapitBank.LongestTrialSeconds (60 s)");
         }
 
         [TestMethod]
-        public void ATrialWhoseRowsPassIntIsRefusedBeforeArm()
+        public void ATrialWithNoLengthOrPastTheLongestIsRefusedAtArm()
         {
-            using var h = new Harness(maxTrialSeconds: 6);
+            using var h = new Harness();
             h.Send(Load(Unpack()));
             h.Next(ZapitDaqEventKind.BankLoaded);
-            StringAssert.Contains(h.ErrorMessage(Arm(1, 1, true, 2.0, 42949.6)), "longer than maxTrialSeconds (6 s)");
+            StringAssert.Contains(h.ErrorMessage(Arm(1, 1, true, 2.0, 0)), "needs a finite length above 0 s");
+            using var h2 = new Harness();
+            h2.Send(Load(Unpack()));
+            h2.Next(ZapitDaqEventKind.BankLoaded);
+            StringAssert.Contains(h2.ErrorMessage(Arm(1, 1, true, 2.0, 42949.6)), "longer than ZapitBank.LongestTrialSeconds (60 s)");
         }
 
         [TestMethod]
@@ -1296,7 +1292,7 @@ namespace OpenRigs.Zapit.Tests
             var device = new SimulatedZapitDevice { AutoTrigger = false };
             Exception error = null;
             var commands = new Subject<ZapitDaqCommand>();
-            using (new ZapitDaq { SampleRate = 100000, MaxTrialSeconds = 1, DeviceFactory = () => device }.Process(commands).Subscribe(_ => { }, e => error = e))
+            using (new ZapitDaq { SampleRate = 100000, DeviceFactory = () => device }.Process(commands).Subscribe(_ => { }, e => error = e))
                 commands.OnNext(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LaserVolts = 0.3 });
             StringAssert.Contains(error?.Message, "ceilingMw is 0");
         }
@@ -1429,7 +1425,7 @@ namespace OpenRigs.Zapit.Tests
             {
                 var device = new SimulatedZapitDevice();
                 var commands = new Subject<ZapitDaqCommand>();
-                var node = new ZapitDaq { SampleRate = 100000, MaxTrialSeconds = 1, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
+                var node = new ZapitDaq { SampleRate = 100000, CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
                 System.Reactive.Linq.Observable.Take(node.Process(commands), 1).Subscribe(_ => { }, _ => { });
                 var send = System.Threading.Tasks.Task.Run(() => commands.OnNext(Load(path)));
                 Assert.IsTrue(send.Wait(3000), $"Run {i}: LoadBank never returned.");
@@ -1449,11 +1445,11 @@ namespace OpenRigs.Zapit.Tests
         [DataRow(4254L, false, "plus a 2000-sample margin (6254 samples)", "at least 0.10001 s")]
         public void AnOnboardBufferTooBigForTheLeadIsRefusedAtTheFirstStreamedArm(long onboard, bool untilStopped, string minimum, string raise)
         {
-            using (var h = new Harness(onboardSamples: onboard, maxTrialSeconds: 3))
+            using (var h = new Harness(onboardSamples: onboard))
             {
                 h.Send(Load(Unpack()));
                 h.Next(ZapitDaqEventKind.BankLoaded);
-                var message = h.ErrorMessage(untilStopped ? ArmUntilStopped(1, 1, true, 8.0, 2.0) : Arm(1, 1, true, 8.0, 0));
+                var message = h.ErrorMessage(untilStopped ? ArmUntilStopped(1, 1, true, 8.0, 2.0) : ArmUntilStopped(1, 1, true, 8.0, 0.75));
                 StringAssert.Contains(message, "A streamed Zapit trial keeps 6253 samples written ahead of the DAQ: the early-stop lead (10000 samples, lib-open-rigs' ZapitDaq.EarlyStopLeadSeconds, 0.1 s at 100000 samples/s)");
                 StringAssert.Contains(message, "less its longest write (1247 samples, to a laser sample at 0 V) and the bank's longest scan cycle (2500 samples)");
                 StringAssert.Contains(message, $"under the DAQ's onboard buffer ({onboard} samples per channel) {minimum}");
@@ -1470,7 +1466,7 @@ namespace OpenRigs.Zapit.Tests
         [TestMethod]
         public void ATimedTrialNeedsNoLead()
         {
-            using var h = new Harness(onboardSamples: 8191, maxTrialSeconds: 3);
+            using var h = new Harness(onboardSamples: 8191);
             h.Send(Load(Unpack()));
             h.Next(ZapitDaqEventKind.BankLoaded);
             h.Send(Arm(1, 1, true, 8.0, 0.05));
@@ -1486,13 +1482,13 @@ namespace OpenRigs.Zapit.Tests
         [DataRow(4253L)]
         public void TheLabsUsb6453PassesTheLead(long onboard)
         {
-            using (var h = new Harness(onboardSamples: onboard, maxTrialSeconds: 3))
+            using (var h = new Harness(onboardSamples: onboard))
             {
                 h.Send(Load(Unpack()));
                 h.Next(ZapitDaqEventKind.BankLoaded);
                 h.Send(Arm(1, 1, true, 8.0, 0.05));
                 Assert.IsFalse(h.Next(ZapitDaqEventKind.Armed).Streamed);
-                h.Send(Arm(2, 1, true, 8.0, 0));
+                h.Send(ArmUntilStopped(2, 1, true, 8.0, 0.75));
                 h.Next(ZapitDaqEventKind.Stopped);
                 Assert.IsTrue(h.Next(ZapitDaqEventKind.Armed).Streamed);
                 h.Send(ArmUntilStopped(3, 2, false, 0, 1.0));
@@ -1509,7 +1505,7 @@ namespace OpenRigs.Zapit.Tests
             using var h = new Harness(onboardSamples: 4095);
             h.Send(Load(Unpack()));
             h.Next(ZapitDaqEventKind.BankLoaded);
-            h.Send(Arm(1, 3, false, 0, 0));
+            h.Send(ArmUntilStopped(1, 3, false, 0, 0.75));
             h.Next(ZapitDaqEventKind.Armed);
             Thread.Sleep(50);
             Assert.AreEqual(6253, h.Device.SamplesWritten, "laser off: every sample at 0 V");
@@ -1632,9 +1628,9 @@ namespace OpenRigs.Zapit.Tests
             public Exception Error;
             readonly IDisposable subscription;
 
-            public PlayHarness(double ceilingMw = 30, double maxTrialSeconds = 1)
+            public PlayHarness(double ceilingMw = 30)
             {
-                subscription = new ZapitPlay { CeilingMw = ceilingMw, MaxTrialSeconds = maxTrialSeconds }.Process(Requests, Events).Subscribe(Steps.Add, e => Error = e);
+                subscription = new ZapitPlay { CeilingMw = ceilingMw }.Process(Requests, Events).Subscribe(Steps.Add, e => Error = e);
             }
 
             public ZapitSetupStep Ask(string request)
@@ -1695,8 +1691,8 @@ namespace OpenRigs.Zapit.Tests
             StringAssert.Contains(p.Ask("1,3,0.05").Detail, "waveforms have no condition 1 with the laser on at 3 mW");
             StringAssert.Contains(p.Ask("1,8,0.05").Detail, "a play's power must be above 0 mW and at most ceilingMw (5 mW), not 8 mW");
             StringAssert.Contains(p.Ask("1,2,0").Detail, "more than 0 s");
-            StringAssert.Contains(p.Ask("1,2,5").Detail, "longer than maxTrialSeconds (1 s)");
-            StringAssert.StartsWith(p.Ask("1,2,5").Detail, "a Zapit trial of 5 s");
+            StringAssert.Contains(p.Ask("1,2,61").Detail, "longer than ZapitBank.LongestTrialSeconds (60 s)");
+            StringAssert.StartsWith(p.Ask("1,2,61").Detail, "a Zapit trial of 61 s");
             Assert.IsTrue(p.Steps.All(s => s.Stage == "Refused" && s.Command == null));
             Assert.IsNull(p.Error);
             using var off = new PlayHarness(ceilingMw: 0);

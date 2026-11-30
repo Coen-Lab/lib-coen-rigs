@@ -2,7 +2,7 @@
 
 The files listed below name the lab on purpose, each with the number of its lines that do: the fork's own notice,
 each package's lab version (0.1.1-coen-lab.N) and the build rule that keeps it, and the version 3 manifest fixtures,
-real records that readers still test on, and the laser-limit vectors, kept the same bytes as the rig app's copy. A listed
+real records that readers still test on. A listed
 file may not gain a line. Every other tracked text file names the lab on none.
 """
 
@@ -51,9 +51,9 @@ NAMES_THE_LAB = {
     "src/OpenRigs.Manifest/OpenRigs.Manifest.csproj": 1,
     "src/OpenRigs.Opto.ZapitBonsai/OpenRigs.Opto.ZapitBonsai.csproj": 1,
     "src/OpenRigs.Opto.ZapitMatlab/OpenRigs.Opto.ZapitMatlab.csproj": 1,
+    "src/OpenRigs.Opto/OpenRigs.Opto.csproj": 1,
     "src/OpenRigs.Streaming/OpenRigs.Streaming.csproj": 1,
     "src/OpenRigs.Trials/OpenRigs.Trials.csproj": 1,
-    "src/OpenRigs.Trials.Tests/Data/zapit-laser-limit-vectors.json": 1,  # byte for byte the rig app's copy, which names it
     "src/OpenRigs.Video/OpenRigs.Video.csproj": 1,
     "src/OpenRigs.Vision/OpenRigs.Vision.csproj": 1,
     "src/OpenRigs.Zapit/OpenRigs.Zapit.csproj": 1,

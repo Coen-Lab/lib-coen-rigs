@@ -183,23 +183,23 @@ namespace OpenRigs.Zapit
         public int BodyRows(int condition, ZapitBankVariant variant, int cycles) =>
             cycles * Conditions[condition - 1].ScanCycle.Length - variant.TailReplaces;
 
-        /// <summary>The cycles of a trial lasting <paramref name="durationSeconds"/> before its ramp, or, for 0 (until the
-        /// outcome), the most cycles whose trial fits <paramref name="maxTrialSeconds"/>; a longer trial is refused.</summary>
-        public int Cycles(int condition, ZapitBankVariant variant, double durationSeconds, double maxTrialSeconds)
+        /// <summary>The longest Zapit trial with its ramp, in seconds: a memory bound (6 M rows at 100 kHz), not a rig setting.
+        /// A task's trial length comes from its own parameters (its Arm's DurationSeconds); Go refuses a laser longer than this.</summary>
+        public const double LongestTrialSeconds = 60;
+
+        /// <summary>The cycles of a trial lasting <paramref name="durationSeconds"/> before its ramp, above 0; a trial of 0 s
+        /// (no finite length) or one longer than <see cref="LongestTrialSeconds"/> with its ramp is refused.</summary>
+        public int Cycles(int condition, ZapitBankVariant variant, double durationSeconds)
         {
             int cycleRows = Conditions[condition - 1].ScanCycle.Length;
-            // Counted in double and checked against the cap before any cast to int, so a long trial cannot wrap round
-            // to a short or negative row count; the cap keeps every row index an int.
-            var capRows = Math.Min(Math.Floor(maxTrialSeconds * SampleRate + 1e-6), int.MaxValue);
-            if (durationSeconds < 0 || double.IsNaN(durationSeconds))
-                throw new InvalidOperationException($"A Zapit trial cannot last {durationSeconds} s.");
-            var cycles = durationSeconds > 0
-                ? Math.Ceiling(durationSeconds * SampleRate / cycleRows - 1e-9)
-                : Math.Floor((capRows + variant.TailReplaces - variant.TailRows) / cycleRows);
-            if (!(cycles >= 1) || !(durationSeconds * SampleRate <= capRows) || !(Rows(condition, variant, cycles) <= capRows))
-                throw new InvalidOperationException(durationSeconds > 0
-                    ? $"A Zapit trial of {durationSeconds} s with its ramp is longer than maxTrialSeconds ({maxTrialSeconds} s)."
-                    : $"Condition {condition}'s ramp does not fit maxTrialSeconds ({maxTrialSeconds} s).");
+            // Counted in double and checked against the bound before any cast to int, so a long trial cannot wrap round
+            // to a short or negative row count.
+            var capRows = Math.Floor(LongestTrialSeconds * SampleRate + 1e-6);
+            if (!(durationSeconds > 0) || double.IsInfinity(durationSeconds))
+                throw new InvalidOperationException($"A Zapit trial needs a finite length above 0 s, not {durationSeconds} s.");
+            var cycles = Math.Ceiling(durationSeconds * SampleRate / cycleRows - 1e-9);
+            if (!(cycles >= 1) || !(Rows(condition, variant, cycles) <= capRows))
+                throw new InvalidOperationException($"A Zapit trial of {durationSeconds} s with its ramp is longer than ZapitBank.LongestTrialSeconds ({LongestTrialSeconds} s).");
             return (int)cycles;
         }
 

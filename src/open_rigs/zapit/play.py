@@ -67,7 +67,7 @@ def plan_play(index: dict, condition: int, ceiling_mw: float, buffer_seconds: fl
               task_seconds: float | None = None, power_mw: float | None = None) -> PlayPlan:
     """The play of `condition` (1-based) from the bank's `index` (open_rigs.zapit.bank's JSON): at `power_mw` where the
     bank has it, else its first laser-on power (the task's); for `task_seconds` (the task's laser duration), else
-    PLAY_DEFAULT_SECONDS, shortened to the most whole scan cycles that fit `buffer_seconds` (the task's trial buffer, open_rigs.core.task.zapit_trial_seconds) with the
+    PLAY_DEFAULT_SECONDS, shortened to the most whole scan cycles that fit `buffer_seconds` (the task's trial buffer, open_rigs.rigs.opto.zapit_trial_seconds) with the
     ramp. Raises PlayRefused with the laser disabled (ceilingMw 0), no buffer known, no such condition, no laser-on
     variant, a power above ceilingMw, or no laser that fits."""
     if type(condition) is not int or condition < 1:

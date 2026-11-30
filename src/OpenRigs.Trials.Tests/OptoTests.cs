@@ -154,7 +154,7 @@ namespace OpenRigs.Trials.Tests
             Assert.AreEqual(ZapitBonsaiOptoSystem.Limits(bank, true).BusyAfterEndSeconds + ZapitDaqTrial.ArmSeconds, ZapitBonsaiOptoSystem.Limits(bank, true).OverheadSeconds, 1e-12);
         }
 
-        // Python's open_rigs.core.task zapit_trial_seconds copies OptoLimits' rule for the rig app: the shortest trigger to
+        // Python's open_rigs.rigs.opto zapit_trial_seconds copies OptoLimits' rule for the rig app: the shortest trigger to
         // trigger less OverheadSeconds, the lead held to LeadProblem. tests/task/test_lab_blocks.py's
         // test_zapit_trial_seconds_agrees_with_optolimits asserts the same buffers for the same cases.
         [TestMethod]

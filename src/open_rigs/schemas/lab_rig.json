@@ -1957,20 +1957,6 @@
           "description": "This rig's laser ceiling, a peak power in mW (a task's laserPowerMw is time-averaged per point, below its peak): open_rigs.zapit caps every volts value it hands out (bank, aiming, scanner calibration) at it. 0 means the laser is disabled: every laser volts value is 0 V.",
           "title": "CeilingMw"
         },
-        "maxTrialSeconds": {
-          "anyOf": [
-            {
-              "exclusiveMinimum": 0,
-              "type": "number"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "ZapitDaq's longest trial buffer in seconds, chosen per rig and required with the other Zapit-Bonsai fields: a task's laser above it is refused at Go.",
-          "title": "MaxTrialSeconds"
-        },
         "micronsPerPixel": {
           "anyOf": [
             {

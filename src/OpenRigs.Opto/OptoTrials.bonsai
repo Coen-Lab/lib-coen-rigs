@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:opto="clr-namespace:OpenRigs.Opto;assembly=OpenRigs.Opto"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>A conditioned task's opto trials: the task's rules (TrialRules, an IOptoRules, published once at Go) to ZapitDaqTrials (OpenRigs.Opto.ZapitBonsai) when their OptoDevice is ZapitBonsai, or to ZapitTrials (OpenRigs.Opto.ZapitMatlab) when it is ZapitMatlab, so the experiment's one device arms each trial and writes the trigger line; with no device neither is given them. Needs TrialRules, TrialEvents, Zapit.Commands, ZapitCommands, ZapitTriggerLine and BehaviorBoard-Main.Commands from the workflow.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>TrialRules</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="opto:WhereOptoDevice">
+          <opto:Device>ZapitBonsai</opto:Device>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto.ZapitBonsai:ZapitDaqTrials.bonsai" />
+      <Expression xsi:type="SubscribeSubject">
+        <Name>TrialRules</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="opto:WhereOptoDevice">
+          <opto:Device>ZapitMatlab</opto:Device>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto.ZapitMatlab:ZapitTrials.bonsai" />
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+      <Edge From="1" To="2" Label="Source1" />
+      <Edge From="3" To="4" Label="Source1" />
+      <Edge From="4" To="5" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

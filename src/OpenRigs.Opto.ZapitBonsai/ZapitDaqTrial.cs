@@ -41,7 +41,7 @@ namespace OpenRigs.Opto.ZapitBonsai
 
         /// <summary>A trial's Arm command: its condition, the laser on at its power or off, for its laser duration (an
         /// IOptoDurationTrial) unless untilStopped (LaserTiming.UntilStopped), else for laserSeconds, the most it plays before an
-        /// early stop (its Arm event's LaserSeconds; 0 until the early stop, at most maxTrialSeconds). With untilStopped the
+        /// early stop (its Arm event's LaserSeconds, above 0: ZapitDaq refuses a trial with no finite length). With untilStopped the
         /// Arm says UntilStopped, so ZapitDaq streams the trial and its early stop ramps within ZapitDaq.EarlyStopLeadSeconds.</summary>
         public static ZapitDaqCommand Arm(IOptoTrial trial, bool untilStopped = false, double laserSeconds = 0)
         {
@@ -79,7 +79,7 @@ namespace OpenRigs.Opto.ZapitBonsai
         /// <summary>
         /// Why the task file's lead is refused, or null: the trigger comes laserToStimulusSeconds before the stimulus, and
         /// ZapitDaq needs <see cref="ArmSeconds"/> before the trigger, all inside the shortest interval
-        /// (open_rigs.core.task Optogenetics.check_lead_fits, the same rule).
+        /// (open_rigs.rigs.opto optogenetics_problems, the same rule).
         /// </summary>
         public static string LeadProblem(double laserToStimulusSeconds, double itiMinSeconds)
         {

@@ -10,16 +10,19 @@ namespace OpenRigs.Devices
 {
     /// <summary>
     /// A bool of the task file at a path, read from the file itself, for a choice the workflow makes at launch, before the
-    /// task file is read at Go (TaskConfig): ConnectForTaskZapitDaq opens ZapitDaq only when its OpenedBy bool is true.
+    /// task file is read at Go (TaskConfig): ConnectForTaskZapitDaq opens ZapitDaq only when its OpenedBy is true. Path is a
+    /// bool's dotted path (optogenetics.zapitBonsai), or path=value (optogenetics.device=zapitBonsai), true when the value
+    /// there is that word (an enum's); either may start taskParameters.
     /// </summary>
     [Combinator]
     [DefaultProperty("Path")]
-    [Description("Reads a bool from the task file at each input path (TaskPath at launch): the value at Path under its taskParameters, true or false; false when the file leaves it out. Empty Path: EmptyPathValue, the file not read.")]
+    [Description("Reads a bool from the task file at each input path (TaskPath at launch): the value at Path under its taskParameters, true or false; with path=value, whether the value there is that word. False when the file leaves it out. Empty Path: EmptyPathValue, the file not read.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class TaskFileSwitch
     {
-        /// <summary>Gets or sets the bool's dotted path under the task file's taskParameters, such as optogenetics.zapitBonsai; empty for none.</summary>
-        [Description("The bool's dotted path under the task file's taskParameters, such as optogenetics.zapitBonsai. Empty: EmptyPathValue, the file not read.")]
+        /// <summary>Gets or sets the bool's dotted path under the task file's taskParameters, such as optogenetics.zapitBonsai, or
+        /// path=value, such as optogenetics.device=zapitBonsai; empty for none.</summary>
+        [Description("The bool's dotted path under the task file's taskParameters, such as optogenetics.zapitBonsai, or path=value, such as taskParameters.optogenetics.device=zapitBonsai (true when the value there is that word). Empty: EmptyPathValue, the file not read.")]
         public string Path { get; set; } = string.Empty;
 
         /// <summary>Gets or sets the value for an empty Path, the file then not read: false by default.</summary>
@@ -62,6 +65,16 @@ namespace OpenRigs.Devices
         /// left out. <paramref name="where"/> names the file in an error.</summary>
         public static bool Value(string text, string switchPath, string where)
         {
+            string wanted = null;
+            var equals = switchPath.IndexOf('=');
+            if (equals >= 0)
+            {
+                wanted = switchPath.Substring(equals + 1).Trim();
+                switchPath = switchPath.Substring(0, equals).Trim();
+                if (wanted.Length == 0 || switchPath.Length == 0) throw new InvalidOperationException(string.Format("A task file switch of path=value needs both, not {0}.", switchPath + "=" + wanted));
+            }
+            const string Root = "taskParameters.";
+            if (switchPath.StartsWith(Root, StringComparison.Ordinal)) switchPath = switchPath.Substring(Root.Length);
             YamlMappingNode parameters;
             try
             {
@@ -81,6 +94,11 @@ namespace OpenRigs.Devices
                 node = null;
             }
             var scalar = node as YamlScalarNode;
+            if (wanted != null)
+            {
+                if (scalar == null) throw new InvalidOperationException(string.Format("The task file {0}'s {1} is not a word such as {2}.", where, switchPath, wanted));
+                return string.Equals(scalar.Value, wanted, StringComparison.Ordinal);
+            }
             if (scalar == null) throw new InvalidOperationException(string.Format("The task file {0}'s {1} is not true or false.", where, switchPath));
             if (string.IsNullOrEmpty(scalar.Value) || scalar.Value == "null" || scalar.Value == "~") return false;
             bool value;

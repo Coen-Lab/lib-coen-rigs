@@ -19,7 +19,7 @@ from open_rigs.zapit.laser import LaserCalibration
 
 _REQUIRED = ("device", "galvoXChannel", "galvoYChannel", "laserChannel", "ledChannel", "photodiodeChannel",
              "triggerChannel", "sampleRate", "laserMinMaxMw", "laserMinMaxControlVolts", "ceilingMw",
-             "maxTrialSeconds", "micronsPerPixel", "voltsPerPixel", "camera")
+             "micronsPerPixel", "voltsPerPixel", "camera")
 _OPTIONAL = ("invertXScanner", "invertYScanner", "blankingTimesMs")
 _LEGACY = ("host", "port", "hardwareTriggered")
 MATLAB_BLANKING_MS = (0.3, -0.12, 0.25)
@@ -52,7 +52,6 @@ class ZapitRig:
     laser_min_max_mw: tuple[float, float]
     laser_min_max_control_volts: tuple[float, float]
     ceiling_mw: float               # caps every volts value handed out (not the laser-curve staircase); 0 = laser disabled
-    max_trial_seconds: float        # ZapitDaq's longest trial buffer in seconds, chosen per rig
     microns_per_pixel: float
     volts_per_pixel: float
     camera: ZapitCamera
@@ -117,7 +116,7 @@ class ZapitRig:
         mw, cv = pair("laserMinMaxMw"), pair("laserMinMaxControlVolts")
         rig = cls(text("device"), text("galvoXChannel"), text("galvoYChannel"), text("laserChannel"),
                   text("ledChannel"), text("photodiodeChannel"), text("triggerChannel"), num("sampleRate"), mw, cv,
-                  num("ceilingMw", positive=False), num("maxTrialSeconds"),
+                  num("ceilingMw", positive=False),
                   num("micronsPerPixel"), num("voltsPerPixel"), camera, flag("invertXScanner"),
                   flag("invertYScanner"), blanking)
         return rig

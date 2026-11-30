@@ -6,8 +6,9 @@ import pytest
 import yaml
 from pydantic import Field, ValidationError
 
-from open_rigs.core.task import Optogenetics, Reward, TaskParameters
+from open_rigs.core.task import Iti, Reward, TaskParameters
 from open_rigs.rigs import conditioned_task as ct
+from open_rigs.rigs.opto import Optogenetics
 
 
 class TrialCondition(ct.TrialCondition):
@@ -18,6 +19,7 @@ class Opto(Optogenetics):
     laser_on_probability: float = 0.0
     laser_to_stimulus_seconds: float = 0.0
     trials_before_laser: int = 0
+    laser_duration_seconds: float | None = 1.0
 
 
 class Params(TaskParameters, ct.ConditionedTask):
@@ -28,6 +30,7 @@ class Params(TaskParameters, ct.ConditionedTask):
 
     curriculum: ct.Curriculum | None = None
     trial_conditions: list[TrialCondition] = Field(min_length=1, json_schema_extra={"x-whole": True})
+    trial_structure: Iti = Iti(iti_min_seconds=2.0, iti_max_seconds=3.0)
     contrasts: list[float] = [1.0]
     azimuths_deg: list[float] = [-60.0, 60.0]
     auditory_stimulus: ct.AuditoryStimulus = ct.AuditoryStimulus()

@@ -17,7 +17,7 @@ namespace OpenRigs.Zapit
 {
     /// <summary>
     /// Runs Zapit on the rig's NI DAQ (or its simulated twin). Trials: a loaded bank's cycles and ramp tail concatenated
-    /// into one finite AO task, armed on the trigger line, at most <see cref="MaxTrialSeconds"/> long and ending with laser
+    /// into one finite AO task, armed on the trigger line, at most <see cref="ZapitBank.LongestTrialSeconds"/> long and ending with laser
     /// and LED at 0 V. A trial whose end is fixed at Arm (a duration, not UntilStopped) is written whole before its trigger.
     /// A trial an EarlyStop may end (an Arm with UntilStopped, or no duration) is streamed: its task does not regenerate,
     /// the first samples are written before the start and a feeder thread (priority Highest, the Windows timer at 1 ms, the
@@ -110,10 +110,6 @@ namespace OpenRigs.Zapit
         [Description("The laser ceiling as control volts (ceilingMw through the laser curve, from the launch). Any laser sample above it is refused; 0, the default, refuses any above 0 V.")]
         public double LaserCeilingVolts { get; set; }
 
-        /// <summary>The longest trial with its ramp, in seconds; until-outcome trials are finite at it.</summary>
-        [Description("The longest trial with its ramp, in seconds; until-outcome trials are finite at it.")]
-        public double MaxTrialSeconds { get; set; }
-
         /// <summary>The most an early stop's ramp starts after the EarlyStop, in seconds (B2: 63 to 90 ms measured). A streamed
         /// trial keeps this less its longest write (to a laser sample at 0 V: 1208 samples in B2's bank) and the bank's longest
         /// scan cycle written ahead of the generation, which must cover the device's onboard buffer and 20 ms more: at 100000
@@ -182,8 +178,8 @@ namespace OpenRigs.Zapit
         /// <summary>Runs each command in order and reports what the DAQ did.</summary>
         public override IObservable<ZapitDaqEvent> Process(IObservable<ZapitDaqCommand> source) => Observable.Create<ZapitDaqEvent>(observer =>
         {
-            if (!(SampleRate > 0) || !(MaxTrialSeconds > 0))
-                throw new InvalidOperationException("ZapitDaq needs SampleRate and MaxTrialSeconds above 0 (rig.yml's zapit block).");
+            if (!(SampleRate > 0))
+                throw new InvalidOperationException("ZapitDaq needs SampleRate above 0 (rig.yml's zapit block).");
             if (!(LaserOffVolts <= 0) || !(LaserOffVolts >= -ZapitBank.RangeVolts))
                 throw new InvalidOperationException($"ZapitDaq's LaserOffVolts is {LaserOffVolts} V: the laser's off level is 0 V or below (rig.yml's zapit laserMinMaxMw and laserMinMaxControlVolts).");
             var wiring = new ZapitWiring
@@ -560,7 +556,7 @@ namespace OpenRigs.Zapit
                 if (command.Trial != ZapitPlay.SetupTrial) trialsArmed = true;   // Play Condition's, before Go, leaves aiming open
                 var watch = Stopwatch.StartNew();
                 var variant = loaded.Variant(command.Condition, command.LaserOn, command.PowerMw);
-                var cycles = loaded.Cycles(command.Condition, variant, command.DurationSeconds, node.MaxTrialSeconds);
+                var cycles = loaded.Cycles(command.Condition, variant, command.DurationSeconds);
                 var samples = loaded.Assemble(command.Condition, variant, cycles);
                 RefuseLaser(Laser(samples), $"Trial {command.Trial}'s bank samples");   // every sample written, streamed or not, comes from these
                 // A trial an EarlyStop may end (until stopped, or no duration) is streamed; one whose end is fixed at Arm is

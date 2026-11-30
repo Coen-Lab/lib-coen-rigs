@@ -82,8 +82,8 @@ namespace OpenRigs.Opto.ZapitBonsai
                 trialNumber));
         }
 
-        /// <summary>The task's laser timing, not ZapitDaq: the last laser held it past this trial's trigger (open_rigs.core.task
-        /// Optogenetics.check_zapit_free_in_time refuses such a task file).</summary>
+        /// <summary>The task's laser timing, not ZapitDaq: the last laser held it past this trial's trigger (open_rigs.rigs.opto
+        /// laser_limit refuses such a task file).</summary>
         public override Exception BusyAtTrigger(int trialNumber, double triggerSeconds, double freeAtSeconds)
         {
             return new InvalidOperationException(string.Format(

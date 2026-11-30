@@ -135,7 +135,7 @@ namespace OpenRigs.Trials
 
         /// <summary>How long a laser played until stopped (AtOutcome, AtStimulusOff) runs from its trigger before its own ramp, in
         /// seconds, as a system that arms every trial before its trigger is armed for it (IOptoSystem.ArmCarriesLaserSeconds): under AtStimulusOff with a timed stimulus its stimulus's own off (laserToStimulusSeconds plus
-        /// StimulusDurationSeconds), at most its LaserCap; else its LaserCap; 0 with no cap (until stopped, at most maxTrialSeconds).
+        /// StimulusDurationSeconds), at most its LaserCap; else its LaserCap; 0 with no cap, which an opto system that arms every trial before its trigger refuses (ZapitDaq needs a finite length).
         /// The samples end there with no early stop, so a laser never outlasts its cap or its stimulus's own off; an early stop
         /// ends it sooner (an off after the answer, an outcome before the stimulus).</summary>
         public double ArmedSecondsOf(ITrial trial, TrialTiming timing)

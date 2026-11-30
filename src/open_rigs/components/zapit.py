@@ -103,7 +103,7 @@ class ZapitCamera(BaseSchema):
 # The Zapit-Bonsai fields a block naming its NI device (zapit.device) must all give.
 ZAPIT_DAQ_REQUIRED = ("device", "galvo_x_channel", "galvo_y_channel", "laser_channel", "led_channel", "photodiode_channel",
                       "trigger_channel", "sample_rate", "laser_min_max_mw", "laser_min_max_control_volts", "ceiling_mw",
-                      "max_trial_seconds", "microns_per_pixel", "volts_per_pixel", "camera")
+                      "microns_per_pixel", "volts_per_pixel", "camera")
 
 
 class Zapit(BaseSchema):
@@ -130,7 +130,6 @@ class Zapit(BaseSchema):
     laser_min_max_mw: Optional[List[Annotated[float, Field(allow_inf_nan=False)]]] = Field(default=None, min_length=2, max_length=2, description="The laser's lowest and highest power, in mW, at laserMinMaxControlVolts.")
     laser_min_max_control_volts: Optional[List[Annotated[float, Field(allow_inf_nan=False)]]] = Field(default=None, min_length=2, max_length=2, description="The laser's control volts at its lowest and highest power.")
     ceiling_mw: Optional[float] = Field(default=None, allow_inf_nan=False, ge=0, description="This rig's laser ceiling, a peak power in mW (a task's laserPowerMw is time-averaged per point, below its peak): open_rigs.zapit caps every volts value it hands out (bank, aiming, scanner calibration) at it. 0 means the laser is disabled: every laser volts value is 0 V.")
-    max_trial_seconds: Optional[float] = Field(default=None, allow_inf_nan=False, gt=0, description="ZapitDaq's longest trial buffer in seconds, chosen per rig and required with the other Zapit-Bonsai fields: a task's laser above it is refused at Go.")
     microns_per_pixel: Optional[float] = Field(default=None, allow_inf_nan=False, gt=0, description="The Zapit camera's scale at the sample, in microns a pixel.")
     volts_per_pixel: Optional[float] = Field(default=None, allow_inf_nan=False, gt=0, description="The galvos' volts a camera pixel, the scanner calibration's starting guess.")
     invert_x_scanner: bool = Field(default=False, description="Whether the X galvo moves against the camera's X.")

@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>A conditioned task's trial optogenetics on the trial loop: the task file's device and laser end, the Go rules and laser timing for every device, each trial's draw, the loop on the chosen device, and the task's connect, trials and log includes.</Description>
+    <PackageTags>$(PackageTags) Opto Zapit</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+    <Version>0.1.1-coen-lab.1</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <!-- The task side of trial optogenetics over every adapter; the MATLAB one goes when MATLAB Zapit is retired. -->
+  <ItemGroup>
+    <ProjectReference Include="..\OpenRigs.Trials\OpenRigs.Trials.csproj" />
+    <ProjectReference Include="..\OpenRigs.Opto.ZapitBonsai\OpenRigs.Opto.ZapitBonsai.csproj" />
+    <ProjectReference Include="..\OpenRigs.Opto.ZapitMatlab\OpenRigs.Opto.ZapitMatlab.csproj" />
+  </ItemGroup>
+
+</Project>

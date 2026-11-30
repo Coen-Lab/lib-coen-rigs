@@ -8,10 +8,10 @@
                  xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
                  xmlns:orl="clr-namespace:OpenRigs.Logging;assembly=OpenRigs.Logging"
                  xmlns:lv="clr-namespace:OpenRigs.LiveView;assembly=OpenRigs.LiveView"
-                 xmlns:t="clr-namespace:OpenRigs.Devices.Tests;assembly=OpenRigs.Devices.Tests"
+                 xmlns:t="clr-namespace:OpenRigs.Opto.Tests;assembly=OpenRigs.Opto.Tests"
                  xmlns:beh="clr-namespace:Harp.Behavior;assembly=Harp.Behavior"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>Both Zapits in one task workflow, chosen per experiment by the task file (decision-making's Zapit-Bonsai and Zapit-MATLAB): ConnectForTask and ZapitLogs on TaskParameters.Optogenetics.ZapitMatlab, ConnectForTask's switch published as OptogeneticsMatlab, and ConnectForTaskZapitDaq on TaskParameters.Optogenetics.ZapitBonsai, opened only for an experiment whose task file says optogenetics.zapitBonsai at launch (OpenedBy). DualZapitTests sets CONFIG_ROOT and builds it, never runs it.</Description>
+  <Description>A conditioned task's opto devices in one task workflow (ConnectOptoForTask), chosen per experiment by the task file's optogenetics.device: ConnectForTaskZapitDaq on TaskParameters.Optogenetics.ZapitBonsai, opened only when the task file at launch says device zapitBonsai (OpenedBy), and ConnectForTask on TaskParameters.Optogenetics.ZapitMatlab, its switch published as OptogeneticsMatlab. OptoIncludeTests sets CONFIG_ROOT and builds it, never runs it.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadLabRig.bonsai">
@@ -29,7 +29,7 @@
       <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:Double">
         <rx:Name>Timestamp</rx:Name>
       </Expression>
-      <Expression xsi:type="rx:AsyncSubject" TypeArguments="t:DualZapitTask">
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="t:OptoPieceTask">
         <rx:Name>TaskConfig</rx:Name>
       </Expression>
       <Expression xsi:type="rx:AsyncSubject" TypeArguments="sys:String">
@@ -58,18 +58,7 @@
       <Expression xsi:type="rx:PublishSubject" TypeArguments="harp:HarpMessage">
         <rx:Name>BehaviorBoard-Main.Data</rx:Name>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai">
-        <OpenedBy>optogenetics.zapitBonsai</OpenedBy>
-        <OptogeneticsSwitch>TaskParameters.Optogenetics.ZapitBonsai</OptogeneticsSwitch>
-        <NoZapitDaqMessage>Zapit-Bonsai is ticked, but this rig's rig.yml has no zapit block for Zapit-Bonsai: tick Zapit-MATLAB, or fill in the block.</NoZapitDaqMessage>
-      </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ConnectForTask.bonsai">
-        <OptogeneticsSwitch>TaskParameters.Optogenetics.ZapitMatlab</OptogeneticsSwitch>
-        <OptogeneticsSubjectName>OptogeneticsMatlab</OptogeneticsSubjectName>
-      </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ZapitLogs.bonsai">
-        <OptogeneticsSwitch>TaskParameters.Optogenetics.ZapitMatlab</OptogeneticsSwitch>
-      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto:ConnectOptoForTask.bonsai" />
       <Expression xsi:type="lv:StreamDevices">
         <Name>LiveView</Name>
         <lv:DataPort>5556</lv:DataPort>

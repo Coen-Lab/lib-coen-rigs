@@ -85,7 +85,7 @@ namespace OpenRigs.Trials.Tests
         }
 
         /// <summary>The contract bank (OpenRigs.Zapit.Tests' fixture) unpacked into a new temporary folder: its index's path.</summary>
-        internal static string UnpackBank()
+        public static string UnpackBank()
         {
             var data = Path.Combine(Repo(), "src", "OpenRigs.Zapit.Tests", "Data");
             var folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());

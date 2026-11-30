@@ -184,7 +184,7 @@ namespace OpenRigs.Trials.Tests
             var bank = ZapitDaqTrialTests.UnpackBank();
             double clock = 0;
             var device = new SimulatedZapitDevice { AutoTrigger = false, Clock = () => System.Threading.Volatile.Read(ref clock) };
-            var node = new ZapitDaq { SampleRate = 100000, MaxTrialSeconds = 3, TriggerTerminal = "/Dev1/PFI0", CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
+            var node = new ZapitDaq { SampleRate = 100000, TriggerTerminal = "/Dev1/PFI0", CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
             var commands = new Subject<ZapitDaqCommand>();
             var zapitEvents = new System.Collections.Concurrent.ConcurrentQueue<ZapitDaqEvent>();
             Exception error = null;
@@ -230,7 +230,7 @@ namespace OpenRigs.Trials.Tests
 
             // The old moment, trigger + laserDurationSeconds + ramp, with the edge a tick after the trigger tick.
             var old = new SimulatedZapitDevice { AutoTrigger = false, Clock = () => System.Threading.Volatile.Read(ref clock) };
-            var oldNode = new ZapitDaq { SampleRate = 100000, MaxTrialSeconds = 3, TriggerTerminal = "/Dev1/PFI0", CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => old };
+            var oldNode = new ZapitDaq { SampleRate = 100000, TriggerTerminal = "/Dev1/PFI0", CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => old };
             Exception stop = null;
             using (oldNode.Process(commands).Subscribe(_ => { }, e => stop = e))
             {
@@ -246,7 +246,7 @@ namespace OpenRigs.Trials.Tests
             StringAssert.Contains(stop.Message, "Trial 2 cannot arm while trial 1 still plays");
         }
 
-        // Rig, 25 Nov 2026 (laserEnd stimulusOff, laserDurationSeconds 2, maxTrialSeconds 3): the loop's LaserOff and so the
+        // Rig, 25 Nov 2026 (laserEnd stimulusOff, laserDurationSeconds 2, then a 3 s buffer): the loop's LaserOff and so the
         // EarlyStop came at StimulusOff, but every trial was Armed with no duration and NI could not rewrite its buffer in time, so
         // the laser played the whole 3 s buffer (Stopped at 297901 of 300000 samples, logged at the next trial's Arm, at the
         // outcome). A stimulus with its own off is armed to end there: its samples and ramp end by themselves, early stop or not.
@@ -258,7 +258,7 @@ namespace OpenRigs.Trials.Tests
             var bank = ZapitDaqTrialTests.UnpackBank();
             double clock = 0;
             var device = new SimulatedZapitDevice { AutoTrigger = false, WriteAheadLimitSamples = 8000, Clock = () => System.Threading.Volatile.Read(ref clock) };
-            var node = new ZapitDaq { SampleRate = 100000, MaxTrialSeconds = 3, TriggerTerminal = "/Dev1/PFI0", CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
+            var node = new ZapitDaq { SampleRate = 100000, TriggerTerminal = "/Dev1/PFI0", CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
             var hold = ZapitDaqTrial.FreeAfterLaserSeconds(ZapitBank.Load(bank)) + ZapitDaq.EarlyStopLeadSeconds;
             var commands = new Subject<ZapitDaqCommand>();
             var zapitEvents = new System.Collections.Concurrent.ConcurrentQueue<ZapitDaqEvent>();
@@ -308,7 +308,7 @@ namespace OpenRigs.Trials.Tests
             Assert.AreEqual(0, rig.Of(TrialEventKind.LaserCap).Count());
             // 1.6 s from the trigger is 64 whole 25 ms cycles, then the 250 ms ramp: 185000 samples, the last with the laser at 0 V.
             var trial1 = ended.Single(z => z.Trial == 1);
-            Assert.AreEqual(185000, trial1.Samples, "armed for the stimulus's own off, not maxTrialSeconds");
+            Assert.AreEqual(185000, trial1.Samples, "armed for the stimulus's own off, not its cap");
             Assert.AreEqual(185000, trial1.SamplesGenerated, "its own ramp played to its end");
         }
 

@@ -80,8 +80,6 @@ namespace OpenRigs.Devices.Tests
             }
             var include = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai");
             Included(include.Workflow, "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai");
-            Assert.IsTrue(MappedFrom(include.Workflow, typeof(OpenRigs.Zapit.ZapitPlay), "MaxTrialSeconds", "ZapitRig"));
-            Assert.IsTrue(MappedFrom(include.Workflow, typeof(OpenRigs.Zapit.ZapitDaq), "MaxTrialSeconds", "ZapitRig"));
             Assert.IsTrue(MappedFrom(include.Workflow, typeof(OpenRigs.Zapit.ZapitPlay), "CeilingMw", "ZapitRig"));
             var declared = Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
                 .OfType<OpenRigs.Control.DeclareDeviceControls>().Single(d => d.Name == "Zapit-Main");
@@ -135,7 +133,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // An include anywhere in the workflow, loaded (its public ArgumentRange loads it), so its nodes can be changed before the build.
-        internal static IncludeWorkflowBuilder Included(ExpressionBuilderGraph workflow, string path)
+        public static IncludeWorkflowBuilder Included(ExpressionBuilderGraph workflow, string path)
         {
             var include = Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<IncludeWorkflowBuilder>().Single(b => b.Path == path);
             var range = include.ArgumentRange;
@@ -144,7 +142,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // Every node, however deep in groups and loaded includes.
-        internal static System.Collections.Generic.IEnumerable<Bonsai.Dag.Node<ExpressionBuilder, ExpressionBuilderArgument>> Nested(ExpressionBuilderGraph workflow)
+        public static System.Collections.Generic.IEnumerable<Bonsai.Dag.Node<ExpressionBuilder, ExpressionBuilderArgument>> Nested(ExpressionBuilderGraph workflow)
         {
             return workflow.SelectMany(n =>
             {

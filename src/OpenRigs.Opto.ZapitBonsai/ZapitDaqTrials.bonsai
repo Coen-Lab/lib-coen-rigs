@@ -100,7 +100,7 @@
             </Expression>
             <Expression xsi:type="rx:SelectMany">
               <Name>LaserOnUntilStopped</Name>
-              <Description>From the trigger, stops the trial early once: at its outcome (UntilOutcome) or its LaserOff (UntilStimulusOff), at its LaserCap (the rules' LaserCapSeconds on the Harp clock), or at LaserCapSeconds on the wall clock (LaserBackstop), should the board stall. ZapitDaq plays the ramp, then laser and LED at 0 V; its buffer ends at maxTrialSeconds whatever happens. A trial that ends before its trigger has no laser; the next Arm replaces it.</Description>
+              <Description>From the trigger, stops the trial early once: at its outcome (UntilOutcome) or its LaserOff (UntilStimulusOff), at its LaserCap (the rules' LaserCapSeconds on the Harp clock), or at LaserCapSeconds on the wall clock (LaserBackstop), should the board stall. ZapitDaq plays the ramp, then laser and LED at 0 V; its buffer ends at the Arm's LaserSeconds whatever happens. A trial that ends before its trigger has no laser; the next Arm replaces it.</Description>
               <Workflow>
                 <Nodes>
                   <Expression xsi:type="WorkflowInput">

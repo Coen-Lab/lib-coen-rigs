@@ -190,7 +190,7 @@ namespace OpenRigs.Devices.Tests
             var pending = Path.Combine(root, Environment.MachineName, "pending");
             Directory.CreateDirectory(pending);
             File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), "rootPath: C:\\nowhere\nrigId: D1\nbehaviorBoard:\n  main:\n    portName: COM97\n" +
-                "zapit:\n  device: Dev1\n  ceilingMw: 30\n  maxTrialSeconds: 6\n  laserMinMaxControlVolts: [0.0, 5.0]\n" + camera);
+                "zapit:\n  device: Dev1\n  ceilingMw: 30\n  laserMinMaxControlVolts: [0.0, 5.0]\n" + camera);
             var bank = Path.Combine(pending, "Settings_ZapitBank_T.json");
             File.Copy(Path.Combine(Folder, "Settings_ZapitBank_T.json"), bank);
             using (var input = new GZipStream(File.OpenRead(Path.Combine(Folder, "Settings_ZapitBank_T.bin.gz")), CompressionMode.Decompress))

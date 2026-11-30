@@ -54,11 +54,11 @@ namespace OpenRigs.Zapit
         /// <summary>Arm: the power, in mW, one the bank holds.</summary>
         public double PowerMw { get; set; }
 
-        /// <summary>Arm: the stimulus before its ramp, in seconds; 0 runs until the outcome, finite at maxTrialSeconds.</summary>
+        /// <summary>Arm: the stimulus before its ramp, in seconds, above 0 (0 is refused: a Zapit trial needs a finite length); with UntilStopped an EarlyStop may end it sooner.</summary>
         public double DurationSeconds { get; set; }
 
         /// <summary>Arm: whether an EarlyStop may end the trial before DurationSeconds (a laser played until stopped:
-        /// LaserTiming.UntilStopped). Such a trial, and one with DurationSeconds 0, is streamed, so an early stop ramps within
+        /// LaserTiming.UntilStopped). Such a trial is streamed, so an early stop ramps within
         /// <see cref="ZapitDaq.EarlyStopLeadSeconds"/>; any other is written whole before its trigger and ends where it was armed to.</summary>
         public bool UntilStopped { get; set; }
 
