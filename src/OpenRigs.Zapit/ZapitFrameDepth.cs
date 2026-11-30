@@ -14,7 +14,7 @@ namespace OpenRigs.Zapit
     /// amplification only for a frame below about 0.4 % of full scale (lights off). A grid
     /// run's frames (its exposure and gain set) are scaled to Mono8's range (counts / 16), so the beam keeps the
     /// unsaturated peak the spot detection's 90 %-of-peak threshold and 500 px size limit were tuned on (a beam saturated
-    /// at 255 is a wide flat top). Crop cuts the viewed frame to a crop that fits inside it; the recorded frame too when the crop is recorded.</para>
+    /// at 255 is a wide flat top). Crop cuts the viewed frame to the crop and the recorded frame to the video crop, each when it fits inside it.</para>
     /// </summary>
     internal static class ZapitFrameDepth
     {
@@ -78,14 +78,20 @@ namespace OpenRigs.Zapit
         }
 
         /// <summary>The Zapit camera's frame for a grab (ZapitPylonCapture's, or a test's): <paramref name="image"/> split
-        /// (<paramref name="grid"/>: a grid run's exposure is on the camera) and cut to <paramref name="crop"/>'s crop, carrying
-        /// the crop's answer when this frame is the first cut to it. The recorded frame is the cropped one when
-        /// <paramref name="recordCrop"/> (rig.yml's zapit.camera.recordCrop), else whole.</summary>
-        public static ZapitFrame Frame(IplImage? image, bool grid, ZapitCropState crop, long frameId, long timestamp, bool recordCrop = true)
+        /// (<paramref name="grid"/>: a grid run's exposure is on the camera), the viewed frame cut to <paramref name="crop"/>'s
+        /// crop and the recorded one to <paramref name="videoCrop"/>'s, each independently, carrying each crop's answer when
+        /// this frame is the first cut to it.</summary>
+        public static ZapitFrame Frame(IplImage? image, bool grid, ZapitCropState crop, ZapitCropState videoCrop, long frameId, long timestamp)
         {
             var cut = crop.Current;
+            var videoCut = videoCrop.Current;
             Split(image, grid, cut, out var shown, out var still, out var refusal, out var recorded);
-            return new ZapitFrame { View = shown, Image = recordCrop ? shown : recorded, Still = still, CropReports = crop.Finish(cut, refusal), FrameID = frameId, Timestamp = timestamp };
+            var video = Crop(recorded!, videoCut, out var videoRefusal);
+            return new ZapitFrame
+            {
+                View = shown, Image = video, Still = still, FrameID = frameId, Timestamp = timestamp,
+                CropReports = crop.Finish(cut, refusal), VideoCropReports = videoCrop.Finish(videoCut, videoRefusal),
+            };
         }
 
         /// <summary>Why <paramref name="crop"/> cannot be cut from a frame of <paramref name="frame"/>'s size, or null when it
@@ -98,8 +104,8 @@ namespace OpenRigs.Zapit
 
         /// <summary><paramref name="image"/> cut to <paramref name="crop"/> (pixels of the frame), a new image, exactly as
         /// asked; <paramref name="image"/> itself for no crop (an empty one), the whole frame as the crop, or a crop that does
-        /// not fit (never clamped: <paramref name="refusal"/> says why). The Zapit camera's viewed frame: the window cropped
-        /// to the brain; the mp4 and the stills stay whole, so every fit stays in the whole frame's pixels.</summary>
+        /// not fit (never clamped: <paramref name="refusal"/> says why). The Zapit camera's viewed frame cut to the crop, and its
+        /// recorded frame to the video crop; the stills stay whole, so every fit stays in the whole frame's pixels.</summary>
         public static IplImage Crop(IplImage image, Rect crop, out string? refusal)
         {
             refusal = null;
@@ -112,8 +118,9 @@ namespace OpenRigs.Zapit
         }
     }
 
-    /// <summary>The Zapit camera's crop and what it has answered: set by a Zapit-Main.Crop command, reported only from a frame
-    /// cut to it (Finish), so the metric never says Cropped while the stream is whole.</summary>
+    /// <summary>A Zapit camera crop and what it has answered: set by a Zapit-Main.Crop command (the viewed frame's) or a
+    /// Zapit-Main.VideoCrop command (the recorded frame's), reported only from a frame cut to it (Finish), so the metric never
+    /// says Cropped while the frame is whole.</summary>
     internal sealed class ZapitCropState
     {
         readonly object gate = new object();
