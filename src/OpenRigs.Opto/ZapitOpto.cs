@@ -1,4 +1,7 @@
 using Bonsai;
+using Bonsai.Harp;
+using Harp.Behavior;
+using OpenRigs.Devices;
 using OpenRigs.Devices.Zapit;
 using OpenRigs.Opto.ZapitBonsai;
 using OpenRigs.Opto.ZapitMatlab;
@@ -64,6 +67,26 @@ namespace OpenRigs.Opto
                     if (rules == null) throw new InvalidOperationException(string.Format("WhereOptoDevice was given {0}, not a task's rules (IOptoRules).", x == null ? "null" : x.GetType().Name));
                     return rules.OptoDevice == device;
                 });
+            });
+        }
+    }
+
+    /// <summary>The ZapitTrigger line's pulse width for the experiment, written at Go: the board ends the line that long after it
+    /// rose should the workflow die (rig.yml's TaskPulse; from Start to Go, PulseEnabledLines.ZapitSetupPulseWidthMs).</summary>
+    [Combinator]
+    [Description("The ZapitTrigger line's pulse width write for the task's rules (IOptoRules.TriggerPulseWidthMs), with the line (ZapitTriggerLine): one PulseDO write for the board's Commands subject; nothing when the rules leave the line unused (0).")]
+    [WorkflowElementCategory(ElementCategory.Transform)]
+    public class ZapitTriggerPulseWidth
+    {
+        /// <summary>Each rules' write, with the line.</summary>
+        public IObservable<HarpMessage> Process<TRules>(IObservable<Tuple<TRules, DigitalOutputs>> source)
+        {
+            return source.SelectMany(x =>
+            {
+                var rules = (object)x.Item1 as IOptoRules;
+                if (rules == null) throw new InvalidOperationException(string.Format("ZapitTriggerPulseWidth was given {0}, not a task's rules (IOptoRules).", x.Item1 == null ? "null" : x.Item1.GetType().Name));
+                if (rules.TriggerPulseWidthMs <= 0) return Observable.Empty<HarpMessage>();
+                return Observable.Return(PulseLines.WidthWrite(x.Item2, rules.TriggerPulseWidthMs));
             });
         }
     }

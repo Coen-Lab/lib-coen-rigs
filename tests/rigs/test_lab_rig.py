@@ -18,7 +18,7 @@ RIG = {
         "pulseController": {"outputPulseEnable": "DO1, DO2, DO3", "outputs": {
             "DO1": {"discriminatorType": "CalibratedPulse", "artefact": "calibration/RewardValve-Left.json"},
             "DO2": {"discriminatorType": "CalibratedPulse", "artefact": "calibration/RewardValve-Right.json"},
-            "DO3": {"discriminatorType": "FixedPulse", "pulseWidthMs": 10000},
+            "DO3": {"discriminatorType": "TaskPulse"},
         }},
         "wiring": {
             **CAMERA_LINE,
@@ -282,21 +282,15 @@ def test_zapit_line_pulsed(pulsed, added):
     assert f'`outputPulseEnable: "{added}"`' in str(refused.value)
 
 
-@pytest.mark.parametrize("output", [{"discriminatorType": "FixedPulse", "pulseWidthMs": 0},
+@pytest.mark.parametrize("output", [{"discriminatorType": "FixedPulse", "pulseWidthMs": 10000},
                                     {"discriminatorType": "CalibratedPulse", "artefact": "calibration/Zapit.json"}])
-def test_zapit_line_needs_a_width(output):
+def test_zapit_line_is_a_task_pulse(output):
+    # Its width is the task's, written at Go (open_rigs.rigs.opto trigger_pulse_width_ms), never rig.yml's.
     rig = copy.deepcopy(RIG)
     rig["behaviorBoard"]["main"]["pulseController"]["outputs"]["DO3"] = output
-    with pytest.raises(ValidationError, match="ZapitTrigger DO3 needs a FixedPulse above 0 ms") as refused:
+    with pytest.raises(ValidationError, match="ZapitTrigger DO3 needs a TaskPulse") as refused:
         LabRig.model_validate(rig)
-    assert "`DO3: { discriminatorType: FixedPulse, pulseWidthMs: 10000 }`" in str(refused.value)
-
-
-def test_any_zapit_pulse_above_0_ms_is_the_rig_s_to_choose():
-    # How long the pulse must be is the task's (open_rigs.rigs.opto trigger_hold_problem, at Go), never rig.yml's.
-    rig = yaml.safe_load((Path(__file__).parents[2] / "fixtures" / "rig-yml" / "B2-both.yml").read_text(encoding="utf-8"))
-    rig["behaviorBoard"]["main"]["pulseController"]["outputs"]["DO3"]["pulseWidthMs"] = 1
-    LabRig.model_validate(rig)
+    assert "`DO3: { discriminatorType: TaskPulse }`" in str(refused.value)
 
 
 def test_a_rig_without_zapit_needs_no_zapit_line():
@@ -306,7 +300,7 @@ def test_a_rig_without_zapit_needs_no_zapit_line():
     main = rig["behaviorBoard"]["main"]
     del main["wiring"]["DO3"]
     main["pulseController"]["outputPulseEnable"] = "DO1, DO2"
-    main["pulseController"]["outputs"]["DO3"]["pulseWidthMs"] = 0
+    main["pulseController"]["outputs"]["DO3"] = {"discriminatorType": "FixedPulse", "pulseWidthMs": 0}
     LabRig.model_validate(rig)
 
 
@@ -361,7 +355,6 @@ def test_the_lab_rig_template_validates_and_fits_the_committed_schema():
     import json
     from importlib import resources
 
-    import yaml
 
     from open_rigs._generators.lab_rig import build_schema
 
@@ -386,7 +379,6 @@ def test_the_reward_valve_lines_are_wiring_s():
 def test_the_preflight_kinds_are_one_list_the_c_sharp_holds_too():
     # The preflight's kinds are listed once, here, and the C# holds the same; each is a rig.yml key.
     import re
-    from pathlib import Path
 
     from open_rigs.rigs.lab_rig import PREFLIGHT_DEVICE_KINDS, PREFLIGHT_SINGLE_SECTIONS
 

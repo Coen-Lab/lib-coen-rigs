@@ -93,7 +93,7 @@ namespace OpenRigs.Opto
         /// <summary>The furthest after stimulus onset the trigger may come without a response window, in seconds (UNLIMITED_WINDOW_TRIGGER_AFTER_SECONDS).</summary>
         public const double UnlimitedWindowTriggerAfterSeconds = 2.0;
 
-        /// <summary>How much longer than the longest trigger hold and its ramp-down the rig's ZapitTrigger pulse must be, in seconds (TRIGGER_PULSE_MARGIN_SECONDS).</summary>
+        /// <summary>How much longer than the task's longest trial the ZapitTrigger line's pulse width is, in seconds (TRIGGER_PULSE_MARGIN_SECONDS).</summary>
         public const double TriggerPulseMarginSeconds = 1.0;
 
         /// <summary>The refusal of Zapit-Bonsai on a rig whose rig.yml has no Zapit-Bonsai fields.</summary>
@@ -108,9 +108,10 @@ namespace OpenRigs.Opto
         readonly ZapitBank bank;
         readonly ZapitConditionsFile conditionsFile;
 
-        OptoExperiment(OptoDevice device, IList<string> problems, LaserTiming laser, BankTiming timing, double laserCapSeconds, ZapitBank bank, ZapitConditionsFile conditionsFile)
+        OptoExperiment(OptoDevice device, IList<string> problems, LaserTiming laser, BankTiming timing, double laserCapSeconds, int triggerPulseWidthMs, ZapitBank bank, ZapitConditionsFile conditionsFile)
         {
             Device = device;
+            TriggerPulseWidthMs = triggerPulseWidthMs;
             Problems = problems;
             Laser = laser;
             Timing = timing;
@@ -141,16 +142,21 @@ namespace OpenRigs.Opto
         /// <summary>Gets the laser's cap from the trigger, in seconds: Outcome's derived cap, StimulusOff's longest laserDurationSeconds; infinity under Duration or with no device.</summary>
         public double LaserCapSeconds { get; private set; }
 
+        /// <summary>Gets the ZapitTrigger line's pulse width the workflow writes at Go, in ms (OptoTrials' ZapitTriggerPulseWidth): the
+        /// task's longest trial (<see cref="TrialBufferSeconds"/>, at most ZapitBank.LongestTrialSeconds) plus TriggerPulseMarginSeconds,
+        /// rounded up, so the board ends the line if the workflow dies; 0 when the line is not used (no device, or MATLAB Zapit on a rig
+        /// that is not hardware triggered) or with problems.</summary>
+        public int TriggerPulseWidthMs { get; private set; }
+
         /// <summary>
         /// The experiment of <paramref name="task"/> (the task file's own values) and its built <paramref name="conditions"/> (every
         /// combination; the weighted ones give the across-combination rules) on <paramref name="rig"/>, with the Zapit bank loaded
-        /// at Go (<paramref name="bank"/>, null for none), whether ZapitDaq opened at launch, MATLAB Zapit's conditions file read by
-        /// <paramref name="readConditions"/> (null: ZapitConditions.Check) and the rig's ZapitTrigger pulse width in ms
-        /// (<see cref="TriggerPulseWidthMs"/>; NaN for none), checked only when the trigger line is used: Zapit-Bonsai, or
-        /// Zapit-MATLAB on a hardware-triggered rig. Never throws for a task's problem: see Problems.
+        /// at Go (<paramref name="bank"/>, null for none), whether ZapitDaq opened at launch, and MATLAB Zapit's conditions file read by
+        /// <paramref name="readConditions"/> (null: ZapitConditions.Check). The trigger line's pulse width is derived
+        /// (<see cref="TriggerPulseWidthMs"/>), never rig.yml's. Never throws for a task's problem: see Problems.
         /// </summary>
         public static OptoExperiment Create<TTask>(TTask task, IList<BuiltTrialCondition<TTask>> conditions, LabRig rig, ZapitBank bank,
-            bool zapitDaqOpen, Func<string, ZapitConditionsFile> readConditions, double triggerPulseWidthMs) where TTask : IOptoTask
+            bool zapitDaqOpen, Func<string, ZapitConditionsFile> readConditions) where TTask : IOptoTask
         {
             if (task == null) throw new ArgumentNullException("task");
             if (conditions == null) throw new ArgumentNullException("conditions");
@@ -161,7 +167,7 @@ namespace OpenRigs.Opto
             var all = Combinations(conditions, false);
             var weighted = Combinations(conditions, true);
             foreach (var c in all) LeadProblems(problems, c.Item1, c.Item2.Optogenetics.LaserToStimulusSeconds, c.Item2, device);
-            if (device == OptoDevice.None) return new OptoExperiment(device, Distinct(problems), null, null, double.PositiveInfinity, null, null);
+            if (device == OptoDevice.None) return new OptoExperiment(device, Distinct(problems), null, null, double.PositiveInfinity, 0, null, null);
 
             var zapit = rig == null ? null : rig.Zapit;
             var hardwareTriggered = device == OptoDevice.ZapitBonsai || (zapit != null && zapit.HardwareTriggered);
@@ -175,6 +181,7 @@ namespace OpenRigs.Opto
 
             BankTiming timing = null;
             ZapitConditionsFile file = null;
+            var pulseWidthMs = 0;
             if (device == OptoDevice.ZapitBonsai)
             {
                 if (bank == null) problems.Add("optogenetics.device is zapitBonsai, but no Zapit bank was loaded before Go: run Zapit's setup (scanner, sample, bank), or choose another device");
@@ -208,14 +215,18 @@ namespace OpenRigs.Opto
                 var limit = Limit(conditions, device, end, timing);
                 if (!limit.Ok) problems.Add(limit.Problem);
                 var longest = LongestLaserSeconds(weighted.Select(c => c.Item2), end);
-                if (device == OptoDevice.ZapitBonsai && longest + timing.RampDownSeconds > ZapitBank.LongestTrialSeconds + 1e-9)
+                if (hardwareTriggered && longest + timing.RampDownSeconds > ZapitBank.LongestTrialSeconds + 1e-9)
                 {
                     problems.Add(string.Format("the laser ({0} s) with its {1} s ramp-down is longer than ZapitBank.LongestTrialSeconds ({2} s), the longest Zapit trial", longest, timing.RampDownSeconds, ZapitBank.LongestTrialSeconds));
                 }
                 if (hardwareTriggered)
                 {
-                    var trigger = TriggerHoldProblem(longest, timing.RampDownSeconds, triggerPulseWidthMs);
-                    if (trigger.Length > 0) problems.Add(trigger);
+                    pulseWidthMs = PulseWidthMs(TrialBufferSeconds(weighted.Select(c => c.Item2), device, timing));
+                    if (pulseWidthMs > OpenRigs.Devices.PulseLines.MaxPulseWidthMs)
+                    {
+                        problems.Add(string.Format("the ZapitTrigger line's pulse width, the task's longest trial plus {0} s, is {1} ms, more than the {2} ms a Behavior board's pulse can be",
+                            TriggerPulseMarginSeconds, pulseWidthMs, OpenRigs.Devices.PulseLines.MaxPulseWidthMs));
+                    }
                 }
             }
 
@@ -238,19 +249,25 @@ namespace OpenRigs.Opto
                         : end == LaserEndMode.StimulusOff ? LaserTiming.UntilStimulusOff(hardwareTriggered, ramp, laserCap) : LaserTiming.UntilOutcome(hardwareTriggered, ramp, laserCap);
                 }
             }
-            return new OptoExperiment(device, problems, laser, timing, laserCap, bank, file);
+            return new OptoExperiment(device, problems, laser, timing, laserCap, problems.Count == 0 ? pulseWidthMs : 0, bank, file);
         }
 
-        /// <summary>The width in ms the rig's behaviour board ends its ZapitTrigger line after (its FixedPulse), NaN when no board wires one.</summary>
-        public static double TriggerPulseWidthMs(LabRig rig)
+        /// <summary>The task's longest trial from its trigger, in seconds (open_rigs.rigs.opto zapit_trial_seconds, the same rule): the
+        /// shortest lead plus trial end, plus the shortest interval less the lead, over these combinations, less the ramp-down and the
+        /// device's arm lead; 0 when none is left.</summary>
+        public static double TrialBufferSeconds(IEnumerable<IOptoTask> combinations, OptoDevice device, BankTiming timing)
         {
-            if (rig == null || rig.BehaviorBoard == null) return double.NaN;
-            foreach (var board in rig.BehaviorBoard)
-            {
-                var line = WiredLines.Find(board.Value, "ZapitTrigger");
-                if (line != default(Harp.Behavior.DigitalOutputs)) return PulseEnabledLines.ZapitPulseWidthMs(board.Value, board.Key, line);
-            }
-            return double.NaN;
+            var list = combinations.ToList();
+            if (list.Count == 0) return 0;
+            var gap = list.Min(t => t.Optogenetics.LaserToStimulusSeconds + TrialEndSeconds(t)) + list.Min(t => t.ItiMinSeconds - t.Optogenetics.LaserToStimulusSeconds);
+            return Math.Max(gap - timing.RampDownSeconds - ArmLeadSeconds(device), 0);
+        }
+
+        /// <summary>The ZapitTrigger pulse width for a trial buffer, in ms: the buffer, at most ZapitBank.LongestTrialSeconds, plus
+        /// TriggerPulseMarginSeconds, rounded up (open_rigs.rigs.opto trigger_pulse_width_ms).</summary>
+        public static int PulseWidthMs(double trialBufferSeconds)
+        {
+            return (int)Math.Ceiling((Math.Min(trialBufferSeconds, ZapitBank.LongestTrialSeconds) + TriggerPulseMarginSeconds) * 1000 - 1e-6);
         }
 
         /// <summary>
@@ -360,20 +377,6 @@ namespace OpenRigs.Opto
                 cap = cap.HasValue ? Math.Max(cap.Value, seconds) : seconds;
             }
             return cap.HasValue ? cap.Value + LaserCapMarginSeconds : (double?)null;
-        }
-
-        /// <summary>Why the rig's ZapitTrigger pulse cannot hold the line for the longest laser (<paramref name="longestLaserSeconds"/>,
-        /// from the trigger) and its ramp-down plus TriggerPulseMarginSeconds, or "" (open_rigs.rigs.opto trigger_hold_problem).</summary>
-        public static string TriggerHoldProblem(double longestLaserSeconds, double rampDownSeconds, double pulseWidthMs)
-        {
-            var needed = longestLaserSeconds + rampDownSeconds + TriggerPulseMarginSeconds;
-            if (double.IsNaN(pulseWidthMs))
-            {
-                return "rig.yml has no ZapitTrigger line with a FixedPulse width, so the board cannot end the trigger line should the workflow die: wire one";
-            }
-            if (pulseWidthMs / 1000 + 1e-9 >= needed) return "";
-            return string.Format("rig.yml's ZapitTrigger pulseWidthMs ({0}) is shorter than the task's longest trigger hold ({1} s of laser, the {2} s ramp-down and {3} s margin), so the board would end the line, and any masking light on it, mid-trial: make it at least {4}",
-                pulseWidthMs, longestLaserSeconds, rampDownSeconds, TriggerPulseMarginSeconds, Math.Ceiling(needed * 1000 - 1e-6));
         }
 
         /// <summary>From stimulus onset to a combination's trial end, in seconds: stimulusToResponseWindowSeconds + responseWindowSeconds (0 without).</summary>

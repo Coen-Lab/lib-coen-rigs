@@ -22,7 +22,7 @@ from open_rigs.components.video import SpinnakerCamera, VideoEncoder
 from open_rigs.components.wiring import BoardWiring
 from open_rigs.components.zapit import Zapit
 from open_rigs.core.rig import Rig
-from open_rigs.devices import CalibratedPulse, FixedPulse, HarpTimestampGeneratorGen3, LicketySplit, SpoutPositions
+from open_rigs.devices import CalibratedPulse, HarpTimestampGeneratorGen3, TaskPulse, LicketySplit, SpoutPositions
 from open_rigs.devices.behavior_board import PulseOutputs
 
 REWARD_VALVE_DEVICE = "RewardValve"
@@ -176,13 +176,12 @@ class LabRig(Rig):
                 )
             if zapit:
                 output = getattr(outputs, _OUTPUT_FIELDS.get(zapit[0], ""), None) if outputs else None
-                if output is None or not isinstance(output.root, FixedPulse) or output.root.pulse_width_ms <= 0:
+                if output is None or not isinstance(output.root, TaskPulse):
                     raise ValueError(
-                        f"behaviorBoard {name}: ZapitTrigger {zapit[0]} needs a FixedPulse above 0 ms in pulseController.outputs, "
-                        f"at least the longest the workflow holds it, for the board to end it after a workflow dies {WHERE}. "
-                        f"Add it, as in `{zapit[0]}: {{ discriminatorType: FixedPulse, pulseWidthMs: 10000 }}`."
+                        f"behaviorBoard {name}: ZapitTrigger {zapit[0]} needs a TaskPulse in pulseController.outputs: the workflow "
+                        f"writes its width from the task at Go, so the board ends it after a workflow dies {WHERE}. "
+                        f"Make it `{zapit[0]}: {{ discriminatorType: TaskPulse }}`."
                     )
-                # How long it must be is the task's (open_rigs.rigs.opto trigger_hold_problem, at Go).
         if len(zapit_boards) > 1:
             raise ValueError(
                 f"behaviorBoard {' and '.join(zapit_boards)} each wire a ZapitTrigger, and a rig has one {WHERE}. "

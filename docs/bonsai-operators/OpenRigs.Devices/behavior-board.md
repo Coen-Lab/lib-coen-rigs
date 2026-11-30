@@ -35,7 +35,7 @@ behaviorBoard:
       outputs:
         DO1: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Left.json }
         DO2: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Right.json }
-        DO3: { discriminatorType: FixedPulse, pulseWidthMs: 10000 }
+        DO3: { discriminatorType: TaskPulse }
     wiring:
       DO0: { device: CameraTrigger, targets: [Camera-Face] }
       DO1: { device: RewardValve, name: left }

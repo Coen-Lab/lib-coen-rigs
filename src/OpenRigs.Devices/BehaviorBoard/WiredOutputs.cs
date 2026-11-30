@@ -215,7 +215,7 @@ namespace OpenRigs.Devices
     /// <summary>
     /// The lines a Behavior board pulses, rig.yml's pulseController.outputPulseEnable, checked against its wiring: a
     /// line wired as a RewardValve must be among them, or a reward would open the valve and leave it open, and so must
-    /// the ZapitTrigger's, with a FixedPulse width above 0 ms, or a workflow that died with it high would leave it on.
+    /// the ZapitTrigger's, a TaskPulse (the workflow writes its width), or a workflow that died with it high would leave it on.
     /// </summary>
     public static class PulseEnabledLines
     {
@@ -242,20 +242,25 @@ namespace OpenRigs.Devices
             return pulsed;
         }
 
-        /// <summary>The width in ms the board ends the ZapitTrigger line <paramref name="zapit"/> after, its FixedPulse in
-        /// rig.yml's pulseController.outputs, or an exception when it has none above 0 ms.</summary>
+        /// <summary>The ZapitTrigger line's width from Start to Go, in ms: the longest Zapit trial (OpenRigs.Zapit
+        /// ZapitBank.LongestTrialSeconds, 60 s) and 1 s, so a setup play the workflow dies in ends with the board. At Go the
+        /// task writes its own (OpenRigs.Opto ZapitTriggerPulseWidth).</summary>
+        public const int ZapitSetupPulseWidthMs = 61000;
+
+        /// <summary>The width in ms the board ends the ZapitTrigger line <paramref name="zapit"/> after from Start
+        /// (<see cref="ZapitSetupPulseWidthMs"/>): its rig.yml pulseController.outputs entry must be a TaskPulse, whose width the
+        /// workflow writes, never rig.yml; an exception otherwise.</summary>
         public static int ZapitPulseWidthMs(BehaviorBoard entry, string board, DigitalOutputs zapit)
         {
             var outputs = entry.PulseController == null ? null : entry.PulseController.Outputs;
             var property = typeof(PulseOutputs).GetProperty(zapit.ToString());
-            var fixedPulse = outputs == null || property == null ? null : property.GetValue(outputs) as FixedPulse;
-            if (fixedPulse == null || fixedPulse.PulseWidthMs < 1)
+            if (outputs == null || property == null || !(property.GetValue(outputs) is TaskPulse))
             {
                 throw new InvalidOperationException(string.Format(
-                    "{0}'s ZapitTrigger on {1} needs a FixedPulse above 0 ms in rig.yml's pulseController.outputs, at least the longest a trial holds the line, so the board ends it if the workflow dies. Add it, as in {1}: {{ discriminatorType: FixedPulse, pulseWidthMs: 10000 }}.",
+                    "{0}'s ZapitTrigger on {1} needs a TaskPulse in rig.yml's pulseController.outputs: the workflow writes its width from the task at Go, so the board ends it if the workflow dies. Make it {1}: {{ discriminatorType: TaskPulse }}.",
                     board, zapit));
             }
-            return fixedPulse.PulseWidthMs;
+            return ZapitSetupPulseWidthMs;
         }
     }
 

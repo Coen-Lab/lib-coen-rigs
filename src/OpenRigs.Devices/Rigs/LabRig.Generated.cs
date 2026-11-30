@@ -2840,6 +2840,7 @@ namespace OpenRigs.Devices.Rigs
     [YamlDiscriminator("discriminatorType")]
     [JsonInheritanceAttribute("FixedPulse", typeof(FixedPulse))]
     [JsonInheritanceAttribute("CalibratedPulse", typeof(CalibratedPulse))]
+    [JsonInheritanceAttribute("TaskPulse", typeof(TaskPulse))]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class PulseOutput
@@ -2988,12 +2989,13 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// Pulse source for DO3; a FixedPulse of width 0 if unused.
+        /// Pulse source for DO3; a FixedPulse of width 0 if unused, a TaskPulse when it is the ZapitTrigger line.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
         [Newtonsoft.Json.JsonPropertyAttribute("DO3", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="DO3")]
-        [System.ComponentModel.DescriptionAttribute("Pulse source for DO3; a FixedPulse of width 0 if unused.")]
+        [System.ComponentModel.DescriptionAttribute("Pulse source for DO3; a FixedPulse of width 0 if unused, a TaskPulse when it is t" +
+            "he ZapitTrigger line.")]
         public PulseOutput DO3
         {
             get
@@ -4046,6 +4048,46 @@ namespace OpenRigs.Devices.Rigs
             }
             stringBuilder.Append("}");
             return stringBuilder.ToString();
+        }
+    }
+
+
+    /// <summary>
+    /// A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the
+    ///ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial plus 1 s, at Go;
+    ///the longest Zapit trial plus 1 s before Go).
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute(@"A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the
+    ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial plus 1 s, at Go;
+    the longest Zapit trial plus 1 s before Go).")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class TaskPulse : PulseOutput
+    {
+    
+        public TaskPulse()
+        {
+        }
+    
+        protected TaskPulse(TaskPulse other) : 
+                base(other)
+        {
+        }
+    
+        public System.IObservable<TaskPulse> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new TaskPulse(this)));
+        }
+    
+        public System.IObservable<TaskPulse> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new TaskPulse(this));
+        }
+    
+        protected override bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            return base.PrintMembers(stringBuilder);
         }
     }
 
@@ -5255,6 +5297,7 @@ namespace OpenRigs.Devices.Rigs
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Combinator)]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<FixedPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<CalibratedPulse>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskPulse>))]
     public partial class MatchPulseOutput : Bonsai.Expressions.SingleArgumentExpressionBuilder
     {
     
@@ -5502,6 +5545,11 @@ namespace OpenRigs.Devices.Rigs
             return Process<StepperWiring>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<TaskPulse> source)
+        {
+            return Process<TaskPulse>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<VideoEncoder> source)
         {
             return Process<VideoEncoder>(source);
@@ -5564,6 +5612,7 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SpinnakerCamera>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SpoutPositions>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StepperWiring>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<VideoEncoder>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<WiredLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Zapit>))]
@@ -5845,6 +5894,11 @@ namespace OpenRigs.Devices.Rigs
             return Process<StepperWiring>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<TaskPulse> source)
+        {
+            return Process<TaskPulse>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<VideoEncoder> source)
         {
             return Process<VideoEncoder>(source);
@@ -5907,6 +5961,7 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SpinnakerCamera>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SpoutPositions>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<StepperWiring>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<VideoEncoder>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<WiredLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Zapit>))]

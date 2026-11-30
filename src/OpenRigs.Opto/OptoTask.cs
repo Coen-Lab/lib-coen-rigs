@@ -115,5 +115,8 @@ namespace OpenRigs.Opto
 
         /// <summary>Gets the experiment's opto system.</summary>
         OptoDevice OptoDevice { get; }
+
+        /// <summary>Gets the ZapitTrigger line's pulse width to write at Go, in ms (OptoExperiment.TriggerPulseWidthMs); 0 when the line is not used.</summary>
+        int TriggerPulseWidthMs { get; }
     }
 }

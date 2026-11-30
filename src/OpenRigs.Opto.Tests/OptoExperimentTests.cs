@@ -33,7 +33,7 @@ namespace OpenRigs.Opto.Tests
             return new LabRig { Zapit = new OpenRigs.Devices.Rigs.Zapit { Device = device ? "Dev1" : null, HardwareTriggered = hardwareTriggered } };
         }
 
-        static OptoExperiment Create(FakeOptoTask task, OptoDevice device, LaserEndMode end, LabRig rig = null, bool? daqOpen = null, double pulseMs = 60000, params FakeOptoTask[] more)
+        static OptoExperiment Create(FakeOptoTask task, OptoDevice device, LaserEndMode end, LabRig rig = null, bool? daqOpen = null, params FakeOptoTask[] more)
         {
             foreach (var t in new[] { task }.Concat(more))
             {
@@ -42,7 +42,7 @@ namespace OpenRigs.Opto.Tests
                 if (end == LaserEndMode.Outcome) t.Opto.LaserDurationSeconds = null;
             }
             var conditions = new[] { task }.Concat(more).Select((t, i) => OptoFixtures.Condition(t, 1, "trialConditions[" + i + "] (visual)")).ToList();
-            return OptoExperiment.Create(task, conditions, rig ?? Rig(), bank, daqOpen ?? device == OptoDevice.ZapitBonsai, path => File3, pulseMs);
+            return OptoExperiment.Create(task, conditions, rig ?? Rig(), bank, daqOpen ?? device == OptoDevice.ZapitBonsai, path => File3);
         }
 
         [TestMethod]
@@ -108,7 +108,7 @@ namespace OpenRigs.Opto.Tests
             StringAssert.Contains(Create(new FakeOptoTask(), OptoDevice.ZapitMatlab, LaserEndMode.Duration, Rig(true), true).Problems.Single(), OptoExperiment.ZapitDaqOpenForMatlab);
             var conditions = new[] { OptoFixtures.Condition(new FakeOptoTask()) };
             conditions[0].Combinations[0].Task.Opto.Device = OptoDevice.ZapitBonsai;
-            var noBank = OptoExperiment.Create(conditions[0].Combinations[0].Task, conditions, Rig(), null, true, null, 60000);
+            var noBank = OptoExperiment.Create(conditions[0].Combinations[0].Task, conditions, Rig(), null, true, null);
             StringAssert.Contains(noBank.Problems.Single(), "no Zapit bank was loaded before Go");
             Assert.IsNull(noBank.Laser);
         }
@@ -137,7 +137,7 @@ namespace OpenRigs.Opto.Tests
                 // Per combination: the second combination's interval is too short for the lead and the arm lead.
                 var first = new FakeOptoTask();
                 var second = new FakeOptoTask { ItiMinSeconds = 0.25 };
-                var problems = Create(first, device, LaserEndMode.Duration, null, null, 60000, second).Problems;
+                var problems = Create(first, device, LaserEndMode.Duration, null, null, second).Problems;
                 Assert.IsTrue(problems.Any(p => p.StartsWith("trialConditions[1] (visual): optogenetics.laserToStimulusSeconds (0.1 s) plus")), device + ": " + string.Join("; ", problems));
                 // The trigger no later than the window's close, 2 s with no window.
                 var late = new FakeOptoTask { ResponseWindowSeconds = null, StimulusToResponseWindowSeconds = 0 };
@@ -156,35 +156,43 @@ namespace OpenRigs.Opto.Tests
             var noDuration = new FakeOptoTask();
             noDuration.Opto.LaserDurationSeconds = null;
             noDuration.Opto.Device = OptoDevice.ZapitMatlab;
-            var experiment = OptoExperiment.Create(noDuration, new[] { OptoFixtures.Condition(noDuration) }, Rig(false), null, false, p => File3, 60000);
+            var experiment = OptoExperiment.Create(noDuration, new[] { OptoFixtures.Condition(noDuration) }, Rig(false), null, false, p => File3);
             StringAssert.Contains(string.Join("; ", experiment.Problems), "laserDurationSeconds must be a finite number above 0 with optogenetics.laserEnd duration");
         }
 
-        // Navigation's 12 s window stages (itiMin 2.5, lead 0.1, window from onset): the cap 12.35 s fits the laser rule, and the
-        // trigger is held 12.35 + 0.25 ramp-down + 1 s = 13.6 s, past a 10000 ms pulse.
+        // Navigation's 12 s window stages (itiMin 2.5, lead 0.1, window from onset): 0.1 + 12 + 2.4 = 14.5 s trigger to trigger, less
+        // the 0.25 s ramp-down and 0.2 s arm lead, is the longest trial, 14.05 s; the line's width that and a second, 15050 ms.
         [TestMethod]
-        public void NavigationsTwelveSecondStagesNeedTheLongerTriggerPulse()
+        public void TheTriggerPulseWidthIsTheTasksLongestTrialPlusASecond()
         {
-            foreach (var device in new[] { OptoDevice.ZapitMatlab, OptoDevice.ZapitBonsai })
-            {
-                var stage = new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 };
-                var at10 = Create(stage, device, LaserEndMode.Outcome, Rig(device == OptoDevice.ZapitBonsai), null, 10000);
-                Assert.AreEqual(1, at10.Problems.Count, string.Join("; ", at10.Problems));
-                StringAssert.Contains(at10.Problems[0], "ZapitTrigger pulseWidthMs (10000) is shorter than the task's longest trigger hold");
-                var at15 = Create(new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 }, device, LaserEndMode.Outcome, Rig(device == OptoDevice.ZapitBonsai), null, 15000);
-                Assert.AreEqual(0, at15.Problems.Count, string.Join("; ", at15.Problems));
-                Assert.AreEqual(12.35, at15.LaserCapSeconds, 1e-9);
-            }
-            Assert.AreEqual("", OptoExperiment.TriggerHoldProblem(12.35, 0.25, 13600));
-            StringAssert.Contains(OptoExperiment.TriggerHoldProblem(12.35, 0.25, 13599), "make it at least 13600");
-            StringAssert.Contains(OptoExperiment.TriggerHoldProblem(1, 0.25, double.NaN), "no ZapitTrigger line");
+            var stage = Create(new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 }, OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, true));
+            Assert.AreEqual(0, stage.Problems.Count, string.Join("; ", stage.Problems));
+            Assert.AreEqual(12.35, stage.LaserCapSeconds, 1e-9);
+            Assert.AreEqual(15050, stage.TriggerPulseWidthMs);
+            var bonsai = Create(new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 }, OptoDevice.ZapitBonsai, LaserEndMode.Outcome);
+            Assert.AreEqual(OptoExperiment.PulseWidthMs(OptoExperiment.TrialBufferSeconds(new IOptoTask[] { new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 } }, OptoDevice.ZapitBonsai, bonsai.Timing)), bonsai.TriggerPulseWidthMs);
+            Assert.AreEqual(61000, OptoExperiment.PulseWidthMs(200), "never past the longest Zapit trial and a second");
+            Assert.AreEqual(OpenRigs.Devices.PulseEnabledLines.ZapitSetupPulseWidthMs, OptoExperiment.PulseWidthMs(ZapitBank.LongestTrialSeconds), "the width before Go is the longest the task's can be");
+            Assert.AreEqual(0, Create(new FakeOptoTask(), OptoDevice.None, LaserEndMode.Duration).TriggerPulseWidthMs);
         }
 
         [TestMethod]
-        public void MatlabWithoutHardwareTriggeringNeedsNoTriggerPulse()
+        public void TheWidthIsWrittenToTheZapitTriggerLinesRegister()
         {
-            var experiment = Create(new FakeOptoTask(), OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, false), null, double.NaN);
+            var rules = new FakeOptoRules { OptoDevice = OptoDevice.ZapitBonsai, TriggerPulseWidthMs = 15050 };
+            var write = new ZapitTriggerPulseWidth().Process(Observable.Return(Tuple.Create(rules, Harp.Behavior.DigitalOutputs.DO3))).SingleAsync().Wait();
+            Assert.AreEqual(59, write.Address, "PulseDO3");
+            Assert.AreEqual((ushort)15050, write.GetPayloadUInt16());
+            Assert.AreEqual(0, new ZapitTriggerPulseWidth().Process(Observable.Return(Tuple.Create(new FakeOptoRules(), Harp.Behavior.DigitalOutputs.DO3))).ToList().Wait().Count, "no line in use, no write");
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => OpenRigs.Devices.PulseLines.WidthWrite(Harp.Behavior.DigitalOutputs.DO3, 65536)).Message, "1 to 65535 ms");
+        }
+
+        [TestMethod]
+        public void MatlabWithoutHardwareTriggeringWritesNoTriggerPulse()
+        {
+            var experiment = Create(new FakeOptoTask(), OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, false));
             Assert.AreEqual(0, experiment.Problems.Count, string.Join("; ", experiment.Problems));
+            Assert.AreEqual(0, experiment.TriggerPulseWidthMs, "no line to hold");
         }
 
         [TestMethod]
@@ -192,7 +200,7 @@ namespace OpenRigs.Opto.Tests
         {
             var task = new FakeOptoTask { ItiMinSeconds = 60, ResponseWindowSeconds = 60 };
             task.Opto.LaserDurationSeconds = 61;
-            var problems = Create(task, OptoDevice.ZapitBonsai, LaserEndMode.Duration, null, null, 1e6).Problems;
+            var problems = Create(task, OptoDevice.ZapitBonsai, LaserEndMode.Duration).Problems;
             Assert.IsTrue(problems.Any(p => p.Contains("longer than ZapitBank.LongestTrialSeconds (60 s)")), string.Join("; ", problems));
         }
 
@@ -280,5 +288,6 @@ namespace OpenRigs.Opto.Tests
     public class FakeOptoRules : FakeRules, IOptoRules
     {
         public OptoDevice OptoDevice { get; set; }
+        public int TriggerPulseWidthMs { get; set; }
     }
 }

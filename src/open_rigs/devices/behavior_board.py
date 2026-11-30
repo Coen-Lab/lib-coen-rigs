@@ -60,10 +60,16 @@ class CalibratedPulse(DiscriminatorTypeMixin, BaseSchema):
     )
 
 
+class TaskPulse(DiscriminatorTypeMixin, BaseSchema):
+    """A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the
+    ZapitTrigger line, the board ending it should the workflow die (OpenRigs.Opto: the task's longest trial plus 1 s, at Go;
+    the longest Zapit trial plus 1 s before Go)."""
+
+
 class PulseOutput(
-    RootModel[Annotated[Union[FixedPulse, CalibratedPulse], Field(discriminator="discriminator_type")]]
+    RootModel[Annotated[Union[FixedPulse, CalibratedPulse, TaskPulse], Field(discriminator="discriminator_type")]]
 ):
-    """What drives the pulse width of one digital output line: a fixed width or a calibration curve."""
+    """What drives the pulse width of one digital output line: a fixed width, a calibration curve or the task."""
 
     pass
 
@@ -79,7 +85,7 @@ class PulseOutputs(BaseSchema):
     do0: Optional[PulseOutput] = Field(default=None, alias="DO0", description="Pulse source for DO0, when it is pulsed.")
     do1: PulseOutput = Field(alias="DO1", description="Pulse source for DO1.")
     do2: PulseOutput = Field(alias="DO2", description="Pulse source for DO2.")
-    do3: PulseOutput = Field(alias="DO3", description="Pulse source for DO3; a FixedPulse of width 0 if unused.")
+    do3: PulseOutput = Field(alias="DO3", description="Pulse source for DO3; a FixedPulse of width 0 if unused, a TaskPulse when it is the ZapitTrigger line.")
     do_port0: Optional[PulseOutput] = Field(default=None, alias="DOPort0", description="Pulse source for DOPort0, when it is pulsed.")
     do_port1: Optional[PulseOutput] = Field(default=None, alias="DOPort1", description="Pulse source for DOPort1, when it is pulsed.")
     do_port2: Optional[PulseOutput] = Field(default=None, alias="DOPort2", description="Pulse source for DOPort2, when it is pulsed.")

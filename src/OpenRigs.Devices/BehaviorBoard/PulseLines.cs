@@ -10,8 +10,23 @@ using System.Reactive.Linq;
 namespace OpenRigs.Devices
 {
     /// <summary>The Behavior board's lines that can pulse, DO0 to DO3 and DOPort0 to DOPort2, as Harp writes.</summary>
-    static class PulseLines
+    public static class PulseLines
     {
+        /// <summary>The longest width a line's PulseDO register holds, in ms (Harp.Behavior: U16, 1 to 65535 ms).</summary>
+        public const int MaxPulseWidthMs = ushort.MaxValue;
+
+        /// <summary>The write that sets <paramref name="line"/>'s pulse width to <paramref name="widthMs"/>, or an exception for
+        /// no line or a width outside 1 to MaxPulseWidthMs.</summary>
+        public static HarpMessage WidthWrite(DigitalOutputs line, int widthMs)
+        {
+            var mask = (ushort)line;
+            if (mask == 0 || (mask & (mask - 1)) != 0 || (mask & 0x3C07) != mask)
+                throw new InvalidOperationException(string.Format("A pulse width for {0}, which is not one line a Behavior board can pulse.", line));
+            if (widthMs < 1 || widthMs > MaxPulseWidthMs)
+                throw new InvalidOperationException(string.Format("A pulse width of {0} ms on {1}: a Behavior board's pulse is 1 to {2} ms.", widthMs, line, MaxPulseWidthMs));
+            return HarpMessage.FromUInt16(PulseRegister(mask), MessageType.Write, (ushort)widthMs);
+        }
+
         internal const int OutputSet = 34;
         internal const int OutputClear = 35;
         internal const int OutputPulseEnable = 45;
@@ -45,7 +60,7 @@ namespace OpenRigs.Devices
     /// ZapitTrigger's after its width, unless the workflow clears it first.
     /// </summary>
     [Combinator]
-    [Description("The board's pulsed lines (rig.yml's pulseController.outputPulseEnable, from the lab rig model, RigConfigs) as writes for its Commands subject: DO1 to DO3 and the lines closed (OutputClear), the ZapitTrigger line's width (its FixedPulse), then the lines pulse-enabled (OutputPulseEnable). Stops the workflow if a RewardValve or ZapitTrigger line is not pulse-enabled or the ZapitTrigger line has no width.")]
+    [Description("The board's pulsed lines (rig.yml's pulseController.outputPulseEnable, from the lab rig model, RigConfigs) as writes for its Commands subject: DO1 to DO3 and the lines closed (OutputClear), the ZapitTrigger line's width before Go (its TaskPulse: ZapitSetupPulseWidthMs, the task writing its own at Go), then the lines pulse-enabled (OutputPulseEnable). Stops the workflow if a RewardValve or ZapitTrigger line is not pulse-enabled or the ZapitTrigger line has no width.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class PulseSetupWrites
     {

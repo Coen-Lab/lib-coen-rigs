@@ -59,6 +59,7 @@ namespace OpenRigs.Opto.Tests
                 var next = (IncludeWorkflowBuilder)ExpressionBuilder.Unwrap(gate.Successors.Single().Target.Value);
                 Assert.AreEqual(device == OptoDevice.ZapitBonsai ? "OpenRigs.Opto.ZapitBonsai:ZapitDaqTrials.bonsai" : "OpenRigs.Opto.ZapitMatlab:ZapitTrials.bonsai", next.Path);
             }
+            Assert.AreEqual(1, trials.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Count(c => c.Combinator is ZapitTriggerPulseWidth), "the line's width written at Go");
             var logs = Loaded("ConditionedTaskLogsOpto.bonsai");
             var paths = logs.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<IncludeWorkflowBuilder>().Select(i => i.Path).ToArray();
             CollectionAssert.AreEqual(new[] { "OpenRigs.Devices:ZapitLogs.bonsai", "OpenRigs.Opto.ZapitBonsai:ConditionedTaskLogsZapitDaq.bonsai" }, paths, "ConditionedTaskLogsZapitDaq last: its output is the include's");

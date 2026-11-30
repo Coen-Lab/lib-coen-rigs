@@ -3,7 +3,7 @@
 The task file's optogenetics.device chooses the opto system (none, zapitBonsai or zapitMatlab) and laserEnd when each laser
 ends (duration, stimulusOff or outcome). The rules here are OpenRigs.Opto OptoExperiment's, one rule for every device:
 the C# runs them at Go, this module before it (the task's model) and in the launching app (laser_limit,
-trigger_hold_problem, zapit_trial_seconds). The laser-limit vectors (VECTORS_PATH) hold both to the same verdicts.
+trigger_pulse_width_ms, zapit_trial_seconds). The laser-limit vectors (VECTORS_PATH) hold both to the same verdicts.
 """
 
 import json
@@ -29,7 +29,8 @@ LASER_CAP_MARGIN_SECONDS = 0.25  # OptoExperiment.LaserCapMarginSeconds: the out
 LEAD_STEP_SECONDS = 0.05  # OptoExperiment.LeadStepSeconds: laserToStimulusSeconds is whole steps
 MAX_LEAD_SECONDS = 0.2  # OptoExperiment.MaxLeadSeconds: the furthest the trigger may come before stimulus onset
 UNLIMITED_WINDOW_TRIGGER_AFTER_SECONDS = 2.0  # OptoExperiment.UnlimitedWindowTriggerAfterSeconds
-TRIGGER_PULSE_MARGIN_SECONDS = 1.0  # OptoExperiment.TriggerPulseMarginSeconds
+TRIGGER_PULSE_MARGIN_SECONDS = 1.0  # OptoExperiment.TriggerPulseMarginSeconds: the ZapitTrigger pulse past the task's longest trial
+MAX_PULSE_WIDTH_MS = 65535  # OpenRigs.Devices PulseLines.MaxPulseWidthMs: a Behavior board PulseDO register, U16 ms
 LONGEST_TRIAL_SECONDS = 60.0  # OpenRigs.Zapit ZapitBank.LongestTrialSeconds: a memory bound, not a rig setting
 EARLY_STOP_LEAD_SECONDS = 0.1  # OpenRigs.Zapit ZapitDaq.EarlyStopLeadSeconds
 STOP_REPLY_MARGIN_SECONDS = 0.25  # OpenRigs.Opto.ZapitMatlab ZapitMatlabOptoSystem.StopReplyMarginSeconds
@@ -92,22 +93,16 @@ class Optogenetics(TaskBlock):
 
     LASER_ENDS: ClassVar[tuple[LaserEndMode, ...]] = tuple(LaserEndMode)
 
-    # The launcher checks the task file against the schema, not this model: a device needs a conditions file and a power, and
-    # every laserEnd but outcome a laserDurationSeconds. additionalProperties spelt out, as the launcher closes every object.
+    # The launcher checks the task file against the schema, not this model: a device needs a conditions file and a power. One
+    # if/then, as Bonsai.Sgen turns an allOf or else into a class it cannot compile; additionalProperties spelt out, as the
+    # launcher closes every object that lists properties. laserDurationSeconds against laserEnd is the model's (_block_rules).
     model_config = ConfigDict(
         extra="forbid",
         json_schema_extra={
-            "allOf": [
-                {
-                    "if": {"properties": {"device": {"enum": [OptoDevice.ZAPIT_BONSAI.value, OptoDevice.ZAPIT_MATLAB.value]}}, "required": ["device"]},
-                    "then": {"properties": {"zapitConditionsPath": {"minLength": 1}, "laserPowerMw": {"type": "number"}}, "required": ["laserPowerMw"]},
-                },
-                {
-                    "if": {"properties": {"laserEnd": {"const": LaserEndMode.OUTCOME.value}}, "required": ["laserEnd"]},
-                    "then": {"properties": {"laserDurationSeconds": {"type": "null"}}},
-                    "else": {"properties": {"laserDurationSeconds": {"type": "number"}}, "required": ["laserDurationSeconds"]},
-                },
-            ]
+            "if": {"properties": {"device": {"enum": [OptoDevice.ZAPIT_BONSAI.value, OptoDevice.ZAPIT_MATLAB.value]}}, "required": ["device"],
+                   "additionalProperties": True},
+            "then": {"properties": {"zapitConditionsPath": {"minLength": 1}, "laserPowerMw": {"type": "number"}}, "required": ["laserPowerMw"],
+                     "additionalProperties": True},
         },
     )
 
@@ -243,14 +238,6 @@ def _laser_end(combinations: Sequence[Mapping]) -> LaserEndMode:
     return LaserEndMode(first.get("laserEnd") or LaserEndMode.DURATION)
 
 
-def _longest_laser(combinations: Sequence[Mapping], laser_end: LaserEndMode) -> float:
-    if not combinations:
-        return 0.0
-    if laser_end == LaserEndMode.OUTCOME:
-        return outcome_cap_seconds(combinations) or 0.0
-    return max(_number(_opto(c).get("laserDurationSeconds")) or 0.0 for c in combinations)
-
-
 def laser_limit(combinations: Sequence[Mapping], device: OptoDevice, bank_timing: BankTiming) -> LaserLimit:
     """The laser limit, one rule for every device (OptoExperiment.Limit): each combination's laser (its laserDurationSeconds;
     under laserEnd outcome the derived cap) within its own trial end plus itiMinSeconds less overhead_seconds, and the longest
@@ -284,20 +271,19 @@ def laser_limit(combinations: Sequence[Mapping], device: OptoDevice, bank_timing
     return LaserLimit(longest, across, True, "")
 
 
-def trigger_hold_problem(combinations: Sequence[Mapping], ramp_down_seconds: float, pulse_width_ms: float | None) -> str:
-    """Why the rig's ZapitTrigger pulse (pulse_width_ms; None for no such line) cannot hold the trigger line for the task's
-    longest laser from the trigger (duration, stimulusOff cap or outcome cap), its ramp-down and TRIGGER_PULSE_MARGIN_SECONDS,
-    or "" (OptoExperiment.TriggerHoldProblem). The caller asks only when the line is used: Zapit-Bonsai, or Zapit-MATLAB on a
-    hardware-triggered rig."""
-    longest = _longest_laser(list(combinations), _laser_end(list(combinations)))
-    needed = longest + float(ramp_down_seconds) + TRIGGER_PULSE_MARGIN_SECONDS
-    if pulse_width_ms is None or (isinstance(pulse_width_ms, float) and math.isnan(pulse_width_ms)):
-        return "rig.yml has no ZapitTrigger line with a FixedPulse width, so the board cannot end the trigger line should the workflow die: wire one"
-    if pulse_width_ms / 1000 + 1e-9 >= needed:
-        return ""
-    return (f"rig.yml's ZapitTrigger pulseWidthMs ({pulse_width_ms:g}) is shorter than the task's longest trigger hold ({longest:g} s of laser, "
-            f"the {ramp_down_seconds:g} s ramp-down and {TRIGGER_PULSE_MARGIN_SECONDS:g} s margin), so the board would end the line, and any "
-            f"masking light on it, mid-trial: make it at least {math.ceil(needed * 1000 - 1e-6):g}")
+def trigger_pulse_width_ms(combinations, ramp_down_seconds: float) -> tuple[int, str]:
+    """The ZapitTrigger line's pulse width the workflow writes at Go, in ms, and why there is none ("" when there is): the task's
+    longest trial (zapit_trial_seconds, at most LONGEST_TRIAL_SECONDS) plus TRIGGER_PULSE_MARGIN_SECONDS, rounded up
+    (OptoExperiment.TriggerPulseWidthMs); refused above MAX_PULSE_WIDTH_MS, the Behavior board's PulseDO register (U16 ms).
+    rig.yml's ZapitTrigger line is a TaskPulse: its width is never the rig's."""
+    seconds, why = zapit_trial_seconds(combinations, ramp_down_seconds)
+    if why:
+        return 0, why
+    width = math.ceil((min(seconds, LONGEST_TRIAL_SECONDS) + TRIGGER_PULSE_MARGIN_SECONDS) * 1000 - 1e-6)
+    if width > MAX_PULSE_WIDTH_MS:
+        return width, (f"the ZapitTrigger line's pulse width, the task's longest trial plus {TRIGGER_PULSE_MARGIN_SECONDS:g} s, is {width} ms, "
+                       f"more than the {MAX_PULSE_WIDTH_MS} ms a Behavior board's pulse can be")
+    return width, ""
 
 
 def optogenetics_problems(task: Mapping, combinations: Sequence[Mapping], bank_timing: BankTiming | None = None) -> list[str]:

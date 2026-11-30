@@ -21,7 +21,7 @@ from open_rigs.rigs.opto import (
     optogenetics_problems,
     outcome_cap_seconds,
     overhead_seconds,
-    trigger_hold_problem,
+    trigger_pulse_width_ms,
 )
 
 ROOT = Path(__file__).parents[2]
@@ -80,10 +80,12 @@ def test_the_lead_is_whole_steps_and_at_most_point_two(lead, why):
 
 
 def test_the_schema_holds_the_launcher_s_rules():
-    rules = Optogenetics.model_json_schema(by_alias=True)["allOf"]
-    assert rules[0]["if"]["properties"]["device"] == {"enum": ["zapitBonsai", "zapitMatlab"]}
-    assert rules[0]["then"]["required"] == ["laserPowerMw"]
-    assert rules[1]["else"]["required"] == ["laserDurationSeconds"]
+    # One if/then, each open (the launcher closes every object that lists properties; Bonsai.Sgen takes no allOf or else).
+    schema = Optogenetics.model_json_schema(by_alias=True)
+    assert "allOf" not in schema and "else" not in schema
+    assert schema["if"]["properties"]["device"] == {"enum": ["zapitBonsai", "zapitMatlab"]}
+    assert schema["then"]["required"] == ["laserPowerMw"]
+    assert schema["if"]["additionalProperties"] is True and schema["then"]["additionalProperties"] is True
 
 
 def _task(device="zapitBonsai", end="duration", iti=2.5, to_window=0.5, window: float | None = 2.0, lead=0.1, duration=2.5, stimulus=None, label=None):
@@ -147,15 +149,14 @@ def test_the_vectors_hold_each_device_and_laser_end():
         (d, e) for d in ("zapitBonsai", "zapitMatlab") for e in ("duration", "stimulusOff", "outcome")}
 
 
-def test_navigation_s_twelve_second_stages_need_the_longer_trigger_pulse():
-    # The cap 12.35 s, its 0.25 s ramp-down and the 1 s margin: 13.6 s of line, past the 10000 ms pulse rig.yml had.
+def test_the_trigger_pulse_width_is_the_task_s_longest_trial_plus_a_second():
+    # Navigation's 12 s window stages: 0.1 + 12 + 2.4 = 14.5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm: 14.05 s, so 15050 ms.
     stage = [_task(device="zapitMatlab", end="outcome", to_window=0, window=12)]
     assert laser_limit(stage, OptoDevice.ZAPIT_MATLAB, BankTiming(0, 0.25)).ok
-    assert "make it at least 13600" in trigger_hold_problem(stage, 0.25, 10000)
-    assert trigger_hold_problem(stage, 0.25, 15000) == ""
-    assert trigger_hold_problem(stage, 0.25, 13600) == ""
-    assert "no ZapitTrigger line" in trigger_hold_problem(stage, 0.25, None)
-    assert trigger_hold_problem([_task(duration=2.5)], 0.25, 3750) == ""
+    assert trigger_pulse_width_ms(stage, 0.25) == (15050, "")
+    # Never past the longest Zapit trial: 60 s and the second.
+    assert trigger_pulse_width_ms([_task(iti=200)], 0.25) == (61000, "")
+    assert trigger_pulse_width_ms([_task(iti=0.25)], 0.25)[1].startswith("trialStructure.itiMinSeconds")
 
 
 def _cs(name: str, path: str) -> float:
@@ -172,6 +173,9 @@ def test_the_constants_are_csharp_s():
     assert opto.MAX_LEAD_SECONDS == _cs("MaxLeadSeconds", cs)
     assert opto.UNLIMITED_WINDOW_TRIGGER_AFTER_SECONDS == _cs("UnlimitedWindowTriggerAfterSeconds", cs)
     assert opto.TRIGGER_PULSE_MARGIN_SECONDS == _cs("TriggerPulseMarginSeconds", cs)
+    assert opto.MAX_PULSE_WIDTH_MS == 65535
+    devices = (ROOT / "src/OpenRigs.Devices/BehaviorBoard/WiredOutputs.cs").read_text(encoding="utf-8")
+    assert f"ZapitSetupPulseWidthMs = {int((opto.LONGEST_TRIAL_SECONDS + opto.TRIGGER_PULSE_MARGIN_SECONDS) * 1000)};" in devices
     assert opto.LONGEST_TRIAL_SECONDS == _cs("LongestTrialSeconds", "src/OpenRigs.Zapit/ZapitBank.cs")
     assert opto.EARLY_STOP_LEAD_SECONDS == _cs("EarlyStopLeadSeconds", "src/OpenRigs.Zapit/ZapitDaq.cs")
     assert opto.STOP_REPLY_MARGIN_SECONDS == _cs("StopReplyMarginSeconds", "src/OpenRigs.Opto.ZapitMatlab/ZapitMatlabOpto.cs")
