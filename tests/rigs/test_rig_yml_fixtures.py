@@ -1,6 +1,6 @@
 """The four rigs' rig.yml as they are on the share (fixtures/rig-yml, byte copies but for the ZapitTrigger line in pulse mode,
-DO3 in outputPulseEnable with a 10 s FixedPulse, which the lab rig model requires: MATLAB Zapit's block on all four) load
-unchanged, and so does a blue rig carrying ZapitDaq's fields beside MATLAB Zapit's (B2-both)."""
+DO3 in outputPulseEnable with a 10 s FixedPulse, which the lab rig model requires: no zapit block on any) load unchanged, and
+so does a blue rig carrying ZapitDaq's fields (B2-both); MATLAB Zapit's retired keys are refused."""
 from pathlib import Path
 
 import pytest
@@ -18,23 +18,21 @@ def load(rig: str) -> dict:
 
 @pytest.mark.parametrize("rig", ["B1", "B2", "G1", "G2"])
 def test_the_domes_rig_yml_load_unchanged(rig):
-    loaded = LabRig.model_validate(load(rig))
-    assert loaded.zapit is not None and loaded.zapit.port == 1488 and not loaded.zapit.has_daq
-    assert loaded.zapit.model_dump(by_alias=True, exclude_defaults=True).keys() <= {"host", "port", "hardwareTriggered"}
+    assert LabRig.model_validate(load(rig)).zapit is None
 
 
-def test_a_blue_rig_carries_both():
+def test_a_blue_rig_carries_zapit_daq_s_fields():
     zapit = LabRig.model_validate(load("B2-both")).zapit
     assert zapit is not None and zapit.has_daq
-    assert (zapit.host, zapit.port, zapit.hardware_triggered) == ("127.0.0.1", 1488, True)
     assert (zapit.device, zapit.trigger_channel, zapit.camera.experiment_pfs_path) == ("Dev1", "PFI0", "calibration/Zapit-Experiment.pfs")
 
 
-def test_zapit_daq_s_fields_alone_load():
+@pytest.mark.parametrize("key, value", [("host", "127.0.0.1"), ("port", 1488), ("hardwareTriggered", True)])
+def test_matlab_zapit_s_retired_keys_are_refused(key, value):
     rig = load("B2-both")
-    for key in ("host", "port", "hardwareTriggered"):
-        del rig["zapit"][key]
-    assert LabRig.model_validate(rig).zapit.has_daq
+    rig["zapit"][key] = value
+    with pytest.raises(ValidationError, match=key):
+        LabRig.model_validate(rig)
 
 
 def test_some_of_zapit_daq_s_fields_are_refused():

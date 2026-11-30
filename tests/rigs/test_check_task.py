@@ -55,11 +55,11 @@ def test_the_zapit_file_s_largest_ramp_down_is_the_context_where_the_file_is(tmp
     # ZapitTests.cs's CheckReturnsTheCountAndTheMaxRampDown file: 0.4 s.
     path = tmp_path / "conditions.yml"
     path.write_text("stimLocations01:\n  offRampDownDuration_ms: 250\nstimLocations02:\n  offRampDownDuration_ms: 400\n", encoding="utf-8")
-    on = {"optogenetics": {"device": "zapitMatlab", "zapitConditionsPath": str(path)}}
+    on = {"optogenetics": {"device": "zapitBonsai", "zapitConditionsPath": str(path)}}
     assert check_task.context(on) == {"zapit_ramp_down_seconds": 0.4}
     assert check_task.context({"optogenetics": {**on["optogenetics"], "device": "none"}}) == {}
-    assert check_task.context({"optogenetics": {"device": "zapitMatlab", "zapitConditionsPath": str(tmp_path / "gone.yml")}}) == {}
-    # As Zapit writes a file (the share's): in each condition's Attributes, which ZapitConditions' pattern finds too
+    assert check_task.context({"optogenetics": {"device": "zapitBonsai", "zapitConditionsPath": str(tmp_path / "gone.yml")}}) == {}
+    # As Zapit writes a file (the share's): in each condition's Attributes
     path.write_text("stimLocations01:\n  ML: [1.5, -1.5]\n  AP: [-0.7, -0.7]\n"
                     "  Attributes: {laserPowerInMW: 3.0, offRampDownDuration_ms: 250.0}\n"
                     "stimLocations02:\n  Attributes: {laserPowerInMW: 3.0, offRampDownDuration_ms: 300.0}\n", encoding="utf-8")
@@ -75,7 +75,7 @@ def test_a_zapit_daq_bank_s_longest_ramp_down_is_the_context_when_given(tmp_path
     conditions = [{"scan_cycle": {"offset": 0, "length": 4000}, "variants": [variant, {"laser_on": False, "tail_cycles": 50}]},
                   {"scan_cycle": {"offset": 0, "length": 4000}, "variants": [{**variant, "tail_cycles": 10}]}]
     bank.write_text(json.dumps({"version": 2, "sample_rate": 100000, "conditions": conditions}), encoding="utf-8")
-    on = {"optogenetics": {"device": "zapitMatlab", "zapitConditionsPath": str(tmp_path / "none.yml")}}
+    on = {"optogenetics": {"device": "zapitBonsai", "zapitConditionsPath": str(tmp_path / "none.yml")}}
     assert check_task.context(on, str(bank)) == {"zapit_ramp_down_seconds": 0.4}
     assert check_task.context({"optogenetics": {**on["optogenetics"], "device": "none"}}, str(bank)) == {}
     assert check_task.context(on, str(tmp_path / "gone.json")) == {}
@@ -83,11 +83,13 @@ def test_a_zapit_daq_bank_s_longest_ramp_down_is_the_context_when_given(tmp_path
     assert check_task.context(on, str(bank)) == {}
 
 
-def test_either_zapit_device_is_optogenetics_on(tmp_path):
-    # optogenetics.device zapitBonsai or zapitMatlab reads the file; none, or no device, does not.
+def test_zapit_bonsai_is_optogenetics_on_and_matlab_zapit_s_record_label_is_refused(tmp_path):
+    # optogenetics.device zapitBonsai reads the file; none, no device, or zapitMatlab (a record label, not a device) does not,
+    # and a task file with zapitMatlab is refused in so many words, never run as none.
     path = tmp_path / "conditions.yml"
     path.write_text("stimLocations01:\n  offRampDownDuration_ms: 250\n", encoding="utf-8")
-    for device in ("zapitBonsai", "zapitMatlab"):
-        assert check_task.context({"optogenetics": {"device": device, "zapitConditionsPath": str(path)}}) == {"zapit_ramp_down_seconds": 0.25}
+    assert check_task.context({"optogenetics": {"device": "zapitBonsai", "zapitConditionsPath": str(path)}}) == {"zapit_ramp_down_seconds": 0.25}
+    assert check_task.context({"optogenetics": {"device": "zapitMatlab", "zapitConditionsPath": str(path)}}) == {}
+    assert check_task.problems(Timing, {"optogenetics": {"device": "zapitMatlab"}}) == ["MATLAB Zapit is retired: set the device to zapitBonsai or none"]
     assert check_task.context({"optogenetics": {"device": "none", "zapitConditionsPath": str(path)}}) == {}
     assert check_task.context({"optogenetics": {"zapitConditionsPath": str(path)}}) == {}

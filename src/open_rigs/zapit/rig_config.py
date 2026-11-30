@@ -3,8 +3,7 @@
 Hand-written per rig; wiring and limits only (calibrations, the sample and the bank live elsewhere). A missing
 required field, an unknown key or a bad value is refused with the field named: a rig never runs on a guess.
 
-The legacy MATLAB keys ``host``, ``port`` and ``hardwareTriggered`` may sit beside the native ones and are ignored.
-``blankingTimesMs`` (blanking time, onset shift, offset shift) falls back to MATLAB's 0.3, -0.12, 0.25 only when
+``blankingTimesMs`` (blanking time, onset shift, offset shift) falls back to 0.3, -0.12, 0.25 (MATLAB Zapit's) only when
 the key is absent; a present value is used as given. The calibration ``.pfs`` is ``camera.calibrationPfsPath``.
 ``laserEnableChannel`` (a DO line on the device, e.g. ``port0/line0``) is the laser's digital enable, which ZapitDaq
 holds high exactly while the laser is above its off level; absent, no such line is driven.
@@ -24,7 +23,6 @@ _REQUIRED = ("device", "galvoXChannel", "galvoYChannel", "laserChannel", "ledCha
              "triggerChannel", "sampleRate", "laserMinMaxMw", "laserMinMaxControlVolts", "ceilingMw",
              "micronsPerPixel", "voltsPerPixel", "camera")
 _OPTIONAL = ("invertXScanner", "invertYScanner", "blankingTimesMs", "laserEnableChannel")
-_LEGACY = ("host", "port", "hardwareTriggered")
 MATLAB_BLANKING_MS = (0.3, -0.12, 0.25)
 _CAMERA = ("serialNumber", "experimentPfsPath", "calibrationPfsPath")
 _CAMERA_REMOVED = ("recordCrop",)   # the mp4's crop is now the video crop the app sends (Zapit-Main.VideoCrop)
@@ -69,7 +67,7 @@ class ZapitRig:
         missing = [k for k in _REQUIRED if block.get(k) is None]
         if missing:
             raise ZapitConfigError(f"rig.yml zapit block is missing: {', '.join(missing)}")
-        unknown = sorted(str(k) for k in set(block) - set(_REQUIRED) - set(_OPTIONAL) - set(_LEGACY))
+        unknown = sorted(str(k) for k in set(block) - set(_REQUIRED) - set(_OPTIONAL))
         if unknown:
             raise ZapitConfigError(f"rig.yml zapit block has unknown keys: {', '.join(unknown)}")
         b = block

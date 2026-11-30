@@ -11,11 +11,10 @@
     <EmbeddedResource Include="**\*.bonsai" />
   </ItemGroup>
 
-  <!-- The task side of trial optogenetics over every adapter; the MATLAB one goes when MATLAB Zapit is retired. -->
+  <!-- The task side of trial optogenetics over every adapter. -->
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Trials\OpenRigs.Trials.csproj" />
     <ProjectReference Include="..\OpenRigs.Opto.ZapitBonsai\OpenRigs.Opto.ZapitBonsai.csproj" />
-    <ProjectReference Include="..\OpenRigs.Opto.ZapitMatlab\OpenRigs.Opto.ZapitMatlab.csproj" />
   </ItemGroup>
 
 </Project>

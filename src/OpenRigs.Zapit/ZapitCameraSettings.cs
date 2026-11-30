@@ -125,7 +125,7 @@ namespace OpenRigs.Zapit
         /// .pfs being loaded only there (ZapitCameraOpening).</summary>
         public static InvalidOperationException Open(string? serialNumber, Exception error) => new InvalidOperationException(
             $"The Zapit camera (serial {serialNumber}) could not be opened: {Said(error)} " +
-            "Check that it is plugged in and not held by another program (MATLAB Zapit, Pylon Viewer), or untick Zapit-Bonsai for this experiment.", error);
+            "Check that it is plugged in and not held by another program (such as Pylon Viewer), or untick Zapit-Bonsai for this experiment.", error);
 
         /// <summary><paramref name="frames"/> with an error raised before the camera was opened (<paramref name="opened"/>
         /// still false) said as <see cref="Open"/>; later errors as they come.</summary>
@@ -154,7 +154,7 @@ namespace OpenRigs.Zapit
         /// <summary>The opened camera refused the .pfs's values as it was loaded (ZapitCameraOpening.Configure).</summary>
         public static InvalidOperationException Settings(string? serialNumber, string? parameterFile, Exception error) => new InvalidOperationException(
             $"The Zapit camera (serial {serialNumber}) refused its settings file {parameterFile}: {Said(error)} " +
-            "The camera's settings do not match the file. A crop left on the camera by another program (such as MATLAB Zapit) limits its width: " +
+            "The camera's settings do not match the file. A crop left on the camera by another program (such as Pylon Viewer) limits its width: " +
             "power-cycle or reset the camera, or save the .pfs again from this camera.", error);
 
         /// <summary>The camera did not take the controller's live exposure (Camera-Zapit.ExposureUs).</summary>

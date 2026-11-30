@@ -35,7 +35,6 @@
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="test:PieceZapitRun">
           <test:Stop>STOP</test:Stop>
-          <test:ZapitDaq>true</test:ZapitDaq>
           <test:LaserCapSeconds>LASER_CAP</test:LaserCapSeconds>
         </Combinator>
       </Expression>

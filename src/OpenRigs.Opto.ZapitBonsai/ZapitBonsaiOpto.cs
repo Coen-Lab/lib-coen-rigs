@@ -42,7 +42,7 @@ namespace OpenRigs.Opto.ZapitBonsai
         public override string TimingProblem(LaserTiming laser)
         {
             if (laser.HardwareTriggered) return null;
-            return "ZapitDaq arms every trial before its trigger: give the rules LaserTiming.UntilOutcome(triggerHoldSeconds, laserCapSeconds), UntilStimulusOff(triggerHoldSeconds, laserCapSeconds) or ForDuration(rampDownSeconds), not MATLAB Zapit's with hardwareTriggered false.";
+            return "ZapitDaq arms every trial before its trigger: give the rules LaserTiming.UntilOutcome(triggerHoldSeconds, laserCapSeconds), UntilStimulusOff(triggerHoldSeconds, laserCapSeconds) or ForDuration(rampDownSeconds), not one with hardwareTriggered false.";
         }
 
         /// <summary>ZapitDaq plays whole scan cycles and the ramp from the line's edge, after the trigger's tick: free once its whole

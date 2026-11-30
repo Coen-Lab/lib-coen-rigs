@@ -74,7 +74,7 @@ class LabRig(Rig):
         default=None, description="The lick spout stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside rig.yml."
     )
     zapit: Optional[Zapit] = Field(
-        default=None, description="Zapit: MATLAB Zapit's server endpoint (contacted only when the task enables optogenetics), ZapitDaq's NI DAQ, laser limits and camera, or both; a rig without Zapit has none."
+        default=None, description="Zapit: ZapitDaq's NI DAQ, laser limits and camera; a rig without Zapit has none."
     )
     video_encoder: Optional[VideoEncoder] = Field(default=None, description="How the cameras' video is encoded; left out: libx264 and the ffmpeg.exe on PATH.")
 

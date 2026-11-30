@@ -19,7 +19,7 @@ namespace OpenRigs.Devices.Tests
     {
         static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(ZapitLiveViewTests).Assembly.Location), "Pieces");
 
-        const string ZapitDaq = "zapit:\n  host: 127.0.0.1\n  port: 1488\n  device: Dev1\n  camera:\n    serialNumber: \"00000000\"\n";
+        const string ZapitDaq = "zapit:\n  device: Dev1\n  camera:\n    serialNumber: \"00000000\"\n";
 
         [TestMethod]
         public void TheZapitCameraIsStreamedOnARigWithZapitDaq()
@@ -35,11 +35,11 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual("Value.View", StreamImages(ZapitDaq)["Camera-Zapit.video"]);
         }
 
-        // MATLAB Zapit's block alone opens no camera, so the live view shows none.
+        // A rig with no zapit block opens no camera, so the live view shows none.
         [TestMethod]
         public void NoZapitCameraIsStreamedWithoutZapitDaq()
         {
-            CollectionAssert.DoesNotContain(Streams("zapit:\n  host: 127.0.0.1\n  port: 1488\n"), "Camera-Zapit.video");
+            CollectionAssert.DoesNotContain(Streams(""), "Camera-Zapit.video");
         }
 
         // Audit 24 Nov 2026 L1 and C6: the include's Simulated (false by default) reaches ZapitDaq, so the wiring can run the

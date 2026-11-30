@@ -33,7 +33,7 @@ namespace OpenRigs.Opto.Tests
         public void OptoExperimentsLaserLimitAgreesWithEveryVector()
         {
             var vectors = Vectors();
-            Assert.IsTrue(vectors.Count >= 270, "the shared vectors are all there");
+            Assert.IsTrue(vectors.Count >= 263, "the shared vectors are all there");
             foreach (JObject vector in vectors)
             {
                 var name = (string)vector["name"];

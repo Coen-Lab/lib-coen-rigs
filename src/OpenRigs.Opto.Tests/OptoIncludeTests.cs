@@ -15,55 +15,51 @@ namespace OpenRigs.Opto.Tests
     /// <summary>
     /// OpenRigs.Opto's includes, which choose the device per experiment by the task file's optogenetics.device:
     /// Pieces\ConnectOpto.bonsai builds ConnectOptoForTask (ConnectForTaskZapitDaq on Zapit-Bonsai, opened by
-    /// device=zapitBonsai at launch, and ConnectForTask on Zapit-MATLAB, its subject OptogeneticsMatlab); OptoTrials and
-    /// ConditionedTaskLogsOpto are read, not built (their pieces need a task's trial types). Never run: ZapitDaq and MATLAB
-    /// Zapit need hardware.
+    /// device=zapitBonsai at launch, and the retired zapitMatlab's stop at Start); OptoTrials and ConditionedTaskLogsOpto are read,
+    /// not built (their pieces need a task's trial types). Never run: ZapitDaq needs hardware.
     /// </summary>
     [TestClass]
     public class OptoIncludeTests
     {
         static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(OptoIncludeTests).Assembly.Location), "Pieces");
 
-        const string BothBlocks = "zapit:\n  host: 127.0.0.1\n  port: 1488\n  device: Dev1\n  camera:\n    serialNumber: \"00000000\"\n";
+        const string ZapitBlock = "zapit:\n  device: Dev1\n  camera:\n    serialNumber: \"00000000\"\n";
 
         [TestMethod]
-        public void ConnectOptoForTaskGivesEachZapitItsDeviceAndTheWorkflowBuilds()
+        public void ConnectOptoForTaskGivesZapitItsDeviceAndTheWorkflowBuilds()
         {
-            var builder = Built(BothBlocks);
+            var builder = Built(ZapitBlock);
             var connect = ZapitLiveViewTests.Included(builder.Workflow, "OpenRigs.Opto:ConnectOptoForTask.bonsai");
             var bonsai = ZapitLiveViewTests.Included(connect.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai");
-            var matlab = ZapitLiveViewTests.Included(connect.Workflow, "OpenRigs.Devices:ConnectForTask.bonsai");
             CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.ZapitBonsai", "TaskParameters.Optogenetics.ZapitBonsai" }, Selectors(bonsai.Workflow, "Optogenetics.ZapitBonsai"));
-            CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.ZapitMatlab", "TaskParameters.Optogenetics.ZapitMatlab" }, Selectors(matlab.Workflow, "Optogenetics.ZapitMatlab"));
             CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.On" }, Selectors(connect.Workflow, "Optogenetics.On"));
             // Each switch under its own name: OptogeneticsExperiment (any device: the conditions file's copy), ConnectForTaskZapitDaq's
-            // Optogenetics and OptogeneticsLaserEnabled (ZapitCamera and ExpectedFiles read them), ConnectForTask's OptogeneticsMatlab.
-            foreach (var name in new[] { "OptogeneticsExperiment", "Optogenetics", "OptogeneticsLaserEnabled", "OptogeneticsMatlab" })
+            // Optogenetics and OptogeneticsLaserEnabled (ZapitCamera and ExpectedFiles read them).
+            foreach (var name in new[] { "OptogeneticsExperiment", "Optogenetics", "OptogeneticsLaserEnabled" })
                 Assert.AreEqual(1, Declared(builder.Workflow, name), name);
             var openedBy = Switch(bonsai.Workflow);
             Assert.AreEqual(OptoTaskFile.OpenedByZapitBonsai, openedBy.Path);
             Assert.IsTrue(openedBy.EmptyPathValue);
             var require = ZapitLiveViewTests.Nested(bonsai.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Core.RequireValue>().Single();
             StringAssert.StartsWith(require.Message, "optogenetics.device is zapitBonsai");
+            // MATLAB Zapit's record label stops the workflow at Start, read from the task file at launch.
+            var retired = connect.Workflow.Single(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator is RefuseRetiredOptoDevice);
+            var path = (SubscribeSubject)ExpressionBuilder.Unwrap(connect.Workflow.Single(n => n.Successors.Any(s => s.Target == retired)).Value);
+            Assert.AreEqual("TaskPath", path.Name);
         }
 
         [TestMethod]
-        public void OptoTrialsGivesTheRulesToTheirDevicesTrialsAndTheLogsTakeBoth()
+        public void OptoTrialsGivesTheRulesToZapitDaqsTrialsAndTheLogsTakeThem()
         {
             var trials = Loaded("OptoTrials.bonsai");
-            var gates = trials.Workflow.Where(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator is WhereOptoDevice).ToList();
-            CollectionAssert.AreEquivalent(new[] { OptoDevice.ZapitBonsai, OptoDevice.ZapitMatlab }, gates.Select(g => ((WhereOptoDevice)((CombinatorBuilder)ExpressionBuilder.Unwrap(g.Value)).Combinator).Device).ToArray());
-            foreach (var gate in gates)
-            {
-                var device = ((WhereOptoDevice)((CombinatorBuilder)ExpressionBuilder.Unwrap(gate.Value)).Combinator).Device;
-                var next = (IncludeWorkflowBuilder)ExpressionBuilder.Unwrap(gate.Successors.Single().Target.Value);
-                Assert.AreEqual(device == OptoDevice.ZapitBonsai ? "OpenRigs.Opto.ZapitBonsai:ZapitDaqTrials.bonsai" : "OpenRigs.Opto.ZapitMatlab:ZapitTrials.bonsai", next.Path);
-            }
+            var gate = trials.Workflow.Single(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator is WhereOptoDevice);
+            Assert.AreEqual(OptoDevice.ZapitBonsai, ((WhereOptoDevice)((CombinatorBuilder)ExpressionBuilder.Unwrap(gate.Value)).Combinator).Device);
+            var next = (IncludeWorkflowBuilder)ExpressionBuilder.Unwrap(gate.Successors.Single().Target.Value);
+            Assert.AreEqual("OpenRigs.Opto.ZapitBonsai:ZapitDaqTrials.bonsai", next.Path);
             Assert.AreEqual(1, trials.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Count(c => c.Combinator is ZapitTriggerPulseWidth), "the line's width written at Go");
             var logs = Loaded("ConditionedTaskLogsOpto.bonsai");
             var paths = logs.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<IncludeWorkflowBuilder>().Select(i => i.Path).ToArray();
-            CollectionAssert.AreEqual(new[] { "OpenRigs.Devices:ZapitLogs.bonsai", "OpenRigs.Opto.ZapitBonsai:ConditionedTaskLogsZapitDaq.bonsai" }, paths, "ConditionedTaskLogsZapitDaq last: its output is the include's");
-            StringAssert.Contains(File.ReadAllText(Path.Combine(OptoFixtures.Repo(), "src", "OpenRigs.Opto", "ConditionedTaskLogsOpto.bonsai")), "<OptogeneticsSwitch>TaskParameters.Optogenetics.ZapitMatlab</OptogeneticsSwitch>");
+            CollectionAssert.AreEqual(new[] { "OpenRigs.Opto.ZapitBonsai:ConditionedTaskLogsZapitDaq.bonsai" }, paths, "ConditionedTaskLogsZapitDaq: its output is the include's");
         }
 
         // One of OpenRigs.Opto's embedded includes, loaded, not built.
@@ -76,7 +72,7 @@ namespace OpenRigs.Opto.Tests
             }
         }
 
-        // The defaults are unchanged for a workflow that includes one Zapit (a task workflow with ConnectForTask on optogenetics.enabled).
+        // The defaults are unchanged for a workflow that includes Zapit on optogenetics.enabled.
         [TestMethod]
         public void ThePiecesDefaultsAreTheEnabledSwitchAndNoOpenedBy()
         {
@@ -98,22 +94,20 @@ namespace OpenRigs.Opto.Tests
             var gate = ZapitLiveViewTests.Nested(bonsai.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<Bonsai.Scripting.Expressions.ExpressionTransform>()
                 .Single(t => t.Expression != null && t.Expression.Contains("Item1.Device"));
             var withDevice = new OpenRigs.Devices.Rigs.Zapit { Device = "Dev1" };
-            var matlabOnly = new OpenRigs.Devices.Rigs.Zapit();
+            var noDevice = new OpenRigs.Devices.Rigs.Zapit();
             Assert.IsTrue(Opens(gate, withDevice, true), "Zapit-Bonsai block, OpenedBy true: open");
             Assert.IsFalse(Opens(gate, withDevice, false), "Zapit-Bonsai block, OpenedBy false or left out: closed");
-            Assert.IsFalse(Opens(gate, matlabOnly, true), "no zapit.device: closed");
+            Assert.IsFalse(Opens(gate, noDevice, true), "no zapit.device: closed");
             Assert.IsFalse(Opens(gate, null, true), "no zapit block: closed");
 
             var file = Path.Combine(Path.GetTempPath(), "TaskFileSwitchTests-" + Guid.NewGuid().ToString("N") + ".yml");
             try
             {
                 var openedBy = new TaskFileSwitch { Path = "optogenetics.zapitBonsai", EmptyPathValue = true };
-                File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    zapitBonsai: true\n    zapitMatlab: false\n");
+                File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    zapitBonsai: true\n");
                 Assert.IsTrue(Opens(gate, withDevice, openedBy.Process(Observable.Return(file)).Wait()), "Zapit-Bonsai ticked: open");
-                File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    zapitBonsai: false\n    zapitMatlab: true\n");
-                Assert.IsFalse(Opens(gate, withDevice, openedBy.Process(Observable.Return(file)).Wait()), "Zapit-MATLAB ticked: closed");
-                File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    zapitBonsai: false\n    zapitMatlab: false\n");
-                Assert.IsFalse(Opens(gate, withDevice, openedBy.Process(Observable.Return(file)).Wait()), "neither: closed");
+                File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    zapitBonsai: false\n");
+                Assert.IsFalse(Opens(gate, withDevice, openedBy.Process(Observable.Return(file)).Wait()), "unticked: closed");
                 File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    enabled: true\n");
                 Assert.IsFalse(Opens(gate, withDevice, openedBy.Process(Observable.Return(file)).Wait()), "the box left out (an old file): closed");
             }
@@ -153,8 +147,8 @@ namespace OpenRigs.Opto.Tests
             var file = Path.Combine(Path.GetTempPath(), "TaskFileSwitchTests-" + Guid.NewGuid().ToString("N") + ".yml");
             try
             {
-                File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    zapitBonsai: false\n    zapitMatlab: true\n    laserPowerMw: 2\n");
-                Assert.IsTrue(TaskFileSwitch.Read(file, "optogenetics.zapitMatlab"));
+                File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    zapitBonsai: false\n    laserOn: true\n    laserPowerMw: 2\n");
+                Assert.IsTrue(TaskFileSwitch.Read(file, "optogenetics.laserOn"));
                 Assert.IsFalse(TaskFileSwitch.Read(file, "optogenetics.zapitBonsai"));
                 Assert.IsFalse(TaskFileSwitch.Read(file, "optogenetics.missing"), "a bool the file leaves out is false");
                 Assert.IsFalse(TaskFileSwitch.Read(file, "spouts.alwaysIn"), "a block the file leaves out is false");
@@ -164,7 +158,7 @@ namespace OpenRigs.Opto.Tests
                 Assert.IsFalse(TaskFileSwitch.Read(file, "optogenetics.zapitBonsai", true));
                 StringAssert.Contains(Refusal(() => TaskFileSwitch.Read(file, "optogenetics.laserPowerMw")), "is 2, not true or false");
                 StringAssert.Contains(Refusal(() => TaskFileSwitch.Read(file, "optogenetics")), "is not true or false");
-                StringAssert.Contains(Refusal(() => TaskFileSwitch.Read(file + ".missing", "optogenetics.zapitMatlab")), "could not be read for optogenetics.zapitMatlab");
+                StringAssert.Contains(Refusal(() => TaskFileSwitch.Read(file + ".missing", "optogenetics.laserOn")), "could not be read for optogenetics.laserOn");
             }
             finally
             {
@@ -181,7 +175,7 @@ namespace OpenRigs.Opto.Tests
                 File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    device: zapitBonsai\n    laserEnd: outcome\n");
                 Assert.IsTrue(TaskFileSwitch.Read(file, OptoTaskFile.OpenedByZapitBonsai));
                 Assert.IsTrue(TaskFileSwitch.Read(file, "optogenetics.device=zapitBonsai"), "taskParameters. may be left off");
-                Assert.IsFalse(TaskFileSwitch.Read(file, OptoTaskFile.OpenedByZapitMatlab));
+                OptoTaskFile.RefuseRetired(file);
                 Assert.IsFalse(TaskFileSwitch.Read(file, "optogenetics.device=ZapitBonsai"), "the word as the file spells it");
                 Assert.IsFalse(TaskFileSwitch.Read(file, "optogenetics.missing=zapitBonsai"), "a value the file leaves out is no match");
                 File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    laserEnd: outcome\n");
@@ -189,6 +183,12 @@ namespace OpenRigs.Opto.Tests
                 StringAssert.Contains(Refusal(() => TaskFileSwitch.Read(file, "optogenetics.device=")), "needs both");
                 File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    device: {a: 1}\n");
                 StringAssert.Contains(Refusal(() => TaskFileSwitch.Read(file, OptoTaskFile.OpenedByZapitBonsai)), "is not a word such as zapitBonsai");
+                // MATLAB Zapit's record label stops the workflow at Start (RefuseRetiredOptoDevice), never run as none.
+                File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    device: zapitMatlab\n");
+                Assert.AreEqual(OptoTaskFile.ZapitMatlabRetired, Refusal(() => new RefuseRetiredOptoDevice().Process(Observable.Return(file)).Wait()));
+                Assert.AreEqual("MATLAB Zapit is retired: set the device to zapitBonsai or none", OptoTaskFile.ZapitMatlabRetired);
+                File.WriteAllText(file, "taskParameters:\n  optogenetics:\n    device: none\n");
+                Assert.AreEqual(file, new RefuseRetiredOptoDevice().Process(Observable.Return(file)).Wait());
             }
             finally
             {
@@ -249,7 +249,7 @@ namespace OpenRigs.Opto.Tests
         }
     }
 
-    /// <summary>A task file whose optogenetics block has the bools a task's glue adds (On, ZapitBonsai, ZapitMatlab).</summary>
+    /// <summary>A task file whose optogenetics block has the bools a task's glue adds (On, ZapitBonsai).</summary>
     public class OptoPieceTask
     {
         /// <summary>The task's parameters.</summary>
@@ -271,9 +271,6 @@ namespace OpenRigs.Opto.Tests
 
         /// <summary>The device is Zapit-Bonsai.</summary>
         public bool ZapitBonsai { get; set; }
-
-        /// <summary>The device is Zapit-MATLAB.</summary>
-        public bool ZapitMatlab { get; set; }
 
         /// <summary>The Zapit conditions file.</summary>
         public string ZapitConditionsPath { get; set; }

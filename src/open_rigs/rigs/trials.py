@@ -152,8 +152,8 @@ OPTOGENETICS_COLUMNS: List[Column] = [
      "laserCondition is above 0, laser on or off (at 0 mW the galvos still move there); empty without optogenetics."),
     ("laserPowerMw", "double", "mW",
      "Laser power delivered this trial, time-averaged per point: the Zapit bank's power for the trial's condition after "
-     "the laser's maximum and rig.yml's zapit.ceilingMw (a peak) capped it (ZapitDaq's Armed event's cappedPowerMw; the "
-     "task's optogenetics.laserPowerMw on MATLAB Zapit), from calibration, not measured. Below the task's power when the "
+     "the laser's maximum and rig.yml's zapit.ceilingMw (a peak) capped it (ZapitDaq's Armed event's cappedPowerMw), "
+     "from calibration, not measured. Below the task's power when the "
      "bank capped it (the Zapit event rows' powerCapped). 0 on laser-off trials, without optogenetics, on a trial answered "
      "before its trigger, and on one ZapitDaq never started (laserStarted false: its trigger was missed, or LaserOff or a "
      "stop came first), unless its outcome came within 50 ms of the trigger, before Started could arrive (the Zapit event "
@@ -171,7 +171,7 @@ OPTOGENETICS_COLUMNS: List[Column] = [
      "True when ZapitDaq reported the trial's Started after its trigger by the outcome: its samples (laser, galvos and "
      "masking light) began. A laser trial or a control with laserStarted false did not play, unless its outcome came "
      "within 50 ms of the trigger, before Started could arrive (the Zapit event rows settle that case). A Started before "
-     "the trigger stops the workflow. False without optogenetics and on MATLAB Zapit."),
+     "the trigger stops the workflow. False without optogenetics."),
 ]
 
 CONDITIONS_COLUMNS: List[Column] = [

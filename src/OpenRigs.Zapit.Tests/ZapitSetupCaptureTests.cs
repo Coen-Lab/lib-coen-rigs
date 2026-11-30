@@ -794,7 +794,7 @@ namespace OpenRigs.Zapit.Tests
             var raw = new InvalidOperationException("AutoFunctionROIWidth 1920 > Max 964");
             var settings = ZapitCameraRefusal.Settings("40123456", @"C:\rig\zapit.pfs", raw);
             Assert.AreSame(raw, settings.InnerException);
-            foreach (var part in new[] { "Zapit camera", "40123456", @"C:\rig\zapit.pfs", "AutoFunctionROIWidth 1920 > Max 964. The camera's settings", "MATLAB Zapit", "power-cycle" })
+            foreach (var part in new[] { "Zapit camera", "40123456", @"C:\rig\zapit.pfs", "AutoFunctionROIWidth 1920 > Max 964. The camera's settings", "Pylon Viewer", "power-cycle" })
                 StringAssert.Contains(settings.Message, part);
             // A message that already ends a sentence gets no second full stop.
             StringAssert.Contains(ZapitCameraRefusal.Open("40123456", new InvalidOperationException("No device is available.")).Message, "No device is available. Check that");
@@ -898,7 +898,7 @@ namespace OpenRigs.Zapit.Tests
                 var unplugged = new PylonOrder(pfs) { OpenError = new InvalidOperationException("No device is available or no device contains the provided device info properties.") };
                 var said = unplugged.Run();
                 Assert.AreSame(unplugged.OpenError, said!.InnerException);
-                foreach (var part in new[] { "Zapit camera", "24876055", "could not be opened", unplugged.OpenError.Message, "plugged in", "MATLAB Zapit", "Pylon Viewer", "untick Zapit-Bonsai" })
+                foreach (var part in new[] { "Zapit camera", "24876055", "could not be opened", unplugged.OpenError.Message, "plugged in", "Pylon Viewer", "untick Zapit-Bonsai" })
                     StringAssert.Contains(said.Message, part);
                 Assert.AreEqual(pfs, unplugged.ParameterFile, "the base's ParameterFile is put back after a failed open");
 
