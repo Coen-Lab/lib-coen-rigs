@@ -161,16 +161,17 @@ namespace OpenRigs.Opto.Tests
         }
 
         // A task's 12 s window stages (itiMin 2.5, lead 0.1, window from onset): 0.1 + 12 + 2.4 = 14.5 s trigger to trigger, less
-        // the 0.25 s ramp-down and 0.2 s arm lead, is the longest trial, 14.05 s; the line's width that and a second, 15050 ms.
+        // the 0.25 s ramp-down and 0.2 s arm lead, is the longest trial, 14.05 s; the line is held that and the ramp-down, 14.3 s, and its
+        // width that and a second, 15300 ms, whatever the ramp-down.
         [TestMethod]
         public void TheTriggerPulseWidthIsTheTasksLongestTrialPlusASecond()
         {
             var stage = Create(new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 }, OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, true));
             Assert.AreEqual(0, stage.Problems.Count, string.Join("; ", stage.Problems));
             Assert.AreEqual(12.35, stage.LaserCapSeconds, 1e-9);
-            Assert.AreEqual(15050, stage.TriggerPulseWidthMs);
+            Assert.AreEqual(15300, stage.TriggerPulseWidthMs);
             var bonsai = Create(new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 }, OptoDevice.ZapitBonsai, LaserEndMode.Outcome);
-            Assert.AreEqual(OptoExperiment.PulseWidthMs(OptoExperiment.TrialBufferSeconds(new IOptoTask[] { new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 } }, OptoDevice.ZapitBonsai, bonsai.Timing)), bonsai.TriggerPulseWidthMs);
+            Assert.AreEqual(OptoExperiment.PulseWidthMs(OptoExperiment.TrialBufferSeconds(new IOptoTask[] { new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 } }, OptoDevice.ZapitBonsai, bonsai.Timing) + bonsai.Timing.RampDownSeconds), bonsai.TriggerPulseWidthMs);
             Assert.AreEqual(61000, OptoExperiment.PulseWidthMs(200), "never past the longest Zapit trial and a second");
             Assert.AreEqual(ZapitBank.LongestTrialSeconds, OptoExperiment.TrialBufferSeconds(new IOptoTask[] { new FakeOptoTask { ItiMinSeconds = 200 } }, OptoDevice.ZapitBonsai, bonsai.Timing), 1e-9, "the buffer is at most the longest Zapit trial");
             Assert.AreEqual(OpenRigs.Devices.PulseEnabledLines.ZapitSetupPulseWidthMs, OptoExperiment.PulseWidthMs(ZapitBank.LongestTrialSeconds), "the width before Go is the longest the task's can be");

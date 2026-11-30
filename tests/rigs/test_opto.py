@@ -150,10 +150,14 @@ def test_the_vectors_hold_each_device_and_laser_end():
 
 
 def test_the_trigger_pulse_width_is_the_task_s_longest_trial_plus_a_second():
-    # A task's 12 s window stages: 0.1 + 12 + 2.4 = 14.5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm: 14.05 s, so 15050 ms.
+    # A task's 12 s window stages: 0.1 + 12 + 2.4 = 14.5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm: 14.05 s; the line is
+    # held that and the 0.25 s ramp-down, 14.3 s, so 15300 ms.
     stage = [_task(device="zapitMatlab", end="outcome", to_window=0, window=12)]
     assert laser_limit(stage, OptoDevice.ZAPIT_MATLAB, BankTiming(0, 0.25)).ok
-    assert trigger_pulse_width_ms(stage, 0.25) == (15050, "")
+    assert trigger_pulse_width_ms(stage, 0.25) == (15300, "")
+    # A longer ramp-down never shortens the width: the line is held through it (14.5 - 0.2 s whatever the ramp-down).
+    widths = [trigger_pulse_width_ms(stage, ramp)[0] for ramp in (0.0, 0.25, 0.5, 1.0, 2.0)]
+    assert widths == sorted(widths) and set(widths) == {15300}
     # Never past the longest Zapit trial: 60 s and the second.
     assert trigger_pulse_width_ms([_task(iti=200)], 0.25) == (61000, "")
     assert trigger_pulse_width_ms([_task(iti=0.25)], 0.25)[1].startswith("trialStructure.itiMinSeconds")

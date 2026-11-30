@@ -272,14 +272,16 @@ def laser_limit(combinations: Sequence[Mapping], device: OptoDevice, bank_timing
 
 
 def trigger_pulse_width_ms(combinations, ramp_down_seconds: float) -> tuple[int, str]:
-    """The ZapitTrigger line's pulse width the workflow writes at Go, in ms, and why there is none ("" when there is): the task's
-    longest trial (zapit_trial_seconds, itself at most LONGEST_TRIAL_SECONDS) plus TRIGGER_PULSE_MARGIN_SECONDS, rounded up
-    (OptoExperiment.TriggerPulseWidthMs); refused above MAX_PULSE_WIDTH_MS, the Behavior board's PulseDO register (U16 ms).
+    """The ZapitTrigger line's pulse width the workflow writes at Go, in ms, and why there is none ("" when there is): the
+    longest the workflow holds the line, the task's longest trial (zapit_trial_seconds) and the ramp-down it is held past the
+    laser's end, at most LONGEST_TRIAL_SECONDS, plus TRIGGER_PULSE_MARGIN_SECONDS, rounded up (OptoExperiment.TriggerPulseWidthMs).
+    The ramp-down cancels out: the width is the shortest trigger to the next less the arm time, so a longer ramp-down never
+    shortens it. Refused above MAX_PULSE_WIDTH_MS, the Behavior board's PulseDO register (U16 ms).
     rig.yml's ZapitTrigger line is a TaskPulse: its width is never the rig's."""
     seconds, why = zapit_trial_seconds(combinations, ramp_down_seconds)
     if why:
         return 0, why
-    width = math.ceil((min(seconds, LONGEST_TRIAL_SECONDS) + TRIGGER_PULSE_MARGIN_SECONDS) * 1000 - 1e-6)
+    width = math.ceil((min(seconds + float(ramp_down_seconds), LONGEST_TRIAL_SECONDS) + TRIGGER_PULSE_MARGIN_SECONDS) * 1000 - 1e-6)
     if width > MAX_PULSE_WIDTH_MS:
         return width, (f"the ZapitTrigger line's pulse width, the task's longest trial plus {TRIGGER_PULSE_MARGIN_SECONDS:g} s, is {width} ms, "
                        f"more than the {MAX_PULSE_WIDTH_MS} ms a Behavior board's pulse can be")

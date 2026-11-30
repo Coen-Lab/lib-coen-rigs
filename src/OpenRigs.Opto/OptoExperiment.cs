@@ -145,7 +145,7 @@ namespace OpenRigs.Opto
         public double LaserCapSeconds { get; private set; }
 
         /// <summary>Gets the ZapitTrigger line's pulse width the workflow writes at Go, in ms (OptoTrials' ZapitTriggerPulseWidth): the
-        /// task's longest trial (<see cref="TrialBufferSeconds"/>, at most ZapitBank.LongestTrialSeconds) plus TriggerPulseMarginSeconds,
+        /// task's longest trial (<see cref="TrialBufferSeconds"/>) and the ramp-down the line is held past the laser, at most ZapitBank.LongestTrialSeconds, plus TriggerPulseMarginSeconds,
         /// rounded up, so the board ends the line if the workflow dies; 0 when the line is not used (no device, or MATLAB Zapit on a rig
         /// that is not hardware triggered) or with problems.</summary>
         public int TriggerPulseWidthMs { get; private set; }
@@ -223,7 +223,7 @@ namespace OpenRigs.Opto
                 }
                 if (hardwareTriggered)
                 {
-                    pulseWidthMs = PulseWidthMs(TrialBufferSeconds(weighted.Select(c => c.Item2), device, timing));
+                    pulseWidthMs = PulseWidthMs(TrialBufferSeconds(weighted.Select(c => c.Item2), device, timing) + timing.RampDownSeconds);
                     if (pulseWidthMs > OpenRigs.Devices.PulseLines.MaxPulseWidthMs)
                     {
                         problems.Add(string.Format("the ZapitTrigger line's pulse width, the task's longest trial plus {0} s, is {1} ms, more than the {2} ms a Behavior board's pulse can be",
@@ -265,8 +265,9 @@ namespace OpenRigs.Opto
             return Math.Min(Math.Max(gap - timing.RampDownSeconds - ArmLeadSeconds(device), 0), ZapitBank.LongestTrialSeconds);
         }
 
-        /// <summary>The ZapitTrigger pulse width for a trial buffer, in ms: the buffer, at most ZapitBank.LongestTrialSeconds, plus
-        /// TriggerPulseMarginSeconds, rounded up (open_rigs.rigs.opto trigger_pulse_width_ms).</summary>
+        /// <summary>The ZapitTrigger pulse width for the longest the line is held, in ms: <paramref name="trialBufferSeconds"/> (Create
+        /// passes TrialBufferSeconds plus the ramp-down the line is held past the laser, so a longer ramp-down never shortens it), at
+        /// most ZapitBank.LongestTrialSeconds, plus TriggerPulseMarginSeconds, rounded up (open_rigs.rigs.opto trigger_pulse_width_ms).</summary>
         public static int PulseWidthMs(double trialBufferSeconds)
         {
             return (int)Math.Ceiling((Math.Min(trialBufferSeconds, ZapitBank.LongestTrialSeconds) + TriggerPulseMarginSeconds) * 1000 - 1e-6);
