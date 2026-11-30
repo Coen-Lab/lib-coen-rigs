@@ -528,6 +528,12 @@ namespace OpenRigs.Manifest.Tests
                     string.Join(", ", ControlExperiment.GoMembers.Where(m => typeof(ControlEvent).GetProperty(m) == null)));
                 Check("... and every Person member", ControlExperiment.PersonMembers.All(m => typeof(Person).GetProperty(m) != null),
                     string.Join(", ", ControlExperiment.PersonMembers.Where(m => typeof(Person).GetProperty(m) == null)));
+                {
+                    // An older OpenRigs.Control has no StopThrown and throws its stop at once: its stop is thrown once it has a reason.
+                    var older = new ControlExperiment(new { StopReason = "mouse unwell" });
+                    var olderRunning = new ControlExperiment(new { StopReason = (string)null });
+                    Check("a control state without StopThrown counts its stop as thrown once it has a reason", older.StopThrown && !olderRunning.StopThrown && RunEnd.AtDisposal(older, older.StopThrown).Outcome == RunEnd.Stopped, older.StopThrown + " / " + olderRunning.StopThrown);
+                }
                 Check("the package does not reference OpenRigs.Control", !typeof(ManifestWriter).Assembly.GetReferencedAssemblies().Any(a => a.Name == "OpenRigs.Control"), "it does");
 
                 Console.WriteLine("The run input:");
