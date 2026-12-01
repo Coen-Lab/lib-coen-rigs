@@ -42,7 +42,10 @@ namespace OpenRigs.Devices.Tests
         public void ATriggeredCameraRecordsAtItsTriggersFrequency()
         {
             Assert.AreEqual(50, Rate(Pfs(trigger: "On", exposure: "15000.0", enable: "0"), WithZapit));
-            Assert.AreEqual(50, Rate(Pfs(burst: "On", exposure: "15000.0", enable: "0"), WithZapit), "any TriggerMode On is triggered");
+            Assert.AreEqual(50, Rate(Pfs(burst: "On", exposure: "15000.0", enable: "0") + "AcquisitionBurstFrameCount\t1\r\n", WithZapit),
+                "any TriggerMode On is triggered");
+            StringAssert.Contains(Refusal(Pfs(burst: "On", exposure: "15000.0", enable: "0") + "AcquisitionBurstFrameCount\t2\r\n", WithZapit),
+                "AcquisitionBurstFrameCount of 2");
         }
 
         [TestMethod]

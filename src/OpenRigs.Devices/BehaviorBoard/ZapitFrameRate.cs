@@ -60,6 +60,10 @@ namespace OpenRigs.Devices
                 if (!values.TryGetValue(sourceKey, out var source) || !source.StartsWith("Line", StringComparison.Ordinal))
                     throw new InvalidOperationException(Fix("has " + triggerMode + " On but its TriggerSource is " + (source ?? "not given") +
                         ", not a Line, so the board's pulses never reach the camera"));
+                if (values.TryGetValue("TriggerMode {TriggerSelector=FrameBurstStart}", out var burstMode) && burstMode == "On"
+                    && values.TryGetValue("AcquisitionBurstFrameCount", out var burst) && burst != "1")
+                    throw new InvalidOperationException(Fix("has FrameBurstStart On with an AcquisitionBurstFrameCount of " + burst +
+                        ", so the camera takes that many frames a pulse and the recording's rate would be wrong (set it to 1)"));
                 CameraTrigger.Line(Camera, board, out hz);
                 if (!(hz > 0)) throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
                     "{0}'s trigger frequency for {1} in rig.yml is {2} Hz; it must be above 0.", board.Name, Camera, hz));
