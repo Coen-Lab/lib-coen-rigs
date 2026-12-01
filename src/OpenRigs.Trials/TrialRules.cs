@@ -33,8 +33,8 @@ namespace OpenRigs.Trials
         /// its stimulus is not on (never came on), whichever is first; at the trigger when the stimulus was already off. Never after its LaserCap.</summary>
         LaserOff,
         /// <summary>The controller's stop is on its way (the loop's stopping input), once: after the StimulusOff of a stimulus still on,
-        /// the last event. Seconds is the last tick (NaN before the first); Trial the trial drawn last, cut off with no outcome (null
-        /// before the first). End the laser now (ZapitDaqTrials zeroes ZapitDaq and clears the trigger line).</summary>
+        /// the last event. Seconds is the last tick; Trial the trial drawn last, cut off with no outcome. A stop between Go and the
+        /// first tick still gives Stopping, with no trial: Trial null, Seconds NaN. End the laser now (ZapitDaqTrials zeroes ZapitDaq and clears the trigger line).</summary>
         Stopping
     }
 
