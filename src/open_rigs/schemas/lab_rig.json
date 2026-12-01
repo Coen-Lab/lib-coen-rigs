@@ -2029,7 +2029,7 @@
       "type": "object"
     },
     "ZapitCamera": {
-      "description": "Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. Its frames\nare paired with the Behavior board camera trigger whose wiring line names Camera-Zapit in targets.",
+      "description": "Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. The experiment\n.pfs says how it runs: with a TriggerMode On, at the board trigger whose wiring line names Camera-Zapit in targets;\nwith every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger line may name it. Its video is\nrecorded at that rate.",
       "properties": {
         "serialNumber": {
           "description": "The Basler camera's serial number.",
@@ -2039,7 +2039,7 @@
         },
         "experimentPfsPath": {
           "default": "calibration/Zapit-Experiment.pfs",
-          "description": "The experiment's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
+          "description": "The experiment's camera settings (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
           "title": "ExperimentPfsPath",
           "type": "string",
           "x-rig-artefact": true

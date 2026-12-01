@@ -76,13 +76,15 @@ def bank_ramp_down_seconds(bank: str | Path) -> float:
 
 
 class ZapitCamera(BaseSchema):
-    """Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. Its frames
-    are paired with the Behavior board camera trigger whose wiring line names Camera-Zapit in targets."""
+    """Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. The experiment
+    .pfs says how it runs: with a TriggerMode On, at the board trigger whose wiring line names Camera-Zapit in targets;
+    with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger line may name it. Its video is
+    recorded at that rate."""
 
     serial_number: str = Field(min_length=1, description="The Basler camera's serial number.")
     experiment_pfs_path: ArtefactPath = Field(
         default="calibration/Zapit-Experiment.pfs",
-        description="The experiment's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
+        description="The experiment's camera settings (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
     )
     calibration_pfs_path: ArtefactPath = Field(
         default="calibration/Zapit-Calibration.pfs",
