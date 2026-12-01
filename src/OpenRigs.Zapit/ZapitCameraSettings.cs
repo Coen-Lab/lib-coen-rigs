@@ -22,11 +22,6 @@ namespace OpenRigs.Zapit
         /// <summary>True to put back the settings the camera had before the grid run (its experiment .pfs), not apply these.</summary>
         public bool Restore { get; set; }
 
-        /// <summary>True for the camera's exposure alone (ExposureUs, auto exposure off), set live from the controller's
-        /// Camera-Zapit.ExposureUs: the gain, DigitalShift and pixel format stay as the .pfs left them. During a grid run it is
-        /// what the run puts back at its end.</summary>
-        public bool SetExposure { get; set; }
-
         /// <summary>True for a crop (CropX, CropY, CropWidth, CropHeight), not an exposure: the window's picture, or the mp4's
         /// with VideoCrop; the camera itself and the stills are left whole. A CropWidth of 0 is the whole frame.</summary>
         public bool SetCrop { get; set; }
@@ -57,40 +52,30 @@ namespace OpenRigs.Zapit
         /// <summary>The settings as text, for the Zapit-Main.Setup metric's readers.</summary>
         public override string ToString() => SetCrop
             ? (VideoCrop ? "video " : "") + (RejectReason != null ? "crop refused" : CropWidth > 0 ? $"crop {CropX},{CropY},{CropWidth},{CropHeight}" : "crop full frame")
-            : SetExposure ? $"exposure {ExposureUs} us" : Restore ? "restore" : $"exposure {ExposureUs} us, gain {GainDb} dB";
-    }
-
-    /// <summary>The controller's live Zapit camera exposure (Camera-Zapit.ExposureUs, us) as the camera's exposure alone
-    /// (SetExposure), for Camera-Zapit.Settings.</summary>
-    [Combinator]
-    [Description("Each exposure in microseconds (Camera-Zapit.ExposureUs) as the Zapit camera's exposure alone (SetExposure): auto exposure off, gain and pixel format untouched.")]
-    [WorkflowElementCategory(ElementCategory.Transform)]
-    public class ZapitExposureRequest
-    {
-        /// <summary>Each exposure as a ZapitCameraSettings with SetExposure.</summary>
-        public IObservable<ZapitCameraSettings> Process(IObservable<double> source) =>
-            source.Select(us => new ZapitCameraSettings { SetExposure = true, ExposureUs = us });
+            : Restore ? "restore" : $"exposure {ExposureUs} us, gain {GainDb} dB";
     }
 
     /// <summary>
-    /// One Zapit camera frame, three ways (a grid run's frames at Mono8's scale are nearly black in the window): View, what
-    /// the window streams, the experiment's stretched picture cut to the crop (Zapit-Main.Crop, changed at any time); Image,
-    /// what the mp4 records, the same picture cut independently to the video crop (Zapit-Main.VideoCrop, fixed from Go),
-    /// whole until one comes;
-    /// Still, what Zapit's setup saves (stills, a grid run's point and background frames), the whole frame, the stretched
-    /// picture too except during a grid run, when it is Mono8's scale (counts / 16), which the spot detection's 90 %-of-peak
-    /// threshold and 500 px size limit were tuned on. A Mono8 camera's frame is all three, as it comes (View cropped).
+    /// One Zapit camera frame, four ways: Frame, the whole frame as grabbed; View, the same raw frame cut to the crop
+    /// (Zapit-Main.Crop, changed at any time), which the workflow brightens for the live view; Image, what the mp4 records,
+    /// 8-bit on a fixed scale (rig.yml zapit.camera.recordingWhiteCounts is 255) cut independently to the video crop
+    /// (Zapit-Main.VideoCrop, fixed from Go), whole until one comes; Still, what Zapit's setup saves (stills, a grid run's
+    /// point and background frames) once the workflow has brightened it: the whole raw frame, except during a grid run,
+    /// when it is 8-bit at Mono8's scale (counts / 16), which the spot detection's 90 %-of-peak threshold and 500 px size
+    /// limit were tuned on. A Mono8 camera's frame is all four, as it comes (View and Image cropped).
     /// </summary>
     public class ZapitFrame
     {
-        /// <summary>The frame the window streams: a Mono12 frame stretched, a Mono8 frame as it comes; cut to the crop.
-        /// The live view takes it before Image (LiveViewPlan.ImagePath prefers a member named View).</summary>
+        /// <summary>The whole frame as grabbed: Mono12's raw counts in 16 bits, or Mono8 as it comes.</summary>
+        public OpenCV.Net.IplImage? Frame { get; set; }
+
+        /// <summary>The raw frame cut to the crop (Mono12's counts in 16 bits, or Mono8), for the workflow's live view.</summary>
         public OpenCV.Net.IplImage? View { get; set; }
 
-        /// <summary>The frame the mp4 records: the same picture as View, cut to the video crop instead (whole until one comes).</summary>
+        /// <summary>The frame the mp4 records: 8-bit, recordingWhiteCounts as 255, cut to the video crop (whole until one comes).</summary>
         public OpenCV.Net.IplImage? Image { get; set; }
 
-        /// <summary>The whole frame Zapit's setup saves: a Mono12 frame stretched, or at Mono8's scale during a grid run; a Mono8 frame as it comes.</summary>
+        /// <summary>The whole frame for Zapit's setup: raw (as Frame), or 8-bit at Mono8's scale during a grid run.</summary>
         public OpenCV.Net.IplImage? Still { get; set; }
 
         /// <summary>The grab's ID (PylonCapture's GrabResult.ID), as the recording's frame log keeps it.</summary>
@@ -156,10 +141,6 @@ namespace OpenRigs.Zapit
             $"The Zapit camera (serial {serialNumber}) refused its settings file {parameterFile}: {Said(error)} " +
             "The camera's settings do not match the file. A crop left on the camera by another program (such as Pylon Viewer) limits its width: " +
             "power-cycle or reset the camera, or save the .pfs again from this camera.", error);
-
-        /// <summary>The camera did not take the controller's live exposure (Camera-Zapit.ExposureUs).</summary>
-        public static InvalidOperationException LiveExposure(string? serialNumber, double exposureUs, Exception error) => new InvalidOperationException(
-            $"The Zapit camera (serial {serialNumber}) did not take the exposure {exposureUs} us: {Said(error)} Set an exposure the camera allows, or power-cycle the camera.", error);
 
         /// <summary>The camera did not take the grid run's exposure and gain, or (<paramref name="restore"/>) did not take back its own.</summary>
         public static InvalidOperationException Exposure(string? serialNumber, Exception error, bool restore = false) => new InvalidOperationException(
@@ -249,24 +230,8 @@ namespace OpenRigs.Zapit
             throw new InvalidOperationException("The Zapit camera has none of " + string.Join(", ", names) + ", so the grid's exposure cannot be set.");
         }
 
-        /// <summary>The camera's exposure alone, auto exposure off; gain, DigitalShift and pixel format untouched. During a
-        /// grid run it is kept for the run's end, which puts it back instead of the exposure the camera had before the run.</summary>
-        public void SetExposure(double exposureUs)
-        {
-            var exposure = Feature("ExposureTime", "ExposureTimeAbs");
-            if (saved != null)
-            {
-                saved[exposure] = exposureUs;
-                if (saved.ContainsKey("ExposureAuto")) saved["ExposureAuto"] = "Off";
-                return;
-            }
-            if (camera.Has("ExposureAuto")) camera.SetEnum("ExposureAuto", "Off");
-            camera.SetFloat(exposure, exposureUs);
-        }
-
         public void Apply(ZapitCameraSettings settings)
         {
-            if (settings.SetExposure) { SetExposure(settings.ExposureUs); return; }
             if (settings.Restore) { Restore(); return; }
             if (saved == null)
             {
@@ -303,24 +268,28 @@ namespace OpenRigs.Zapit
     /// The Zapit camera: Bonsai.Pylon's PylonCapture (its serial number and experiment .pfs), whose exposure and gain the
     /// setup phase sets for a grid run's frames while it grabs, and puts back after. PylonCapture has no exposure or gain
     /// property; its Configure hands over the opened camera, kept here, and loads the .pfs (ZapitCameraOpening).
-    /// Every frame is 8-bit (ZapitFrameDepth), given three ways (ZapitFrame): View, the streamed picture, a Mono12 frame
-    /// stretched to its StretchTop always, cut to the crop the setup sent (SetCrop; the whole frame until one comes);
-    /// Image, the recorded picture, cut to the video crop the setup sent (SetCrop with VideoCrop; whole until one comes); Still, the whole frame Zapit's setup saves, stretched too except during
-    /// a grid run, when it is Mono8's scale (counts over 16) for the spot detection. A Mono8 .pfs's frames pass through
-    /// (View cropped).
+    /// Each frame is handed on four ways (ZapitFrame, ZapitFrameDepth): Frame, whole and raw; View, raw and cut to the crop
+    /// the setup sent (SetCrop; the whole frame until one comes); Image, the recorded picture, 8-bit with RecordingWhiteCounts
+    /// as 255, cut to the video crop the setup sent (SetCrop with VideoCrop; whole until one comes); Still, the whole raw
+    /// frame, or during a grid run 8-bit at Mono8's scale (counts over 16) for the spot detection. Brightening for the eye is
+    /// the workflow's. A Mono8 .pfs's frames pass through (View and Image cropped).
     /// </summary>
-    [Description("Grabs the Zapit camera as PylonCapture does (serial number, experiment .pfs), each frame 8-bit (Mono12: stretched to the frame's StretchTop; Mono8 as it comes) as View, cut to the crop (streamed), as Image, cut to the video crop (recorded; whole until one comes), and whole as Still (a grid run's Mono12 frames at Mono8's scale, counts over 16, there). Input: ZapitCameraSettings from Zapit's setup, each applied at once (exposure, gain, auto off), the camera's own put back (Restore), the exposure alone (SetExposure, kept until the camera opens), or the shown frame's crop or the recorded frame's video crop (SetCrop, VideoCrop).")]
+    [Description("Grabs the Zapit camera as PylonCapture does (serial number, experiment .pfs), each frame whole and raw as Frame, raw and cut to the crop as View (for the workflow's live view), 8-bit with RecordingWhiteCounts as 255 and cut to the video crop as Image (recorded; whole until one comes), and whole as Still (raw; a grid run's Mono12 frames at Mono8's scale, counts over 16). Input: ZapitCameraSettings from Zapit's setup, each applied at once (exposure, gain, auto off), the camera's own put back (Restore), or the shown frame's crop or the recorded frame's video crop (SetCrop, VideoCrop).")]
     public class ZapitPylonCapture : PylonCapture
     {
         readonly object cameraLock = new object();
         CameraExposure? exposure;
-        double? pendingExposureUs;   // a live exposure (SetExposure) sent before the camera opened, set once it has
         volatile bool gridApplied;   // a grid run's exposure is on the camera: Mono12 stills go to Mono8's scale
         readonly ZapitCropState crop = new ZapitCropState();   // the shown frame's crop (empty: the whole frame) and its pending answer
         readonly ZapitCropState videoCrop = new ZapitCropState();   // the recorded frame's, likewise
         readonly ZapitCameraOpening opening;
 
         public ZapitPylonCapture() => opening = new ZapitCameraOpening(() => SerialNumber, () => ParameterFile, file => ParameterFile = file);
+
+        /// <summary>The Mono12 count the recorded frame (Image) shows as 255, the same for every frame: rig.yml's
+        /// zapit.camera.recordingWhiteCounts. 4095, the default, is the camera's whole range.</summary>
+        [Description("The Mono12 count the recorded frame shows as 255 (rig.yml zapit.camera.recordingWhiteCounts); 4095 is the camera's whole range.")]
+        public double RecordingWhiteCounts { get; set; } = 4095;
 
         /// <summary>Loads the .pfs into the opened camera (the base was handed none: ZapitCameraOpening) and keeps the camera for the settings.</summary>
         protected override void Configure(Camera camera)
@@ -330,23 +299,17 @@ namespace OpenRigs.Zapit
             lock (cameraLock)
             {
                 exposure = new CameraExposure(new BaslerFeatures(camera.Parameters));
-                if (pendingExposureUs is double us)
-                {
-                    pendingExposureUs = null;
-                    try { exposure.SetExposure(us); }
-                    catch (Exception error) { throw ZapitCameraRefusal.LiveExposure(SerialNumber, us, error); }
-                }
             }
         }
 
         /// <summary>The camera's frames, with each of <paramref name="settings"/> applied to it while it grabs: each frame
-        /// shown cropped (View), recorded cut to the video crop (Image), a Mono12 frame stretched, and whole for Zapit's setup
+        /// whole (Frame), raw and cropped (View), recorded 8-bit and cut to the video crop (Image), and whole for Zapit's setup
         /// (Still). Both crops are reset when the camera closes, which ends the workflow: it is opened once (ZapitCamera's
         /// SelectMany over the AsyncSubject ZapitRig) and never reopened while the workflow runs.</summary>
         public IObservable<ZapitFrame> Generate(IObservable<ZapitCameraSettings> settings) => Observable.Create<ZapitFrame>(observer =>
             new CompositeDisposable(
                 opening.Open(() => base.Generate())
-                    .Select(frame => ZapitFrameDepth.Frame(frame.Image, gridApplied, crop, videoCrop, frame.GrabResult?.ID ?? 0, frame.GrabResult?.Timestamp ?? 0))
+                    .Select(frame => ZapitFrameDepth.Frame(frame.Image, gridApplied, crop, videoCrop, RecordingWhiteCounts, frame.GrabResult?.ID ?? 0, frame.GrabResult?.Timestamp ?? 0))
                     .Finally(() => { lock (cameraLock) { exposure = null; gridApplied = false; } crop.Reset(); videoCrop.Reset(); }).Subscribe(observer),
                 settings.Subscribe(s =>
                 {
@@ -355,10 +318,9 @@ namespace OpenRigs.Zapit
                         try
                         {
                             if ((s.VideoCrop ? videoCrop : crop).Apply(s)) return;   // from the next frame, whatever the camera does
-                            if (s.SetExposure && exposure == null) { pendingExposureUs = s.ExposureUs; return; }
                             if (exposure == null) throw new InvalidOperationException("The Zapit camera is not open, so the grid's exposure cannot be set.");
                             try { exposure.Apply(s); }
-                            catch (Exception error) { throw s.SetExposure ? ZapitCameraRefusal.LiveExposure(SerialNumber, s.ExposureUs, error) : ZapitCameraRefusal.Exposure(SerialNumber, error, s.Restore); }
+                            catch (Exception error) { throw ZapitCameraRefusal.Exposure(SerialNumber, error, s.Restore); }
                             gridApplied = exposure.GridApplied;
                         }
                         catch (Exception error) { observer.OnError(error); }   // stops the workflow naming it

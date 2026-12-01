@@ -133,26 +133,17 @@ namespace OpenRigs.Devices.Tests
             }
         }
 
-        // The controller's Camera-Zapit.ExposureUs reaches the camera before Go as the exposure alone (30 Nov 2026).
+        // Zapit-Main.ViewWhiteMargin: rig.yml's zapit.camera.viewWhiteMargin at start, then each request's, answered on its metric.
         [TestMethod]
         [Timeout(60000)]
-        public void ALiveExposureReachesTheCameraAsTheExposureAlone()
+        public void TheViewWhiteMarginStartsAtRigYmlsAndTakesARequest()
         {
             RunPiece((socket, bank) =>
             {
-                while (SimulatedZapitCamera.Received.TryDequeue(out _)) { }
-                Assert.IsTrue((bool)Ask(socket, new { cmd = "set", name = "Camera-Zapit.ExposureUs", value = "12000" })["ok"], "the exposure was refused");
-                var until = DateTime.UtcNow.AddSeconds(5);
-                OpenRigs.Zapit.ZapitCameraSettings got = null;
-                while (DateTime.UtcNow < until && got == null)
-                {
-                    SimulatedZapitCamera.Received.TryDequeue(out got);
-                    Thread.Sleep(10);
-                }
-                Assert.IsNotNull(got, "no exposure reached the camera");
-                Assert.IsTrue(got.SetExposure);
-                Assert.AreEqual(12000.0, got.ExposureUs);
-            });
+                Assert.AreEqual("Set #0 1.25", Command(socket, "Zapit-Main.ViewWhiteMargin", null, "Zapit-Main.ViewWhiteMargin", "Set #0"));
+                Assert.AreEqual("Set #1 1.5", Command(socket, "Zapit-Main.ViewWhiteMargin", "#1 1.5", "Zapit-Main.ViewWhiteMargin", "Set #1"));
+                StringAssert.StartsWith(Command(socket, "Zapit-Main.ViewWhiteMargin", "#2 -1", "Zapit-Main.ViewWhiteMargin", "Refused #2"), "Refused #2 the margin must be above 0");
+            }, "  camera:\n    serialNumber: \"1\"\n    viewWhiteMargin: 1.25\n");
         }
 
         // Play Condition's lines as ZapitSetup routes them (open_rigs.zapit.play relies on it): Trigger on raises the
@@ -367,7 +358,7 @@ namespace OpenRigs.Devices.Tests
                 var frames = Frames.Subscribe(_ =>
                 {
                     var whole = new OpenCV.Net.IplImage(new OpenCV.Net.Size(64, 48), OpenCV.Net.IplDepth.U8, 1);
-                    Last = OpenRigs.Zapit.ZapitFrameDepth.Frame(whole, false, crop, videoCrop, 0, 0);
+                    Last = OpenRigs.Zapit.ZapitFrameDepth.Frame(whole, false, crop, videoCrop, 4095, 0, 0);
                     observer.OnNext(new ZapitCameraFrame { Value = Last });
                 });
                 return new System.Reactive.Disposables.CompositeDisposable(settings, frames);
@@ -375,7 +366,7 @@ namespace OpenRigs.Devices.Tests
         }
     }
 
-    /// <summary>A Camera-Zapit.Data element as ZapitSetup reads it: Value.Still for the stills, Value.CropReports and Value.VideoCropReports for the crops' answers.</summary>
+    /// <summary>A Camera-Zapit.Frames element as ZapitSetup reads it: Value.CropReports and Value.VideoCropReports for the crops' answers.</summary>
     public class ZapitCameraFrame
     {
         /// <summary>The camera's frame.</summary>

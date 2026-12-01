@@ -186,7 +186,7 @@ namespace OpenRigs.LiveView
 
         /// <summary>
         /// The instance name of the Zapit camera, which OpenRigs.Opto.ZapitBonsai's ZapitCamera opens from rig.yml's zapit block, not
-        /// its camera list: published as Camera-Zapit.Data, it is streamed as the Balance camera is, but only when rig.yml's
+        /// its camera list: published by the task as Camera-Zapit.Data (its brightened View of Camera-Zapit.Frames), it is streamed as the Balance camera is, but only when rig.yml's
         /// zapit block names its NI device (zapit.device), the rule by which ConnectForTaskZapitDaq opens the camera at all.
         /// </summary>
         public const string ZapitInstance = "Zapit";

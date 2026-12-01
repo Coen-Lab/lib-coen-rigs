@@ -19,7 +19,7 @@ Changes considered and not made, with the reason, so they are not proposed again
 - Changing the live view's resize from Area to Linear: not done, as it saves 1.4 ms at 5 frames/s and loses the anti-aliasing.
 - Stretching the Zapit frame again in the rig app: not done, as the rig app's video code documents the flicker that caused.
 - Gen2 garbage collection every two frames from the per-frame 8-bit and crop images: left, as it is the normal Bonsai pattern and memory stays bounded.
-- A smoothed top for the percentile stretch, and a fixed floor for dark frames: left, as real skull scenes show no flicker (0.2% swing on the rig) and MinTop keeps a dim skull visible.
+- A smoothed top for the percentile stretch, and a fixed floor for dark frames: left, as real skull scenes show no flicker (0.2% swing on the rig) and MinTop keeps a dim skull visible. The stretch moved out of the camera into the tasks' own code on 1 Dec 2026 (rig.yml zapit.camera.view*): each task using the Zapit camera keeps a copy, to move into a package here once the method is settled.
 - Matching Mono8 truncation in the /16 grid scale: not done, as the offset is under half a count.
 - Queuing crop requests so superseded ones are answered: not done, as the protocol has the agent send one at a time and resend on a timeout.
 - Cropping with the camera's hardware ROI, or supporting packed Mono12p: not done, as ROI changes the stills' pixel frame (the pfs load breaks) and Mono12p is refused with a PixelFormat message.

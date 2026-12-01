@@ -88,6 +88,22 @@ class ZapitCamera(BaseSchema):
         default="calibration/Zapit-Calibration.pfs",
         description="The calibration workflow's camera settings (fixed exposure, free running), relative to rig.yml's folder.",
     )
+    recording_white_counts: float = Field(
+        default=4095, allow_inf_nan=False, gt=0, le=65535,
+        description="The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).",
+    )
+    view_white_percentile: float = Field(
+        default=97.3, allow_inf_nan=False, ge=0, le=100,
+        description="The live view's and setup stills' white, before viewWhiteMargin: this percentile of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest 2.7 % (head bars, ring, glints) at white.",
+    )
+    view_min_white_counts: float = Field(
+        default=16, allow_inf_nan=False, gt=0, le=65535,
+        description="The least white the live view and setup stills take, in Mono12 counts, so a dark frame (lights off) is not stretched up to noise.",
+    )
+    view_white_margin: float = Field(
+        default=1.0, allow_inf_nan=False, gt=0, le=100,
+        description="The live view's and setup stills' white is the frame's viewWhitePercentile (at least viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as bright).",
+    )
 
 
 # The Zapit-Bonsai fields a block naming its NI device (zapit.device) must all give.

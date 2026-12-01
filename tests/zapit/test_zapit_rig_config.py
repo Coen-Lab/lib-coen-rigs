@@ -49,6 +49,26 @@ def test_a_camera_still_carrying_record_crop_is_refused_as_removed():
             ZapitRig.from_dict({**BLOCK, "camera": {"serialNumber": "1", "recordCrop": value}})
 
 
+def test_the_camera_whites_default_and_read():
+    camera = ZapitRig.from_dict(BLOCK).camera
+    assert (camera.recording_white_counts, camera.view_white_percentile, camera.view_min_white_counts,
+            camera.view_white_margin) == (4095.0, 97.3, 16.0, 1.0)
+    given = {"serialNumber": "1", "calibrationPfsPath": "c.pfs", "recordingWhiteCounts": 1024, "viewWhitePercentile": 0,
+             "viewMinWhiteCounts": 8, "viewWhiteMargin": 1.25}
+    camera = ZapitRig.from_dict({**BLOCK, "camera": given}).camera
+    assert camera.calibration_pfs_path == "c.pfs" and camera.experiment_pfs_path == "calibration/Zapit-Experiment.pfs"
+    assert (camera.recording_white_counts, camera.view_white_percentile, camera.view_min_white_counts,
+            camera.view_white_margin) == (1024.0, 0.0, 8.0, 1.25)
+
+
+@pytest.mark.parametrize("key, bad", [("recordingWhiteCounts", 0), ("recordingWhiteCounts", 70000), ("recordingWhiteCounts", "4095"),
+                                      ("viewWhitePercentile", 100.5), ("viewWhitePercentile", -1), ("viewMinWhiteCounts", 0),
+                                      ("viewWhiteMargin", 0), ("viewWhiteMargin", True), ("viewWhiteMargin", float("nan"))])
+def test_a_bad_camera_white_is_refused_by_name(key, bad):
+    with pytest.raises(ZapitConfigError, match=rf"zapit\.camera\.{key} must be a number"):
+        ZapitRig.from_dict({**BLOCK, "camera": {"serialNumber": "1", key: bad}})
+
+
 def test_a_zero_ceiling_means_laser_disabled_and_reads():
     assert ZapitRig.from_dict({**BLOCK, "ceilingMw": 0}).ceiling_mw == 0.0
 
