@@ -72,13 +72,7 @@ namespace OpenRigs.Devices
         public static int Line(string cameraName, NamedDevice<BehaviorBoard> board, out double frequency)
         {
             var camera = new { Name = cameraName };
-            var wiring = board.Settings.Wiring;
-            var lines = wiring == null ? new string[0] : (
-                from property in typeof(BoardWiring).GetProperties()
-                where property.PropertyType == typeof(WiredLine)
-                let line = (WiredLine)property.GetValue(wiring)
-                where line != null && line.Device == "CameraTrigger" && line.Targets != null && line.Targets.Contains(camera.Name)
-                select property.Name).ToArray();
+            var lines = LinesNaming(cameraName, board);
             if (lines.Length != 1)
             {
                 throw new InvalidOperationException(string.Format(
@@ -101,6 +95,18 @@ namespace OpenRigs.Devices
             }
             frequency = output == 0 ? trigger.Trigger0Frequency : trigger.Trigger1Frequency;
             return output;
+        }
+
+        /// <summary>The board's wiring lines (DO0, DO1, ...) that give CameraTrigger with the camera named <paramref name="cameraName"/> in their targets.</summary>
+        public static string[] LinesNaming(string cameraName, NamedDevice<BehaviorBoard> board)
+        {
+            var wiring = board.Settings.Wiring;
+            return wiring == null ? new string[0] : (
+                from property in typeof(BoardWiring).GetProperties()
+                where property.PropertyType == typeof(WiredLine)
+                let line = (WiredLine)property.GetValue(wiring)
+                where line != null && line.Device == "CameraTrigger" && line.Targets != null && line.Targets.Contains(cameraName)
+                select property.Name).ToArray();
         }
 
         /// <summary>Throws, saying the longest exposure allowed, unless exposure + margin fits in one trigger period.</summary>
