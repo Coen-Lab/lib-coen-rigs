@@ -1,3 +1,4 @@
+using OpenRigs.Control;
 using OpenRigs.Trials;
 using OpenRigs.Zapit;
 using System;
@@ -154,15 +155,38 @@ namespace OpenRigs.Opto.ZapitBonsai
         }
 
         /// <summary>The trials as <see cref="TrialLoop.Observe{TTrial, TUpdate, TOutcome}(IObservable{ITrialRules{TTrial, TUpdate, TOutcome}}, IObservable{double}, IObservable{bool}[], IOptoSystem, IObservable{OptoFeedback}, IObservable{double})"/>,
-        /// their laser trials armed by ZapitDaq: its events (Zapit.Events) as the opto feedback.</summary>
+        /// their laser trials armed by ZapitDaq: its events (Zapit.Events) as the opto feedback. Quiet from the first clock tick after
+        /// the controller's stop (<see cref="StopRequested"/>), so nothing but what a piece does at Stopping acts in its stop delay.</summary>
         public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome>(
             IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks,
             IObservable<ZapitDaqEvent> zapitEvents, IObservable<double> wheelCm = null)
             where TTrial : class, ITrial
             where TOutcome : class, ITrialOutcome
         {
+            return Observe(rules, clock, licks, zapitEvents, wheelCm, StopRequested);
+        }
+
+        /// <summary>The trials as the overload above, quiet (TrialLoop's stopping input) from the first clock tick on which
+        /// <paramref name="stopRequested"/> is true.</summary>
+        public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome>(
+            IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks,
+            IObservable<ZapitDaqEvent> zapitEvents, IObservable<double> wheelCm, Func<bool> stopRequested)
+            where TTrial : class, ITrial
+            where TOutcome : class, ITrialOutcome
+        {
             if (zapitEvents == null) throw new ArgumentNullException("zapitEvents");
-            return TrialLoop.Observe(rules, clock, licks, ZapitBonsaiOptoSystem.Instance, zapitEvents.Select(ToOptoFeedback).Where(f => f != null), wheelCm);
+            if (stopRequested == null) throw new ArgumentNullException("stopRequested");
+            return TrialLoop.Observe(rules, clock, licks, ZapitBonsaiOptoSystem.Instance, zapitEvents.Select(ToOptoFeedback).Where(f => f != null), wheelCm,
+                clock.Where(_ => stopRequested()).Take(1));
+        }
+
+        /// <summary>Whether the controller has stopped the running experiment: ControlState.StopReason, set as the stop comes in,
+        /// before its Stopping event and any piece's stop delay (the field the manifest's stop poll reads). False with no
+        /// ControlServer running (the editor, a test).</summary>
+        public static bool StopRequested()
+        {
+            var state = ControlState.Current;
+            return state != null && state.StopReason != null;
         }
 
         /// <summary>An event from ZapitDaq into a loop whose opto system is ZapitDaq's (<see cref="TrialLoop{TTrial, TUpdate, TOutcome}.OnOpto"/>).</summary>
