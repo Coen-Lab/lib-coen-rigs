@@ -354,5 +354,100 @@ namespace OpenRigs.Trials.Tests
             Assert.IsNull(error, error == null ? "" : error.Message);
             Assert.AreEqual(1, events.Count(e => e.Kind == TrialEventKind.Trigger));
         }
+
+        // The controller's stop, polled on the clock (as ControlState.StopReason is): Stopping on the first tick it is seen, ahead
+        // of that tick, then nothing, the workflow still running (no error, no completion) for the stop delay.
+        [TestMethod]
+        public void ObserveGoesQuietOnTheTickAfterTheStop()
+        {
+            var rules = new Subject<StubRules>();
+            var clock = new Subject<double>();
+            var lick = new Subject<bool>();
+            var zapit = new Subject<ZapitDaqEvent>();
+            var events = new List<TrialEvent<StubTrial, string, StubOutcome>>();
+            Exception error = null;
+            var completed = false;
+            var stop = false;
+            using (ZapitBonsaiOpto.Observe(rules, clock, new[] { lick }, zapit, null, () => stop).Subscribe(events.Add, e => error = e, () => completed = true))
+            {
+                rules.OnNext(Rules());
+                var now = 100.0;
+                Action tick = () => { now = Math.Round(now + 0.001, 6); clock.OnNext(now); };
+                while (!events.Any(e => e.Kind == TrialEventKind.Arm)) tick();
+                stop = true;
+                tick();
+                var seen = events.Count;
+                for (var i = 0; i < 5000; i++) tick();
+                lick.OnNext(true);
+                Assert.AreEqual(seen, events.Count);
+            }
+            Assert.IsNull(error, error == null ? "" : error.Message);
+            Assert.IsFalse(completed);
+            CollectionAssert.AreEqual(new[] { TrialEventKind.Iti, TrialEventKind.Arm, TrialEventKind.Stopping }, events.Select(e => e.Kind).ToList());
+            Assert.AreEqual(100.001, events.Last().Seconds, 1e-9, "taken ahead of the tick it was seen on");
+        }
+
+        // On the simulated twin, as ZapitDaqTrials sends it: a Zero at Stopping ends a ForDuration trial mid-laser (Zeroed, the
+        // lines at 0 V, its samples cut short), and one armed but not yet triggered (Zeroed with none generated, never Started).
+        [TestMethod]
+        public void AZeroAtStoppingEndsTheTrialOnZapitDaq()
+        {
+            foreach (var triggered in new[] { true, false })
+            {
+                var bank = ZapitDaqTrialTests.UnpackBank();
+                double clock = 0;
+                var device = new SimulatedZapitDevice { AutoTrigger = false, Clock = () => System.Threading.Volatile.Read(ref clock) };
+                var node = new ZapitDaq { SampleRate = 100000, TriggerTerminal = "/Dev1/PFI0", CeilingMw = 1e9, LaserMaxVolts = 5, LaserCeilingVolts = 5, DeviceFactory = () => device };
+                var commands = new Subject<ZapitDaqCommand>();
+                var zapitEvents = new System.Collections.Concurrent.ConcurrentQueue<ZapitDaqEvent>();
+                var seenZapit = new List<ZapitDaqEvent>();
+                Exception error = null;
+                var rules = new StubRules
+                {
+                    Plan = n => new TrialTiming { ItiSeconds = 3, LaserToStimulusSeconds = 0.5, Laser = true, ResponseWindowSeconds = 30 },
+                    Laser = LaserTiming.ForDuration(0.25),
+                };
+                var rig = new LoopRig(rules, zapitDaq: true);
+                using (node.Process(commands).Subscribe(zapitEvents.Enqueue, e => error = e))
+                {
+                    commands.OnNext(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.LoadBank, Path = bank });
+                    var stopAt = double.NaN;
+                    var trigger = false;
+                    while (error == null && (double.IsNaN(stopAt) || rig.Now < stopAt + 1))
+                    {
+                        var before = rig.Events.Count;
+                        rig.Tick();
+                        System.Threading.Volatile.Write(ref clock, rig.Now);
+                        if (trigger) commands.OnNext(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Trigger });   // the edge, a tick late
+                        trigger = false;
+                        if (double.IsNaN(stopAt) && (triggered ? rig.Of(TrialEventKind.Stimulus).Any() : rig.Of(TrialEventKind.Arm).Any() && seenZapit.Any(z => z.Kind == ZapitDaqEventKind.Armed)))
+                        {
+                            stopAt = rig.Now;
+                            rig.Events.AddRange(rig.Loop.OnStopping());
+                        }
+                        foreach (var e in rig.Events.Skip(before))
+                        {
+                            if (e.Kind == TrialEventKind.Arm) commands.OnNext(ZapitDaqTrial.Arm(e.Trial));
+                            if (e.Kind == TrialEventKind.Trigger) trigger = true;
+                            if (e.Kind == TrialEventKind.Stopping) commands.OnNext(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Zero });
+                        }
+                        while (zapitEvents.TryDequeue(out var z))
+                        {
+                            seenZapit.Add(z);
+                            rig.Loop.OnZapitEvent(z);
+                        }
+                    }
+                }
+                Assert.IsNull(error, error?.Message);
+                Assert.AreEqual(TrialEventKind.Stopping, rig.Events.Last().Kind, triggered ? "mid-laser" : "armed");
+                Assert.AreEqual(1, rig.Of(TrialEventKind.Arm).Count(), "no next Arm");
+                var zeroed = seenZapit.Single(z => z.Kind == ZapitDaqEventKind.Zeroed);
+                Assert.AreEqual(1, zeroed.Trial);
+                Assert.AreEqual(triggered, zeroed.SamplesGenerated > 0, "samples generated only for the triggered trial: " + zeroed.SamplesGenerated);
+                if (!triggered) Assert.IsFalse(seenZapit.Any(z => z.Kind == ZapitDaqEventKind.Started));
+                Assert.IsFalse(seenZapit.Any(z => z.Kind == ZapitDaqEventKind.Ended), "cut before its end");
+                CollectionAssert.AreEqual(new double[4], device.OnDemandWrites.Last(), "the lines at 0 V");
+            }
+        }
     }
 }

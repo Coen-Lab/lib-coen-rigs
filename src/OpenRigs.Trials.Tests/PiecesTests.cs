@@ -180,6 +180,10 @@ namespace OpenRigs.Trials.Tests
         /// <summary>When trial 1's LaserCap comes, in seconds; none when 0.</summary>
         public double LaserCapAt { get; set; }
 
+        /// <summary>When the loop's Stopping comes, in seconds; none when 0. Events listed after it still come, so a test sees
+        /// what the piece does with them.</summary>
+        public double StoppingAt { get; set; }
+
         // Events at the same time come in one tick, in the order listed (as the loop emits Trigger, then LaserOff).
         public IObservable<TrialEvent<PieceTrial, string, PieceOutcome>> Process()
         {
@@ -195,8 +199,10 @@ namespace OpenRigs.Trials.Tests
                 if (OutcomeAt > 0) events.Add(Tuple.Create(OutcomeAt, TrialEventKind.Outcome));
                 if (LaserOffAt > 0) events.Add(Tuple.Create(LaserOffAt, TrialEventKind.LaserOff));
                 if (LaserCapAt > 0) events.Add(Tuple.Create(LaserCapAt, TrialEventKind.LaserCap));
+                if (StoppingAt > 0) events.Add(Tuple.Create(StoppingAt, TrialEventKind.Stopping));
                 return events.OrderBy(e => e.Item1).GroupBy(e => e.Item1).ToObservable()
-                    .SelectMany(g => Observable.Timer(TimeSpan.FromSeconds(g.Key)).SelectMany(_ => g.Select(e => Event(e.Item2, e.Item1, trial, outcome))));
+                    .SelectMany(g => Observable.Timer(TimeSpan.FromSeconds(g.Key)).SelectMany(_ => g.Select(e => Event(e.Item2, e.Item1, trial, outcome))))
+                    .Concat(Observable.Never<TrialEvent<PieceTrial, string, PieceOutcome>>());   // open as the loop's: ending would end the piece
             });
         }
 
@@ -351,9 +357,10 @@ namespace OpenRigs.Trials.Tests
         }
 
         // Every laser trial has its own duration (TIMED), so an Arm's duration 0 proves UntilStopped sent none.
-        static List<string> RunZapitDaq(string stop, double laserCapSeconds, double outcomeAt, double laserOffAt = 0, double laserCapAt = 0)
+        static List<string> RunZapitDaq(string stop, double laserCapSeconds, double outcomeAt, double laserOffAt = 0, double laserCapAt = 0, double stoppingAt = 0)
         {
             return Run("ZapitDaqTrials.bonsai", 1.6, xml => xml.Replace("TIMED", stop != "None" ? "true" : "false").Replace("STOP", stop)
+                .Replace("HALT_AT", stoppingAt.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("LASER_CAP_AT", laserCapAt.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("LASER_CAP", laserCapSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 .Replace("OUTCOME_AT", outcomeAt.ToString(System.Globalization.CultureInfo.InvariantCulture))
@@ -412,6 +419,31 @@ namespace OpenRigs.Trials.Tests
         public void ZapitDaqTrialsBackstopWaitsForTheLaserCap()
         {
             CollectionAssert.AreEquivalent(new[] { "zapit Arm trial 1 condition 3 duration 0", "line set", "zapit Trigger trial 0", "line clear" }, RunZapitDaq("UntilOutcome", 10, 0));
+        }
+
+        // The controller's stop mid-laser: at the loop's Stopping, ZapitDaq's Zero and the line cleared, whatever the laser's
+        // end; no ZapitDaq command after it. The fixture's TriggerOff at 0.9 s (which the quiet loop never sends) clears the line again.
+        [TestMethod]
+        public void ZapitDaqTrialsZeroesZapitDaqAndClearsTheLineAtStopping()
+        {
+            foreach (var stop in new[] { "Duration", "UntilOutcome", "UntilStimulusOff" })
+            {
+                var outputs = RunZapitDaq(stop, 10, 0, stoppingAt: 0.6);
+                var arm = "zapit Arm trial 1 condition 3 duration " + (stop == "Duration" ? "0.5" : "0");
+                var said = stop + ": " + string.Join(", ", outputs);
+                CollectionAssert.AreEquivalent(new[] { arm, "line set", "zapit Trigger trial 0", "zapit Zero trial 0", "line clear", "line clear" }, outputs, said);
+                Assert.IsFalse(outputs.Skip(outputs.IndexOf("zapit Zero trial 0") + 1).Any(o => o.StartsWith("zapit")), said);
+            }
+        }
+
+        // LaserBackstop is not ended at Stopping: an until-stopped laser's backstop (cap 0.8 s, 1.2 s) still sends one EarlyStop
+        // after the Zero. ZapitDaq ignores it, the trial already over (ZapitDaqTests.AZeroCutsAStartedTrialAtOnceStreamedOrWrittenWhole).
+        [TestMethod]
+        public void ZapitDaqTrialsBackstopAfterStoppingSendsOnlyAHarmlessEarlyStop()
+        {
+            var outputs = RunZapitDaq("UntilOutcome", 0.8, 0, stoppingAt: 0.6);
+            var afterZero = outputs.Skip(outputs.IndexOf("zapit Zero trial 0") + 1).Where(o => o.StartsWith("zapit")).ToList();
+            CollectionAssert.AreEqual(new[] { "zapit EarlyStop trial 1" }, afterZero, string.Join(", ", outputs));
         }
 
         // As ZapitTrialsWithoutALaserSendsNoCommand: no Arm, no twin's Trigger and no line.

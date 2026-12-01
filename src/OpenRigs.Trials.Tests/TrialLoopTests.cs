@@ -994,5 +994,105 @@ namespace OpenRigs.Trials.Tests
             var laser = new TrialLoop<PlainTrial, string, StubOutcome>(new PlainRules { LaserTrials = true }, true, ReplyOptoSystem.Instance);
             StringAssert.Contains(Refusal(() => laser.OnClock(100)), "is not an IOptoTrial");
         }
+
+        // The controller's stop (OnStopping): the loop goes quiet for the stop delay. Its events, then ten seconds of ticks, licks
+        // and the wheel, which must add nothing.
+        static List<TrialEventKind> StopThenWait(LoopRig rig)
+        {
+            var stop = rig.Loop.OnStopping();
+            rig.Events.AddRange(stop);
+            var seen = rig.Events.Count;
+            rig.Lick(0);
+            rig.Wheel(5);
+            rig.Until(rig.Now + 10);
+            rig.Lick(0);
+            Assert.AreEqual(seen, rig.Events.Count, "after Stopping: " + string.Join(", ", rig.Events.Skip(seen).Select(e => e.Kind)));
+            Assert.AreEqual(0, rig.Loop.OnStopping().Count, "a second stop changes nothing");
+            return stop.Select(e => e.Kind).ToList();
+        }
+
+        [TestMethod]
+        public void AStopMidStimulusEndsItAndNothingFollows()
+        {
+            var rules = new StubRules { Plan = n => new TrialTiming { ItiSeconds = 2, ResponseWindowSeconds = 1.5, StimulusDurationSeconds = 1 } };
+            var rig = new LoopRig(rules);
+            rig.RunTo(TrialEventKind.Stimulus);
+            rig.Tick();
+            CollectionAssert.AreEqual(new[] { TrialEventKind.StimulusOff, TrialEventKind.Stopping }, StopThenWait(rig));
+            var stopping = rig.Of(TrialEventKind.Stopping).Single();
+            Assert.AreEqual(100.001 + 2 + 0.001, stopping.Seconds, 1e-9, "the last tick");
+            Assert.AreEqual(1, stopping.Trial.TrialNumber, "the trial cut off");
+            Assert.AreEqual(0, rig.Of(TrialEventKind.Outcome).Count(), "no outcome for the cut trial, from the lick or the window's end");
+            Assert.AreEqual(1, rules.Previous.Count, "no trial drawn after");
+        }
+
+        [TestMethod]
+        public void AStopInTheIntervalStartsAndArmsNothing()
+        {
+            var rules = new StubRules { Plan = n => new TrialTiming { ItiSeconds = 2, ResponseWindowSeconds = 1.5 } };
+            var rig = new LoopRig(rules);
+            rig.Until(101);
+            CollectionAssert.AreEqual(new[] { TrialEventKind.Stopping }, StopThenWait(rig));
+            CollectionAssert.AreEqual(new[] { TrialEventKind.Iti, TrialEventKind.Stopping }, rig.Events.Select(e => e.Kind).ToList());
+        }
+
+        [TestMethod]
+        public void AStopBeforeTheFirstTickDrawsNoTrial()
+        {
+            var rules = new StubRules();
+            var rig = new LoopRig(rules);
+            CollectionAssert.AreEqual(new[] { TrialEventKind.Stopping }, StopThenWait(rig));
+            var stopping = rig.Events.Single();
+            Assert.IsTrue(double.IsNaN(stopping.Seconds) && stopping.Trial == null);
+            Assert.AreEqual(0, rules.Previous.Count);
+        }
+
+        // An UntilStimulusOff laser ends with its stimulus at the stop (LaserOff), its pending TriggerOff and LaserCap dropped:
+        // ZapitDaqTrials' Zero and line clear at Stopping end it instead.
+        [TestMethod]
+        public void AStopMidStimulusEndsItsStimulusOffLaser()
+        {
+            var rules = new StubRules
+            {
+                Plan = n => new TrialTiming { ItiSeconds = 2, LaserToStimulusSeconds = 0.5, Laser = true, ResponseWindowSeconds = 1.5, StimulusDurationSeconds = 1 },
+                Laser = LaserTiming.UntilStimulusOff(0.1, 5),
+            };
+            var rig = new LoopRig(rules, zapitDaq: true);
+            rig.Armed(rig.RunTo(TrialEventKind.Arm).Trial, 2);
+            rig.RunTo(TrialEventKind.Stimulus);
+            rig.Tick();
+            CollectionAssert.AreEqual(new[] { TrialEventKind.StimulusOff, TrialEventKind.LaserOff, TrialEventKind.Stopping }, StopThenWait(rig));
+            Assert.AreEqual(0, rig.Of(TrialEventKind.TriggerOff).Count() + rig.Of(TrialEventKind.LaserCap).Count());
+        }
+
+        // An Arm the opto system never answered, and a Started for an armed trial not yet triggered, each stop the workflow
+        // while the trials run; after the stop neither does.
+        [TestMethod]
+        public void AStopBetweenAnArmAndItsAnswerThrowsNothing()
+        {
+            var unanswered = new LoopRig(LaserRules(), zapitDaq: true);
+            unanswered.RunTo(TrialEventKind.Arm);
+            CollectionAssert.AreEqual(new[] { TrialEventKind.Stopping }, StopThenWait(unanswered));
+            Assert.AreEqual(0, unanswered.Of(TrialEventKind.Trigger).Count());
+
+            var early = new LoopRig(LaserRules(), zapitDaq: true);
+            var arm = early.RunTo(TrialEventKind.Arm);
+            early.Armed(arm.Trial, 1.5);
+            early.Events.AddRange(early.Loop.OnStopping());
+            early.Armed(arm.Trial, 1.5);
+            early.Started(arm.Trial);
+            early.Loop.OnZapitEvent(new OpenRigs.Zapit.ZapitDaqEvent { Kind = OpenRigs.Zapit.ZapitDaqEventKind.Zeroed, Trial = arm.Trial.TrialNumber });
+            early.Until(early.Now + 10);
+            Assert.AreEqual(TrialEventKind.Stopping, early.Events.Last().Kind);
+        }
+
+        static StubRules LaserRules()
+        {
+            return new StubRules
+            {
+                Plan = n => new TrialTiming { ItiSeconds = 2, LaserToStimulusSeconds = 0.5, Laser = true, ResponseWindowSeconds = 30 },
+                Laser = LaserTiming.UntilOutcome(0, double.PositiveInfinity),
+            };
+        }
     }
 }

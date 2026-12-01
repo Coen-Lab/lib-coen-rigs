@@ -217,6 +217,58 @@ namespace OpenRigs.Opto.Tests
             Assert.ThrowsException<ArgumentNullException>(() => ZapitOpto.Observe<FakeTrial, string, FakeOutcome>(Observable.Return<ITrialRules<FakeTrial, string, FakeOutcome>>(rules), clock, licks, null));
         }
 
+        // A task with device none runs through ZapitOpto.Observe and ZapitBonsaiOpto.Observe as one with a device does, so the
+        // controller's stop (a running ControlServer's StopReason, set here as ControlServer's stop sets it) quiets its loop too:
+        // StimulusOff, then Stopping, then nothing, ticks and licks or not.
+        [TestMethod]
+        public void ATaskWithNoDeviceGoesQuietAtTheControllersStop()
+        {
+            var ctor = typeof(OpenRigs.Control.ControlState).GetConstructor(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(OpenRigs.Control.ControlServer) }, null);
+            var state = (OpenRigs.Control.ControlState)ctor.Invoke(new object[] { new OpenRigs.Control.ControlServer { SubjectId = "TC002", SessionId = "003B1" } });
+            var current = typeof(OpenRigs.Control.ControlState).GetProperty("Current");
+            current.SetValue(null, state);
+            try
+            {
+                var clock = new System.Reactive.Subjects.Subject<double>();
+                var lick = new System.Reactive.Subjects.Subject<bool>();
+                var events = new List<TrialEvent<FakeTrial, string, FakeOutcome>>();
+                Exception error = null;
+                using (ZapitOpto.Observe(Observable.Return<ITrialRules<FakeTrial, string, FakeOutcome>>(new RunningRules()), clock, new[] { lick }, Observable.Never<ZapitDaqEvent>())
+                    .Subscribe(events.Add, e => error = e))
+                {
+                    var now = 100.0;
+                    Action tick = () => { now = Math.Round(now + 0.001, 6); clock.OnNext(now); };
+                    while (!events.Any(e => e.Kind == TrialEventKind.Stimulus)) tick();
+                    tick();
+                    Assert.IsFalse(ZapitBonsaiOpto.StopRequested());
+                    typeof(OpenRigs.Control.ControlState).GetProperty("StopReason").SetValue(state, "stopped by the test");
+                    Assert.IsTrue(ZapitBonsaiOpto.StopRequested());
+                    tick();
+                    var seen = events.Count;
+                    for (var i = 0; i < 5000; i++) tick();
+                    lick.OnNext(true);
+                    Assert.AreEqual(seen, events.Count, string.Join(", ", events.Skip(seen).Select(e => e.Kind)));
+                }
+                Assert.IsNull(error, error == null ? "" : error.Message);
+                CollectionAssert.AreEqual(new[] { TrialEventKind.StimulusOff, TrialEventKind.Stopping }, events.Skip(events.Count - 2).Select(e => e.Kind).ToList());
+                Assert.AreEqual(0, events.Count(e => e.Kind == TrialEventKind.Outcome));
+            }
+            finally
+            {
+                current.SetValue(null, null);
+            }
+        }
+
+        /// <summary>Rules with device none whose trials run: a 1 s interval, a 1 s stimulus, any lick the answer.</summary>
+        class RunningRules : FakeOptoRules, ITrialRules<FakeTrial, string, FakeOutcome>
+        {
+            int drawn;
+            FakeTrial ITrialRules<FakeTrial, string, FakeOutcome>.Draw(FakeOutcome previous) { return new FakeTrial { TrialNumber = ++drawn }; }
+            TrialTiming ITrialRules<FakeTrial, string, FakeOutcome>.Timing(FakeTrial trial) { return new TrialTiming { ItiSeconds = 1, ResponseWindowSeconds = 10, StimulusDurationSeconds = 1 }; }
+            FakeOutcome ITrialRules<FakeTrial, string, FakeOutcome>.Lick(FakeTrial trial, int spout, TrialTimes times, ICollection<string> updates) { return new FakeOutcome { Choice = "lick" }; }
+            FakeOutcome ITrialRules<FakeTrial, string, FakeOutcome>.ResponseEnd(FakeTrial trial, TrialTimes times) { return new FakeOutcome { Choice = "none" }; }
+        }
+
         [TestMethod]
         public void WhereOptoDevicePassesOnlyItsDevicesRules()
         {
