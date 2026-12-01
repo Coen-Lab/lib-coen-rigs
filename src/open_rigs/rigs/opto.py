@@ -93,7 +93,8 @@ class LaserLimit:
 class Optogenetics(TaskBlock):
     """A conditioned task's optogenetics block. device chooses the opto system: zapitBonsai (ZapitDaq on the rig's NI card,
     its bank built by Zapit's setup before Go) or none. zapitMatlab, MATLAB Zapit's record label, is refused in so many words
-    (ZAPIT_MATLAB_RETIRED), never read as none.
+    (ZAPIT_MATLAB_RETIRED), never read as none, unless the task's own device enum keeps it: then a record loads as it ran
+    and only the launch checks refuse it.
     Every trial of an experiment with a device is sent a condition, laser-off trials at 0 mW, so galvo noise and masking
     light are the same on every trial. A task restricts laserEnd with LASER_ENDS."""
 
@@ -149,7 +150,10 @@ class Optogenetics(TaskBlock):
     @field_validator("device", mode="before")
     @classmethod
     def _retired_device(cls, value: Any) -> Any:
-        if value == ZAPIT_MATLAB_RECORD:
+        # A task whose own device enum keeps the record label reads it, so its old records load as they ran; every launch
+        # check refuses it (check_task.problems, optogenetics_problems, opto_device, the C# Start and Go).
+        own = cls.model_fields["device"].annotation
+        if value == ZAPIT_MATLAB_RECORD and not (isinstance(own, type) and issubclass(own, StrEnum) and value in {d.value for d in own}):
             raise ValueError(ZAPIT_MATLAB_RETIRED)
         return value
 
