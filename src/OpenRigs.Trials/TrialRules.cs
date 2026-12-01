@@ -31,7 +31,11 @@ namespace OpenRigs.Trials
         StimulusOff,
         /// <summary>A LaserTiming.UntilStimulusOff laser ends (end it now): just after its trial's StimulusOff, or at its outcome when
         /// its stimulus is not on (never came on), whichever is first; at the trigger when the stimulus was already off. Never after its LaserCap.</summary>
-        LaserOff
+        LaserOff,
+        /// <summary>The controller's stop is on its way (the loop's stopping input), once: after the StimulusOff of a stimulus still on,
+        /// the last event. Seconds is the last tick (NaN before the first); Trial the trial drawn last, cut off with no outcome (null
+        /// before the first). End the laser now (ZapitDaqTrials zeroes ZapitDaq and clears the trigger line).</summary>
+        Stopping
     }
 
     /// <summary>When a trial's laser ends, and so when the next trial may be armed.</summary>
