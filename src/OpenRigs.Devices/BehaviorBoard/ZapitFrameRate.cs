@@ -57,6 +57,12 @@ namespace OpenRigs.Devices
                 if (exposureUs > 1e6 / hz) throw new InvalidOperationException(Fix(string.Format(CultureInfo.InvariantCulture,
                     "has an ExposureTime of {0} us, longer than one period of its {1} Hz board trigger ({2:0} us), so the camera would skip triggers",
                     exposureUs, hz, 1e6 / hz)));
+                if (values.TryGetValue("AcquisitionFrameRateEnable", out var capped) && capped == "1"
+                    && values.TryGetValue("AcquisitionFrameRate", out var capText)
+                    && double.TryParse(capText, NumberStyles.Float, CultureInfo.InvariantCulture, out var capHz) && capHz < hz)
+                    throw new InvalidOperationException(Fix(string.Format(CultureInfo.InvariantCulture,
+                        "has TriggerMode On but caps the camera at an AcquisitionFrameRate of {0} Hz, below its {1} Hz board trigger, so the camera would skip triggers (set AcquisitionFrameRateEnable 0)",
+                        capHz, hz)));
                 return hz;
             }
             var lines = CameraTrigger.LinesNaming(Camera, board);

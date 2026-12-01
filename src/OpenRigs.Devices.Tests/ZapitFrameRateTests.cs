@@ -39,8 +39,8 @@ namespace OpenRigs.Devices.Tests
         [TestMethod]
         public void ATriggeredCameraRecordsAtItsTriggersFrequency()
         {
-            Assert.AreEqual(50, Rate(Pfs(trigger: "On", exposure: "15000.0"), WithZapit));
-            Assert.AreEqual(50, Rate(Pfs(burst: "On", exposure: "15000.0"), WithZapit), "any TriggerMode On is triggered");
+            Assert.AreEqual(50, Rate(Pfs(trigger: "On", exposure: "15000.0", enable: "0"), WithZapit));
+            Assert.AreEqual(50, Rate(Pfs(burst: "On", exposure: "15000.0", enable: "0"), WithZapit), "any TriggerMode On is triggered");
         }
 
         [TestMethod]
@@ -48,6 +48,9 @@ namespace OpenRigs.Devices.Tests
         {
             StringAssert.Contains(Refusal(Pfs(trigger: "On", exposure: "15000.0")), "has 0 CameraTrigger lines naming Camera-Zapit");
             StringAssert.Contains(Refusal(Pfs(trigger: "On"), WithZapit), "longer than one period of its 50 Hz board trigger");
+            StringAssert.Contains(Refusal(Pfs(trigger: "On", exposure: "15000.0", enable: "1", rate: "30"), WithZapit),
+                "caps the camera at an AcquisitionFrameRate of 30 Hz, below its 50 Hz board trigger");
+            Assert.AreEqual(50, Rate(Pfs(trigger: "On", exposure: "15000.0", rate: "60"), WithZapit), "a cap above the trigger is fine");
         }
 
         [TestMethod]
