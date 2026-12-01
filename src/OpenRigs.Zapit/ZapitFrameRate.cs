@@ -13,7 +13,7 @@ namespace OpenRigs.Zapit
     /// AcquisitionFrameRate, and the recording is written at that rate.
     /// </summary>
     [Combinator]
-    [Description("The Zapit camera's frame rate in Hz, the AcquisitionFrameRate of its experiment .pfs. Input: the .pfs's path. Stops the workflow if the file has trigger mode on, its frame rate off, or an exposure longer than one frame.")]
+    [Description("The Zapit camera's frame rate in Hz, the AcquisitionFrameRate of its experiment .pfs. Input: the .pfs's path. Stops the workflow if the file has any trigger mode on, auto exposure, its frame rate off, or an exposure longer than one frame.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class ZapitFrameRate
     {
@@ -33,8 +33,11 @@ namespace OpenRigs.Zapit
             }
 
             string Fix(string what) => $"The Zapit camera's settings file {path} {what}. The camera is not triggered, so the recording takes its frame rate from this file: save the .pfs again from Pylon Viewer with this fixed.";
-            if (values.TryGetValue("TriggerMode {TriggerSelector=FrameStart}", out var trigger) && trigger == "On")
-                throw new InvalidOperationException(Fix("has TriggerMode On"));
+            foreach (var pair in values)
+                if (pair.Key.StartsWith("TriggerMode", StringComparison.Ordinal) && pair.Value == "On")
+                    throw new InvalidOperationException(Fix("has TriggerMode On (" + pair.Key + ")"));
+            if (values.TryGetValue("ExposureAuto", out var auto) && auto != "Off")
+                throw new InvalidOperationException(Fix("has ExposureAuto " + auto + ", which can lengthen the exposure past one frame"));
             if (!values.TryGetValue("AcquisitionFrameRateEnable", out var enabled) || enabled != "1")
                 throw new InvalidOperationException(Fix("does not enable AcquisitionFrameRate"));
             if (!values.TryGetValue("AcquisitionFrameRate", out var rateText)
