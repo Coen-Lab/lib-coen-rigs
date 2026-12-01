@@ -123,32 +123,6 @@ namespace OpenRigs.Devices
     }
 
     /// <summary>
-    /// The board trigger that drives a camera a workflow opens with no rig.yml camera entry (the Zapit camera,
-    /// Camera-Zapit): the CameraTrigger line whose targets name it, as <see cref="CameraTrigger"/> finds it, with no
-    /// exposure check (the exposure is in the camera's settings file).
-    /// </summary>
-    [Combinator]
-    [Description("The Behavior board trigger that drives the camera named Camera, from the board's wiring in rig.yml (the CameraTrigger line whose targets name it): its Output (0 or 1) and Frequency. Input: the board, as RigDevice gives it. Stops the workflow unless exactly one enabled trigger line names the camera.")]
-    [WorkflowElementCategory(ElementCategory.Transform)]
-    public class CameraTriggerLine
-    {
-        /// <summary>Gets or sets the camera's name, such as Camera-Zapit.</summary>
-        [Description("The camera's name in the wiring's targets, such as Camera-Zapit.")]
-        public string Camera { get; set; }
-
-        /// <summary>Each board's trigger for the camera: (Output, Frequency).</summary>
-        public IObservable<Tuple<int, double>> Process(IObservable<NamedDevice<BehaviorBoard>> source)
-        {
-            return source.Select(board =>
-            {
-                double frequency;
-                var output = CameraTrigger.Line(Camera, board, out frequency);
-                return Tuple.Create(output, frequency);
-            });
-        }
-    }
-
-    /// <summary>
     /// The times of one camera trigger's pulses: the board's Camera0Frame or Camera1Frame Event
     /// messages only. The board's messages also carry the register dump's Read reply of those
     /// registers, which is not a pulse and would pair every later frame with the wrong time.

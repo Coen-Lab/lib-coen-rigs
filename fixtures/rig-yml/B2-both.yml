@@ -1,4 +1,4 @@
-# BLUE-OPTO-2's rig.yml as it is on the share, with ZapitDaq's fields added and Camera-Zapit on the camera trigger.
+# BLUE-OPTO-2's rig.yml as it is on the share, with ZapitDaq's fields added.
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Coen-Lab/lib-open-rigs/main/src/open_rigs/schemas/lab_rig.json
 # BLUE-OPTO-2, in the lab rig model (lib-open-rigs open_rigs.rigs.lab_rig, laid out as its rig-template.yml).
 # Production (ActiveExperiments) does not read this file.
@@ -18,7 +18,7 @@ behaviorBoard:
     # What each line drives: one RewardValve per spout, named left and right, and one ZapitTrigger (lab rig model).
     wiring:
       DIPort0: { device: Photodiode }
-      DO0: { device: CameraTrigger, targets: [Camera-Face, Camera-Pupil, Camera-Body, Camera-Zapit] }
+      DO0: { device: CameraTrigger, targets: [Camera-Face, Camera-Pupil, Camera-Body] }   # Camera-Zapit is not triggered
       DO1: { device: RewardValve, name: left }
       DO2: { device: RewardValve, name: right }
       DO3: { device: ZapitTrigger, note: also the masking light }

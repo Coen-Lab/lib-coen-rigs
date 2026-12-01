@@ -4835,13 +4835,13 @@ namespace OpenRigs.Devices.Rigs
 
 
     /// <summary>
-    /// Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. Its frames
-    ///are paired with the Behavior board camera trigger whose wiring line names Camera-Zapit in targets.
+    /// Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. It is not
+    ///triggered: it runs, and its video is recorded, at the experiment .pfs's AcquisitionFrameRate.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
     [System.ComponentModel.DescriptionAttribute("Zapit\'s Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera " +
-        "settings (.pfs) file. Its frames\nare paired with the Behavior board camera trigg" +
-        "er whose wiring line names Camera-Zapit in targets.")]
+        "settings (.pfs) file. It is not\ntriggered: it runs, and its video is recorded, a" +
+        "t the experiment .pfs\'s AcquisitionFrameRate.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class ZapitCamera
@@ -4901,12 +4901,12 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// The experiment's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.
+        /// The experiment's camera settings (trigger mode off, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("experimentPfsPath")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="experimentPfsPath")]
-        [System.ComponentModel.DescriptionAttribute("The experiment\'s camera settings (hardware triggered, ROI, ExposureAuto), relativ" +
-            "e to rig.yml\'s folder, from the camera set-up calibration.")]
+        [System.ComponentModel.DescriptionAttribute("The experiment\'s camera settings (trigger mode off, AcquisitionFrameRate, ROI, Ex" +
+            "posureAuto), relative to rig.yml\'s folder, from the camera set-up calibration.")]
         public string ExperimentPfsPath
         {
             get
