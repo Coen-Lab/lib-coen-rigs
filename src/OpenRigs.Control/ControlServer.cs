@@ -263,8 +263,10 @@ namespace OpenRigs.Control
         /// <summary>The Go event, with every parameter as it stood; null before Go.</summary>
         public ControlEvent Go { get; internal set; }
 
-        /// <summary>The reason the controller's stop gave; null unless the controller stopped the experiment.</summary>
-        public string StopReason { get; internal set; }
+        /// <summary>The reason the controller's stop gave; null unless the controller stopped the experiment. Set under the lock;
+        /// volatile, as polls on other threads (the Manifest's, the Zapit trial loop's) read it without one.</summary>
+        public string StopReason { get { return stopReason; } internal set { stopReason = value; } }
+        volatile string stopReason;
 
         /// <summary>Whether the workflow began to end with no stop before it (an error, or its teardown reaching
         /// ControlServer): a stop after that is answered and changes nothing, so the run stays one that ended on an error,
