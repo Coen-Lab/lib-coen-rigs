@@ -1238,6 +1238,20 @@ def test_a_zapit_daq_workflow_takes_its_own_blocks(tmp_path):
         "the workflow declares Zapit.Events, which ConnectForTaskZapitDaq declares"]
 
 
+def test_a_workflow_carrying_zapit_setup_publishes_the_zapit_view(tmp_path):
+    # Audit 1 Dec 2026: the camera hands its frames on raw, and the task brightens them into Camera-Zapit.Data, which
+    # ZapitSetup subscribes for its stills; a task without it does not build.
+    view = ('<Expression xsi:type="rx:PublishSubject"><rx:Name>Camera-Zapit.Data</rx:Name></Expression>'
+            '<Expression xsi:type="MulticastSubject"><Name>Camera-Zapit.Data</Name></Expression>')
+    for path in (lint.ZAPIT_DAQ_FOR_TASK, lint.CONNECT_OPTO_FOR_TASK, lint.ZAPIT_SETUP):
+        name = path.split(":")[1]
+        assert lint.zapit_view_problems(workflow(tmp_path / name, include(path) + view)) == []
+        assert lint.zapit_view_problems(workflow(tmp_path / name / "none", include(path))) == [
+            "the workflow does not declare Camera-Zapit.Data (ZapitSetup and the live view read it)",
+            "the workflow does not publish Camera-Zapit.Data (Camera-Zapit.Frames brightened, into a MulticastSubject)"]
+    assert lint.zapit_view_problems(workflow(tmp_path / "none", include(lint.REWARDS))) == []
+
+
 def test_a_zapit_daq_workflow_expects_zapit_s_files_under_optogenetics(tmp_path):
     # The scanner frames and the accuracy need the beam: at ceilingMw 0 the agent makes neither, so they are under
     # OptogeneticsLaserEnabled, the rest under Optogenetics.

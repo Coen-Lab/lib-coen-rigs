@@ -110,6 +110,28 @@ namespace OpenRigs.Devices.Tests
             Assert.IsTrue(Nested(camera).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<PropertyMappingBuilder>().Any(m => m.PropertyMappings.Any(p => p.Name == "RecordingWhiteCounts")));
         }
 
+        // Audit 1 Dec 2026: the task's view subscribes Camera-Zapit.ViewWhiteMargin after ZapitSetup has sent rig.yml's margin
+        // (Set #0), so the subject ConnectForTaskZapitDaq declares must replay its latest value to a late subscriber.
+        [TestMethod]
+        public void TheViewWhiteMarginReplaysRigYmlsMarginToALateSubscriber()
+        {
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(Path.Combine(Folder, "ZapitLiveView.bonsai")))
+            {
+                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            }
+            var connect = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var declared = Nested(connect).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubjectExpressionBuilder>().Single(s => s.Name == "Camera-Zapit.ViewWhiteMargin");
+            var create = declared.GetType().GetMethod("CreateSubject", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public, null, Type.EmptyTypes, null);
+            var subject = (System.Reactive.Subjects.ISubject<double>)create.Invoke(declared, null);
+            subject.OnNext(1.25);
+            var seen = new System.Collections.Generic.List<double>();
+            using (subject.Subscribe(seen.Add))
+            {
+                CollectionAssert.AreEqual(new[] { 1.25 }, seen);
+            }
+        }
+
         // The video crop's state is reset only when the camera closes (ZapitPylonCapture's Finally), and a running workflow
         // never reopens it: the camera is in the SelectMany over ZapitRig, an AsyncSubject (one value), with nothing in
         // ZapitCamera that resubscribes it (Repeat, Retry, Catch). So no reopened camera records whole while the agent

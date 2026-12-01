@@ -41,6 +41,7 @@ ZAPIT_DAQ = "OpenRigs.Opto.ZapitBonsai:"
 ZAPIT_DAQ_FOR_TASK = ZAPIT_DAQ + "ConnectForTaskZapitDaq.bonsai"  # includes ZapitCamera and ZapitSetup
 ZAPIT_CAMERA = ZAPIT_DAQ + "ZapitCamera.bonsai"
 ZAPIT_SETUP = ZAPIT_DAQ + "ZapitSetup.bonsai"
+ZAPIT_VIEW = "Camera-Zapit.Data"  # the task's: the camera's raw frames brightened, which ZapitSetup and StreamDevices read
 ZAPIT_DAQ_TRIALS = ZAPIT_DAQ + "ZapitDaqTrials.bonsai"  # includes SetZapitTriggerLine
 TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "TaskLogsZapitDaq.bonsai"
 CONDITIONED_TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "ConditionedTaskLogsZapitDaq.bonsai"
@@ -763,6 +764,18 @@ def zapit_include_problems(wf: Workflow) -> list[str]:
                 problems.append(f"a SetZapitTriggerLine's BoardCommandsSubjectName is {props.get('BoardCommandsSubjectName') or 'not set'}, "
                                 f"not a BehaviorBoard piece's <Name>.Commands ({', '.join(sorted(commands)) or 'no board'})")
     return problems
+
+
+def zapit_view_problems(wf: Workflow) -> list[str]:
+    """A workflow carrying ZapitSetup (in ConnectForTaskZapitDaq, or ConnectOptoForTask) publishes Camera-Zapit.Data, the
+    camera's raw Camera-Zapit.Frames brightened: ZapitSetup saves its stills from it and StreamDevices streams it, and the
+    workflow does not build without it."""
+    paths = set(re.findall(r'Path="([^"]+)"', wf.text))
+    if not any(ZAPIT_SETUP == path or ZAPIT_SETUP in carried(path) for path in paths):
+        return []
+    multicast = _order(wf.root, lambda n: n.get(XSI) == "MulticastSubject" and _name(n) == ZAPIT_VIEW)
+    return ([] if _order(wf.root, _declares(ZAPIT_VIEW)) is not None else [f"the workflow does not declare {ZAPIT_VIEW} (ZapitSetup and the live view read it)"]) + (
+        [] if multicast is not None else [f"the workflow does not publish {ZAPIT_VIEW} (Camera-Zapit.Frames brightened, into a MulticastSubject)"])
 
 
 def zapit_daq_include_problems(wf: Workflow, kinds: set[str]) -> list[str]:
