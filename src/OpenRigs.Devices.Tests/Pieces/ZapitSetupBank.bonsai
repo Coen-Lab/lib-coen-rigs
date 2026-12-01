@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <WorkflowBuilder Version="2.9.0"
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                 xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:zap="clr-namespace:OpenRigs.Zapit;assembly=OpenRigs.Zapit"
                  xmlns:t="clr-namespace:OpenRigs.Devices.Tests;assembly=OpenRigs.Devices.Tests"
                  xmlns:beh="clr-namespace:Harp.Behavior;assembly=Harp.Behavior"
                  xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>ZapitSetup with a simulated ZapitDaq and the controller, as ConnectForTaskZapitDaq has them: ZapitSetupTests sets CONFIG_ROOT and CONTROL_PORT, sends Zapit-Main.LoadBank, Setup, Aim, Crop, VideoCrop, Play, Trigger and LaserOff, and Go, and reads their metrics; ZapitRig is the test rig.yml's zapit block. SimulatedZapitCamera sends the test's frames, cut to the crop; the ZapitTrigger line is DO3, and RecordedCommands keeps what reaches BehaviorBoard-Main.Commands and Zapit.Commands.</Description>
+  <Description>ZapitSetup with a simulated ZapitDaq and the controller, as ConnectForTaskZapitDaq has them: ZapitSetupTests sets CONFIG_ROOT and CONTROL_PORT, sends Zapit-Main.LoadBank, Setup, Aim, Crop, VideoCrop, Play, Trigger and LaserOff, and Go, and reads their metrics; ZapitRig is the test rig.yml's zapit block. SimulatedZapitCamera sends the test's frames, cut to the crop, on Camera-Zapit.Frames, and Camera-Zapit.Data stands in for the task's brightening; the ZapitTrigger line is DO3, and RecordedCommands keeps what reaches BehaviorBoard-Main.Commands and Zapit.Commands.</Description>
   <Workflow>
     <Nodes>
+      <Expression xsi:type="rx:PublishSubject" TypeArguments="t:ShownZapitFrame">
+        <rx:Name>Camera-Zapit.Data</rx:Name>
+      </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadLabRig.bonsai">
         <ConfigRoot>CONFIG_ROOT</ConfigRoot>
       </Expression>
@@ -30,7 +35,22 @@
         <rx:Name>Zapit.Bank</rx:Name>
       </Expression>
       <Expression xsi:type="rx:PublishSubject" TypeArguments="t:ZapitCameraFrame">
-        <rx:Name>Camera-Zapit.Data</rx:Name>
+        <rx:Name>Camera-Zapit.Frames</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:Double">
+        <rx:Name>Camera-Zapit.ViewWhiteMargin</rx:Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>Camera-Zapit.Frames</Name>
+      </Expression>
+      <Expression xsi:type="MemberSelector">
+        <Selector>Value.View,Value.Still</Selector>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="t:StandInViewWhite" />
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>Camera-Zapit.Data</Name>
       </Expression>
       <Expression xsi:type="rx:PublishSubject" TypeArguments="zap:ZapitCameraSettings">
         <rx:Name>Camera-Zapit.Settings</rx:Name>
@@ -86,7 +106,7 @@
         <Combinator xsi:type="t:SimulatedZapitCamera" />
       </Expression>
       <Expression xsi:type="MulticastSubject">
-        <Name>Camera-Zapit.Data</Name>
+        <Name>Camera-Zapit.Frames</Name>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="t:StandInTriggerLine" />
@@ -105,17 +125,20 @@
       </Expression>
     </Nodes>
     <Edges>
-      <Edge From="7" To="8" Label="Source1" />
+      <Edge From="13" To="14" Label="Source1" />
+      <Edge From="14" To="15" Label="Source1" />
+      <Edge From="16" To="17" Label="Source1" />
+      <Edge From="17" To="18" Label="Source1" />
+      <Edge From="20" To="21" Label="Source1" />
+      <Edge From="21" To="22" Label="Source1" />
+      <Edge From="25" To="26" Label="Source1" />
+      <Edge From="26" To="27" Label="Source1" />
+      <Edge From="28" To="23" Label="Source1" />
+      <Edge From="29" To="30" Label="Source1" />
+      <Edge From="31" To="32" Label="Source1" />
       <Edge From="8" To="9" Label="Source1" />
       <Edge From="10" To="11" Label="Source1" />
-      <Edge From="11" To="12" Label="Source1" />
-      <Edge From="14" To="15" Label="Source1" />
-      <Edge From="15" To="16" Label="Source1" />
-      <Edge From="19" To="20" Label="Source1" />
-      <Edge From="20" To="21" Label="Source1" />
-      <Edge From="22" To="17" Label="Source1" />
-      <Edge From="23" To="24" Label="Source1" />
-      <Edge From="25" To="26" Label="Source1" />
+      <Edge From="9" To="10" Label="Source1" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>

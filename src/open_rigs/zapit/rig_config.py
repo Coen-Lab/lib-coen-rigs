@@ -25,6 +25,13 @@ _REQUIRED = ("device", "galvoXChannel", "galvoYChannel", "laserChannel", "ledCha
 _OPTIONAL = ("invertXScanner", "invertYScanner", "blankingTimesMs", "laserEnableChannel")
 MATLAB_BLANKING_MS = (0.3, -0.12, 0.25)
 _CAMERA = ("serialNumber", "experimentPfsPath", "calibrationPfsPath")
+# The camera's numbers, each with its default, its field and its range (above 0 unless it may be 0, at most the top): the
+# recording's fixed white (Mono12 counts), and the live view's and setup stills' white (the frame's percentile, at least
+# the least white, times the margin).
+_CAMERA_NUMBERS = {"recordingWhiteCounts": (4095.0, "recording_white_counts", False, 65535.0),
+                   "viewWhitePercentile": (97.3, "view_white_percentile", True, 100.0),
+                   "viewMinWhiteCounts": (16.0, "view_min_white_counts", False, 65535.0),
+                   "viewWhiteMargin": (1.0, "view_white_margin", False, 100.0)}
 _CAMERA_REMOVED = ("recordCrop",)   # the mp4's crop is now the video crop the app sends (Zapit-Main.VideoCrop)
 
 
@@ -37,6 +44,10 @@ class ZapitCamera:
     serial_number: str
     experiment_pfs_path: str = "calibration/Zapit-Experiment.pfs"          # relative to rig.yml's folder
     calibration_pfs_path: str = "calibration/Zapit-Calibration.pfs"
+    recording_white_counts: float = 4095.0   # the Mono12 count the mp4 shows as 255, every frame
+    view_white_percentile: float = 97.3      # the live view's and stills' white: this percentile of the 8 x 8 average,
+    view_min_white_counts: float = 16.0      # at least this many counts,
+    view_white_margin: float = 1.0           # times this
 
 
 @dataclass(frozen=True)
@@ -114,12 +125,22 @@ class ZapitRig:
         removed = [k for k in _CAMERA_REMOVED if isinstance(c, dict) and k in c]
         if removed:
             raise ZapitConfigError(f"zapit.camera.{removed[0]} has been removed (the app sends the mp4's crop, Zapit-Main.VideoCrop): take it out of rig.yml")
-        if not isinstance(c, dict) or set(c) - set(_CAMERA) or any(
+        if not isinstance(c, dict) or set(c) - set(_CAMERA) - set(_CAMERA_NUMBERS) or any(
                 not isinstance(c.get(k, "x"), str) or not c.get(k, "x").strip() for k in _CAMERA):
-            raise ZapitConfigError(f"zapit.camera must be a mapping of {', '.join(_CAMERA)} (non-empty text)")
+            raise ZapitConfigError(f"zapit.camera must be a mapping of {', '.join(_CAMERA)} (non-empty text) "
+                                   f"and {', '.join(_CAMERA_NUMBERS)} (numbers)")
         if "serialNumber" not in c:
             raise ZapitConfigError("zapit.camera.serialNumber is missing")
-        camera = ZapitCamera(c["serialNumber"].strip(), *(c[k].strip() for k in _CAMERA[1:] if k in c))
+        fields = {"experiment_pfs_path": "experimentPfsPath", "calibration_pfs_path": "calibrationPfsPath"}
+        given = {field: c[k].strip() for field, k in fields.items() if k in c}
+        for k, (default, field, zero, top) in _CAMERA_NUMBERS.items():
+            v = c.get(k, default)
+            if (isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v > top
+                    or v < 0 or (v == 0 and not zero)):
+                raise ZapitConfigError(f"zapit.camera.{k} must be a number {'from 0' if zero else 'above 0'} "
+                                       f"to {top:g}, not {v!r}")
+            given[field] = float(v)
+        camera = ZapitCamera(c["serialNumber"].strip(), **given)
         mw, cv = pair("laserMinMaxMw"), pair("laserMinMaxControlVolts")
         rig = cls(text("device"), text("galvoXChannel"), text("galvoYChannel"), text("laserChannel"),
                   text("ledChannel"), text("photodiodeChannel"), text("triggerChannel"), num("sampleRate"), mw, cv,

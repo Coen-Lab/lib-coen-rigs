@@ -11,7 +11,7 @@ namespace OpenRigs.Devices.Tests
 {
     /// <summary>
     /// The Zapit camera in the live view (23 Nov 2026): ConnectForTaskZapitDaq and StreamDevices, built as
-    /// a task workflow has them (Pieces\ZapitLiveView.bonsai), never run. Camera-Zapit.Data published inside the Zapit
+    /// a task workflow has them (Pieces\ZapitLiveView.bonsai), never run. A camera subject published inside the Zapit
     /// SelectMany, a subject scope of its own, was invisible to StreamDevices, which streamed nothing for it.
     /// </summary>
     [TestClass]
@@ -27,12 +27,12 @@ namespace OpenRigs.Devices.Tests
             CollectionAssert.Contains(Streams(ZapitDaq), "Camera-Zapit.video");
         }
 
-        // The window gets the viewed frame, cropped and stretched (View); the mp4 records Image (cut to the video crop), never the frame
-        // the setup saves (Still): the live view takes a member named View before any other image.
+        // The window gets the task's Camera-Zapit.Data (its brightened, cropped View; here stood in), never the frame the
+        // setup saves (Still): the live view takes a member named View before any other image.
         [TestMethod]
         public void TheZapitStreamIsTheShownImageNotTheStill()
         {
-            Assert.AreEqual("Value.View", StreamImages(ZapitDaq)["Camera-Zapit.video"]);
+            Assert.AreEqual("View", StreamImages(ZapitDaq)["Camera-Zapit.video"]);
         }
 
         // A rig with no zapit block opens no camera, so the live view shows none.
@@ -87,22 +87,49 @@ namespace OpenRigs.Devices.Tests
             CollectionAssert.IsSubsetOf(new[] { "Play", "Trigger", "LaserOff" }, names);
         }
 
-        // The Zapit camera's live exposure (30 Nov 2026): Camera-Zapit.ExposureUs declared in ZapitSetup, its values on
-        // Camera-Zapit.Settings as the exposure alone.
+        // The view's white margin (1 Dec 2026): Zapit-Main.ViewWhiteMargin declared, rig.yml's margin then each request's on
+        // Camera-Zapit.ViewWhiteMargin for the task's view, the camera's exposure no longer set live; ZapitPylonCapture's
+        // RecordingWhiteCounts mapped from rig.yml.
         [TestMethod]
-        public void TheZapitCamerasLiveExposureIsDeclaredAndSentAsTheExposureAlone()
+        public void TheViewWhiteMarginIsDeclaredAndSentAndTheRecordingWhiteMapped()
         {
             WorkflowBuilder builder;
             using (var reader = XmlReader.Create(Path.Combine(Folder, "ZapitLiveView.bonsai")))
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var setup = Included(Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow, "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai").Workflow;
-            var declared = setup.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
-                .OfType<OpenRigs.Control.DeclareDeviceControls>().Single(d => d.Name == "Camera-Zapit");
-            Assert.AreEqual("ExposureUs", declared.Parameters.Single().Name);
-            var request = setup.Single(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator is OpenRigs.Zapit.ZapitExposureRequest);
-            Assert.IsTrue(request.Successors.Any(s => ExpressionBuilder.Unwrap(s.Target.Value) is MulticastSubject m && m.Name == "Camera-Zapit.Settings"));
+            var connect = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var setup = Included(connect, "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai").Workflow;
+            var declared = setup.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Control.DeclareDeviceControls>().ToArray();
+            CollectionAssert.Contains(declared.Single(d => d.Name == "Zapit-Main").Commands.Select(c => c.Name).ToArray(), "ViewWhiteMargin");
+            Assert.IsFalse(declared.Any(d => d.Name == "Camera-Zapit"), "the camera's exposure is the .pfs's, not set live");
+            var request = setup.Single(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator is OpenRigs.Zapit.ZapitViewWhiteMarginRequest);
+            var margin = setup.Single(n => ExpressionBuilder.Unwrap(n.Value) is MulticastSubject m && m.Name == "Camera-Zapit.ViewWhiteMargin");
+            Assert.IsTrue(setup.Any(n => n.Successors.Any(s => s.Target == margin) && request.Successors.Any(s => s.Target.Successors.Any(t => t.Target == n))));
+            var camera = Included(connect, "OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai").Workflow;
+            Assert.IsTrue(Nested(camera).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<PropertyMappingBuilder>().Any(m => m.PropertyMappings.Any(p => p.Name == "RecordingWhiteCounts")));
+        }
+
+        // Audit 1 Dec 2026: the task's view subscribes Camera-Zapit.ViewWhiteMargin after ZapitSetup has sent rig.yml's margin
+        // (Set #0), so the subject ConnectForTaskZapitDaq declares must replay its latest value to a late subscriber.
+        [TestMethod]
+        public void TheViewWhiteMarginReplaysRigYmlsMarginToALateSubscriber()
+        {
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(Path.Combine(Folder, "ZapitLiveView.bonsai")))
+            {
+                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            }
+            var connect = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var declared = Nested(connect).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubjectExpressionBuilder>().Single(s => s.Name == "Camera-Zapit.ViewWhiteMargin");
+            var create = declared.GetType().GetMethod("CreateSubject", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public, null, Type.EmptyTypes, null);
+            var subject = (System.Reactive.Subjects.ISubject<double>)create.Invoke(declared, null);
+            subject.OnNext(1.25);
+            var seen = new System.Collections.Generic.List<double>();
+            using (subject.Subscribe(seen.Add))
+            {
+                CollectionAssert.AreEqual(new[] { 1.25 }, seen);
+            }
         }
 
         // The video crop's state is reset only when the camera closes (ZapitPylonCapture's Finally), and a running workflow
@@ -211,6 +238,9 @@ namespace OpenRigs.Devices.Tests
         /// <summary>Mapped from rig.yml's zapit.camera.experimentPfsPath.</summary>
         public string ParameterFile { get; set; }
 
+        /// <summary>Mapped from rig.yml's zapit.camera.recordingWhiteCounts.</summary>
+        public double RecordingWhiteCounts { get; set; }
+
         /// <summary>No frames: the workflow is only built, with the grid's camera settings as its input as ZapitPylonCapture takes them.</summary>
         /// <param name="settings">Camera-Zapit.Settings.</param>
         /// <returns>A sequence that never produces a frame.</returns>
@@ -230,6 +260,9 @@ namespace OpenRigs.Devices.Tests
     /// <summary>A frame's members ZapitCamera reads, as OpenRigs.Zapit's ZapitFrame has them.</summary>
     public class StandInZapitFrame
     {
+        /// <summary>The whole raw frame (ZapitFrame.Frame).</summary>
+        public OpenCV.Net.IplImage Frame { get; set; }
+
         /// <summary>The viewed image, streamed (ZapitFrame.View).</summary>
         public OpenCV.Net.IplImage View { get; set; }
 
@@ -250,6 +283,30 @@ namespace OpenRigs.Devices.Tests
 
         /// <summary>The camera's timestamp of the grab.</summary>
         public long Timestamp { get; set; }
+    }
+
+    /// <summary>A task's Camera-Zapit.Data as StreamDevices and ZapitSetup read it: View streamed, Still saved.</summary>
+    public class ShownZapitFrame
+    {
+        /// <summary>The frame the live view streams.</summary>
+        public OpenCV.Net.IplImage View { get; set; }
+
+        /// <summary>The whole frame Zapit's setup saves.</summary>
+        public OpenCV.Net.IplImage Still { get; set; }
+    }
+
+    /// <summary>A task's brightening of Camera-Zapit.Frames, stood in: the raw view and still as they come.</summary>
+    [Combinator]
+    [WorkflowElementCategory(ElementCategory.Transform)]
+    public class StandInViewWhite
+    {
+        /// <summary>Each frame's view and still, unchanged.</summary>
+        /// <param name="source">The camera's View and Still.</param>
+        /// <returns>The task's Camera-Zapit.Data.</returns>
+        public IObservable<ShownZapitFrame> Process(IObservable<Tuple<OpenCV.Net.IplImage, OpenCV.Net.IplImage>> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, frame => new ShownZapitFrame { View = frame.Item1, Still = frame.Item2 });
+        }
     }
 
     /// <summary>The task file's shape ConnectForTaskZapitDaq reads from TaskConfig.</summary>

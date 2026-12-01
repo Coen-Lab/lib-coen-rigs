@@ -2050,6 +2050,38 @@
           "title": "CalibrationPfsPath",
           "type": "string",
           "x-rig-artefact": true
+        },
+        "recordingWhiteCounts": {
+          "default": 4095,
+          "description": "The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).",
+          "exclusiveMinimum": 0,
+          "maximum": 65535,
+          "title": "RecordingWhiteCounts",
+          "type": "number"
+        },
+        "viewWhitePercentile": {
+          "default": 97.3,
+          "description": "The live view's and setup stills' white, before viewWhiteMargin: this percentile of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest 2.7 % (head bars, ring, glints) at white.",
+          "maximum": 100,
+          "minimum": 0,
+          "title": "ViewWhitePercentile",
+          "type": "number"
+        },
+        "viewMinWhiteCounts": {
+          "default": 16,
+          "description": "The least white the live view and setup stills take, in Mono12 counts, so a dark frame (lights off) is not stretched up to noise.",
+          "exclusiveMinimum": 0,
+          "maximum": 65535,
+          "title": "ViewMinWhiteCounts",
+          "type": "number"
+        },
+        "viewWhiteMargin": {
+          "default": 1.0,
+          "description": "The live view's and setup stills' white is the frame's viewWhitePercentile (at least viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as bright).",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "ViewWhiteMargin",
+          "type": "number"
         }
       },
       "required": [

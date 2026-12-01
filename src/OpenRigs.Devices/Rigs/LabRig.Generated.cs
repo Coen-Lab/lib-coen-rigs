@@ -4853,10 +4853,22 @@ namespace OpenRigs.Devices.Rigs
     
         private string _calibrationPfsPath;
     
+        private double _recordingWhiteCounts;
+    
+        private double _viewWhitePercentile;
+    
+        private double _viewMinWhiteCounts;
+    
+        private double _viewWhiteMargin;
+    
         public ZapitCamera()
         {
             _experimentPfsPath = "calibration/Zapit-Experiment.pfs";
             _calibrationPfsPath = "calibration/Zapit-Calibration.pfs";
+            _recordingWhiteCounts = 4095D;
+            _viewWhitePercentile = 97.3D;
+            _viewMinWhiteCounts = 16D;
+            _viewWhiteMargin = 1D;
         }
     
         protected ZapitCamera(ZapitCamera other)
@@ -4864,6 +4876,10 @@ namespace OpenRigs.Devices.Rigs
             _serialNumber = other._serialNumber;
             _experimentPfsPath = other._experimentPfsPath;
             _calibrationPfsPath = other._calibrationPfsPath;
+            _recordingWhiteCounts = other._recordingWhiteCounts;
+            _viewWhitePercentile = other._viewWhitePercentile;
+            _viewMinWhiteCounts = other._viewMinWhiteCounts;
+            _viewWhiteMargin = other._viewWhiteMargin;
         }
     
         /// <summary>
@@ -4922,6 +4938,84 @@ namespace OpenRigs.Devices.Rigs
             }
         }
     
+        /// <summary>
+        /// The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("recordingWhiteCounts")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="recordingWhiteCounts")]
+        [System.ComponentModel.DescriptionAttribute("The Mono12 count the recorded video shows as 255, the same for every frame: 4095," +
+            " the default, is the camera\'s whole range (counts x 255 / 4095).")]
+        public double RecordingWhiteCounts
+        {
+            get
+            {
+                return _recordingWhiteCounts;
+            }
+            set
+            {
+                _recordingWhiteCounts = value;
+            }
+        }
+    
+        /// <summary>
+        /// The live view's and setup stills' white, before viewWhiteMargin: this percentile of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest 2.7 % (head bars, ring, glints) at white.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("viewWhitePercentile")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewWhitePercentile")]
+        [System.ComponentModel.DescriptionAttribute("The live view\'s and setup stills\' white, before viewWhiteMargin: this percentile " +
+            "of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest " +
+            "2.7 % (head bars, ring, glints) at white.")]
+        public double ViewWhitePercentile
+        {
+            get
+            {
+                return _viewWhitePercentile;
+            }
+            set
+            {
+                _viewWhitePercentile = value;
+            }
+        }
+    
+        /// <summary>
+        /// The least white the live view and setup stills take, in Mono12 counts, so a dark frame (lights off) is not stretched up to noise.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("viewMinWhiteCounts")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewMinWhiteCounts")]
+        [System.ComponentModel.DescriptionAttribute("The least white the live view and setup stills take, in Mono12 counts, so a dark " +
+            "frame (lights off) is not stretched up to noise.")]
+        public double ViewMinWhiteCounts
+        {
+            get
+            {
+                return _viewMinWhiteCounts;
+            }
+            set
+            {
+                _viewMinWhiteCounts = value;
+            }
+        }
+    
+        /// <summary>
+        /// The live view's and setup stills' white is the frame's viewWhitePercentile (at least viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as bright).
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("viewWhiteMargin")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewWhiteMargin")]
+        [System.ComponentModel.DescriptionAttribute("The live view\'s and setup stills\' white is the frame\'s viewWhitePercentile (at le" +
+            "ast viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as brig" +
+            "ht).")]
+        public double ViewWhiteMargin
+        {
+            get
+            {
+                return _viewWhiteMargin;
+            }
+            set
+            {
+                _viewWhiteMargin = value;
+            }
+        }
+    
         public System.IObservable<ZapitCamera> Generate()
         {
             return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new ZapitCamera(this)));
@@ -4936,7 +5030,11 @@ namespace OpenRigs.Devices.Rigs
         {
             stringBuilder.Append("SerialNumber = " + _serialNumber + ", ");
             stringBuilder.Append("ExperimentPfsPath = " + _experimentPfsPath + ", ");
-            stringBuilder.Append("CalibrationPfsPath = " + _calibrationPfsPath);
+            stringBuilder.Append("CalibrationPfsPath = " + _calibrationPfsPath + ", ");
+            stringBuilder.Append("RecordingWhiteCounts = " + _recordingWhiteCounts + ", ");
+            stringBuilder.Append("ViewWhitePercentile = " + _viewWhitePercentile + ", ");
+            stringBuilder.Append("ViewMinWhiteCounts = " + _viewMinWhiteCounts + ", ");
+            stringBuilder.Append("ViewWhiteMargin = " + _viewWhiteMargin);
             return true;
         }
     
