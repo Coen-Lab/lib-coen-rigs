@@ -14,12 +14,14 @@ namespace OpenRigs.Devices.Tests
         const string WithZapit = "    wiring:\n      DO0: { device: CameraTrigger, targets: [Camera-Face, Camera-Zapit] }\n";
 
         static string Pfs(string trigger = "Off", string enable = "1", string rate = "30.00030", string exposure = "30000.0",
-                          string burst = "Off", string auto = "Off") =>
+                          string burst = "Off", string auto = "Off", string source = "Line1") =>
             "# {05D8C294-F295-4dfb-9D01-096BD04049F4}\r\n# GenApi persistence file (version 3.5.0)\r\n" +
             $"ExposureAuto\t{auto}\r\n" +
             $"ExposureTime\t{exposure}\r\n" +
             $"TriggerMode\t{{TriggerSelector=FrameBurstStart}}\t{burst}\r\n" +
             $"TriggerMode\t{{TriggerSelector=FrameStart}}\t{trigger}\r\n" +
+            "TriggerSource\t{TriggerSelector=FrameBurstStart}\tLine1\r\n" +
+            $"TriggerSource\t{{TriggerSelector=FrameStart}}\t{source}\r\n" +
             $"AcquisitionFrameRateEnable\t{enable}\r\n" +
             $"AcquisitionFrameRate\t{rate}\r\n";
 
@@ -47,7 +49,10 @@ namespace OpenRigs.Devices.Tests
         public void ATriggeredCameraNeedsOneTriggerLineAndAnExposureThatFits()
         {
             StringAssert.Contains(Refusal(Pfs(trigger: "On", exposure: "15000.0")), "has 0 CameraTrigger lines naming Camera-Zapit");
-            StringAssert.Contains(Refusal(Pfs(trigger: "On"), WithZapit), "longer than one period of its 50 Hz board trigger");
+            StringAssert.Contains(Refusal(Pfs(trigger: "On", enable: "0", exposure: "19500.0"), WithZapit),
+                "longer than 19000 us, the most that fits one period of its 50 Hz board trigger less 1000 us");
+            StringAssert.Contains(Refusal(Pfs(trigger: "On", enable: "0", exposure: "15000.0", source: "Software"), WithZapit),
+                "TriggerSource is Software, not a Line");
             StringAssert.Contains(Refusal(Pfs(trigger: "On", exposure: "15000.0", enable: "1", rate: "30"), WithZapit),
                 "caps the camera at an AcquisitionFrameRate of 30 Hz, below its 50 Hz board trigger");
             Assert.AreEqual(50, Rate(Pfs(trigger: "On", exposure: "15000.0", rate: "60"), WithZapit), "a cap above the trigger is fine");
@@ -64,6 +69,10 @@ namespace OpenRigs.Devices.Tests
             StringAssert.Contains(Refusal(Pfs(rate: "0")), "no AcquisitionFrameRate above 0");
             StringAssert.Contains(Refusal(Pfs(exposure: "40000.0")), "ExposureTime of 40000 us, longer than one frame");
         }
+
+        [TestMethod]
+        public void ANoExposureTimeStopsTheWorkflow() =>
+            StringAssert.Contains(Refusal(Pfs().Replace("ExposureTime\t30000.0", "ExposureTimeAbs\t30000.0")), "has no ExposureTime");
 
         [TestMethod]
         public void AutoExposureStopsTheWorkflow()

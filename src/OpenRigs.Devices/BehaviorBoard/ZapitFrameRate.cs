@@ -23,6 +23,9 @@ namespace OpenRigs.Devices
         /// <summary>The camera's name in the board's wiring.</summary>
         public const string Camera = "Camera-Zapit";
 
+        /// <summary>The time a triggered camera needs between an exposure's end and the next trigger, as <see cref="CameraTrigger"/>'s default.</summary>
+        public const double MarginMicroseconds = 1000;
+
         /// <summary>Each .pfs and board's frame rate in Hz.</summary>
         public IObservable<double> Process(IObservable<Tuple<string, NamedDevice<BehaviorBoard>>> source) =>
             source.Select(pair => Read(pair.Item1, File.ReadAllText(pair.Item1), pair.Item2));
@@ -43,7 +46,9 @@ namespace OpenRigs.Devices
             string Fix(string what) => $"The Zapit camera's settings file {path} {what}: save the .pfs again from Pylon Viewer with this fixed.";
             if (values.TryGetValue("ExposureAuto", out var auto) && auto != "Off")
                 throw new InvalidOperationException(Fix("has ExposureAuto " + auto + ", which can lengthen the exposure past one frame"));
-            double.TryParse(values.TryGetValue("ExposureTime", out var exposureText) ? exposureText : "", NumberStyles.Float, CultureInfo.InvariantCulture, out var exposureUs);
+            if (!values.TryGetValue("ExposureTime", out var exposureText)
+                || !double.TryParse(exposureText, NumberStyles.Float, CultureInfo.InvariantCulture, out var exposureUs))
+                throw new InvalidOperationException(Fix("has no ExposureTime, so its exposure cannot be checked against a frame"));
 
             string triggerMode = null;
             foreach (var pair in values)
@@ -51,12 +56,16 @@ namespace OpenRigs.Devices
             double hz;
             if (triggerMode != null)
             {
+                var sourceKey = "TriggerSource" + triggerMode.Substring("TriggerMode".Length);
+                if (!values.TryGetValue(sourceKey, out var source) || !source.StartsWith("Line", StringComparison.Ordinal))
+                    throw new InvalidOperationException(Fix("has " + triggerMode + " On but its TriggerSource is " + (source ?? "not given") +
+                        ", not a Line, so the board's pulses never reach the camera"));
                 CameraTrigger.Line(Camera, board, out hz);
                 if (!(hz > 0)) throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
                     "{0}'s trigger frequency for {1} in rig.yml is {2} Hz; it must be above 0.", board.Name, Camera, hz));
-                if (exposureUs > 1e6 / hz) throw new InvalidOperationException(Fix(string.Format(CultureInfo.InvariantCulture,
-                    "has an ExposureTime of {0} us, longer than one period of its {1} Hz board trigger ({2:0} us), so the camera would skip triggers",
-                    exposureUs, hz, 1e6 / hz)));
+                if (exposureUs + MarginMicroseconds > 1e6 / hz) throw new InvalidOperationException(Fix(string.Format(CultureInfo.InvariantCulture,
+                    "has an ExposureTime of {0} us, longer than {1:0} us, the most that fits one period of its {2} Hz board trigger less {3} us for the camera, so the camera would skip triggers",
+                    exposureUs, 1e6 / hz - MarginMicroseconds, hz, MarginMicroseconds)));
                 if (values.TryGetValue("AcquisitionFrameRateEnable", out var capped) && capped == "1"
                     && values.TryGetValue("AcquisitionFrameRate", out var capText)
                     && double.TryParse(capText, NumberStyles.Float, CultureInfo.InvariantCulture, out var capHz) && capHz < hz)
