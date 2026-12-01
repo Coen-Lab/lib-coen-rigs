@@ -1,8 +1,6 @@
 using OpenRigs.Devices;
 using OpenRigs.Devices.Rigs;
-using OpenRigs.Devices.Zapit;
 using OpenRigs.Opto.ZapitBonsai;
-using OpenRigs.Opto.ZapitMatlab;
 using OpenRigs.Trials;
 using OpenRigs.Zapit;
 using System;
@@ -11,8 +9,8 @@ using System.Linq;
 
 namespace OpenRigs.Opto
 {
-    /// <summary>What an opto system's laser leaves after its end, from its bank or conditions file: the longest scan cycle
-    /// (Zapit-Bonsai's whole cycles; 0 for MATLAB Zapit) and the longest ramp-down. open_rigs.rigs.opto BankTiming is the same.</summary>
+    /// <summary>What an opto system's laser leaves after its end, from its bank: the longest scan cycle (Zapit-Bonsai's whole
+    /// cycles) and the longest ramp-down. open_rigs.rigs.opto BankTiming is the same.</summary>
     public sealed class BankTiming
     {
         /// <summary>A timing of <paramref name="scanCycleSeconds"/> and <paramref name="rampDownSeconds"/>, each finite and 0 or more.</summary>
@@ -39,13 +37,6 @@ namespace OpenRigs.Opto
             double cycle = 0;
             foreach (var condition in bank.Conditions) cycle = Math.Max(cycle, condition.ScanCycle.Length / bank.SampleRate);
             return new BankTiming(cycle, bank.LongestRampSeconds);
-        }
-
-        /// <summary>A MATLAB Zapit conditions file's: no scan cycle, its MaxRampDownSeconds.</summary>
-        public static BankTiming Of(ZapitConditionsFile file)
-        {
-            if (file == null) throw new ArgumentNullException("file");
-            return new BankTiming(0, file.MaxRampDownSeconds);
         }
     }
 
@@ -97,18 +88,14 @@ namespace OpenRigs.Opto
         public const double TriggerPulseMarginSeconds = 1.0;
 
         /// <summary>The refusal of Zapit-Bonsai on a rig whose rig.yml has no Zapit-Bonsai fields.</summary>
-        public const string NoNativeZapit = "optogenetics.device is zapitBonsai, but this rig's rig.yml has no Zapit-Bonsai fields (zapit.device, its lines and the rest), so the workflow has no ZapitDaq: choose zapitMatlab, or fill in rig.yml's zapit block";
+        public const string NoNativeZapit = "optogenetics.device is zapitBonsai, but this rig's rig.yml has no Zapit-Bonsai fields (zapit.device, its lines and the rest), so the workflow has no ZapitDaq: choose none, or fill in rig.yml's zapit block";
 
         /// <summary>The refusal of Zapit-Bonsai when the task file at launch chose another device, so ZapitDaq stayed closed.</summary>
         public const string ZapitDaqClosedAtLaunch = "optogenetics.device is zapitBonsai, but it was not zapitBonsai in the task file when the workflow was launched, so ZapitDaq, the Zapit camera and the setup phase stayed closed: launch again with zapitBonsai";
 
-        /// <summary>The refusal of Zapit-MATLAB when the task file at launch chose Zapit-Bonsai, so ZapitDaq holds the NI card and camera.</summary>
-        public const string ZapitDaqOpenForMatlab = "optogenetics.device is zapitMatlab, but it was zapitBonsai in the task file when the workflow was launched, so the workflow opened ZapitDaq, which holds the NI card and the camera MATLAB Zapit needs: launch again with zapitMatlab, or choose zapitBonsai";
-
         readonly ZapitBank bank;
-        readonly ZapitConditionsFile conditionsFile;
 
-        OptoExperiment(OptoDevice device, IList<string> problems, LaserTiming laser, BankTiming timing, double laserCapSeconds, int triggerPulseWidthMs, ZapitBank bank, ZapitConditionsFile conditionsFile)
+        OptoExperiment(OptoDevice device, IList<string> problems, LaserTiming laser, BankTiming timing, double laserCapSeconds, int triggerPulseWidthMs, ZapitBank bank)
         {
             Device = device;
             TriggerPulseWidthMs = triggerPulseWidthMs;
@@ -118,7 +105,6 @@ namespace OpenRigs.Opto
             LaserCapSeconds = laserCapSeconds;
             Warning = "";
             this.bank = bank;
-            this.conditionsFile = conditionsFile;
         }
 
         /// <summary>Gets every problem, each named by its condition; empty when the experiment can run.</summary>
@@ -136,7 +122,7 @@ namespace OpenRigs.Opto
         /// <summary>Gets the laser timing the loop runs; null with no device or with problems.</summary>
         public LaserTiming Laser { get; private set; }
 
-        /// <summary>Gets the device's bank timing; null with no device, or when the bank or conditions file could not be had.</summary>
+        /// <summary>Gets the device's bank timing; null with no device, or when no bank was loaded.</summary>
         public BankTiming Timing { get; private set; }
 
         /// <summary>Gets the laser's cap from the trigger, in seconds: Outcome's derived cap, StimulusOff's longest laserDurationSeconds; infinity under Duration or with no device.
@@ -146,19 +132,17 @@ namespace OpenRigs.Opto
 
         /// <summary>Gets the ZapitTrigger line's pulse width the workflow writes at Go, in ms (OptoTrials' ZapitTriggerPulseWidth): the
         /// task's longest trial (<see cref="TrialBufferSeconds"/>) and the ramp-down the line is held past the laser, at most ZapitBank.LongestTrialSeconds, plus TriggerPulseMarginSeconds,
-        /// rounded up, so the board ends the line if the workflow dies; for every device, since each raises the line at its trigger
-        /// (MATLAB Zapit without hardware triggering too, for its masking light); 0 with no device, which never raises it, or with problems.</summary>
+        /// rounded up, so the board ends the line if the workflow dies; 0 with no device, which never raises it, or with problems.</summary>
         public int TriggerPulseWidthMs { get; private set; }
 
         /// <summary>
         /// The experiment of <paramref name="task"/> (the task file's own values) and its built <paramref name="conditions"/> (every
         /// combination; the weighted ones give the across-combination rules) on <paramref name="rig"/>, with the Zapit bank loaded
-        /// at Go (<paramref name="bank"/>, null for none), whether ZapitDaq opened at launch, and MATLAB Zapit's conditions file read by
-        /// <paramref name="readConditions"/> (null: ZapitConditions.Check). The trigger line's pulse width is derived
+        /// at Go (<paramref name="bank"/>, null for none) and whether ZapitDaq opened at launch. The trigger line's pulse width is derived
         /// (<see cref="TriggerPulseWidthMs"/>), never rig.yml's. Never throws for a task's problem: see Problems.
         /// </summary>
         public static OptoExperiment Create<TTask>(TTask task, IList<BuiltTrialCondition<TTask>> conditions, LabRig rig, ZapitBank bank,
-            bool zapitDaqOpen, Func<string, ZapitConditionsFile> readConditions) where TTask : IOptoTask
+            bool zapitDaqOpen) where TTask : IOptoTask
         {
             if (task == null) throw new ArgumentNullException("task");
             if (conditions == null) throw new ArgumentNullException("conditions");
@@ -169,12 +153,10 @@ namespace OpenRigs.Opto
             var all = Combinations(conditions, false);
             var weighted = Combinations(conditions, true);
             foreach (var c in all) LeadProblems(problems, c.Item1, c.Item2.Optogenetics.LaserToStimulusSeconds, c.Item2, device);
-            if (device == OptoDevice.None) return new OptoExperiment(device, Distinct(problems), null, null, double.PositiveInfinity, 0, null, null);
+            if (device == OptoDevice.None) return new OptoExperiment(device, Distinct(problems), null, null, double.PositiveInfinity, 0, null);
 
             var zapit = rig == null ? null : rig.Zapit;
-            var hardwareTriggered = device == OptoDevice.ZapitBonsai || (zapit != null && zapit.HardwareTriggered);
-            if (device == OptoDevice.ZapitBonsai && !zapitDaqOpen) problems.Add(zapit == null || zapit.Device == null ? NoNativeZapit : ZapitDaqClosedAtLaunch);
-            if (device == OptoDevice.ZapitMatlab && zapitDaqOpen) problems.Add(ZapitDaqOpenForMatlab);
+            if (!zapitDaqOpen) problems.Add(zapit == null || zapit.Device == null ? NoNativeZapit : ZapitDaqClosedAtLaunch);
             if (!(opto.LaserPowerMw > 0)) problems.Add("optogenetics.laserPowerMw must be a power in mW above 0 with a device");
             if (string.IsNullOrWhiteSpace(opto.ZapitConditionsPath)) problems.Add("optogenetics.zapitConditionsPath must name the Zapit conditions file with a device");
             var end = opto.LaserEnd;
@@ -182,28 +164,12 @@ namespace OpenRigs.Opto
             var cap = end == LaserEndMode.Outcome ? OutcomeCapSeconds(weighted.Select(c => c.Item2)) : null;
 
             BankTiming timing = null;
-            ZapitConditionsFile file = null;
             var pulseWidthMs = 0;
-            if (device == OptoDevice.ZapitBonsai)
-            {
-                if (bank == null) problems.Add("optogenetics.device is zapitBonsai, but no Zapit bank was loaded before Go: run Zapit's setup (scanner, sample, bank), or choose another device");
-                else timing = BankTiming.Of(bank);
-            }
-            else if (!string.IsNullOrWhiteSpace(opto.ZapitConditionsPath))
-            {
-                try
-                {
-                    file = readConditions != null ? readConditions(opto.ZapitConditionsPath) : ZapitConditions.Check(opto.ZapitConditionsPath);
-                    timing = BankTiming.Of(file);
-                }
-                catch (Exception e)
-                {
-                    problems.Add(e.Message.TrimEnd('.'));
-                }
-            }
+            if (bank == null) problems.Add("optogenetics.device is zapitBonsai, but no Zapit bank was loaded before Go: run Zapit's setup (scanner, sample, bank), or choose another device");
+            else timing = BankTiming.Of(bank);
             if (timing != null)
             {
-                var armLead = ArmLeadSeconds(device);
+                var armLead = ZapitDaqTrial.ArmSeconds;
                 foreach (var c in all)
                 {
                     var p = c.Item2;
@@ -217,12 +183,10 @@ namespace OpenRigs.Opto
                 var limit = Limit(conditions, device, end, timing);
                 if (!limit.Ok) problems.Add(limit.Problem);
                 var longest = LongestLaserSeconds(weighted.Select(c => c.Item2), end);
-                if (hardwareTriggered && longest + timing.RampDownSeconds > ZapitBank.LongestTrialSeconds + 1e-9)
+                if (longest + timing.RampDownSeconds > ZapitBank.LongestTrialSeconds + 1e-9)
                 {
                     problems.Add(string.Format("the laser ({0} s) with its {1} s ramp-down is longer than ZapitBank.LongestTrialSeconds ({2} s), the longest Zapit trial", longest, timing.RampDownSeconds, ZapitBank.LongestTrialSeconds));
                 }
-                // Every device raises the line at each trigger (MATLAB Zapit without hardware triggering too, its masking light), so
-                // every device writes the width.
                 pulseWidthMs = PulseWidthMs(TrialBufferSeconds(weighted.Select(c => c.Item2), device, timing) + timing.RampDownSeconds);
                 if (pulseWidthMs > OpenRigs.Devices.PulseLines.MaxPulseWidthMs)
                 {
@@ -237,20 +201,11 @@ namespace OpenRigs.Opto
             problems = Distinct(problems);
             if (problems.Count == 0)
             {
-                if (device == OptoDevice.ZapitBonsai)
-                {
-                    var hold = ZapitBonsaiOptoSystem.BusyAfterEndSeconds(bank, true);
-                    laser = end == LaserEndMode.Duration ? LaserTiming.ForDuration(bank.LongestRampSeconds)
-                        : end == LaserEndMode.StimulusOff ? LaserTiming.UntilStimulusOff(hold, laserCap) : LaserTiming.UntilOutcome(hold, laserCap);
-                }
-                else
-                {
-                    var ramp = file.MaxRampDownSeconds;
-                    laser = end == LaserEndMode.Duration ? LaserTiming.ForDuration(hardwareTriggered, ramp)
-                        : end == LaserEndMode.StimulusOff ? LaserTiming.UntilStimulusOff(hardwareTriggered, ramp, laserCap) : LaserTiming.UntilOutcome(hardwareTriggered, ramp, laserCap);
-                }
+                var hold = ZapitBonsaiOptoSystem.BusyAfterEndSeconds(bank, true);
+                laser = end == LaserEndMode.Duration ? LaserTiming.ForDuration(bank.LongestRampSeconds)
+                    : end == LaserEndMode.StimulusOff ? LaserTiming.UntilStimulusOff(hold, laserCap) : LaserTiming.UntilOutcome(hold, laserCap);
             }
-            return new OptoExperiment(device, problems, laser, timing, laserCap, problems.Count == 0 ? pulseWidthMs : 0, bank, file);
+            return new OptoExperiment(device, problems, laser, timing, laserCap, problems.Count == 0 ? pulseWidthMs : 0, bank);
         }
 
         /// <summary>The task's longest trial from its trigger, in seconds (open_rigs.rigs.opto zapit_trial_seconds, the same rule): the
@@ -261,7 +216,7 @@ namespace OpenRigs.Opto
             var list = combinations.ToList();
             if (list.Count == 0) return 0;
             var gap = list.Min(t => t.Optogenetics.LaserToStimulusSeconds + TrialEndSeconds(t)) + list.Min(t => t.ItiMinSeconds - t.Optogenetics.LaserToStimulusSeconds);
-            return Math.Min(Math.Max(gap - timing.RampDownSeconds - ArmLeadSeconds(device), 0), ZapitBank.LongestTrialSeconds);
+            return Math.Min(Math.Max(gap - timing.RampDownSeconds - ZapitDaqTrial.ArmSeconds, 0), ZapitBank.LongestTrialSeconds);
         }
 
         /// <summary>The ZapitTrigger pulse width for the longest the line is held, in ms: <paramref name="trialBufferSeconds"/> (Create
@@ -273,8 +228,8 @@ namespace OpenRigs.Opto
         }
 
         /// <summary>
-        /// One trial's draw by the device: a condition of the bank (Zapit-Bonsai, ZapitDaqTrial.Draw) or the conditions file
-        /// (Zapit-MATLAB, ZapitTrial.Draw), its points, the laser on with laserOnProbability once trialsBeforeLaser trials are
+        /// One trial's draw by the device: a condition of the bank (Zapit-Bonsai, ZapitDaqTrial.Draw), its points, the laser on
+        /// with laserOnProbability once trialsBeforeLaser trials are
         /// past, and the power (0 when off), from <paramref name="optogenetics"/>, the trial's combination's block. With no device:
         /// condition 0, no points, the laser off at 0 mW, and the random stream untouched.
         /// </summary>
@@ -290,14 +245,7 @@ namespace OpenRigs.Opto
             }
             if (Problems.Count > 0) throw new InvalidOperationException("The experiment's optogenetics cannot be drawn from: " + string.Join("; ", Problems) + ".");
             var power = optogenetics.LaserPowerMw.HasValue ? optogenetics.LaserPowerMw.Value : 0;
-            if (Device == OptoDevice.ZapitBonsai)
-            {
-                ZapitDaqTrial.Draw(random, trialNumber, bank, optogenetics.TrialsBeforeLaser, optogenetics.LaserOnProbability, power, out laserCondition, out laserPointsMm, out laserOn, out laserPowerMw);
-            }
-            else
-            {
-                ZapitTrial.Draw(random, trialNumber, conditionsFile, optogenetics.TrialsBeforeLaser, optogenetics.LaserOnProbability, power, out laserCondition, out laserPointsMm, out laserOn, out laserPowerMw);
-            }
+            ZapitDaqTrial.Draw(random, trialNumber, bank, optogenetics.TrialsBeforeLaser, optogenetics.LaserOnProbability, power, out laserCondition, out laserPointsMm, out laserOn, out laserPowerMw);
         }
 
         /// <summary>
@@ -329,7 +277,7 @@ namespace OpenRigs.Opto
                 if (seconds > own + 1e-9)
                 {
                     return new LaserLimit(longest, across, false, c.Item1 + string.Format("{0} ({1} s) must be at most {2} s (stimulusToResponseWindowSeconds + responseWindowSeconds + itiMinSeconds - {3}), so {4} can be armed for the next trial in time",
-                        LaserName(end), seconds, own, words, Who(device)));
+                        LaserName(end), seconds, own, words, "Zapit"));
                 }
             }
             if (longest > across + 1e-9)
@@ -342,8 +290,7 @@ namespace OpenRigs.Opto
 
         /// <summary>What a device needs after a laser's end before the next trigger, in seconds (OptoLimits.OverheadSeconds;
         /// open_rigs.rigs.opto overhead_seconds): Zapit-Bonsai a scan cycle, the ramp-down, ZapitDaqTrial.FreeMarginSeconds, with
-        /// an early stop (StimulusOff, Outcome) ZapitDaq.EarlyStopLeadSeconds, and ZapitDaqTrial.ArmSeconds; Zapit-MATLAB the
-        /// ramp-down, ZapitTrial.ReplyMarginSeconds and with an early stop ZapitMatlabOptoSystem.StopReplyMarginSeconds; none 0.</summary>
+        /// an early stop (StimulusOff, Outcome) ZapitDaq.EarlyStopLeadSeconds, and ZapitDaqTrial.ArmSeconds; none 0.</summary>
         public static double OverheadSeconds(OptoDevice device, LaserEndMode end, BankTiming timing)
         {
             var early = end != LaserEndMode.Duration;
@@ -351,8 +298,6 @@ namespace OpenRigs.Opto
             {
                 case OptoDevice.ZapitBonsai:
                     return ZapitBonsaiOptoSystem.Limits(timing.ScanCycleSeconds + timing.RampDownSeconds + ZapitDaqTrial.FreeMarginSeconds + (early ? OpenRigs.Zapit.ZapitDaq.EarlyStopLeadSeconds : 0)).OverheadSeconds;
-                case OptoDevice.ZapitMatlab:
-                    return ZapitMatlabOptoSystem.Limits(timing.RampDownSeconds + (early ? ZapitMatlabOptoSystem.StopReplyMarginSeconds : 0)).OverheadSeconds;
                 default:
                     return 0;
             }
@@ -387,16 +332,6 @@ namespace OpenRigs.Opto
             return task.StimulusToResponseWindowSeconds + (task.ResponseWindowSeconds ?? 0);
         }
 
-        static double ArmLeadSeconds(OptoDevice device)
-        {
-            return device == OptoDevice.ZapitMatlab ? ZapitTrial.ReplyMarginSeconds : ZapitDaqTrial.ArmSeconds;
-        }
-
-        static string Who(OptoDevice device)
-        {
-            return device == OptoDevice.ZapitMatlab ? "MATLAB Zapit" : "Zapit";
-        }
-
         static string LaserName(LaserEndMode end)
         {
             return end == LaserEndMode.Outcome ? "the laser's outcome cap (the longest trigger to response window's close plus 0.25 s)" : "optogenetics.laserDurationSeconds";
@@ -405,11 +340,6 @@ namespace OpenRigs.Opto
         static string OverheadWords(OptoDevice device, LaserEndMode end, BankTiming timing)
         {
             var early = end != LaserEndMode.Duration;
-            if (device == OptoDevice.ZapitMatlab)
-            {
-                return string.Format("the Zapit conditions file's {0} s ramp-down{1} and Zapit's {2} s reply margin", timing.RampDownSeconds,
-                    early ? string.Format(", the {0} s stop reply margin", ZapitMatlabOptoSystem.StopReplyMarginSeconds) : "", ZapitTrial.ReplyMarginSeconds);
-            }
             return string.Format("what a Zapit trial outlasts its laser (a {0} s scan cycle, the bank's {1} s ramp-down and a {2} s margin{3}) and Zapit's {4} s arm time",
                 timing.ScanCycleSeconds, timing.RampDownSeconds, ZapitDaqTrial.FreeMarginSeconds,
                 early ? string.Format(", plus ZapitDaq's {0} s early-stop lead", OpenRigs.Zapit.ZapitDaq.EarlyStopLeadSeconds) : "", ZapitDaqTrial.ArmSeconds);
@@ -434,7 +364,7 @@ namespace OpenRigs.Opto
             var steps = lead / LeadStepSeconds;
             if (!(Math.Abs(steps - Math.Round(steps)) < 1e-6)) problems.Add(where + "optogenetics.laserToStimulusSeconds must be a whole number of 0.05 s steps");
             if (lead > MaxLeadSeconds + 1e-9) problems.Add(where + string.Format("optogenetics.laserToStimulusSeconds ({0} s) must be at most {1} s", lead, MaxLeadSeconds));
-            var leadProblem = device == OptoDevice.ZapitMatlab ? ZapitTrial.LeadProblem(lead, task.ItiMinSeconds) : ZapitDaqTrial.LeadProblem(lead, task.ItiMinSeconds);
+            var leadProblem = ZapitDaqTrial.LeadProblem(lead, task.ItiMinSeconds);
             if (leadProblem != null) problems.Add(where + leadProblem);
             var after = task.StimulusToResponseWindowSeconds + (task.ResponseWindowSeconds ?? UnlimitedWindowTriggerAfterSeconds);
             if (-lead > after + 1e-9)

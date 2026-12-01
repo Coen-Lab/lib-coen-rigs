@@ -43,12 +43,10 @@ def test_the_laser_enable_channel_is_an_optional_do_line():
             ZapitRig.from_dict({**BLOCK, "laserEnableChannel": bad})
 
 
-def test_the_camera_records_its_crop_unless_record_crop_is_false():
-    assert ZapitRig.from_dict(BLOCK).camera.record_crop
-    off = ZapitRig.from_dict({**BLOCK, "camera": {"serialNumber": "1", "recordCrop": False}})
-    assert off.camera.record_crop is False and off.camera.experiment_pfs_path == "calibration/Zapit-Experiment.pfs"
-    with pytest.raises(ZapitConfigError, match="recordCrop must be true or false"):
-        ZapitRig.from_dict({**BLOCK, "camera": {"serialNumber": "1", "recordCrop": "no"}})
+def test_a_camera_still_carrying_record_crop_is_refused_as_removed():
+    for value in (True, False):
+        with pytest.raises(ZapitConfigError, match=r"zapit\.camera\.recordCrop has been removed"):
+            ZapitRig.from_dict({**BLOCK, "camera": {"serialNumber": "1", "recordCrop": value}})
 
 
 def test_a_zero_ceiling_means_laser_disabled_and_reads():
@@ -66,16 +64,16 @@ def test_read_from_a_rig_yml(tmp_path):
         read_rig_zapit(p)
 
 
-def test_legacy_keys_are_ignored_and_new_keys_read():
-    r = ZapitRig.from_dict({**BLOCK, "host": "localhost", "port": 1, "hardwareTriggered": True,
-                            "blankingTimesMs": [0.4, -0.1, 0.2]})
+def test_new_keys_are_read():
+    r = ZapitRig.from_dict({**BLOCK, "blankingTimesMs": [0.4, -0.1, 0.2]})
     assert r.blanking_times_ms == (0.4, -0.1, 0.2)
     d = ZapitRig.from_dict(BLOCK)
     assert d.blanking_times_ms == (0.3, -0.12, 0.25)
 
 
 @pytest.mark.parametrize("change", [{"blankingTimesMs": [0.3, 0.1]}, {"blankingTimesMs": "x"},
-                                    {"blankingTimesMs": [0, 0, 0]}, {"hostname": "x"}])
+                                    {"blankingTimesMs": [0, 0, 0]}, {"hostname": "x"}, {"host": "localhost"}, {"port": 1488},
+                                    {"hardwareTriggered": True}])
 def test_bad_new_keys_are_refused(change):
     with pytest.raises(ZapitConfigError):
         ZapitRig.from_dict({**BLOCK, **change})

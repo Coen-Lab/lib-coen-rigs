@@ -876,7 +876,7 @@
             }
           ],
           "default": null,
-          "description": "Zapit: MATLAB Zapit's server endpoint (contacted only when the task enables optogenetics), ZapitDaq's NI DAQ, laser limits and camera, or both; a rig without Zapit has none.",
+          "description": "Zapit: ZapitDaq's NI DAQ, laser limits and camera; a rig without Zapit has none.",
           "title": "Zapit"
         },
         "videoEncoder": {
@@ -1748,28 +1748,8 @@
       "type": "object"
     },
     "Zapit": {
-      "description": "Zapit on this rig: MATLAB Zapit's TCP endpoint (host, port, hardwareTriggered: the tcpServer section of its settings\nfile; the trigger line is the board's ZapitTrigger in wiring), ZapitDaq's NI DAQ wiring, laser limits and camera (the\nZapit-Bonsai fields, all given once device is), or both while a rig runs both. A channel is named on its own (ao0, PFI0)\nbeside the device; OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0).",
+      "description": "Zapit on this rig: ZapitDaq's NI DAQ wiring, laser limits and camera (the Zapit-Bonsai fields, all given once device\nis; the trigger line is the board's ZapitTrigger in wiring). A channel is named on its own (ao0, PFI0) beside the device;\nOpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0).",
       "properties": {
-        "host": {
-          "default": "127.0.0.1",
-          "description": "Host name or IP address of the PC running Zapit.",
-          "title": "Host",
-          "type": "string"
-        },
-        "port": {
-          "default": 1488,
-          "description": "TCP port the Zapit server listens on.",
-          "maximum": 65535,
-          "minimum": 1,
-          "title": "Port",
-          "type": "integer"
-        },
-        "hardwareTriggered": {
-          "default": false,
-          "description": "True: Zapit arms its DAQ on the TCP command and the ZapitTrigger line starts the stimulus. False: Zapit starts the stimulus on receipt of the command.",
-          "title": "HardwareTriggered",
-          "type": "boolean"
-        },
         "device": {
           "anyOf": [
             {
@@ -1904,7 +1884,7 @@
             }
           ],
           "default": null,
-          "description": "The laser blanking time, onset shift and offset shift, in ms, as open_rigs.zapit reads them. Absent, open_rigs.zapit uses MATLAB's 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.",
+          "description": "The laser blanking time, onset shift and offset shift, in ms, as open_rigs.zapit reads them. Absent, open_rigs.zapit uses 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.",
           "title": "BlankingTimesMs"
         },
         "triggerChannel": {
@@ -2070,12 +2050,6 @@
           "title": "CalibrationPfsPath",
           "type": "string",
           "x-rig-artefact": true
-        },
-        "recordCrop": {
-          "default": true,
-          "description": "Whether the crop (Zapit-Main.Crop) cuts the recording too: then it is fixed from Go. False: the crop cuts only the live view, the recording stays whole, and the crop can change at any time.",
-          "title": "RecordCrop",
-          "type": "boolean"
         }
       },
       "required": [

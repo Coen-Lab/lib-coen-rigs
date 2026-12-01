@@ -6,8 +6,8 @@ using OpenRigs.Devices.Rigs;
 
 namespace OpenRigs.Devices.Tests
 {
-    /// <summary>rig.yml's zapit block as the workflow reads it at Start: the four rigs' files as they are on the share (MATLAB
-    /// Zapit's host, port and hardwareTriggered alone), and a blue rig carrying ZapitDaq's fields beside them.</summary>
+    /// <summary>rig.yml's zapit block as the workflow reads it at Start: the four rigs' files as they are on the share (no zapit
+    /// block), and a blue rig carrying ZapitDaq's fields.</summary>
     [TestClass]
     public class RigZapitTests
     {
@@ -19,24 +19,19 @@ namespace OpenRigs.Devices.Tests
         }
 
         [TestMethod]
-        public void TheRigsFilesAsTheyAreHaveMatlabZapitsBlockAlone()
+        public void TheRigsFilesAsTheyAreHaveNoZapitBlock()
         {
             foreach (var rig in new[] { "B1", "B2", "G1", "G2" })
             {
-                var zapit = Fixture(rig).Zapit;
-                Assert.AreEqual(1488, zapit.Port, rig);
-                Assert.IsNull(zapit.Device, rig + ": no ZapitDaq, so ConnectForTaskZapitDaq opens nothing");
+                Assert.IsNull(Fixture(rig).Zapit, rig + ": no ZapitDaq, so ConnectForTaskZapitDaq opens nothing");
             }
-            Assert.IsTrue(Fixture("B2").Zapit.HardwareTriggered);
         }
 
-        // ZapitDaq's channels joined from the device and each line in one place (Rigs.Zapit), MATLAB Zapit's endpoint beside them.
+        // ZapitDaq's channels joined from the device and each line in one place (Rigs.Zapit).
         [TestMethod]
-        public void ABlueRigCarriesBothAndGivesZapitDaqsChannelPaths()
+        public void ABlueRigGivesZapitDaqsChannelPaths()
         {
             var zapit = Fixture("B2-both").Zapit;
-            Assert.AreEqual("127.0.0.1", zapit.Host);
-            Assert.IsTrue(zapit.HardwareTriggered);
             Assert.AreEqual("Dev1/ao0", zapit.GalvoXChannelPath);
             Assert.AreEqual("Dev1/ao1", zapit.GalvoYChannelPath);
             Assert.AreEqual("Dev1/ao2", zapit.LaserChannelPath);

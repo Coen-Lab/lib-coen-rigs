@@ -41,7 +41,7 @@ namespace OpenRigs.Trials
         public double auditoryInitialElevationDeg;
         /// <summary>Its opto condition (the opto system's), from 1; 0 without optogenetics.</summary>
         public int laserCondition;
-        /// <summary>Its condition's points in the opto system's notation (Zapit: ZapitConditionsFile.PointsMm), the trial log's laserPointsMm; null without optogenetics.</summary>
+        /// <summary>Its condition's points in the opto system's notation (Zapit: its bank condition's points), the trial log's laserPointsMm; null without optogenetics.</summary>
         public string laserPointsMm;
         /// <summary>Whether the laser fires on it.</summary>
         public bool laserOn;

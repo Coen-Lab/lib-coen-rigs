@@ -14,7 +14,7 @@ namespace OpenRigs.Manifest
     class ControlExperiment
     {
         /// <summary>The ControlState members read here, for the test to check against OpenRigs.Control.</summary>
-        internal static readonly string[] StateMembers = { "Current", "SubjectId", "SessionId", "Go", "StopReason", "FinishedAt", "LaunchedBy", "GoBy", "StoppedBy" };
+        internal static readonly string[] StateMembers = { "Current", "SubjectId", "SessionId", "Go", "StopReason", "StopThrown", "FinishedAt", "LaunchedBy", "GoBy", "StoppedBy" };
 
         /// <summary>The Person members read here (OpenRigs.Control's).</summary>
         internal static readonly string[] PersonMembers = { "Id", "Name" };
@@ -24,7 +24,7 @@ namespace OpenRigs.Manifest
 
         readonly object state;
 
-        ControlExperiment(object state)
+        internal ControlExperiment(object state)
         {
             this.state = state;
         }
@@ -49,6 +49,18 @@ namespace OpenRigs.Manifest
 
         /// <summary>The why of a controller's stop; null unless the controller stopped the experiment.</summary>
         public string StopReason { get { return Read(state, "StopReason") as string; } }
+
+        /// <summary>Whether the controller's stop was thrown into the workflow: at once, or after a piece's stop delay, an
+        /// error during which ends the run on that error. An older OpenRigs.Control without StopThrown throws its stop at
+        /// once, so there it is whether the controller stopped the experiment.</summary>
+        public bool StopThrown
+        {
+            get
+            {
+                var property = state.GetType().GetProperty("StopThrown");
+                return property != null ? property.GetValue(state, null) as bool? ?? false : StopReason != null;
+            }
+        }
 
         /// <summary>When the workflow reported Finished; null if it never did.</summary>
         public DateTime? FinishedAt { get { return Read(state, "FinishedAt") as DateTime?; } }

@@ -37,7 +37,7 @@ NAMES_THE_LAB = {
     "fixtures/manifest/v3/running.json": 9,
     "fixtures/manifest/v3/stopped-not-final.json": 10,
     "fixtures/rig-yml/B1.yml": 7,  # four rigs' rig.yml as they are on the share, byte for byte: real records
-    "fixtures/rig-yml/B2-both.yml": 6,  # B2 with ZapitDaq's fields beside MATLAB Zapit's
+    "fixtures/rig-yml/B2-both.yml": 6,  # B2 with ZapitDaq's fields
     "fixtures/rig-yml/B2.yml": 5,
     "fixtures/rig-yml/G1.yml": 10,
     "fixtures/rig-yml/G2.yml": 8,
@@ -53,16 +53,13 @@ NAMES_THE_LAB = {
     "src/OpenRigs.Logging/OpenRigs.Logging.csproj": 1,
     "src/OpenRigs.Manifest/OpenRigs.Manifest.csproj": 1,
     "src/OpenRigs.Opto.ZapitBonsai/OpenRigs.Opto.ZapitBonsai.csproj": 1,
-    "src/OpenRigs.Opto.ZapitMatlab/OpenRigs.Opto.ZapitMatlab.csproj": 1,
     "src/OpenRigs.Opto/OpenRigs.Opto.csproj": 1,
     "src/OpenRigs.Streaming/OpenRigs.Streaming.csproj": 1,
     "src/OpenRigs.Trials/OpenRigs.Trials.csproj": 1,
     "src/OpenRigs.Video/OpenRigs.Video.csproj": 1,
     "src/OpenRigs.Vision/OpenRigs.Vision.csproj": 1,
     "src/OpenRigs.Zapit/OpenRigs.Zapit.csproj": 1,
-    "src/open_rigs/rigs/opto.py": 1,  # the old block's migration: the one project suffix whose enabled meant MATLAB Zapit
     "src/open_rigs/rigs/workflow_checks.py": 1,  # the lab's ConfigRoot, which every task's check holds it to
-    "tests/rigs/test_opto.py": 5,  # that migration's tests
     "tests/rigs/test_workflow_checks.py": 1,
 }
 

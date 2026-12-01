@@ -188,6 +188,7 @@ namespace OpenRigs.Control.Tests
                 // The server must not join its own thread here, which waited out the 2 s timeout.
                 Check("... and the server is gone within a second, not after a 2 s wait on itself", watch.ElapsedMilliseconds < 1000, watch.ElapsedMilliseconds + " ms");
                 Check("the stop's reason is kept", state.StopReason == "mouse unwell", state.StopReason);
+                Check("... and with no stop delay declared it is thrown at once, no Stopping event before it", state.StopThrown && !events.Exists(e => e.Kind == ControlEventKind.Stopping), state.StopThrown + " / " + string.Join("; ", events));
                 Check("... and who sent it, a name alone taken as a name", state.StoppedBy?.Name == "Jo Bloggs" && state.StoppedBy.Id == "", state.StoppedBy?.ToString());
             }
 
@@ -387,6 +388,69 @@ namespace OpenRigs.Control.Tests
                 body.Dispose();
                 face.Dispose();
                 server.Dispose();
+            }
+
+            Console.WriteLine("A piece's stop delay (DeclareControls StopDelaySeconds):");
+            {
+                const string delayEndpoint = "tcp://127.0.0.1:5676";
+                Func<string, double, IDisposable> declare = (piece, seconds) => new DeclareControls { Piece = piece, StopDelaySeconds = seconds }.Generate().Subscribe(_ => { }, _ => { });
+                var stage = declare("Stage", 1);
+                var valves = declare("Valves", 0.5);
+                var gone = declare("Gone", 5);
+                gone.Dispose();
+                var delayed = new System.Collections.Generic.List<ControlEvent>();
+                Exception delayEnded = null;
+                var delayStopped = new ManualResetEventSlim(false);
+                var server = Server(delayEndpoint).Generate().Subscribe(e => { lock (delayed) delayed.Add(e); }, e => { delayEnded = e; delayStopped.Set(); });
+                using (var socket = new RequestSocket(">" + delayEndpoint))
+                {
+                    var state = ControlState.Current;
+                    state.SetPhase(ExperimentPhase.Ready);
+                    Check("the largest declared delay is taken, a removed piece's gone", state.StopDelaySeconds == 1, state.StopDelaySeconds.ToString());
+                    // A status first, so the stop's time below does not count NetMQ's connect.
+                    Ask(socket, new { cmd = "status" });
+                    var watch = Stopwatch.StartNew();
+                    Check("the stop is answered at once", Ok(Ask(socket, new { cmd = "stop", why = "first", by = "Jo Bloggs" })) && watch.ElapsedMilliseconds < 500, watch.ElapsedMilliseconds + " ms");
+                    WaitFor(() => { lock (delayed) return delayed.Exists(e => e.Kind == ControlEventKind.Stopping); });
+                    ControlEvent stopping;
+                    lock (delayed) stopping = delayed.Find(e => e.Kind == ControlEventKind.Stopping);
+                    Check("... the Stopping event is sent, carrying the reason", stopping != null && stopping.ToString() == "Stopping first" && new OnStopping().Process(new[] { stopping }.ToObservable()).ToList().Wait().Count == 1, stopping == null ? "none" : stopping.ToString());
+                    var status = Ask(socket, new { cmd = "status" });
+                    var command = Ask(socket, new { cmd = "command", name = "reward" });
+                    Check("... status reads Stopping and requests are answered during the delay", (string)status["phase"] == "Stopping" && !Ok(command) && ((string)command["why"]).Contains("phase Stopping"), status["phase"] + " / " + command);
+                    Check("... a second stop changes nothing", Ok(Ask(socket, new { cmd = "stop", why = "second" })) && state.StopReason == "first", state.StopReason);
+                    Check("... and nothing is thrown yet", delayEnded == null && !state.StopThrown && !state.EndedOnStop, delayEnded == null ? "thrown" : delayEnded.Message);
+                    delayStopped.Wait(5000);
+                    Check("the stop is thrown at the deadline", delayEnded is ExperimentStoppedException && state.StopThrown && watch.ElapsedMilliseconds >= 950 && watch.ElapsedMilliseconds < 2000, watch.ElapsedMilliseconds + " ms, " + (delayEnded == null ? "nothing thrown" : delayEnded.GetType().Name));
+                }
+                server.Dispose();
+
+                // The teardown, or an error, during the delay: no hold, no throw, and the run ended on an error. A hold is
+                // armed, as headless Bonsai's EndAfterStop arms it, so a stop thrown would start one (grace 0: no watch).
+                var armed = EndAfterStop.Start(0, 0.3);
+                var lastHold = EndAfterStop.LastHold;
+                foreach (var teardown in new[] { true, false })
+                {
+                    Exception thrown = null;
+                    var run = Server("tcp://127.0.0.1:" + (teardown ? "5685" : "5686")).Generate().Subscribe(_ => { }, e => thrown = e);
+                    var state = ControlState.Current;
+                    state.SetPhase(ExperimentPhase.Ready);
+                    using (var socket = new RequestSocket(">tcp://127.0.0.1:" + (teardown ? "5685" : "5686")))
+                    {
+                        Ask(socket, new { cmd = "stop", why = "during" });
+                        if (teardown) run.Dispose();
+                        else state.EndOnError();   // as an error reaching Bonsai's player (TeardownWatchdog.Errored)
+                        Thread.Sleep(1500);
+                    }
+                    Check((teardown ? "a teardown" : "an error") + " during the delay throws nothing, holds nothing, and the run ended on an error", thrown == null && !state.StopThrown && !state.EndedOnStop && state.EndedOnError && EndAfterStop.LastHold == lastHold,
+                        (thrown == null ? "" : "thrown; ") + state.StopThrown + " " + state.EndedOnError + (EndAfterStop.LastHold == lastHold ? "" : " a new hold"));
+                    run.Dispose();
+                }
+                armed.Dispose();
+                EndAfterStop.Start(0, 0).Dispose();   // disarmed again for the checks below
+                if (EndAfterStop.LastHold != null) EndAfterStop.LastHold.Join(2000);
+                stage.Dispose();
+                valves.Dispose();
             }
 
             Console.WriteLine("EndAfterStop:");

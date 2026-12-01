@@ -87,7 +87,20 @@ namespace OpenRigs.Control.Tests
                 branches.Add(Observable.Create<Unit>(_ => EndAfterStop.Start(2.0, 1.0)));
                 branches.Add(Observable.Create<Unit>(_ => Disposable.Create(() => Thread.Sleep(1000))));
             }
-            if (fault == "teardown-hangs" || fault == "teardown-hangs-stop" || fault == "stderr-blocks" || fault == "exit-zero-hangs" || fault == "eas-exit-zero-hangs")
+            // A piece that declares a 2 s stop delay, as the lick spout stage does.
+            if (fault.StartsWith("stop-delay"))
+                branches.Add(new DeclareControls { Piece = "Stage", StopDelaySeconds = 2 }.Generate());
+            // EndAfterStop as a rig's workflow has it (grace 2 s, hold 1 s) and a device that takes 1 s to close its port:
+            // its grace is counted from the throw, not from the stop 2 s before it.
+            if (fault == "stop-delay-eas")
+            {
+                branches.Add(Observable.Create<Unit>(_ => EndAfterStop.Start(2.0, 1.0)));
+                branches.Add(Observable.Create<Unit>(_ => Disposable.Create(() => Thread.Sleep(1000))));
+            }
+            // A device that fails during the stop's delay.
+            if (fault == "stop-delay-error")
+                branches.Add(DelayError.SelectMany(_ => Observable.Throw<Unit>(new InvalidOperationException("a device failed during the stop's delay (fault injected)"))));
+            if (fault == "teardown-hangs" || fault == "teardown-hangs-stop" || fault == "stderr-blocks" || fault == "exit-zero-hangs" || fault == "eas-exit-zero-hangs" || fault == "stop-delay-hangs")
                 branches.Add(Observable.Create<Unit>(_ => Disposable.Create(() => Thread.Sleep(Timeout.Infinite))));
             // A subscriber that throws back from OnNext at Go, its error not sent through OnError.
             if (fault == "go-onnext-throws")
@@ -108,7 +121,9 @@ namespace OpenRigs.Control.Tests
             return Observable.Merge(branches);
         }
 
-        static readonly string[] ErrorAtGo = { "go-throws", "teardown-hangs", "teardown-hangs-stop", "stderr-blocks", "early-hang", "foreground-hang", "slow-close", "exit-zero-hangs", "eas-exit-zero-hangs" };
+        static readonly Subject<Unit> DelayError = new Subject<Unit>();
+
+        static readonly string[] ErrorAtGo ={ "go-throws", "teardown-hangs", "teardown-hangs-stop", "stderr-blocks", "early-hang", "foreground-hang", "slow-close", "exit-zero-hangs", "eas-exit-zero-hangs" };
 
         // Stderr whose watchdog line never returns, as a full pipe or a write lock a thread held up holds; all else passes.
         sealed class BlockingErrors : System.IO.TextWriter
@@ -229,6 +244,18 @@ namespace OpenRigs.Control.Tests
                 Console.WriteLine("stop reason after it: " + (state.StopReason ?? "none"));
             }
             if (fault == "go-hangs" || fault.StartsWith("stop") || fault == "resubscribe") Console.WriteLine("stop: " + ask(new { cmd = "stop", why = "fault test" }));
+            if (fault.StartsWith("stop-delay"))
+            {
+                Thread.Sleep(500);
+                Console.WriteLine("phase in the delay: " + (string)JObject.Parse(ask(new { cmd = "status" }))["phase"]);
+                if (fault == "stop-delay-error") DelayError.OnNext(Unit.Default);
+                // Begun at the stop, the watchdog (2 s) would have ended Bonsai before this.
+                if (fault == "stop-delay-hangs")
+                {
+                    Thread.Sleep(2500);
+                    Console.WriteLine("alive 3 s after the stop");
+                }
+            }
             // A person pressing Stop twice, with EndAfterStop in the workflow: the second is answered and changes nothing, the
             // stop's reason or EndAfterStop's hold (a second could outlast the grace and end a clean exit as a held-up one).
             if (fault == "two-stops")
@@ -336,6 +363,14 @@ namespace OpenRigs.Control.Tests
                 "stop", "layout", 5653, EndSeconds + 3, 0, "ended: ExperimentStoppedException", "torn down", "port closed");
             Case("... and two stops in a workflow with EndAfterStop: the second is answered and changes nothing, one hold, exit code 0",
                 "two-stops", "layout", 5675, EndSeconds + 3, 0, "stop: {\"ok\":true}", "second stop: {\"ok\":true}", "stop reason after it: first", "one hold", "torn down", "port closed", "!EndAfterStop: Bonsai was still", "!ControlServer: Bonsai was still");
+            Case("a stop with a piece's 2 s stop delay: Stopping meanwhile, then thrown, exit code 0",
+                "stop-delay", "layout", 5677, 2 + EndSeconds + 3, 0, "phase in the delay: Stopping", "ended: ExperimentStoppedException", "torn down", "port closed");
+            Case("... with EndAfterStop (grace 2 s), whose grace starts at the throw, not the stop: exit code 0, not ended by it",
+                "stop-delay-eas", "layout", 5678, 2 + EndSeconds + 3, 0, "ended: ExperimentStoppedException", "torn down", "!EndAfterStop: Bonsai was still");
+            Case("... and a teardown held up after it: the watchdog begins at the throw, ending Bonsai 2 s later with code 0",
+                "stop-delay-hangs", "layout", 5679, 2 + 2 + 3 + 3, 0, "alive 3 s after the stop", tearing + "the controller's stop, slow or held up, so ControlServer ends it with exit code 0");
+            Case("... and an error during the delay ends the run on that error, never the stop: exit code 1",
+                "stop-delay-error", "layout", 5680, 2 + EndSeconds + 3, 1, "ended: InvalidOperationException: a device failed during the stop's delay", "torn down", "!ExperimentStoppedException");
             Case("a device's teardown that throws at the stop does not crash Bonsai: exit code 0",
                 "stop-throws", "layout", 5654, EndSeconds + 3, 0, "ended: ExperimentStoppedException", "ControlServer: an exception came back out of the workflow", "torn down", "port closed");
             // The camera's error holds Sample's gate as it tears the workflow down, which waits for the BehaviorSubject's lock

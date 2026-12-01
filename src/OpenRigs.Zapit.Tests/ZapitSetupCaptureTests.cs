@@ -648,17 +648,19 @@ namespace OpenRigs.Zapit.Tests
             CollectionAssert.AreEqual(new[] { 48 }, Values(ZapitFrameDepth.ToEightBit(Row(IplDepth.U16, 3), false, ZapitFrameDepth.StretchTop(frame))));   // 3 of 16, not 255
         }
 
-        // Once the crop is Fixed (recorded, and Go has come) every request is a refusal for the camera to answer under its
-        // own number, naming the crop in force; before, requests are parsed as ever.
+        // Once the video crop is Fixed (Go has come) every request is a refusal for the camera to answer under its own
+        // number, naming the crop in force; before, requests are parsed as ever. Each is marked the video crop's.
         [TestMethod]
         public void AFixedCropRefusesEveryRequestUnderItsNumber()
         {
-            var request = new ZapitCropRequest { Fixed = true };
+            var request = new ZapitCropRequest { VideoCrop = true, Fixed = true };
             ZapitSetupStep step = null!;
             using (request.Process(System.Reactive.Linq.Observable.Return("#3 16,16,32,16")).Subscribe(s => step = s)) { }
             Assert.AreEqual("Cropping #3 16,16,32,16", step.ToString());
             Assert.AreEqual(3, step.Camera!.CropRequest);
+            Assert.IsTrue(step.Camera.VideoCrop);
             Assert.AreEqual(ZapitCropRequest.FixedReason, step.Camera.RejectReason);
+            Assert.AreEqual("the video crop is fixed from Go", ZapitCropRequest.FixedReason);
             using (request.Process(System.Reactive.Linq.Observable.Return("#4 full")).Subscribe(s => step = s)) { }
             Assert.AreEqual(4, step.Camera!.CropRequest);
             Assert.AreEqual(ZapitCropRequest.FixedReason, step.Camera.RejectReason);
@@ -667,19 +669,67 @@ namespace OpenRigs.Zapit.Tests
             Assert.IsNull(step.Camera!.RejectReason);
         }
 
-        // rig.yml's zapit.camera.recordCrop: the mp4's frame (Image) is the cropped View when the crop is recorded, else whole.
+        // The streamed frame (View) is cut to the crop and the mp4's (Image) to the video crop, each on its own and answered
+        // on its own reports; the mp4 is whole until a video crop comes, whatever the crop.
         [TestMethod]
-        public void TheRecordedFrameIsCutOnlyWhenTheCropIsRecorded()
+        public void ViewAndImageAreCutIndependently()
         {
             var frame = new IplImage(new Size(64, 48), IplDepth.U8, 1);
-            var state = new ZapitCropState();
-            state.Set(new Rect(16, 8, 32, 24), 1);
-            var recorded = ZapitFrameDepth.Frame(frame, false, state, 0, 0, recordCrop: true);
-            Assert.AreEqual(new Size(32, 24), recorded.View!.Size);
-            Assert.AreSame(recorded.View, recorded.Image, "a recorded crop: the mp4 gets the cropped frame");
-            var viewOnly = ZapitFrameDepth.Frame(frame, false, state, 0, 0, recordCrop: false);
-            Assert.AreEqual(new Size(32, 24), viewOnly.View!.Size);
-            Assert.AreEqual(new Size(64, 48), viewOnly.Image!.Size, "a view-only crop: the mp4 stays whole");
+            var crop = new ZapitCropState();
+            var videoCrop = new ZapitCropState();
+            crop.Set(new Rect(16, 8, 32, 24), 1);
+            var first = ZapitFrameDepth.Frame(frame, false, crop, videoCrop, 0, 0);
+            Assert.AreEqual(new Size(32, 24), first.View!.Size);
+            Assert.AreEqual(new Size(64, 48), first.Image!.Size, "no video crop yet: the mp4 is whole");
+            Assert.AreEqual("Cropped #1 16,8,32,24", Say(first.CropReports));
+            Assert.IsNull(first.VideoCropReports);
+
+            Assert.IsTrue(videoCrop.Apply(new ZapitCameraSettings { SetCrop = true, VideoCrop = true, CropRequest = 1, CropX = 8, CropY = 0, CropWidth = 48, CropHeight = 48 }));
+            var second = ZapitFrameDepth.Frame(frame, false, crop, videoCrop, 0, 0);
+            Assert.AreEqual(new Size(32, 24), second.View!.Size, "the crop is untouched by the video crop");
+            Assert.AreEqual(new Size(48, 48), second.Image!.Size);
+            Assert.IsNull(second.CropReports);
+            Assert.AreEqual("Cropped #1 8,0,48,48", Say(second.VideoCropReports));
+
+            crop.Set(default, 2);
+            var third = ZapitFrameDepth.Frame(frame, false, crop, videoCrop, 0, 0);
+            Assert.AreEqual(new Size(64, 48), third.View!.Size);
+            Assert.AreEqual(new Size(48, 48), third.Image!.Size, "the video crop is untouched by the crop");
+            Assert.AreEqual("Full Frame #2", Say(third.CropReports));
+
+            videoCrop.Set(new Rect(40, 0, 48, 48), 2);   // off the frame: refused, the mp4 whole
+            var fourth = ZapitFrameDepth.Frame(frame, false, crop, videoCrop, 0, 0);
+            Assert.AreEqual(new Size(64, 48), fourth.Image!.Size);
+            Assert.AreEqual("Refused #2 the crop 40,0,48,48 does not fit the camera's 64 x 48 frame; Now Full Frame", Say(fourth.VideoCropReports));
+        }
+
+        // At Go the video crop must be the camera's confirmed one (Cropped or Full Frame); none, one not yet answered or one
+        // refused stops the workflow naming the metric's value.
+        [TestMethod]
+        public void GoStopsWithoutAConfirmedVideoCrop()
+        {
+            ZapitVideoCropAtGo.Check(new ZapitSetupStep { Stage = "Cropped", Detail = "#1 0,0,32,32" });
+            ZapitVideoCropAtGo.Check(new ZapitSetupStep { Stage = "Full Frame", Detail = "#1" });
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => ZapitVideoCropAtGo.Check(null)).Message, "none was sent");
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => ZapitVideoCropAtGo.Check(new ZapitSetupStep { Stage = "Cropping", Detail = "#2 Full Frame" })).Message,
+                "Zapit-Main.VideoCrop reads Cropping #2 Full Frame");
+            Assert.ThrowsException<InvalidOperationException>(() => ZapitVideoCropAtGo.Check(new ZapitSetupStep { Stage = "Refused", Detail = "#2 why; Now Full Frame" }));
+
+            var steps = new System.Reactive.Subjects.Subject<ZapitSetupStep>();
+            var go = new System.Reactive.Subjects.Subject<int>();
+            Exception? error = null;
+            var passed = 0;
+            using (new ZapitVideoCropAtGo().Process(steps, go).Subscribe(_ => passed++, e => error = e))
+            {
+                steps.OnNext(new ZapitSetupStep { Stage = "Cropping", Detail = "#1 0,0,32,32" });
+                steps.OnNext(new ZapitSetupStep { Stage = "Cropped", Detail = "#1 0,0,32,32" });
+                go.OnNext(1);
+                Assert.AreEqual(1, passed);
+                steps.OnNext(new ZapitSetupStep { Stage = "Cropping", Detail = "#2 Full Frame" });
+                go.OnNext(2);
+            }
+            Assert.AreEqual(1, passed);
+            StringAssert.StartsWith(error!.Message, "No Zapit video crop was confirmed before Go");
         }
 
         // The display and the measurement split: a grid run's shown frame is the stretched picture, cut to
@@ -744,7 +794,7 @@ namespace OpenRigs.Zapit.Tests
             var raw = new InvalidOperationException("AutoFunctionROIWidth 1920 > Max 964");
             var settings = ZapitCameraRefusal.Settings("40123456", @"C:\rig\zapit.pfs", raw);
             Assert.AreSame(raw, settings.InnerException);
-            foreach (var part in new[] { "Zapit camera", "40123456", @"C:\rig\zapit.pfs", "AutoFunctionROIWidth 1920 > Max 964. The camera's settings", "MATLAB Zapit", "power-cycle" })
+            foreach (var part in new[] { "Zapit camera", "40123456", @"C:\rig\zapit.pfs", "AutoFunctionROIWidth 1920 > Max 964. The camera's settings", "Pylon Viewer", "power-cycle" })
                 StringAssert.Contains(settings.Message, part);
             // A message that already ends a sentence gets no second full stop.
             StringAssert.Contains(ZapitCameraRefusal.Open("40123456", new InvalidOperationException("No device is available.")).Message, "No device is available. Check that");
@@ -848,7 +898,7 @@ namespace OpenRigs.Zapit.Tests
                 var unplugged = new PylonOrder(pfs) { OpenError = new InvalidOperationException("No device is available or no device contains the provided device info properties.") };
                 var said = unplugged.Run();
                 Assert.AreSame(unplugged.OpenError, said!.InnerException);
-                foreach (var part in new[] { "Zapit camera", "24876055", "could not be opened", unplugged.OpenError.Message, "plugged in", "MATLAB Zapit", "Pylon Viewer", "untick Zapit-Bonsai" })
+                foreach (var part in new[] { "Zapit camera", "24876055", "could not be opened", unplugged.OpenError.Message, "plugged in", "Pylon Viewer", "untick Zapit-Bonsai" })
                     StringAssert.Contains(said.Message, part);
                 Assert.AreEqual(pfs, unplugged.ParameterFile, "the base's ParameterFile is put back after a failed open");
 

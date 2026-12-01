@@ -19,7 +19,7 @@ namespace OpenRigs.Devices.Tests
     {
         static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(ZapitLiveViewTests).Assembly.Location), "Pieces");
 
-        const string ZapitDaq = "zapit:\n  host: 127.0.0.1\n  port: 1488\n  device: Dev1\n  camera:\n    serialNumber: \"00000000\"\n";
+        const string ZapitDaq = "zapit:\n  device: Dev1\n  camera:\n    serialNumber: \"00000000\"\n";
 
         [TestMethod]
         public void TheZapitCameraIsStreamedOnARigWithZapitDaq()
@@ -27,7 +27,7 @@ namespace OpenRigs.Devices.Tests
             CollectionAssert.Contains(Streams(ZapitDaq), "Camera-Zapit.video");
         }
 
-        // The window gets the viewed frame, cropped and stretched (View); the mp4 records it whole (Image), never the frame
+        // The window gets the viewed frame, cropped and stretched (View); the mp4 records Image (cut to the video crop), never the frame
         // the setup saves (Still): the live view takes a member named View before any other image.
         [TestMethod]
         public void TheZapitStreamIsTheShownImageNotTheStill()
@@ -35,11 +35,11 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual("Value.View", StreamImages(ZapitDaq)["Camera-Zapit.video"]);
         }
 
-        // MATLAB Zapit's block alone opens no camera, so the live view shows none.
+        // A rig with no zapit block opens no camera, so the live view shows none.
         [TestMethod]
         public void NoZapitCameraIsStreamedWithoutZapitDaq()
         {
-            CollectionAssert.DoesNotContain(Streams("zapit:\n  host: 127.0.0.1\n  port: 1488\n"), "Camera-Zapit.video");
+            CollectionAssert.DoesNotContain(Streams(""), "Camera-Zapit.video");
         }
 
         // Audit 24 Nov 2026 L1 and C6: the include's Simulated (false by default) reaches ZapitDaq, so the wiring can run the
@@ -103,6 +103,35 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual("ExposureUs", declared.Parameters.Single().Name);
             var request = setup.Single(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator is OpenRigs.Zapit.ZapitExposureRequest);
             Assert.IsTrue(request.Successors.Any(s => ExpressionBuilder.Unwrap(s.Target.Value) is MulticastSubject m && m.Name == "Camera-Zapit.Settings"));
+        }
+
+        // The video crop's state is reset only when the camera closes (ZapitPylonCapture's Finally), and a running workflow
+        // never reopens it: the camera is in the SelectMany over ZapitRig, an AsyncSubject (one value), with nothing in
+        // ZapitCamera that resubscribes it (Repeat, Retry, Catch). So no reopened camera records whole while the agent
+        // reads an old Cropped. The setup declares Zapit-Main.VideoCrop beside Zapit-Main.Crop.
+        [TestMethod]
+        public void TheZapitCameraOpensOnceAWorkflowAndVideoCropIsDeclared()
+        {
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(Path.Combine(Folder, "ZapitLiveView.bonsai")))
+            {
+                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            }
+            var connect = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow;
+            Assert.IsTrue(connect.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<Bonsai.Reactive.AsyncSubject>().Any(s => s.Name == "ZapitRig"));
+            var camera = Included(connect, "OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai").Workflow;
+            var selectMany = camera.Single(n => ExpressionBuilder.Unwrap(n.Value) is Bonsai.Reactive.SelectMany);
+            Assert.IsTrue(Nested(((Bonsai.Reactive.SelectMany)ExpressionBuilder.Unwrap(selectMany.Value)).Workflow)
+                .Any(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture"));
+            Assert.AreEqual("ZapitRig", camera.Where(n => n.Successors.Any(s => s.Target == selectMany)).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubscribeSubject>().Single().Name);
+            var resubscribing = Nested(camera).Select(n => ExpressionBuilder.Unwrap(n.Value)).Select(b => b is CombinatorBuilder c ? c.Combinator.GetType().Name : b.GetType().Name)
+                .Where(name => name.StartsWith("Repeat", StringComparison.Ordinal) || name.StartsWith("Retry", StringComparison.Ordinal) || name.StartsWith("Catch", StringComparison.Ordinal));
+            CollectionAssert.AreEqual(new string[0], resubscribing.ToArray());
+
+            var setup = Included(connect, "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai").Workflow;
+            var declared = Nested(setup).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
+                .OfType<OpenRigs.Control.DeclareDeviceControls>().Single(d => d.Name == "Zapit-Main");
+            CollectionAssert.IsSubsetOf(new[] { "Crop", "VideoCrop" }, declared.Commands.Select(c => c.Name).ToArray());
         }
 
         // Whether the combinator's property is mapped from the subject (SubscribeSubject, PropertyMapping, the combinator), at any depth.
@@ -182,9 +211,6 @@ namespace OpenRigs.Devices.Tests
         /// <summary>Mapped from rig.yml's zapit.camera.experimentPfsPath.</summary>
         public string ParameterFile { get; set; }
 
-        /// <summary>Mapped from rig.yml's zapit.camera.recordCrop.</summary>
-        public bool RecordCrop { get; set; }
-
         /// <summary>No frames: the workflow is only built, with the grid's camera settings as its input as ZapitPylonCapture takes them.</summary>
         /// <param name="settings">Camera-Zapit.Settings.</param>
         /// <returns>A sequence that never produces a frame.</returns>
@@ -207,7 +233,7 @@ namespace OpenRigs.Devices.Tests
         /// <summary>The viewed image, streamed (ZapitFrame.View).</summary>
         public OpenCV.Net.IplImage View { get; set; }
 
-        /// <summary>The recorded image, whole (ZapitFrame.Image).</summary>
+        /// <summary>The recorded image, cut to the video crop (ZapitFrame.Image).</summary>
         public OpenCV.Net.IplImage Image { get; set; }
 
         /// <summary>The whole frame Zapit's setup saves (ZapitFrame.Still).</summary>
@@ -215,6 +241,9 @@ namespace OpenRigs.Devices.Tests
 
         /// <summary>The camera's answer to a crop (ZapitFrame.CropReports).</summary>
         public OpenRigs.Zapit.ZapitSetupStep[] CropReports { get; set; }
+
+        /// <summary>The camera's answer to a video crop (ZapitFrame.VideoCropReports).</summary>
+        public OpenRigs.Zapit.ZapitSetupStep[] VideoCropReports { get; set; }
 
         /// <summary>The grab's ID.</summary>
         public long FrameID { get; set; }

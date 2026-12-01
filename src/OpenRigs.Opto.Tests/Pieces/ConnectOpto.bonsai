@@ -11,7 +11,7 @@
                  xmlns:t="clr-namespace:OpenRigs.Opto.Tests;assembly=OpenRigs.Opto.Tests"
                  xmlns:beh="clr-namespace:Harp.Behavior;assembly=Harp.Behavior"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>A conditioned task's opto devices in one task workflow (ConnectOptoForTask), chosen per experiment by the task file's optogenetics.device: ConnectForTaskZapitDaq on TaskParameters.Optogenetics.ZapitBonsai, opened only when the task file at launch says device zapitBonsai (OpenedBy), and ConnectForTask on TaskParameters.Optogenetics.ZapitMatlab, its switch published as OptogeneticsMatlab. OptoIncludeTests sets CONFIG_ROOT and builds it, never runs it.</Description>
+  <Description>A conditioned task's opto devices in one task workflow (ConnectOptoForTask), chosen per experiment by the task file's optogenetics.device: ConnectForTaskZapitDaq on TaskParameters.Optogenetics.ZapitBonsai, opened only when the task file at launch says device zapitBonsai (OpenedBy), and the retired zapitMatlab's stop at Start (TaskPath). OptoIncludeTests sets CONFIG_ROOT and builds it, never runs it.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadLabRig.bonsai">
@@ -34,9 +34,6 @@
       </Expression>
       <Expression xsi:type="rx:AsyncSubject" TypeArguments="sys:String">
         <rx:Name>TaskPath</rx:Name>
-      </Expression>
-      <Expression xsi:type="rx:AsyncSubject" TypeArguments="sys:String">
-        <rx:Name>SubjectId</rx:Name>
       </Expression>
       <Expression xsi:type="rx:ReplaySubject" TypeArguments="harp:Timestamped(orl:EventRow)">
         <rx:Name>Events</rx:Name>
@@ -72,9 +69,9 @@
       </Expression>
     </Nodes>
     <Edges>
+      <Edge From="8" To="9" Label="Source1" />
       <Edge From="9" To="10" Label="Source1" />
       <Edge From="10" To="11" Label="Source1" />
-      <Edge From="11" To="12" Label="Source1" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>

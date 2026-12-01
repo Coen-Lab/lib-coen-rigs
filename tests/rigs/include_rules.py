@@ -10,7 +10,6 @@ from open_rigs.rigs.workflow_lint import (
     SPEAKER_MIXER_SOUNDS,
     XSI,
     ZAPIT_CAMERA,
-    ZAPIT_INCLUDE,
     ZAPIT_SETUP,
     W,
     _name,  # pyright: ignore[reportPrivateUsage]
@@ -162,25 +161,6 @@ def zapit_daq_for_task_problems(root: ET.Element) -> list[str]:
     if not ({"Optogenetics", "RigConfigs"} <= {n.findtext(W + "Name") for n in feed if n.get(XSI) == "SubscribeSubject"}
             and any("Item1 && Item2.Zapit != null && Item2.Zapit.LaserCeilingMw > 0" == n.findtext(SCRIPT + "Expression") for n in feed)):
         problems.append("ConnectForTaskZapitDaq does not publish OptogeneticsLaserEnabled as Optogenetics with rig.yml's LaserCeilingMw above 0")
-    return problems
-
-
-def zapit_for_task_problems(root: ET.Element) -> list[str]:
-    """ConnectForTask gives ConnectZapit the task file's optogenetics.zapitConditionsPath behind a Condition on
-    optogenetics.enabled. `root` is OpenRigs.Devices' ConnectForTask.bonsai."""
-    nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
-    includes = [i for i, n in enumerate(nodes) if n.get("Path") == ZAPIT_INCLUDE]
-    if len(includes) != 1:
-        return ["ConnectForTask does not include ConnectZapit once"]
-    path = [nodes[i] for i in upstream(edges, includes[0])]
-    problems = []
-    if not any(n.findtext(W + "Selector") == "TaskParameters.Optogenetics.ZapitConditionsPath" for n in path):
-        problems.append("ConnectZapit is not given TaskParameters.Optogenetics.ZapitConditionsPath")
-    if not any(n.get(XSI) == "rx:Condition" and "Optogenetics.Enabled" in ET.tostring(n, encoding="unicode") for n in path):
-        problems.append("ConnectZapit is not behind a Condition on Optogenetics.Enabled")
-    flags = [i for i, n in enumerate(nodes) if n.get(XSI) == "rx:AsyncSubject" and _name(n) == "Optogenetics"]
-    if len(flags) != 1 or "TaskParameters.Optogenetics.Enabled" not in {nodes[a].findtext(W + "Selector") for a in upstream(edges, flags[0])}:
-        problems.append("ConnectForTask does not publish Optogenetics from Optogenetics.Enabled")
     return problems
 
 

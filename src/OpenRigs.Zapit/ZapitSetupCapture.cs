@@ -439,35 +439,44 @@ namespace OpenRigs.Zapit
     }
 
     /// <summary>
-    /// Zapit-Main.Crop's args as the Zapit camera's crop (the window, and the mp4 when the crop is recorded, cut to the brain, the
-    /// agent's crop round the grid area), each with its request number, "#n x,y,w,h" or "#n full" (n a whole number from 1),
+    /// Zapit-Main.Crop's args as the Zapit camera's crop (the window cut to the brain, the agent's crop round the grid area), or
+    /// with VideoCrop Zapit-Main.VideoCrop's as its video crop (the mp4's frame), each with its request number, "#n x,y,w,h" or "#n full" (n a whole number from 1),
     /// echoed in every answer so the agent matches answers to requests: "x,y,w,h" in pixels of the camera's frame (whole numbers, x and y from 0, w and
     /// h even and from 16) is Stage Cropping with that crop on Camera; "#n full" is Stage Cropping (Detail "#n Full Frame") with the
-    /// whole frame; anything else, a request with no number (Refused #0) included, is a request with no crop (Camera.RejectReason). Reported as the metric Zapit-Main.Crop.
+    /// whole frame; anything else, a request with no number (Refused #0) included, is a request with no crop (Camera.RejectReason). Reported as the metric Zapit-Main.Crop (Zapit-Main.VideoCrop).
     /// A taken request is only Cropping (Detail x,y,w,h, Full Frame, or the request's text), not yet answered: the camera
     /// alone knows its frame's size and the crop in force, and answers from its next frame, Cropped, Full Frame or Refused
     /// (a crop outside the frame is dropped, never clamped), each Refused saying which crop is now in force ("; Now Full
-    /// Frame" or "; Now Cropped x,y,w,h"), through ZapitCropReport. A recorded crop (rig.yml's zapit.camera.recordCrop,
-    /// the default) is refused from Go (Fixed), so the mp4's frame size never changes; a view-only one is taken at any time.
+    /// Frame" or "; Now Cropped x,y,w,h"), through ZapitCropReport. The crop is taken at any time; the video crop is refused
+    /// from Go (Fixed), so the mp4's frame size never changes.
     /// </summary>
     [Combinator]
-    [Description("Zapit-Main.Crop's args (#n x,y,w,h in pixels of the camera's frame, or #n full for the whole frame; n a whole number from 1) as the Zapit camera's crop for the viewed frame (and the mp4's when recordCrop): Cropping (the crop, or why it is none, on Camera; the camera answers).")]
+    [Description("Zapit-Main.Crop's args (#n x,y,w,h in pixels of the camera's frame, or #n full for the whole frame; n a whole number from 1) as the Zapit camera's crop for the viewed frame, or with VideoCrop (Zapit-Main.VideoCrop's) for the mp4's frame: Cropping (the crop, or why it is none, on Camera; the camera answers).")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class ZapitCropRequest
     {
         /// <summary>The smallest crop side, in pixels.</summary>
         public const int LeastSide = 16;
 
-        /// <summary>Whether the crop is fixed: the crop is recorded (rig.yml's zapit.camera.recordCrop) and Go has come, set
-        /// by ZapitSetup's CropRecorded?. Each request is then refused by the camera, which names the crop in force.</summary>
-        [Description("Whether the crop is fixed (recorded, and Go has come): each request is then refused, naming the crop in force.")]
+        /// <summary>Whether the requests are the video crop's (Zapit-Main.VideoCrop: the mp4's frame), not the viewed frame's crop.</summary>
+        [Description("Whether the requests are the video crop's (Zapit-Main.VideoCrop: the mp4's frame), not the viewed frame's crop (Zapit-Main.Crop).")]
+        public bool VideoCrop { get; set; }
+
+        /// <summary>Whether the crop is fixed: the video crop once Go has come, set by ZapitSetup's VideoCropFixed. Each request
+        /// is then refused by the camera, which names the crop in force.</summary>
+        [Description("Whether the crop is fixed (the video crop, from Go): each request is then refused, naming the crop in force.")]
         public bool Fixed { get; set; }
 
         /// <summary>The reason a request is refused once the crop is fixed.</summary>
-        public const string FixedReason = "the crop is recorded (rig.yml's zapit.camera.recordCrop), so it is fixed from Go";
+        public const string FixedReason = "the video crop is fixed from Go";
 
         /// <summary>Each request as a Cropping #n step for the camera to answer; refused once the crop is Fixed.</summary>
-        public IObservable<ZapitSetupStep> Process(IObservable<string> source) => source.Select(request => Fixed ? Refix(Parse(request)) : Parse(request));
+        public IObservable<ZapitSetupStep> Process(IObservable<string> source) => source.Select(request =>
+        {
+            var step = Fixed ? Refix(Parse(request)) : Parse(request);
+            step.Camera!.VideoCrop = VideoCrop;
+            return step;
+        });
 
         /// <summary>A parsed request refused because the crop is fixed, under its own number (0 without one) and echo.</summary>
         static ZapitSetupStep Refix(ZapitSetupStep parsed)
@@ -518,15 +527,45 @@ namespace OpenRigs.Zapit
         }
     }
 
-    /// <summary>The Zapit camera's answer to a crop (ZapitFrame.CropReports: Cropped, Full Frame or Refused, in order), for the metric
-    /// Zapit-Main.Crop; the frames that carry none are passed over.</summary>
+    /// <summary>The Zapit camera's answer to a crop (ZapitFrame.CropReports or VideoCropReports: Cropped, Full Frame or Refused, in
+    /// order), for the metric Zapit-Main.Crop or Zapit-Main.VideoCrop; the frames that carry none are passed over.</summary>
     [Combinator]
-    [Description("The Zapit camera's answer to a crop (Cropped, Full Frame or Refused), for the metric Zapit-Main.Crop. Input: each frame's CropReports (null is passed over).")]
+    [Description("The Zapit camera's answer to a crop (Cropped, Full Frame or Refused), for the metric Zapit-Main.Crop or Zapit-Main.VideoCrop. Input: each frame's CropReports or VideoCropReports (null is passed over).")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class ZapitCropReport
     {
         /// <summary>Each frame's answers, in order; a frame without any is passed over.</summary>
         public IObservable<ZapitSetupStep> Process(IObservable<ZapitSetupStep[]> source) => source.Where(steps => steps != null).SelectMany(steps => steps);
+    }
+
+    /// <summary>Go, passed on only once the Zapit camera has confirmed the video crop: the latest of Zapit-Main.VideoCrop's
+    /// requests and answers is Cropped #n or Full Frame #n. Otherwise (none sent, Cropping not yet answered, or Refused) it
+    /// stops the workflow at Go naming why, so the mp4's frame is always the one the agent asked for and recorded.</summary>
+    [Combinator]
+    [Description("Stops the workflow at Go unless the Zapit camera has confirmed the video crop (Zapit-Main.VideoCrop reads Cropped #n or Full Frame #n). Input: Zapit-Main.VideoCrop's requests and answers, and Go.")]
+    [WorkflowElementCategory(ElementCategory.Combinator)]
+    public class ZapitVideoCropAtGo
+    {
+        /// <summary>Each Go, once the latest of <paramref name="videoCrop"/> is a confirmed video crop; else an error naming it.
+        /// It never completes, so <paramref name="videoCrop"/> stays subscribed after Go.</summary>
+        public IObservable<TGo> Process<TGo>(IObservable<ZapitSetupStep> videoCrop, IObservable<TGo> go) => Observable.Create<TGo>(observer =>
+        {
+            var gate = new object();
+            ZapitSetupStep? last = null;
+            // Go's completion is not passed on: the video crop's answers, subscribed through here, run on to their metric.
+            return new CompositeDisposable(
+                videoCrop.Subscribe(step => { lock (gate) last = step; }, observer.OnError),
+                go.Select(g => { lock (gate) Check(last); return g; }).Subscribe(observer.OnNext, observer.OnError));
+        });
+
+        /// <summary>Throws, naming Zapit-Main.VideoCrop's latest value, unless <paramref name="last"/> is Cropped or Full Frame.</summary>
+        public static void Check(ZapitSetupStep? last)
+        {
+            if (last != null && (last.Stage == "Cropped" || last.Stage == "Full Frame")) return;
+            throw new InvalidOperationException("No Zapit video crop was confirmed before Go (" +
+                (last == null ? "none was sent" : "Zapit-Main.VideoCrop reads " + last) +
+                "): the agent must send Zapit-Main.VideoCrop and the Zapit camera answer it Cropped or Full Frame before Go.");
+        }
     }
 
     /// <summary>The loaded bank, checked at Go against the task's conditions file and the trials' rules.</summary>

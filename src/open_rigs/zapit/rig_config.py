@@ -3,8 +3,7 @@
 Hand-written per rig; wiring and limits only (calibrations, the sample and the bank live elsewhere). A missing
 required field, an unknown key or a bad value is refused with the field named: a rig never runs on a guess.
 
-The legacy MATLAB keys ``host``, ``port`` and ``hardwareTriggered`` may sit beside the native ones and are ignored.
-``blankingTimesMs`` (blanking time, onset shift, offset shift) falls back to MATLAB's 0.3, -0.12, 0.25 only when
+``blankingTimesMs`` (blanking time, onset shift, offset shift) falls back to 0.3, -0.12, 0.25 (MATLAB Zapit's) only when
 the key is absent; a present value is used as given. The calibration ``.pfs`` is ``camera.calibrationPfsPath``.
 ``laserEnableChannel`` (a DO line on the device, e.g. ``port0/line0``) is the laser's digital enable, which ZapitDaq
 holds high exactly while the laser is above its off level; absent, no such line is driven.
@@ -24,10 +23,9 @@ _REQUIRED = ("device", "galvoXChannel", "galvoYChannel", "laserChannel", "ledCha
              "triggerChannel", "sampleRate", "laserMinMaxMw", "laserMinMaxControlVolts", "ceilingMw",
              "micronsPerPixel", "voltsPerPixel", "camera")
 _OPTIONAL = ("invertXScanner", "invertYScanner", "blankingTimesMs", "laserEnableChannel")
-_LEGACY = ("host", "port", "hardwareTriggered")
 MATLAB_BLANKING_MS = (0.3, -0.12, 0.25)
 _CAMERA = ("serialNumber", "experimentPfsPath", "calibrationPfsPath")
-_CAMERA_FLAGS = ("recordCrop",)
+_CAMERA_REMOVED = ("recordCrop",)   # the mp4's crop is now the video crop the app sends (Zapit-Main.VideoCrop)
 
 
 class ZapitConfigError(ValueError):
@@ -39,7 +37,6 @@ class ZapitCamera:
     serial_number: str
     experiment_pfs_path: str = "calibration/Zapit-Experiment.pfs"          # relative to rig.yml's folder
     calibration_pfs_path: str = "calibration/Zapit-Calibration.pfs"
-    record_crop: bool = True        # the crop cuts the recording too, so it is fixed from Go; False: the live view only
 
 
 @dataclass(frozen=True)
@@ -70,7 +67,7 @@ class ZapitRig:
         missing = [k for k in _REQUIRED if block.get(k) is None]
         if missing:
             raise ZapitConfigError(f"rig.yml zapit block is missing: {', '.join(missing)}")
-        unknown = sorted(str(k) for k in set(block) - set(_REQUIRED) - set(_OPTIONAL) - set(_LEGACY))
+        unknown = sorted(str(k) for k in set(block) - set(_REQUIRED) - set(_OPTIONAL))
         if unknown:
             raise ZapitConfigError(f"rig.yml zapit block has unknown keys: {', '.join(unknown)}")
         b = block
@@ -114,15 +111,15 @@ class ZapitRig:
                 raise ZapitConfigError(f"zapit.laserEnableChannel must be a DO line such as port0/line0, not {enable!r}")
             enable = enable.strip()
         c = b["camera"]
-        if not isinstance(c, dict) or set(c) - set(_CAMERA + _CAMERA_FLAGS) or any(
+        removed = [k for k in _CAMERA_REMOVED if isinstance(c, dict) and k in c]
+        if removed:
+            raise ZapitConfigError(f"zapit.camera.{removed[0]} has been removed (the app sends the mp4's crop, Zapit-Main.VideoCrop): take it out of rig.yml")
+        if not isinstance(c, dict) or set(c) - set(_CAMERA) or any(
                 not isinstance(c.get(k, "x"), str) or not c.get(k, "x").strip() for k in _CAMERA):
-            raise ZapitConfigError(f"zapit.camera must be a mapping of {', '.join(_CAMERA)} (non-empty text) and recordCrop (true or false)")
-        if not isinstance(c.get("recordCrop", True), bool):
-            raise ZapitConfigError(f"zapit.camera.recordCrop must be true or false, not {c['recordCrop']!r}")
+            raise ZapitConfigError(f"zapit.camera must be a mapping of {', '.join(_CAMERA)} (non-empty text)")
         if "serialNumber" not in c:
             raise ZapitConfigError("zapit.camera.serialNumber is missing")
-        camera = ZapitCamera(c["serialNumber"].strip(), *(c[k].strip() for k in _CAMERA[1:] if k in c),
-                             record_crop=c.get("recordCrop", True))
+        camera = ZapitCamera(c["serialNumber"].strip(), *(c[k].strip() for k in _CAMERA[1:] if k in c))
         mw, cv = pair("laserMinMaxMw"), pair("laserMinMaxControlVolts")
         rig = cls(text("device"), text("galvoXChannel"), text("galvoYChannel"), text("laserChannel"),
                   text("ledChannel"), text("photodiodeChannel"), text("triggerChannel"), num("sampleRate"), mw, cv,

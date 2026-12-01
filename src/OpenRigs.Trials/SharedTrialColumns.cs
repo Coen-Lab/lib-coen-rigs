@@ -70,7 +70,7 @@ namespace OpenRigs.Trials
                 var laser = trial as IOptoTrial;
                 values["laserCondition"] = laser != null ? laser.LaserCondition : 0;
                 var points = laser != null && laser.LaserCondition > 0 ? laser.LaserPointsMm : "";
-                if (string.IsNullOrEmpty(points) && laser != null && laser.LaserCondition > 0) throw new InvalidOperationException(string.Format("Trial {0} has laser condition {1} but no laser points: its draw sets LaserPointsMm from the conditions file (ZapitTrial.Draw).", trial.TrialNumber, laser.LaserCondition));
+                if (string.IsNullOrEmpty(points) && laser != null && laser.LaserCondition > 0) throw new InvalidOperationException(string.Format("Trial {0} has laser condition {1} but no laser points: its draw sets LaserPointsMm from the bank (ZapitDaqTrial.Draw).", trial.TrialNumber, laser.LaserCondition));
                 values["laserPointsMm"] = points;
                 values["laserPowerMw"] = laser != null && times.LaserFired ? (double.IsNaN(times.LaserPowerMw) ? laser.LaserPowerMw : times.LaserPowerMw) : 0.0;   // answered before its trigger: no laser
                 values["laserTriggerTime"] = times.LaserTriggerTime;

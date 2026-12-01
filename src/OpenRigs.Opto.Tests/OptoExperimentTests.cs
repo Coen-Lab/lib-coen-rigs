@@ -5,9 +5,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenRigs.Devices.Rigs;
-using OpenRigs.Devices.Zapit;
 using OpenRigs.Opto.ZapitBonsai;
-using OpenRigs.Opto.ZapitMatlab;
 using OpenRigs.Trials;
 using OpenRigs.Zapit;
 
@@ -26,11 +24,9 @@ namespace OpenRigs.Opto.Tests
             Directory.Delete(Path.GetDirectoryName(path), true);
         }
 
-        static readonly ZapitConditionsFile File3 = new ZapitConditionsFile(new[] { "1 2", "3 4", "5 6" }, 0.25);
-
-        static LabRig Rig(bool device = true, bool hardwareTriggered = true)
+        static LabRig Rig(bool device = true)
         {
-            return new LabRig { Zapit = new OpenRigs.Devices.Rigs.Zapit { Device = device ? "Dev1" : null, HardwareTriggered = hardwareTriggered } };
+            return new LabRig { Zapit = new OpenRigs.Devices.Rigs.Zapit { Device = device ? "Dev1" : null } };
         }
 
         static OptoExperiment Create(FakeOptoTask task, OptoDevice device, LaserEndMode end, LabRig rig = null, bool? daqOpen = null, params FakeOptoTask[] more)
@@ -42,7 +38,7 @@ namespace OpenRigs.Opto.Tests
                 if (end == LaserEndMode.Outcome) t.Opto.LaserDurationSeconds = null;
             }
             var conditions = new[] { task }.Concat(more).Select((t, i) => OptoFixtures.Condition(t, 1, "trialConditions[" + i + "] (visual)")).ToList();
-            return OptoExperiment.Create(task, conditions, rig ?? Rig(), bank, daqOpen ?? device == OptoDevice.ZapitBonsai, path => File3);
+            return OptoExperiment.Create(task, conditions, rig ?? Rig(), bank, daqOpen ?? device == OptoDevice.ZapitBonsai);
         }
 
         [TestMethod]
@@ -82,33 +78,13 @@ namespace OpenRigs.Opto.Tests
         }
 
         [TestMethod]
-        public void EveryLaserEndOnZapitMatlabHoldsTheConditionsFilesRampDown()
-        {
-            foreach (var hardware in new[] { true, false })
-            {
-                var duration = Create(new FakeOptoTask(), OptoDevice.ZapitMatlab, LaserEndMode.Duration, Rig(false, hardware));
-                Assert.AreEqual(0, duration.Problems.Count, string.Join("; ", duration.Problems));
-                Assert.AreEqual(LaserEnd.AfterDuration, duration.Laser.End);
-                Assert.AreEqual(0.25, duration.Laser.RampDownSeconds, 1e-12);
-                Assert.AreEqual(hardware, duration.Laser.HardwareTriggered);
-                var stimulusOff = Create(new FakeOptoTask(), OptoDevice.ZapitMatlab, LaserEndMode.StimulusOff, Rig(false, hardware));
-                Assert.AreEqual(0.25, stimulusOff.Laser.TriggerHoldSeconds, 1e-12);
-                Assert.AreEqual(2.5, stimulusOff.Laser.LaserCapSeconds, 1e-12);
-                var outcome = Create(new FakeOptoTask(), OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, hardware));
-                Assert.AreEqual(0.25, outcome.Laser.TriggerHoldSeconds, 1e-12);
-                Assert.AreEqual(2.85, outcome.Laser.LaserCapSeconds, 1e-12);
-            }
-        }
-
-        [TestMethod]
         public void TheDeviceMustBeTheOneThatOpenedAtLaunch()
         {
             StringAssert.Contains(Create(new FakeOptoTask(), OptoDevice.ZapitBonsai, LaserEndMode.Duration, Rig(false), false).Problems.Single(), OptoExperiment.NoNativeZapit);
             StringAssert.Contains(Create(new FakeOptoTask(), OptoDevice.ZapitBonsai, LaserEndMode.Duration, Rig(true), false).Problems.Single(), OptoExperiment.ZapitDaqClosedAtLaunch);
-            StringAssert.Contains(Create(new FakeOptoTask(), OptoDevice.ZapitMatlab, LaserEndMode.Duration, Rig(true), true).Problems.Single(), OptoExperiment.ZapitDaqOpenForMatlab);
             var conditions = new[] { OptoFixtures.Condition(new FakeOptoTask()) };
             conditions[0].Combinations[0].Task.Opto.Device = OptoDevice.ZapitBonsai;
-            var noBank = OptoExperiment.Create(conditions[0].Combinations[0].Task, conditions, Rig(), null, true, null);
+            var noBank = OptoExperiment.Create(conditions[0].Combinations[0].Task, conditions, Rig(), null, true);
             StringAssert.Contains(noBank.Problems.Single(), "no Zapit bank was loaded before Go");
             Assert.IsNull(noBank.Laser);
         }
@@ -119,7 +95,7 @@ namespace OpenRigs.Opto.Tests
             var task = new FakeOptoTask();
             task.Opto.LaserPowerMw = null;
             task.Opto.ZapitConditionsPath = " ";
-            var problems = Create(task, OptoDevice.ZapitMatlab, LaserEndMode.Duration).Problems;
+            var problems = Create(task, OptoDevice.ZapitBonsai, LaserEndMode.Duration).Problems;
             Assert.IsTrue(problems.Any(p => p.Contains("laserPowerMw must be a power")));
             Assert.IsTrue(problems.Any(p => p.Contains("zapitConditionsPath must name")));
         }
@@ -127,7 +103,7 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void TheLeadIsWholeStepsAtMostPointTwoAndFitsEachCombination()
         {
-            foreach (var device in new[] { OptoDevice.None, OptoDevice.ZapitBonsai, OptoDevice.ZapitMatlab })
+            foreach (var device in new[] { OptoDevice.None, OptoDevice.ZapitBonsai })
             {
                 var task = new FakeOptoTask();
                 task.Opto.LaserToStimulusSeconds = 0.07;
@@ -150,27 +126,26 @@ namespace OpenRigs.Opto.Tests
         public void AnOutcomeLaserNeedsAResponseWindowAndAStimulusOffLaserItsOffWithinItsCap()
         {
             var task = new FakeOptoTask { ResponseWindowSeconds = null };
-            StringAssert.Contains(string.Join("; ", Create(task, OptoDevice.ZapitMatlab, LaserEndMode.Outcome).Problems), "laserEnd outcome needs trialStructure.responseWindowSeconds");
+            StringAssert.Contains(string.Join("; ", Create(task, OptoDevice.ZapitBonsai, LaserEndMode.Outcome).Problems), "laserEnd outcome needs trialStructure.responseWindowSeconds");
             var off = new FakeOptoTask { StimulusDurationSeconds = 2.5 };
-            StringAssert.Contains(string.Join("; ", Create(off, OptoDevice.ZapitMatlab, LaserEndMode.StimulusOff).Problems), "the cap would end the laser before the stimulus off");
+            StringAssert.Contains(string.Join("; ", Create(off, OptoDevice.ZapitBonsai, LaserEndMode.StimulusOff).Problems), "the cap would end the laser before the stimulus off");
             var noDuration = new FakeOptoTask();
             noDuration.Opto.LaserDurationSeconds = null;
-            noDuration.Opto.Device = OptoDevice.ZapitMatlab;
-            var experiment = OptoExperiment.Create(noDuration, new[] { OptoFixtures.Condition(noDuration) }, Rig(false), null, false, p => File3);
+            noDuration.Opto.Device = OptoDevice.ZapitBonsai;
+            var experiment = OptoExperiment.Create(noDuration, new[] { OptoFixtures.Condition(noDuration) }, Rig(), bank, true);
             StringAssert.Contains(string.Join("; ", experiment.Problems), "laserDurationSeconds must be a finite number above 0 with optogenetics.laserEnd duration");
         }
 
         // A task's 12 s window stages (itiMin 2.5, lead 0.1, window from onset): 0.1 + 12 + 2.4 = 14.5 s trigger to trigger, less
-        // the 0.25 s ramp-down and 0.2 s arm lead, is the longest trial, 14.05 s; the line is held that and the ramp-down, 14.3 s, and its
-        // width that and a second, 15300 ms, whatever the ramp-down.
+        // the bank's ramp-down and the 0.2 s arm lead, is the longest trial; the line is held that and the ramp-down, and its width
+        // that and a second, whatever the ramp-down.
         [TestMethod]
         public void TheTriggerPulseWidthIsTheTasksLongestTrialPlusASecond()
         {
-            var stage = Create(new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 }, OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, true));
-            Assert.AreEqual(0, stage.Problems.Count, string.Join("; ", stage.Problems));
-            Assert.AreEqual(12.35, stage.LaserCapSeconds, 1e-9);
-            Assert.AreEqual(15300, stage.TriggerPulseWidthMs);
             var bonsai = Create(new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 }, OptoDevice.ZapitBonsai, LaserEndMode.Outcome);
+            Assert.AreEqual(0, bonsai.Problems.Count, string.Join("; ", bonsai.Problems));
+            Assert.AreEqual(12.35, bonsai.LaserCapSeconds, 1e-9);
+            Assert.AreEqual((int)Math.Ceiling((14.5 - ZapitDaqTrial.ArmSeconds + 1) * 1000 - 1e-6), bonsai.TriggerPulseWidthMs, "the ramp-down taken off the trial is held past it");
             Assert.AreEqual(OptoExperiment.PulseWidthMs(OptoExperiment.TrialBufferSeconds(new IOptoTask[] { new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 } }, OptoDevice.ZapitBonsai, bonsai.Timing) + bonsai.Timing.RampDownSeconds), bonsai.TriggerPulseWidthMs);
             Assert.AreEqual(61000, OptoExperiment.PulseWidthMs(200), "never past the longest Zapit trial and a second");
             Assert.AreEqual(ZapitBank.LongestTrialSeconds, OptoExperiment.TrialBufferSeconds(new IOptoTask[] { new FakeOptoTask { ItiMinSeconds = 200 } }, OptoDevice.ZapitBonsai, bonsai.Timing), 1e-9, "the buffer is at most the longest Zapit trial");
@@ -190,20 +165,6 @@ namespace OpenRigs.Opto.Tests
         }
 
         [TestMethod]
-        public void MatlabWithoutHardwareTriggeringWritesTheTasksWidth()
-        {
-            // ZapitTrials raises the line (and its masking light) at every trigger without hardware triggering too, so the board
-            // must end it at the task's width, never the 61 s it holds before Go.
-            var task = new FakeOptoTask { StimulusToResponseWindowSeconds = 0, ResponseWindowSeconds = 12 };
-            var soft = Create(task, OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, false));
-            Assert.AreEqual(0, soft.Problems.Count, string.Join("; ", soft.Problems));
-            Assert.AreEqual(15300, soft.TriggerPulseWidthMs);
-            Assert.AreEqual(Create(task, OptoDevice.ZapitMatlab, LaserEndMode.Outcome, Rig(false, true)).TriggerPulseWidthMs, soft.TriggerPulseWidthMs, "the same width hardware triggered or not");
-            var write = new ZapitTriggerPulseWidth().Process(Observable.Return(Tuple.Create((IOptoRules)new FakeOptoRules { OptoDevice = OptoDevice.ZapitMatlab, TriggerPulseWidthMs = soft.TriggerPulseWidthMs }, Harp.Behavior.DigitalOutputs.DO3))).SingleAsync().Wait();
-            Assert.AreEqual((ushort)15300, write.GetPayloadUInt16(), "written to PulseDO3 at Go");
-        }
-
-        [TestMethod]
         public void AZapitBonsaiLaserPastTheLongestTrialIsRefused()
         {
             var task = new FakeOptoTask { ItiMinSeconds = 60, ResponseWindowSeconds = 60 };
@@ -213,20 +174,16 @@ namespace OpenRigs.Opto.Tests
         }
 
         [TestMethod]
-        public void EachDevicesDrawIsItsAdaptersWithTheSameSeed()
+        public void TheDrawIsTheAdaptersWithTheSameSeed()
         {
             var options = new FakeOptogenetics { TrialsBeforeLaser = 1, LaserOnProbability = 0.5, LaserPowerMw = 3 };
             var zapitBonsai = Create(new FakeOptoTask(), OptoDevice.ZapitBonsai, LaserEndMode.Duration);
-            var matlab = Create(new FakeOptoTask(), OptoDevice.ZapitMatlab, LaserEndMode.Duration);
-            Random a = new Random(11), b = new Random(11), c = new Random(11), d = new Random(11);
+            Random a = new Random(11), b = new Random(11);
             for (int trial = 1; trial <= 20; trial++)
             {
                 int c1, c2; string p1, p2; bool o1, o2; double w1, w2;
                 zapitBonsai.Draw(a, trial, options, out c1, out p1, out o1, out w1);
                 ZapitDaqTrial.Draw(b, trial, bank, 1, 0.5, 3, out c2, out p2, out o2, out w2);
-                Assert.AreEqual(Tuple.Create(c2, p2, o2, w2), Tuple.Create(c1, p1, o1, w1));
-                matlab.Draw(c, trial, options, out c1, out p1, out o1, out w1);
-                ZapitTrial.Draw(d, trial, File3, 1, 0.5, 3, out c2, out p2, out o2, out w2);
                 Assert.AreEqual(Tuple.Create(c2, p2, o2, w2), Tuple.Create(c1, p1, o1, w1));
             }
         }
@@ -240,26 +197,83 @@ namespace OpenRigs.Opto.Tests
             Assert.AreEqual(LaserEndMode.Outcome, OptoChoices.Parse<LaserEndMode>("OUTCOME"));
             StringAssert.Contains(Assert.ThrowsException<ArgumentException>(() => OptoChoices.Parse<OptoDevice>("optoGrid")).Message, "'optoGrid' is not one of OptoDevice");
             Assert.AreEqual("taskParameters.optogenetics.device=zapitBonsai", OptoTaskFile.OpenedByZapitBonsai);
+            // MATLAB Zapit's record label is no device, never none: it stops in so many words.
+            foreach (var label in new[] { "zapitMatlab", "ZapitMatlab" })
+            {
+                Assert.AreEqual("MATLAB Zapit is retired: set the device to zapitBonsai or none", Assert.ThrowsException<InvalidOperationException>(() => OptoChoices.Parse<OptoDevice>(label)).Message);
+            }
+            StringAssert.Contains(Assert.ThrowsException<ArgumentException>(() => OptoChoices.Parse<LaserEndMode>("zapitMatlab")).Message, "is not one of LaserEndMode");
         }
 
         [TestMethod]
-        public void ZapitOptoNeedsOptoRulesAndMatlabsReplies()
+        public void ZapitOptoNeedsOptoRulesAndZapitDaqsEvents()
         {
             var clock = Observable.Never<double>();
             var licks = new[] { Observable.Never<bool>() };
             var events = Observable.Never<ZapitDaqEvent>();
-            var notOpto = Assert.ThrowsException<InvalidOperationException>(() => ZapitOpto.Observe(Observable.Return<ITrialRules<FakeTrial, string, FakeOutcome>>(new FakeRules()), clock, licks, events, null).Wait());
+            var notOpto = Assert.ThrowsException<InvalidOperationException>(() => ZapitOpto.Observe(Observable.Return<ITrialRules<FakeTrial, string, FakeOutcome>>(new FakeRules()), clock, licks, events).Wait());
             StringAssert.Contains(notOpto.Message, "not IOptoRules");
-            var matlab = new FakeOptoRules { OptoDevice = OptoDevice.ZapitMatlab };
-            Assert.ThrowsException<ArgumentNullException>(() => ZapitOpto.Observe(Observable.Return<ITrialRules<FakeTrial, string, FakeOutcome>>(matlab), clock, licks, events, null).Wait());
-            Assert.ThrowsException<ArgumentNullException>(() => ZapitOpto.Observe<FakeTrial, string, FakeOutcome>(Observable.Return<ITrialRules<FakeTrial, string, FakeOutcome>>(matlab), clock, licks, null, Observable.Never<ZapitReply>()));
+            var rules = new FakeOptoRules { OptoDevice = OptoDevice.ZapitBonsai };
+            Assert.ThrowsException<ArgumentNullException>(() => ZapitOpto.Observe<FakeTrial, string, FakeOutcome>(Observable.Return<ITrialRules<FakeTrial, string, FakeOutcome>>(rules), clock, licks, null));
+        }
+
+        // A task with device none runs through ZapitOpto.Observe and ZapitBonsaiOpto.Observe as one with a device does, so the
+        // controller's stop (a running ControlServer's StopReason, set here as ControlServer's stop sets it) quiets its loop too:
+        // StimulusOff, then Stopping, then nothing, ticks and licks or not.
+        [TestMethod]
+        public void ATaskWithNoDeviceGoesQuietAtTheControllersStop()
+        {
+            var ctor = typeof(OpenRigs.Control.ControlState).GetConstructor(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic, null, new[] { typeof(OpenRigs.Control.ControlServer) }, null);
+            var state = (OpenRigs.Control.ControlState)ctor.Invoke(new object[] { new OpenRigs.Control.ControlServer { SubjectId = "TC002", SessionId = "003B1" } });
+            var current = typeof(OpenRigs.Control.ControlState).GetProperty("Current");
+            current.SetValue(null, state);
+            try
+            {
+                var clock = new System.Reactive.Subjects.Subject<double>();
+                var lick = new System.Reactive.Subjects.Subject<bool>();
+                var events = new List<TrialEvent<FakeTrial, string, FakeOutcome>>();
+                Exception error = null;
+                using (ZapitOpto.Observe(Observable.Return<ITrialRules<FakeTrial, string, FakeOutcome>>(new RunningRules()), clock, new[] { lick }, Observable.Never<ZapitDaqEvent>())
+                    .Subscribe(events.Add, e => error = e))
+                {
+                    var now = 100.0;
+                    Action tick = () => { now = Math.Round(now + 0.001, 6); clock.OnNext(now); };
+                    while (!events.Any(e => e.Kind == TrialEventKind.Stimulus)) tick();
+                    tick();
+                    Assert.IsFalse(ZapitBonsaiOpto.StopRequested());
+                    typeof(OpenRigs.Control.ControlState).GetProperty("StopReason").SetValue(state, "stopped by the test");
+                    Assert.IsTrue(ZapitBonsaiOpto.StopRequested());
+                    tick();
+                    var seen = events.Count;
+                    for (var i = 0; i < 5000; i++) tick();
+                    lick.OnNext(true);
+                    Assert.AreEqual(seen, events.Count, string.Join(", ", events.Skip(seen).Select(e => e.Kind)));
+                }
+                Assert.IsNull(error, error == null ? "" : error.Message);
+                CollectionAssert.AreEqual(new[] { TrialEventKind.StimulusOff, TrialEventKind.Stopping }, events.Skip(events.Count - 2).Select(e => e.Kind).ToList());
+                Assert.AreEqual(0, events.Count(e => e.Kind == TrialEventKind.Outcome));
+            }
+            finally
+            {
+                current.SetValue(null, null);
+            }
+        }
+
+        /// <summary>Rules with device none whose trials run: a 1 s interval, a 1 s stimulus, any lick the answer.</summary>
+        class RunningRules : FakeOptoRules, ITrialRules<FakeTrial, string, FakeOutcome>
+        {
+            int drawn;
+            FakeTrial ITrialRules<FakeTrial, string, FakeOutcome>.Draw(FakeOutcome previous) { return new FakeTrial { TrialNumber = ++drawn }; }
+            TrialTiming ITrialRules<FakeTrial, string, FakeOutcome>.Timing(FakeTrial trial) { return new TrialTiming { ItiSeconds = 1, ResponseWindowSeconds = 10, StimulusDurationSeconds = 1 }; }
+            FakeOutcome ITrialRules<FakeTrial, string, FakeOutcome>.Lick(FakeTrial trial, int spout, TrialTimes times, ICollection<string> updates) { return new FakeOutcome { Choice = "lick" }; }
+            FakeOutcome ITrialRules<FakeTrial, string, FakeOutcome>.ResponseEnd(FakeTrial trial, TrialTimes times) { return new FakeOutcome { Choice = "none" }; }
         }
 
         [TestMethod]
         public void WhereOptoDevicePassesOnlyItsDevicesRules()
         {
-            var rules = new[] { new FakeOptoRules { OptoDevice = OptoDevice.None }, new FakeOptoRules { OptoDevice = OptoDevice.ZapitBonsai }, new FakeOptoRules { OptoDevice = OptoDevice.ZapitMatlab } };
-            foreach (var device in new[] { OptoDevice.ZapitBonsai, OptoDevice.ZapitMatlab })
+            var rules = new[] { new FakeOptoRules { OptoDevice = OptoDevice.None }, new FakeOptoRules { OptoDevice = OptoDevice.ZapitBonsai } };
+            foreach (var device in new[] { OptoDevice.None, OptoDevice.ZapitBonsai })
             {
                 var passed = new WhereOptoDevice { Device = device }.Process(rules.ToObservable()).ToList().Wait();
                 Assert.AreEqual(device, passed.Single().OptoDevice);
