@@ -814,10 +814,10 @@ namespace OpenRigs.Zapit.Tests
             public bool Opened, Configured;
             public readonly ZapitCameraOpening Opening;
 
-            public PylonOrder(string? parameterFile)
+            public PylonOrder(string? parameterFile, string? serialNumber = "24876055")
             {
                 ParameterFile = parameterFile;
-                Opening = new ZapitCameraOpening(() => "24876055", () => ParameterFile, file => ParameterFile = file);
+                Opening = new ZapitCameraOpening(() => serialNumber, () => ParameterFile, file => ParameterFile = file);
             }
 
             void Load(string file)
@@ -847,6 +847,44 @@ namespace OpenRigs.Zapit.Tests
                 Exception? said = null;
                 Opening.Open(Base).Subscribe(_ => { }, e => said = e);
                 return said;
+            }
+        }
+
+        // #31: the camera is opened only once its settings (rig.yml's serial, .pfs, recording white) have come and been
+        // applied, however late they come after the camera is subscribed; only the first is used.
+        [TestMethod]
+        public void TheCameraOpensOnlyOnceItsSettingsHaveCome()
+        {
+            var camera = new System.Reactive.Subjects.Subject<Tuple<string, string, double>>();
+            Tuple<string, string, double>? applied = null;
+            Tuple<string, string, double>? seenAtOpen = null;
+            var opens = 0;
+            var frames = System.Reactive.Linq.Observable.Defer(() => { opens++; seenAtOpen = applied; return System.Reactive.Linq.Observable.Never<int>(); });
+            using (ZapitCameraOpening.After(camera, values => applied = values, frames).Subscribe(_ => { }))
+            {
+                Assert.AreEqual(0, opens, "not opened before its settings");
+                var rigYml = Tuple.Create("24876055", @"C:\rig\Zapit-Experiment.pfs", 1023.0);
+                camera.OnNext(rigYml);
+                camera.OnNext(Tuple.Create("UNMAPPED", "UNMAPPED", 4095.0));
+                Assert.AreEqual(1, opens);
+                Assert.AreSame(rigYml, seenAtOpen, "opened with rig.yml's values, applied first");
+                Assert.AreSame(rigYml, applied, "a later value is not applied");
+            }
+        }
+
+        // #31: a camera started with no serial (the workflow passed it nothing) stops saying the workflow is at fault, before
+        // the camera or the .pfs is touched: Pylon would otherwise open whichever camera it finds first.
+        [TestMethod]
+        public void ACameraWithNoSerialStopsBlamingTheWorkflow()
+        {
+            foreach (var serial in new[] { null, "", " " })
+            {
+                var unpassed = new PylonOrder(null, serial);
+                var said = unpassed.Run();
+                StringAssert.Contains(said!.Message, "no serial number");
+                StringAssert.Contains(said.Message, "fault in the workflow");
+                Assert.IsFalse(unpassed.Opened, "the camera is not touched");
+                Assert.AreEqual("unread", unpassed.FileTheBaseRead);
             }
         }
 
