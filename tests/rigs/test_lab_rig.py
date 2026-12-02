@@ -349,7 +349,7 @@ def test_video_encoder_optional():
         LabRig.model_validate({**RIG, "videoEncoder": {"codec": "h264_nvenc", "ffmpeg": "x"}})
 
 
-def test_the_microphones_are_optional_named_and_their_names_openal_s():
+def test_the_microphones_are_optional_named_and_their_names_full_or_cut():
     assert LabRig.model_validate(RIG).microphone == {}
 
     def mic(**settings):
@@ -357,9 +357,8 @@ def test_the_microphones_are_optional_named_and_their_names_openal_s():
 
     microphone = mic(deviceName="Microphone (UltraMic 192K 16 bi")
     assert (microphone.sample_rate, microphone.buffer_length_ms) == (192000, 100)
-    # rig.yml holds Windows' name cut to 31 characters, as OpenAL listed it.
-    with pytest.raises(ValidationError, match=r"is longer than the 31 characters .* Cut it to `Microphone \(UltraMic 192K 16 bi`"):
-        mic(deviceName="Microphone (UltraMic 192K 16 bit r4)")
+    # Windows' full name, as MicrophoneCapture finds it too.
+    assert mic(deviceName="Microphone (UltraMic 192K 16 bit r4)").device_name == "Microphone (UltraMic 192K 16 bit r4)"
     with pytest.raises(ValidationError, match="sampleRate"):
         mic(sampleRate=0)
     # Above 192 kHz a 3 h WAV (LogAudio's ChunkSize) would pass the 4 GB a WAV can hold.

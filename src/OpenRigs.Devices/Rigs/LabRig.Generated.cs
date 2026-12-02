@@ -2465,11 +2465,11 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// The capture device's name cut to its first 31 characters, as OpenAL listed it, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.
+        /// The capture device's name as Windows lists it, such as Microphone (UltraMic 192K 16 bit r4), or its first 31 characters, as OpenAL listed it (Microphone (UltraMic 192K 16 bi). A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("deviceName", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="deviceName")]
-        [System.ComponentModel.DescriptionAttribute(@"The capture device's name cut to its first 31 characters, as OpenAL listed it, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.")]
+        [System.ComponentModel.DescriptionAttribute(@"The capture device's name as Windows lists it, such as Microphone (UltraMic 192K 16 bit r4), or its first 31 characters, as OpenAL listed it (Microphone (UltraMic 192K 16 bi). A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.")]
         public string DeviceName
         {
             get

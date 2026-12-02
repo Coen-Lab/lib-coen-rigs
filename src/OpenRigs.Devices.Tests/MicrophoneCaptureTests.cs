@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace OpenRigs.Devices.Tests
@@ -13,6 +14,32 @@ namespace OpenRigs.Devices.Tests
             "Microphone (Realtek(R) Audio)",
             "Microphone (UltraMic 192K 16 bit r4)",
         };
+
+        // Blocks of any size fill buffers of BufferLength's samples in order; each buffer carries the losses before its
+        // first sample, from the block that sample came from.
+        [TestMethod]
+        public void BlocksFillBuffersInOrderEachWithTheLossesBeforeItsFirstSample()
+        {
+            var buffers = new MicrophoneBuffers(4);
+            var sent = new List<MicrophoneBuffer>();
+            sent.AddRange(buffers.Add(new short[] { 0, 1, 2 }, 0, 0));
+            Assert.AreEqual(0, sent.Count, "3 of 4 samples");
+            sent.AddRange(buffers.Add(new short[] { 3, 4, 5, 6, 7, 8 }, 0, 1));
+            sent.AddRange(buffers.Add(new short[] { 9, 10, 11 }, 50, 1));
+            Assert.AreEqual(3, sent.Count);
+            for (var b = 0; b < 3; b++)
+            {
+                Assert.AreEqual(1, sent[b].Rows);
+                Assert.AreEqual(4, sent[b].Cols);
+                Assert.AreEqual(OpenCV.Net.Depth.S16, sent[b].Depth);
+                for (var i = 0; i < 4; i++) Assert.AreEqual((double)(4 * b + i), sent[b].GetReal(0, i));
+            }
+            CollectionAssert.AreEqual(new long[] { 0, 0, 0 }, sent.Select(s => s.DroppedSamples).ToList());
+            CollectionAssert.AreEqual(new long[] { 0, 1, 1 }, sent.Select(s => s.OverflowEvents).ToList());
+            // The third buffer starts at sample 8, in the second block: the drop before the third block shows in the next one.
+            sent.AddRange(buffers.Add(new short[] { 12, 13, 14, 15 }, 50, 1));
+            Assert.AreEqual(50, sent[3].DroppedSamples);
+        }
 
         [TestMethod]
         public void TheFullNameFindsTheDevice()

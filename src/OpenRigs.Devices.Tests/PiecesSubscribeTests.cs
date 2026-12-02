@@ -198,7 +198,7 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(16, BitConverter.ToInt16(bytes, 34), "bits per sample");
             var samples = BitConverter.ToInt32(bytes, 40) / 2;
             var rows = System.Text.Encoding.UTF8.GetString(ReadOnceClosed(Path.ChangeExtension(wav, ".csv"))).Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
-            Assert.AreEqual("harpTime,firstSampleIndex", rows[0]);
+            Assert.AreEqual("harpTime,firstSampleIndex,droppedSamples,overflowEvents", rows[0]);
             const int buffer = 192000 / 10;
             var times = new List<double>();
             for (var i = 1; i < rows.Length; i++)
@@ -206,6 +206,7 @@ namespace OpenRigs.Devices.Tests
                 var cells = rows[i].Split(',');
                 times.Add(double.Parse(cells[0], System.Globalization.CultureInfo.InvariantCulture));
                 Assert.AreEqual((long)(i - 1) * buffer, long.Parse(cells[1]), rows[i]);
+                Assert.AreEqual("0", cells[2], "no samples dropped in 3 s: " + rows[i]);
             }
             Assert.IsTrue(rows.Length > 20, rows.Length + " rows in 3 s");
             Assert.AreEqual((rows.Length - 1) * buffer, samples, "the WAV holds every buffer the CSV has a row for");

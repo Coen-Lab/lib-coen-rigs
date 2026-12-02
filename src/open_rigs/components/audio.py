@@ -1,6 +1,6 @@
 from typing import Dict, List
 
-from pydantic import Field, field_validator
+from pydantic import Field
 from swc.aeon.schema import BaseSchema
 
 import open_rigs.core.base as data_types
@@ -85,16 +85,12 @@ class SpeakerArray(BaseSchema):
     )
 
 
-# rig.yml holds a capture device's name cut to this many characters, as OpenAL listed it; MicrophoneCapture finds the device by it.
-OPENAL_NAME_LENGTH = 31
-
-
 class Microphone(BaseSchema):
     """A microphone recorded on one channel of 16-bit samples through WASAPI exclusive mode (OpenRigs.Devices MicrophoneCapture)."""
 
     device_name: str = Field(
         examples=["Microphone (UltraMic 192K 16 bi"],
-        description="The capture device's name cut to its first 31 characters, as OpenAL listed it, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
+        description="The capture device's name as Windows lists it, such as Microphone (UltraMic 192K 16 bit r4), or its first 31 characters, as OpenAL listed it (Microphone (UltraMic 192K 16 bi). A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
     )
     sample_rate: data_types.Int = Field(
         default=192000,
@@ -105,13 +101,3 @@ class Microphone(BaseSchema):
     buffer_length_ms: data_types.Double = Field(
         default=100, gt=0, description="The length of each buffer read from the device, in milliseconds: one row of the buffers' CSV each."
     )
-
-    @field_validator("device_name")
-    @classmethod
-    def _as_openal_lists_it(cls, name: str) -> str:
-        if len(name) > OPENAL_NAME_LENGTH:
-            raise ValueError(
-                f"A microphone's deviceName '{name}' is longer than the {OPENAL_NAME_LENGTH} characters rig.yml holds a capture device's "
-                f"name to, as OpenAL listed it (lab rig model, open_rigs.rigs.lab_rig). Cut it to `{name[:OPENAL_NAME_LENGTH]}`."
-            )
-        return name

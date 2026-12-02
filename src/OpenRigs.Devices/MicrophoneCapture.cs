@@ -15,17 +15,84 @@ using PortAudioNet.Wasapi;
 namespace OpenRigs.Devices
 {
     /// <summary>
+    /// A microphone buffer: 1 row of 16-bit samples, a column a sample (so LogAudio writes it as any Mat), with the
+    /// microphone's losses since Start before its first sample.
+    /// </summary>
+    public class MicrophoneBuffer : Mat
+    {
+        /// <summary>Makes an empty buffer of <paramref name="frames"/> samples.</summary>
+        public MicrophoneBuffer(int frames, long droppedSamples, long overflowEvents) : base(1, frames, Depth.S16, 1)
+        {
+            DroppedSamples = droppedSamples;
+            OverflowEvents = overflowEvents;
+        }
+
+        /// <summary>
+        /// Samples MicrophoneCapture dropped since Start, before this buffer's first sample, because the workflow fell
+        /// 30 s behind: an exact count, so the first sample's position in what the device recorded is its index in the
+        /// WAV plus this.
+        /// </summary>
+        public long DroppedSamples { get; }
+
+        /// <summary>
+        /// The device's overflows since Start, before this buffer's first sample: PortAudio's InputOverflow flags, each
+        /// an unknown number of samples lost before they reached MicrophoneCapture. Not a sample count: after a rise,
+        /// this and every later buffer's position may be off by an unknown amount.
+        /// </summary>
+        public long OverflowEvents { get; }
+    }
+
+    /// <summary>Fills buffers of a fixed length from blocks of samples as they come, each with its block's losses.</summary>
+    public class MicrophoneBuffers
+    {
+        readonly int frames;
+        MicrophoneBuffer? buffer;
+        int filled;
+
+        /// <summary>Buffers of <paramref name="frames"/> samples.</summary>
+        public MicrophoneBuffers(int frames)
+        {
+            this.frames = frames;
+        }
+
+        /// <summary>
+        /// Adds a block of samples, with the losses before its first sample, and returns each buffer it fills. A buffer
+        /// takes the losses of the block its first sample came from.
+        /// </summary>
+        public IEnumerable<MicrophoneBuffer> Add(short[] samples, long droppedBefore, long overflowsBefore)
+        {
+            var full = new List<MicrophoneBuffer>();
+            var offset = 0;
+            while (offset < samples.Length)
+            {
+                buffer ??= new MicrophoneBuffer(frames, droppedBefore, overflowsBefore);
+                var count = Math.Min(samples.Length - offset, frames - filled);
+                Marshal.Copy(samples, offset, buffer.Data + filled * sizeof(short), count);
+                offset += count;
+                filled += count;
+                if (filled == frames)
+                {
+                    full.Add(buffer);
+                    buffer = null;
+                    filled = 0;
+                }
+            }
+            return full;
+        }
+    }
+
+    /// <summary>
     /// Records a microphone through WASAPI in exclusive mode (PortAudio), as 16-bit mono buffers of BufferLength ms, the
     /// same Mat (1 row, a column a sample) Bonsai.Audio's AudioCapture gives. Exclusive mode takes the device's own samples
     /// at SampleRate: Windows' shared capture path, which AudioCapture's OpenAL uses, can hand programs 48 kHz whatever the
     /// device's Default Format, so an ultrasonic microphone recorded through it has nothing above 24 kHz (a lab rig,
     /// 2 Dec 2026). The device must open at SampleRate, 1 channel, or the workflow stops at Start saying why, as it does
     /// when another program has the microphone. A microphone that stops sending mid-run is reported on stderr and the run
-    /// goes on.
+    /// goes on. Each buffer carries the losses since Start (MicrophoneBuffer: DroppedSamples, OverflowEvents).
     /// </summary>
     [Description("Records a microphone through WASAPI exclusive mode as 16-bit mono buffers, as AudioCapture's, at the device's own SampleRate. Stops the workflow at Start, saying why, if the device cannot be opened at SampleRate.")]
     [WorkflowElementCategory(ElementCategory.Source)]
-    public class MicrophoneCapture : Source<Mat>
+    public class MicrophoneCapture : Source<MicrophoneBuffer>
     {
         /// <summary>Gets or sets the device's name as WASAPI lists it, or that name cut to its first 31 characters, as OpenAL lists it.</summary>
         [Description("The device's name as Windows lists it, such as Microphone (UltraMic 192K 16 bit r4), or its first 31 characters, as OpenAL lists it.")]
@@ -47,9 +114,9 @@ namespace OpenRigs.Devices
         public bool Exclusive { get; set; } = true;
 
         /// <summary>Opens the device at subscription and sends a buffer each BufferLength ms until unsubscribed.</summary>
-        public override IObservable<Mat> Generate()
+        public override IObservable<MicrophoneBuffer> Generate()
         {
-            return Observable.Create<Mat>(observer =>
+            return Observable.Create<MicrophoneBuffer>(observer =>
             {
                 var frames = (int)Math.Round(SampleRate * BufferLength / 1000.0);
                 if (frames < 1) throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, "MicrophoneCapture's BufferLength {0} ms is less than one sample at {1} Hz.", BufferLength, SampleRate));
@@ -120,11 +187,11 @@ namespace OpenRigs.Devices
         {
             const double SilentWarningSeconds = 2;
             const uint DeviceInUse = 0x8889000A;  // AUDCLNT_E_DEVICE_IN_USE: another program has the device in exclusive mode
-            readonly IObserver<Mat> observer;
+            readonly IObserver<MicrophoneBuffer> observer;
             readonly string deviceName;
             readonly int sampleRate;
             readonly int frames;
-            readonly BlockingCollection<short[]> blocks = new BlockingCollection<short[]>();
+            readonly BlockingCollection<Block> blocks = new BlockingCollection<Block>();
             readonly PortAudio.PaStreamCallback callback;
             readonly CancellationTokenSource cancel = new CancellationTokenSource();
             readonly Thread thread;
@@ -135,7 +202,7 @@ namespace OpenRigs.Devices
             long overflows;
             long droppedSamples;
 
-            public CaptureStream(string deviceName, int sampleRate, int frames, bool exclusive, IObserver<Mat> observer)
+            public CaptureStream(string deviceName, int sampleRate, int frames, bool exclusive, IObserver<MicrophoneBuffer> observer)
             {
                 this.observer = observer;
                 this.deviceName = deviceName;
@@ -228,18 +295,17 @@ namespace OpenRigs.Devices
                     Interlocked.Add(ref droppedSamples, frameCount);
                     return PaStreamCallbackResult.Continue;
                 }
-                var block = new short[frameCount];
-                Marshal.Copy((IntPtr)input, block, 0, (int)frameCount);
+                var samples = new short[frameCount];
+                Marshal.Copy((IntPtr)input, samples, 0, (int)frameCount);
                 Interlocked.Add(ref queuedSamples, frameCount);
-                blocks.Add(block);
+                blocks.Add(new Block(samples, Interlocked.Read(ref droppedSamples), Interlocked.Read(ref overflows)));
                 return PaStreamCallbackResult.Continue;
             }
 
             void SendBuffers()
             {
                 var token = cancel.Token;
-                Mat? buffer = null;
-                var filled = 0;
+                var buffers = new MicrophoneBuffers(frames);
                 var silentSince = DateTime.UtcNow;
                 var warnedSilent = false;
                 long reportedOverflows = 0, reportedDropped = 0;
@@ -259,22 +325,8 @@ namespace OpenRigs.Devices
                         }
                         silentSince = DateTime.UtcNow;
                         warnedSilent = false;
-                        Interlocked.Add(ref queuedSamples, -block.Length);
-                        var offset = 0;
-                        while (offset < block.Length)
-                        {
-                            buffer ??= new Mat(1, frames, Depth.S16, 1);
-                            var count = Math.Min(block.Length - offset, frames - filled);
-                            Marshal.Copy(block, offset, buffer.Data + filled * sizeof(short), count);
-                            offset += count;
-                            filled += count;
-                            if (filled == frames)
-                            {
-                                observer.OnNext(buffer);
-                                buffer = null;
-                                filled = 0;
-                            }
-                        }
+                        Interlocked.Add(ref queuedSamples, -block.Samples.Length);
+                        foreach (var buffer in buffers.Add(block.Samples, block.DroppedBefore, block.OverflowsBefore)) observer.OnNext(buffer);
                         var o = Interlocked.Read(ref overflows);
                         var d = Interlocked.Read(ref droppedSamples);
                         if (o != reportedOverflows || d != reportedDropped)
@@ -288,6 +340,20 @@ namespace OpenRigs.Devices
                 }
                 catch (OperationCanceledException) { }
                 catch (Exception error) { observer.OnError(error); }
+            }
+
+            readonly struct Block
+            {
+                public Block(short[] samples, long droppedBefore, long overflowsBefore)
+                {
+                    Samples = samples;
+                    DroppedBefore = droppedBefore;
+                    OverflowsBefore = overflowsBefore;
+                }
+
+                public short[] Samples { get; }
+                public long DroppedBefore { get; }
+                public long OverflowsBefore { get; }
             }
 
             void Close()

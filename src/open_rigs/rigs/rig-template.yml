@@ -162,8 +162,8 @@ speakerArray:
       filter: calibration/Speaker-Centre.json
 
 # Microphones by name, each recorded from Go to stop (OpenRigs.Devices Microphone): ultraMic is Microphone-UltraMic,
-# the ultrasonic microphone. A rig with one uncomments this block; deviceName is the capture device's name cut to 31
-# characters, as OpenAL listed it. It is opened in WASAPI exclusive mode at sampleRate (Windows' Default Format does not
+# the ultrasonic microphone. A rig with one uncomments this block; deviceName is the capture device's name in full or
+# cut to 31 characters, as OpenAL listed it. It is opened in WASAPI exclusive mode at sampleRate (Windows' Default Format does not
 # decide the rate); a device that is missing, will not open at sampleRate or another program has open stops at Start.
 # microphone:
 #   ultraMic:
