@@ -37,20 +37,20 @@ namespace OpenRigs.Devices.Tests
             Assert.IsNull(rig.Microphone);
         }
 
-        // A rig without a microphone has none, and its piece records nothing; the template's example, uncommented, reads;
-        // a key the microphone lacks stops the workflow.
+        // A rig without a microphone has none, and its piece records nothing; the template's example, uncommented, reads as
+        // microphone ultraMic (Microphone-UltraMic); a key the microphone lacks, or the old unnamed form, stops the workflow.
         [TestMethod]
-        public void TheMicrophoneIsOptionalAndRefusesAKeyItLacks()
+        public void TheMicrophonesAreOptionalNamedAndRefuseAKeyTheyLack()
         {
             var template = Template().Replace("\r\n", "\n");
-            var withMicrophone = template.Replace("\n# microphone:", "\nmicrophone:").Replace("\n#   deviceName:", "\n  deviceName:")
-                .Replace("\n#   sampleRate:", "\n  sampleRate:").Replace("\n#   bufferLengthMs:", "\n  bufferLengthMs:");
-            var microphone = Deserialize(withMicrophone).Microphone;
+            var withMicrophone = System.Text.RegularExpressions.Regex.Replace(template, "(?m)^# (microphone:|  ultraMic:|    deviceName:|    sampleRate:|    bufferLengthMs:)", "$1");
+            var microphone = Deserialize(withMicrophone).Microphone["ultraMic"];
             Assert.AreEqual("Microphone (UltraMic 192K 16 bi", microphone.DeviceName);
             Assert.AreEqual(192000, microphone.SampleRate);
             Assert.AreEqual(100, microphone.BufferLengthMs);
-            Assert.AreEqual(192000, Deserialize(template + "\nmicrophone:\n  deviceName: Mic\n").Microphone.SampleRate);
-            Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize(withMicrophone.Replace("  bufferLengthMs: 100", "  bufferLength: 100")));
+            Assert.AreEqual(192000, Deserialize(template + "\nmicrophone:\n  ultraMic:\n    deviceName: Mic\n").Microphone["ultraMic"].SampleRate);
+            Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize(withMicrophone.Replace("    bufferLengthMs: 100", "    bufferLength: 100")));
+            Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize(template + "\nmicrophone:\n  deviceName: Mic\n"));
         }
 
         [TestMethod]

@@ -1,4 +1,4 @@
-"""The stages hardware_problems makes ReadyGate wait for (workflow_lint.READY_STAGES, and each camera's Name) are the
+"""The stages hardware_problems makes ReadyGate wait for (workflow_lint.READY_STAGES, and each camera's and microphone's Name) are the
 ones the pieces announce, so renaming one in a piece fails here, not on a rig as a Ready that never comes."""
 
 from pathlib import Path
@@ -38,14 +38,15 @@ def test_each_piece_announces_the_stage_ready_waits_for():
     for path, stage in lint.READY_STAGES.items():
         read = [("ReadyStages", lint.CLOCK_READ)] if path == lint.CLOCK_FROM_BOARD else []
         assert announcements(source(ANNOUNCED_IN.get(path) or path)) == [("ReadyStages", stage)] + read, path
-    # A camera announces its own Name, mapped from its rig.yml entry's.
+    # A camera and a microphone announce their own Name, mapped from their rig.yml entry's.
     assert announcements(source(lint.CAMERA)) == [("ReadyStages", "<mapped from Name>")]
+    assert announcements(source(lint.MICROPHONE)) == [("ReadyStages", "<mapped from Name>")]
     # HarpClockAgrees announces its Device, mapped from the device's own subject (its rig.yml entry's Name).
     assert announcements(source(lint.HARP_CLOCK_AGREES)) == [("ReadyStages", "<mapped from Name>")]
 
 
 def test_no_other_piece_announces_into_ready_stages():
-    pieces = set(lint.READY_STAGES) | {lint.CAMERA, lint.HARP_CLOCK_AGREES} | set(ANNOUNCED_IN.values())
+    pieces = set(lint.READY_STAGES) | {lint.CAMERA, lint.MICROPHONE, lint.HARP_CLOCK_AGREES} | set(ANNOUNCED_IN.values())
     for file in SRC.glob("OpenRigs.*/**/*.bonsai"):
         if file.relative_to(SRC).parts[0].endswith(".Tests") or file in {source(p) for p in pieces}:
             continue

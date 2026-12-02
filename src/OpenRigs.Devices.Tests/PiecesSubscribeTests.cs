@@ -134,7 +134,7 @@ namespace OpenRigs.Devices.Tests
         // The rig with the template's microphone block uncommented, as a rig with a microphone has it.
         static string WithMicrophone(string rig)
         {
-            return Regex.Replace(rig, @"(?m)^# (microphone:|  deviceName:|  sampleRate:|  bufferLengthMs:)", "$1");
+            return Regex.Replace(rig, @"(?m)^# (microphone:|  ultraMic:|    deviceName:|    sampleRate:|    bufferLengthMs:)", "$1");
         }
 
         static List<string> RunMicrophone(string pathPrefix, string readyAfter, Func<string, string> editRig = null, double seconds = 4)
@@ -167,7 +167,7 @@ namespace OpenRigs.Devices.Tests
             var folder = ExperimentFolder();
             var errors = RunMicrophone(folder, "PT0S", rig => Regex.Replace(rig, @"(?ms)^microphone:.*?(?=^\S)", ""));
             Assert.AreEqual("InvalidOperationException: ready", string.Join(" || ", errors));
-            Assert.IsFalse(Directory.Exists(Path.Combine(folder, "Microphone")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(folder, "Microphone-UltraMic")));
         }
 
         // Before Ready: AudioCapture alone would record the PC's default microphone in its place.
@@ -176,7 +176,7 @@ namespace OpenRigs.Devices.Tests
         {
             var errors = RunMicrophone(ExperimentFolder(), "PT0S", rig => rig.Replace("deviceName: Microphone (UltraMic 192K 16 bi", "deviceName: No such microphone"));
             Assert.AreEqual(1, errors.Count, string.Join(" || ", errors));
-            StringAssert.Contains(errors[0], "rig.yml's microphone.deviceName is 'No such microphone', and no capture device on this PC has that name.");
+            StringAssert.Contains(errors[0], "rig.yml's microphone ultraMic (Microphone-UltraMic) has deviceName 'No such microphone', and no capture device on this PC has that name.");
         }
 
         // The rig template's microphone, on a PC with it plugged in: Ready waits for its first buffer, and once the
@@ -185,12 +185,12 @@ namespace OpenRigs.Devices.Tests
         [TestMethod]
         public void TheMicrophoneRecordsAWavAndARowPerBufferIntoTheExperimentFolder()
         {
-            var name = Regex.Match(WithMicrophone(File.ReadAllText(Path.Combine(Folder, "rig.yml"))), @"(?m)^microphone:\r?\n  deviceName: (.*?)\r?$").Groups[1].Value.Trim();
+            var name = Regex.Match(WithMicrophone(File.ReadAllText(Path.Combine(Folder, "rig.yml"))), @"(?m)^microphone:\r?\n  ultraMic:\r?\n    deviceName: (.*?)\r?$").Groups[1].Value.Trim();
             if (!OpenTK.Audio.AudioCapture.AvailableDevices.Contains(name)) Assert.Inconclusive("No capture device '" + name + "' on this PC, so the microphone cannot record here.");
             var folder = ExperimentFolder();
             Assert.AreEqual("InvalidOperationException: ready", string.Join(" || ", RunMicrophone(folder, "PT3S", seconds: 10)));
 
-            var wav = Directory.GetFiles(Path.Combine(folder, "Microphone"), "Microphone_*.wav").Single();
+            var wav = Directory.GetFiles(Path.Combine(folder, "Microphone-UltraMic"), "Microphone-UltraMic_*.wav").Single();
             var bytes = ReadOnceClosed(wav);
             Assert.AreEqual(1, BitConverter.ToInt16(bytes, 22), "channels");
             Assert.AreEqual(192000, BitConverter.ToInt32(bytes, 24), "sample rate");

@@ -100,7 +100,7 @@ class Microphone(BaseSchema):
         default=192000,
         gt=0,
         le=192000,
-        description="Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold.",
+        description="Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. Windows' Default Format for the device (Sound > Recording > Properties > Advanced) must be 1 channel, 16 bit at this rate, or the workflow stops at Start (OpenRigs.Devices RequireMicrophone): Windows converts a capture to its Default Format, so one left at 48000 Hz records nothing above 24 kHz.",
     )
     buffer_length_ms: data_types.Double = Field(
         default=100, gt=0, description="The length of each buffer read from the device, in milliseconds: one row of the buffers' CSV each."
@@ -111,7 +111,7 @@ class Microphone(BaseSchema):
     def _as_openal_lists_it(cls, name: str) -> str:
         if len(name) > OPENAL_NAME_LENGTH:
             raise ValueError(
-                f"microphone.deviceName '{name}' is longer than the {OPENAL_NAME_LENGTH} characters OpenAL lists a capture device's "
+                f"A microphone's deviceName '{name}' is longer than the {OPENAL_NAME_LENGTH} characters OpenAL lists a capture device's "
                 f"name by, so no device has it (lab rig model, open_rigs.rigs.lab_rig). Cut it to `{name[:OPENAL_NAME_LENGTH]}`."
             )
         return name

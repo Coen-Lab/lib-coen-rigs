@@ -13,7 +13,7 @@ keys instead: the workflow refuses any key its classes lack, and so does this mo
 from collections import Counter
 from typing import Any, Dict, Iterator, Optional
 
-from pydantic import Field, ModelWrapValidatorHandler, model_validator
+from pydantic import Field, ModelWrapValidatorHandler, field_validator, model_validator
 
 from open_rigs.components import Microphone, Projector
 from open_rigs.components.harp_boards import BehaviorBoard, HarpStepperDriver
@@ -38,13 +38,13 @@ PLACEHOLDER = "CHANGE-ME"  # rig-template.yml's mark on each value a rig fills i
 # The rig.yml kinds a preflight lists, in its order (OpenRigs.Devices PreflightDevices.AllKinds, held equal by a test): each
 # device whose data the preflight counts. Not zapit: Zapit answers only when commanded, so a preflight has no data to count.
 # The device kinds are maps of named entries; the single sections are one entry each, which a person confirms.
-PREFLIGHT_DEVICE_KINDS = ("behaviorBoard", "timestampGeneratorGen3", "stepperDriver", "licketySplit", "camera")
+PREFLIGHT_DEVICE_KINDS = ("behaviorBoard", "timestampGeneratorGen3", "stepperDriver", "licketySplit", "camera", "microphone")
 PREFLIGHT_SINGLE_SECTIONS = ("speakerArray", "projector")
 
 
 class LabRig(Rig):
     """A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick
-    spout stage), lick detectors, cameras, projection, a speaker array, a microphone, Zapit and the video encoder."""
+    spout stage), lick detectors, cameras, projection, a speaker array, microphones, Zapit and the video encoder."""
 
     behavior_board: Dict[str, BehaviorBoard] = Field(
         default_factory=dict,
@@ -70,8 +70,9 @@ class LabRig(Rig):
         default=None, description="Mesh-map and gamma-LUT files for the projector's display, each relative to rig.yml's folder."
     )
     speaker_array: Optional[EqualisedSpeakerArray] = Field(default=None, description="Speaker array and audio output device.")
-    microphone: Optional[Microphone] = Field(
-        default=None, description="The microphone recorded from Go to stop (OpenRigs.Devices Microphone); a rig without one has none."
+    microphone: Dict[str, Microphone] = Field(
+        default_factory=dict,
+        description="Microphones by name, such as ultraMic (Microphone-UltraMic), each recorded from Go to stop (OpenRigs.Devices Microphone); a rig without one has none.",
     )
     lick_spout_default_position: Optional[SpoutPositions] = Field(
         default=None, description="The lick spout stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside rig.yml."
@@ -100,6 +101,17 @@ class LabRig(Rig):
             given = {aliases.get(str(key), key): value for key, value in data.items()}
             _refuse_unknown(list(_unknown_keys(given, rig.model_dump(by_alias=True, exclude_unset=True))))
         return rig
+
+    @field_validator("microphone", mode="before")
+    @classmethod
+    def _microphones_by_name(cls, value: Any) -> Any:
+        # The flat form (microphone: deviceName: ...) was one microphone with no name; each is now named, as a camera is.
+        if isinstance(value, dict) and set(value) & _MICROPHONE_KEYS:
+            raise ValueError(
+                f"rig.yml's microphone gives its settings directly, and each microphone is now named, as a camera is {WHERE}. "
+                "Put them under its name, as in `microphone: { ultraMic: { deviceName: Microphone (UltraMic 192K 16 bi, sampleRate: 192000 } }` (Microphone-UltraMic)."
+            )
+        return value
 
     def reward_valves(self) -> dict[str, tuple[str, str]]:
         """Each reward valve's piece name (RewardValve-Left) with its board's (BehaviorBoard-Main) and its line (DO1)."""
@@ -221,6 +233,7 @@ class LabRig(Rig):
 
 
 _ALIASES = {field: info.alias for field, info in BoardWiring.model_fields.items()}
+_MICROPHONE_KEYS = {info.alias or field for field, info in Microphone.model_fields.items()}
 _OUTPUT_FIELDS = {info.alias: field for field, info in PulseOutputs.model_fields.items()}
 
 

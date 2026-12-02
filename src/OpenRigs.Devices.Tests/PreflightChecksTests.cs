@@ -25,10 +25,10 @@ namespace OpenRigs.Devices.Tests
         {
             var rig = LabRigTests.Deserialize(
                 "camera:\n  overhead: { serialNumber: '1' }\nbehaviorBoard:\n  main: { portName: COM1 }\n" +
-                "stepperDriver:\n  a: { portName: COM2 }\n");
+                "stepperDriver:\n  a: { portName: COM2 }\nmicrophone:\n  ultraMic: { deviceName: Mic }\n");
             var rows = PreflightDevices.List(rig, string.Join(",", PreflightDevices.AllKinds));
-            CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main", "StepperDriver-A", "Camera-Overhead" }, rows.Select(d => d.Name).ToArray());
-            CollectionAssert.AreEqual(new[] { "messages", "messages", "frames" }, rows.Select(d => d.Measure).ToArray());
+            CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main", "StepperDriver-A", "Camera-Overhead", "Microphone-UltraMic" }, rows.Select(d => d.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "messages", "messages", "frames", "buffers" }, rows.Select(d => d.Measure).ToArray());
         }
 
         [TestMethod]

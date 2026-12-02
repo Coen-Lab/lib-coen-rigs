@@ -116,6 +116,17 @@
       <Expression xsi:type="MulticastSubject">
         <Name>DeviceTicks</Name>
       </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>Microphone-UltraMic.Data</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:PreflightTap">
+          <dev:Device>Microphone-UltraMic</dev:Device>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>DeviceTicks</Name>
+      </Expression>
     </Nodes>
     <Edges>
       <Edge From="0" To="1" Label="Source1" />
@@ -138,6 +149,8 @@
       <Edge From="25" To="26" Label="Source1" />
       <Edge From="27" To="28" Label="Source1" />
       <Edge From="28" To="29" Label="Source1" />
+      <Edge From="30" To="31" Label="Source1" />
+      <Edge From="31" To="32" Label="Source1" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>

@@ -161,12 +161,15 @@ speakerArray:
       channel: 2
       filter: calibration/Speaker-Centre.json
 
-# The ultrasonic microphone, recorded from Go to stop (OpenRigs.Devices Microphone). A rig with a microphone
-# uncomments this block; deviceName is the capture device's name as OpenAL lists it, Windows' cut to 31 characters.
+# Microphones by name, each recorded from Go to stop (OpenRigs.Devices Microphone): ultraMic is Microphone-UltraMic,
+# the ultrasonic microphone. A rig with one uncomments this block; deviceName is the capture device's name as OpenAL
+# lists it, Windows' cut to 31 characters, and Windows' Default Format for it (Sound > Recording > Properties >
+# Advanced) must be 1 channel, 16 bit, sampleRate Hz, or the workflow stops at Start.
 # microphone:
-#   deviceName: Microphone (UltraMic 192K 16 bi
-#   sampleRate: 192000        # Hz
-#   bufferLengthMs: 100       # ms; one row of the buffers' CSV each
+#   ultraMic:
+#     deviceName: Microphone (UltraMic 192K 16 bi
+#     sampleRate: 192000        # Hz
+#     bufferLengthMs: 100       # ms; one row of the buffers' CSV each
 
 # Zapit-Bonsai (ZapitDaq): the NI device and its lines, the laser limits and the camera; empty on a rig without Zapit.
 # The trigger is the board's ZapitTrigger line in wiring.

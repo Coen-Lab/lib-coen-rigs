@@ -771,7 +771,7 @@
       "type": "object"
     },
     "LabRig": {
-      "description": "A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, a microphone, Zapit and the video encoder.",
+      "description": "A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, microphones, Zapit and the video encoder.",
       "properties": {
         "rootPath": {
           "description": "The root path on which to log all data.",
@@ -854,17 +854,12 @@
           "title": "SpeakerArray"
         },
         "microphone": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Microphone"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The microphone recorded from Go to stop (OpenRigs.Devices Microphone); a rig without one has none.",
-          "title": "Microphone"
+          "additionalProperties": {
+            "$ref": "#/$defs/Microphone"
+          },
+          "description": "Microphones by name, such as ultraMic (Microphone-UltraMic), each recorded from Go to stop (OpenRigs.Devices Microphone); a rig without one has none.",
+          "title": "Microphone",
+          "type": "object"
         },
         "lickSpoutDefaultPosition": {
           "anyOf": [
@@ -1040,7 +1035,7 @@
         },
         "sampleRate": {
           "default": 192000,
-          "description": "Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold.",
+          "description": "Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. Windows' Default Format for the device (Sound > Recording > Properties > Advanced) must be 1 channel, 16 bit at this rate, or the workflow stops at Start (OpenRigs.Devices RequireMicrophone): Windows converts a capture to its Default Format, so one left at 48000 Hz records nothing above 24 kHz.",
           "exclusiveMinimum": 0,
           "maximum": 192000,
           "minimum": -2147483648,

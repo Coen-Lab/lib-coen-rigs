@@ -349,22 +349,32 @@ def test_video_encoder_optional():
         LabRig.model_validate({**RIG, "videoEncoder": {"codec": "h264_nvenc", "ffmpeg": "x"}})
 
 
-def test_the_microphone_is_optional_and_its_name_is_openal_s():
-    assert LabRig.model_validate(RIG).microphone is None
-    microphone = LabRig.model_validate({**RIG, "microphone": {"deviceName": "Microphone (UltraMic 192K 16 bi"}}).microphone
+def test_the_microphones_are_optional_named_and_their_names_openal_s():
+    assert LabRig.model_validate(RIG).microphone == {}
+
+    def mic(**settings):
+        return LabRig.model_validate({**RIG, "microphone": {"ultraMic": {"deviceName": "Mic", **settings}}}).microphone["ultraMic"]
+
+    microphone = mic(deviceName="Microphone (UltraMic 192K 16 bi")
     assert (microphone.sample_rate, microphone.buffer_length_ms) == (192000, 100)
     # OpenAL lists Windows' name cut to 31 characters, and AudioCapture records the default microphone for one it lacks.
     with pytest.raises(ValidationError, match=r"is longer than the 31 characters .* Cut it to `Microphone \(UltraMic 192K 16 bi`"):
-        LabRig.model_validate({**RIG, "microphone": {"deviceName": "Microphone (UltraMic 192K 16 bit r4)"}})
+        mic(deviceName="Microphone (UltraMic 192K 16 bit r4)")
     with pytest.raises(ValidationError, match="sampleRate"):
-        LabRig.model_validate({**RIG, "microphone": {"deviceName": "Mic", "sampleRate": 0}})
+        mic(sampleRate=0)
     # Above 192 kHz a 3 h WAV (LogAudio's ChunkSize) would pass the 4 GB a WAV can hold.
     with pytest.raises(ValidationError, match="sampleRate"):
-        LabRig.model_validate({**RIG, "microphone": {"deviceName": "Mic", "sampleRate": 250000}})
+        mic(sampleRate=250000)
     with pytest.raises(ValidationError, match="deviceName"):
-        LabRig.model_validate({**RIG, "microphone": {"sampleRate": 192000}})
-    with pytest.raises(ValidationError, match="microphone.channels"):
-        LabRig.model_validate({**RIG, "microphone": {"deviceName": "Mic", "channels": 2}})
+        LabRig.model_validate({**RIG, "microphone": {"ultraMic": {"sampleRate": 192000}}})
+    with pytest.raises(ValidationError, match="microphone.ultraMic.channels"):
+        mic(channels=2)
+
+
+def test_a_microphone_given_directly_is_refused_naming_the_named_form():
+    # The flat form, one unnamed microphone, as rig.yml had it before Microphone-UltraMic.
+    with pytest.raises(ValidationError, match=r"each microphone is now named, as a camera is .* `microphone: \{ ultraMic: \{ deviceName:"):
+        LabRig.model_validate({**RIG, "microphone": {"deviceName": "Microphone (UltraMic 192K 16 bi", "sampleRate": 192000}})
 
 
 def test_the_lab_rig_template_validates_and_fits_the_committed_schema():

@@ -6,14 +6,15 @@ RewardValve-Left), not from a device group."""
 import re
 from pathlib import Path
 
-import yaml
+from open_rigs.rigs.lab_rig import LabRig
 
 SRC = Path(__file__).parents[2] / "src"
 SUBJECT = re.compile(r"<(?:\w+:)?Name>([A-Z][A-Za-z0-9]*)-[A-Z][A-Za-z0-9]*(?:\.[A-Za-z]+)?</")
 
 
 def test_every_kind_instance_subject_names_a_rig_yml_device_kind():
-    groups = yaml.safe_load((SRC / "open_rigs" / "rigs" / "rig-template.yml").read_text(encoding="utf-8"))
+    # The model's keys, not the template's: a rig's optional devices (microphone) are commented out there.
+    groups = [info.alias or field for field, info in LabRig.model_fields.items()]
     kinds = {key[0].upper() + key[1:] for key in groups} | {"RewardValve"}
     wrong = sorted({f"{path.relative_to(SRC)}: {kind}" for path in SRC.glob("OpenRigs.*/**/*.bonsai")
                     for kind in SUBJECT.findall(path.read_text(encoding="utf-8-sig")) if kind not in kinds})
