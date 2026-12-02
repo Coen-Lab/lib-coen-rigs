@@ -23,6 +23,8 @@
     <PackageReference Include="Harp.Behavior" />
     <PackageReference Include="Harp.StepperDriver" />
     <PackageReference Include="Harp.TimestampGeneratorGen3" />
+    <!-- MicrophoneCapture: WASAPI exclusive capture. Its native portaudio.dll comes with PortAudioNet (Bonsai.Mixer brings it too). -->
+    <PackageReference Include="PortAudioNet" />
     <PackageReference Include="AllenNeuralDynamics.LicketySplit" />
   </ItemGroup>
 

@@ -29,6 +29,7 @@
     <PackageVersion Include="NetMQ" Version="4.0.1.12" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageVersion Include="OpenCV.Net" Version="3.4.2" />
+    <PackageVersion Include="PortAudioNet" Version="0.1.0" />
     <PackageVersion Include="YamlDotNet" Version="17.1.0" />
     <PackageVersion Include="openal.redist" Version="2.0.7" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
