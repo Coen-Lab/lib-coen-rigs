@@ -131,9 +131,16 @@ namespace OpenRigs.Devices.Tests
                   "projector");
         }
 
+        // The rig with the template's microphone block uncommented, as a rig with a microphone has it.
+        static string WithMicrophone(string rig)
+        {
+            return Regex.Replace(rig, @"(?m)^# (microphone:|  deviceName:|  sampleRate:|  bufferLengthMs:)", "$1");
+        }
+
         static List<string> RunMicrophone(string pathPrefix, string readyAfter, Func<string, string> editRig = null, double seconds = 4)
         {
-            return Run("Microphone.bonsai", editRig, seconds, xml => xml.Replace("PATH_PREFIX", SecurityElement.Escape(pathPrefix)).Replace("READY_AFTER", readyAfter));
+            return Run("Microphone.bonsai", rig => (editRig ?? (r => r))(WithMicrophone(rig)), seconds,
+                xml => xml.Replace("PATH_PREFIX", SecurityElement.Escape(pathPrefix)).Replace("READY_AFTER", readyAfter));
         }
 
         static string ExperimentFolder()
@@ -178,7 +185,7 @@ namespace OpenRigs.Devices.Tests
         [TestMethod]
         public void TheMicrophoneRecordsAWavAndARowPerBufferIntoTheExperimentFolder()
         {
-            var name = Regex.Match(File.ReadAllText(Path.Combine(Folder, "rig.yml")), @"(?m)^microphone:\r?\n  deviceName: (.*?)\r?$").Groups[1].Value.Trim();
+            var name = Regex.Match(WithMicrophone(File.ReadAllText(Path.Combine(Folder, "rig.yml"))), @"(?m)^microphone:\r?\n  deviceName: (.*?)\r?$").Groups[1].Value.Trim();
             if (!OpenTK.Audio.AudioCapture.AvailableDevices.Contains(name)) Assert.Inconclusive("No capture device '" + name + "' on this PC, so the microphone cannot record here.");
             var folder = ExperimentFolder();
             Assert.AreEqual("InvalidOperationException: ready", string.Join(" || ", RunMicrophone(folder, "PT3S", seconds: 10)));
