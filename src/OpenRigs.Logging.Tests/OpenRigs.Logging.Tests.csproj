@@ -25,7 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Logging\OpenRigs.Logging.csproj" />
-    <!-- TaskLogs includes Zapit's logs (OpenRigs.Devices ZapitLogs) -->
+    <!-- ExperimentLogs names Devices types -->
     <ProjectReference Include="..\OpenRigs.Devices\OpenRigs.Devices.csproj" />
     <!-- TaskLogsZapitDaq and ConditionedTaskLogsZapitDaq (the Zapit-Bonsai adapter's) log ZapitDaq's events (OpenRigs.Zapit) -->
     <ProjectReference Include="..\OpenRigs.Zapit\OpenRigs.Zapit.csproj" />

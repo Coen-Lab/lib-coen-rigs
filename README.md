@@ -48,7 +48,7 @@ Where each project in `src/` came from, compared with open-rigs/open-rigs `main`
 |---|---|---|---|
 | `open_rigs` (Python) | Rig schemas, the rig model and generators | Upstream, patched; the lab added `rigs/` (rig.yml, `workflow_lint`, task checks), `scripts/`, `zapit/` (LGPL), `chunks.py`, `experiments.py`, `trial_log.py` | Patches in open-rigs/open-rigs#44, #45, #46 |
 | `OpenRigs.Core` | Common classes and types | Upstream, patched | Patches in open-rigs/open-rigs#45 |
-| `OpenRigs.Devices` | Hardware pieces, one include per device | Upstream, patched (most of the lab's device work) | Patches in open-rigs/open-rigs#43, #44, #45; its Zapit-MATLAB client is lab-only and goes when MATLAB Zapit retires |
+| `OpenRigs.Devices` | Hardware pieces, one include per device | Upstream, patched (most of the lab's device work) | Patches in open-rigs/open-rigs#43, #44, #45 |
 | `OpenRigs.Logging` | Data logging | Upstream, patched | Patches not yet offered |
 | `OpenRigs.Streaming` | Live telemetry over ZeroMQ | Upstream, patched | Patches not yet offered |
 | `OpenRigs.Video` | Camera logging | Upstream, patched | Patches not yet offered |
@@ -61,8 +61,7 @@ Where each project in `src/` came from, compared with open-rigs/open-rigs `main`
 | `OpenRigs.Trials` | The trial loop every task runs | Added by the lab | Candidate |
 | `OpenRigs.Zapit` | Zapit on an NI DAQ | Added by the lab | Candidate |
 | `OpenRigs.Opto.ZapitBonsai` | The trial loop's adapter for Zapit-Bonsai | Added by the lab | Candidate, with Trials and Zapit |
-| `OpenRigs.Opto` | A conditioned task's trial optogenetics over every adapter: the task-file device, Go rules, laser timing, draw and includes | Added by the lab | No while it carries MATLAB Zapit; then a candidate with Trials |
-| `OpenRigs.Opto.ZapitMatlab` | The trial loop's adapter for MATLAB Zapit | Added by the lab | No: deleted when MATLAB Zapit retires |
+| `OpenRigs.Opto` | A conditioned task's trial optogenetics over every adapter: the task-file device, Go rules, laser timing, draw and includes | Added by the lab | Candidate, with Trials |
 | `Shared` | C# source compiled into several packages (rig devices, Harp register maps) | Added by the lab | Goes with whichever package moves |
 
 This table may change as projects move upstream or out of the fork; refresh it from `git diff upstream/main origin/main -- src/<project>`.

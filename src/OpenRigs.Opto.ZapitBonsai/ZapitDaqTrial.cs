@@ -7,7 +7,7 @@ using System.Reactive.Linq;
 
 namespace OpenRigs.Opto.ZapitBonsai
 {
-    /// <summary>The rules every task's laser trials share with ZapitDaq (MATLAB Zapit's are OpenRigs.Devices.Zapit ZapitTrial), and the checks ZapitBonsaiOptoSystem makes of its Armed events for the loop.</summary>
+    /// <summary>The rules every task's laser trials share with ZapitDaq, and the checks ZapitBonsaiOptoSystem makes of its Armed events for the loop.</summary>
     public static class ZapitDaqTrial
     {
         /// <summary>The most ZapitDaq's Arm may take, in seconds (its Armed event's ArmSeconds): every task arms at least this

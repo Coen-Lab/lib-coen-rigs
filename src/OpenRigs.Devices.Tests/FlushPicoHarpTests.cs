@@ -10,7 +10,18 @@ namespace OpenRigs.Devices.Tests
     [TestClass]
     public class FlushPicoHarpTests
     {
-        static readonly byte[] Heartbeat = { 0x03, 0x0E, 0x08, 0xFF, 0x14, 0x4D, 0x8C, 0x2A, 0xE7, 0x00, 0x73, 0x4D, 0x8C, 0x2A, 0xE7, 0x73 };
+        // A Harp frame: type, length, address, port, payload type, payload, checksum (sum of the bytes before it).
+        static byte[] Frame(byte type, byte address, params byte[] payload)
+        {
+            var bytes = new List<byte> { type, (byte)(payload.Length + 4), address, 0xFF, 0x12 };
+            bytes.AddRange(payload);
+            bytes.Add((byte)bytes.Sum(b => b));
+            return bytes.ToArray();
+        }
+
+        static readonly byte[] Heartbeat = Frame(0x03, 0x08, 0x4D, 0x8C, 0x2A, 0xE7, 0x00, 0x73, 0x4D, 0x8C, 0x2A, 0xE7, 0x73);
+        static readonly byte[] Reply = Frame(0x01, 0x00, 0xA1, 0x8E, 0x2A, 0xE7, 0x2B, 0x5B, 0x78, 0x05);
+        static readonly byte[] LickEvent = Frame(0x03, 0x20, 0x4D, 0x8C, 0x2A, 0xE7, 0x00, 0x01);
 
         // Each write arrives as one read of the core's: with fewer than a header's 5 bytes buffered it takes all of it
         // and drops what follows a completed frame; with a header in, it takes only the rest of that frame.
@@ -35,7 +46,7 @@ namespace OpenRigs.Devices.Tests
                     if (frame.Count >= 5 && frame.Count >= (byte)(frame[1] + 2))
                     {
                         if (!Dead && frame[0] == 0x01 && frame[2] == 0x00)
-                            Send(new byte[] { 0x01, 0x0C, 0x00, 0xFF, 0x12, 0xA1, 0x8E, 0x2A, 0xE7, 0x2B, 0x5B, 0x78, 0x05, 0x61 });
+                            Send(Reply);
                         frame.Clear();
                     }
                 }
@@ -102,6 +113,56 @@ namespace OpenRigs.Devices.Tests
             var board = new PicoBoard();
             board.Send(Heartbeat);
             Assert.AreEqual(FlushPicoHarp.Outcome.Answered, FlushPicoHarp.Recover(board));
+        }
+
+        [TestMethod]
+        public void AStreamStartingMidFrameStillFindsTheReply()
+        {
+            // The port opened inside a lick event: its tail ends 0x01 then the checksum, which reads as a long frame's
+            // header. The reply already behind it must be found at once, not after more bytes or a second request.
+            Assert.IsTrue(FlushPicoHarp.HasWhoAmIReply(LickEvent.Skip(3).Concat(Reply).ToList()));
+            var board = new PicoBoard();
+            board.Send(LickEvent.Skip(3).ToArray());
+            Assert.AreEqual(FlushPicoHarp.Outcome.Answered, FlushPicoHarp.Recover(board));
+        }
+
+        [TestMethod]
+        public void AReplyNotFromTheDevicesOwnPortIsNotAnAnswer()
+        {
+            // A dead board's event bytes can read as a type 1 header at address 0; the device's reply is on port 0xFF.
+            var notFromTheDevice = Reply.ToArray();
+            notFromTheDevice[3] = 0x00;
+            notFromTheDevice[notFromTheDevice.Length - 1] -= 0xFF;
+            Assert.IsFalse(FlushPicoHarp.HasWhoAmIReply(notFromTheDevice.ToList()));
+        }
+
+        [TestMethod]
+        public void AnIncompleteReplyIsNotAnAnswer()
+        {
+            Assert.IsFalse(FlushPicoHarp.HasWhoAmIReply(Reply.Take(Reply.Length - 1).ToList()));
+        }
+
+        [TestMethod]
+        public void DenseEventsAroundTheReplyAreSkipped()
+        {
+            var board = new PicoBoard();
+            for (var i = 0; i < 60; i++) board.Send(LickEvent);
+            Assert.AreEqual(FlushPicoHarp.Outcome.Answered, FlushPicoHarp.Recover(board));
+        }
+
+        [TestMethod]
+        public void TypeLikeBytesWithAZeroAreNotAnAnswer()
+        {
+            var board = new PicoBoard { Dead = true };
+            board.Send(new byte[] { 0x01, 0x02, 0x00 }); // a payload tail that the old parser took for a reply
+            board.Send(Frame(0x03, 0x20, 0x01, 0x04, 0x00, 0xFF, 0x02, 0x00)); // a bad-checksum reply inside an event's payload
+            Assert.AreEqual(FlushPicoHarp.Outcome.Silent, FlushPicoHarp.Recover(board));
+        }
+
+        [TestMethod]
+        public void ASilentBoardIsSilent()
+        {
+            Assert.AreEqual(FlushPicoHarp.Outcome.Silent, FlushPicoHarp.Recover(new PicoBoard { Dead = true }));
         }
 
         [TestMethod]

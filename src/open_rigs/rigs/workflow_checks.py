@@ -47,7 +47,8 @@ def tests(root: Path) -> dict[str, Callable[[], None]]:
         assert lint.undeclared_commands(workflow()) == [] and lint.declared_twice(workflow()) == []
 
     def test_the_extensions_readme_names_every_public_class():
-        folder = root / "src" / "Extensions"
+        folder = root / "src" / "TaskLogic"
+        assert folder.is_dir(), "the task's C# belongs in src\\TaskLogic (src\\Extensions is compiled by Bonsai at every start)"
         readme = (folder / "README.md").read_text(encoding="utf-8-sig")
         code = "".join(f.read_text(encoding="utf-8-sig") for f in folder.glob("*.cs") if not f.name.endswith(".Generated.cs"))
         classes = set(re.findall(r"^public (?:static )?class (\w+)", code, re.M))
@@ -55,6 +56,7 @@ def tests(root: Path) -> dict[str, Callable[[], None]]:
 
     checks = {
         "test_zapit_is_the_shared_include_given_the_conditions_file": lint.zapit_include_problems,
+        "test_the_zapit_view_is_published": lint.zapit_view_problems,
         "test_the_live_view_is_last_and_fed_by_nothing": lint.live_view_problems,
         "test_the_penalty_sound_is_the_lab_s_at_the_task_s_level": lint.penalty_sound_problems,
         "test_the_readme_lists_every_open_rigs_block": lint.readme_missing_blocks,

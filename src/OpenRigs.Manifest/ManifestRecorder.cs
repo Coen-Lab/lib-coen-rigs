@@ -197,7 +197,8 @@ namespace OpenRigs.Manifest
                             lock (gate)
                             {
                                 if (finished || (!control.FinishedAt.HasValue && control.StopReason == null)) return;
-                                var end = RunEnd.AtDisposal(control);
+                                // Stopped as soon as the stop comes, its delay (a piece's StopDelaySeconds) included.
+                                var end = RunEnd.AtDisposal(control, control.StopReason != null);
                                 if (end.Outcome == provisional) return;
                                 writer.Provisional(end, run != null ? (long?)items : null, control);
                                 provisional = end.Outcome;
@@ -214,9 +215,10 @@ namespace OpenRigs.Manifest
                         error =>
                         {
                             // After the workflow's Finished or the controller's stop, the error is how
-                            // the workflow stopped, not why the run ended: AtDisposal says which.
+                            // the workflow stopped, not why the run ended: AtDisposal says which. An error during the
+                            // stop's delay, before it was thrown, is why the run ended.
                             var c = control;
-                            var end = c != null && (c.FinishedAt.HasValue || c.StopReason != null) ? RunEnd.AtDisposal(c) : new RunEnd(RunEnd.Failed, error.Message);
+                            var end = c != null && (c.FinishedAt.HasValue || c.StopThrown) ? RunEnd.AtDisposal(c, c.StopThrown) : new RunEnd(RunEnd.Failed, error.Message);
                             try { finish(end); }
                             catch (Exception ex) { NotWritten("the final manifest", ex); }
                             // Before the folder exists there is no experiment to record, so the error
@@ -246,7 +248,8 @@ namespace OpenRigs.Manifest
                     RunEnd end;
                     try
                     {
-                        end = RunEnd.AtDisposal(control ?? ControlExperiment.Current());
+                        var c = control ?? ControlExperiment.Current();
+                        end = RunEnd.AtDisposal(c, c != null && c.StopThrown);
                         lock (gate)
                         {
                             if (finished) return;
@@ -322,13 +325,15 @@ namespace OpenRigs.Manifest
         /// a controller does after every run), stopped if the controller stopped it before, otherwise
         /// the run ended early from something this node cannot see (an error elsewhere, the
         /// editor's Stop button). Without one, stopped: the editor's Stop is how such a run ends.
+        /// <paramref name="stopTaken"/> is whether the controller's stop counts: as it comes for a write while the run
+        /// goes on (StopReason), once thrown for the final one (StopThrown), so an error during a stop's delay is the end.
         /// </summary>
-        internal static RunEnd AtDisposal(ControlExperiment control)
+        internal static RunEnd AtDisposal(ControlExperiment control, bool stopTaken)
         {
             if (control == null) return new RunEnd(Stopped, null);
             if (control.FinishedAt.HasValue) return new RunEnd(Completed, null);
-            // The controller's stop, which sets the reason (ControlServer's stop), not the phase alone.
-            if (control.StopReason != null) return new RunEnd(Stopped, null);
+            // The controller's stop (ControlServer's), not the phase alone.
+            if (stopTaken) return new RunEnd(Stopped, null);
             return new RunEnd(EndedEarly, EndedEarlyError);
         }
 

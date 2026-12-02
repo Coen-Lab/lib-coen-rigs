@@ -484,6 +484,8 @@ namespace OpenRigs.Zapit.Tests
                 var zeroed = h.Next(ZapitDaqEventKind.Zeroed);
                 Assert.AreEqual(1, zeroed.Trial, $"streamed {streamed}");
                 Assert.IsTrue(zeroed.SamplesGenerated < 20000, $"streamed {streamed}: zeroed at {zeroed.SamplesGenerated}");
+                h.Send(EarlyStop(1));   // the trial loop's LaserBackstop after the stop's Zero: the trial is over, so nothing
+                h.NothingNext();
                 Assert.IsFalse(h.Device.HasClockedTask);
                 AssertZeros(h.Device.Outputs);
                 Assert.IsNull(h.Error, h.Error?.Message);

@@ -72,13 +72,7 @@ namespace OpenRigs.Devices
         public static int Line(string cameraName, NamedDevice<BehaviorBoard> board, out double frequency)
         {
             var camera = new { Name = cameraName };
-            var wiring = board.Settings.Wiring;
-            var lines = wiring == null ? new string[0] : (
-                from property in typeof(BoardWiring).GetProperties()
-                where property.PropertyType == typeof(WiredLine)
-                let line = (WiredLine)property.GetValue(wiring)
-                where line != null && line.Device == "CameraTrigger" && line.Targets != null && line.Targets.Contains(camera.Name)
-                select property.Name).ToArray();
+            var lines = LinesNaming(cameraName, board);
             if (lines.Length != 1)
             {
                 throw new InvalidOperationException(string.Format(
@@ -103,6 +97,18 @@ namespace OpenRigs.Devices
             return output;
         }
 
+        /// <summary>The board's wiring lines (DO0, DO1, ...) that give CameraTrigger with the camera named <paramref name="cameraName"/> in their targets.</summary>
+        public static string[] LinesNaming(string cameraName, NamedDevice<BehaviorBoard> board)
+        {
+            var wiring = board.Settings.Wiring;
+            return wiring == null ? new string[0] : (
+                from property in typeof(BoardWiring).GetProperties()
+                where property.PropertyType == typeof(WiredLine)
+                let line = (WiredLine)property.GetValue(wiring)
+                where line != null && line.Device == "CameraTrigger" && line.Targets != null && line.Targets.Contains(cameraName)
+                select property.Name).ToArray();
+        }
+
         /// <summary>Throws, saying the longest exposure allowed, unless exposure + margin fits in one trigger period.</summary>
         public static void CheckExposure(string camera, double exposureUs, double frequency, double margin)
         {
@@ -119,32 +125,6 @@ namespace OpenRigs.Devices
                     "for the camera). The camera would skip triggers and every frame would get the wrong time. Set rig.yml's exposureUs to {2} or less.",
                     camera, exposureUs, limit, frequency, 1e6 / frequency, margin));
             }
-        }
-    }
-
-    /// <summary>
-    /// The board trigger that drives a camera a workflow opens with no rig.yml camera entry (the Zapit camera,
-    /// Camera-Zapit): the CameraTrigger line whose targets name it, as <see cref="CameraTrigger"/> finds it, with no
-    /// exposure check (the exposure is in the camera's settings file).
-    /// </summary>
-    [Combinator]
-    [Description("The Behavior board trigger that drives the camera named Camera, from the board's wiring in rig.yml (the CameraTrigger line whose targets name it): its Output (0 or 1) and Frequency. Input: the board, as RigDevice gives it. Stops the workflow unless exactly one enabled trigger line names the camera.")]
-    [WorkflowElementCategory(ElementCategory.Transform)]
-    public class CameraTriggerLine
-    {
-        /// <summary>Gets or sets the camera's name, such as Camera-Zapit.</summary>
-        [Description("The camera's name in the wiring's targets, such as Camera-Zapit.")]
-        public string Camera { get; set; }
-
-        /// <summary>Each board's trigger for the camera: (Output, Frequency).</summary>
-        public IObservable<Tuple<int, double>> Process(IObservable<NamedDevice<BehaviorBoard>> source)
-        {
-            return source.Select(board =>
-            {
-                double frequency;
-                var output = CameraTrigger.Line(Camera, board, out frequency);
-                return Tuple.Create(output, frequency);
-            });
         }
     }
 

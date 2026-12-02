@@ -1,14 +1,16 @@
 """The conditioned-task mixin and helpers (open_rigs.rigs.conditioned_task) on a small task built here."""
 
 import json
+from enum import StrEnum
 
 import pytest
 import yaml
 from pydantic import Field, ValidationError
 
 from open_rigs.core.task import Iti, Reward, TaskParameters
+from open_rigs.rigs import check_task
 from open_rigs.rigs import conditioned_task as ct
-from open_rigs.rigs.opto import Optogenetics
+from open_rigs.rigs.opto import Optogenetics, optogenetics_problems
 
 
 class TrialCondition(ct.TrialCondition):
@@ -181,3 +183,34 @@ def test_the_validation_s_context_reaches_each_combination_and_between_trials():
     Timed.model_validate(task(set={"contrasts": [0.5, 1.0]}), context={"ramp": 0.4})
     assert set(seen[:-1]) == {0.4} and seen[-1] == ("between", {"ramp": 0.4})
     Params.model_validate(task(), context={})  # a hook with no context argument, validated with none
+
+
+def test_regenerate_refuses_a_task_still_in_src_extensions(tmp_path):
+    (tmp_path / "Extensions").mkdir()
+    (tmp_path / "Extensions" / "TrialLogic.cs").write_text("class Trial { }", encoding="utf-8")
+    with pytest.raises(SystemExit, match="move it to"):
+        ct.regenerate(object, object, tmp_path / "schema.json", tmp_path / "TaskLogic")
+
+
+class RecordDevice(StrEnum):
+    NONE = "none"
+    ZAPIT_BONSAI = "zapitBonsai"
+    ZAPIT_MATLAB = "zapitMatlab"
+
+
+class RecordOpto(Opto):
+    device: RecordDevice = RecordDevice.NONE  # pyright: ignore[reportIncompatibleVariableOverride]
+
+
+class RecordParams(Params):
+    optogenetics: RecordOpto = RecordOpto()  # pyright: ignore[reportIncompatibleVariableOverride]
+
+
+def test_a_task_whose_device_enum_keeps_zapit_matlab_loads_its_records_and_never_launches_them():
+    # MATLAB Zapit is retired: a record of its run loads as it ran (the task's own enum keeps the label); every launch check refuses it.
+    record = {**task(), "optogenetics": {"device": "zapitMatlab", "zapitConditionsPath": "c.yml", "laserPowerMw": 3.0}}
+    assert RecordParams.model_validate(record).optogenetics.device == "zapitMatlab"
+    assert check_task.problems(RecordParams, record) == ["MATLAB Zapit is retired: set the device to zapitBonsai or none"]
+    assert optogenetics_problems(record, []) == ["MATLAB Zapit is retired: set the device to zapitBonsai or none"]
+    with pytest.raises(ValidationError, match="MATLAB Zapit is retired: set the device to zapitBonsai or none"):
+        Params.model_validate(record)  # the lab's enum has no record label

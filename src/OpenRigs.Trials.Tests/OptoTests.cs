@@ -4,9 +4,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using OpenRigs.Devices.Zapit;
 using OpenRigs.Opto.ZapitBonsai;
-using OpenRigs.Opto.ZapitMatlab;
 using OpenRigs.Zapit;
 
 namespace OpenRigs.Trials.Tests
@@ -120,32 +118,14 @@ namespace OpenRigs.Trials.Tests
             Assert.IsNull(ZapitBonsaiOpto.ToOptoFeedback(null));
         }
 
+        // The system supplies its Go numbers; the lead rule is one rule, worded as the system's own was.
         [TestMethod]
-        public void MatlabZapitsRepliesMapToTheLoopsFeedback()
-        {
-            var reply = new ZapitReply { Command = ZapitCommandType.StartStimulus, Value = 3, LaserOn = 1 };
-            var armed = ZapitMatlabOpto.ToOptoFeedback(reply);
-            Assert.AreEqual(OptoFeedbackKind.Armed, armed.Kind);
-            Assert.AreEqual(0, armed.Trial, "MATLAB Zapit's reply names no trial");
-            Assert.AreEqual(3, armed.Condition);
-            Assert.IsTrue(armed.On);
-            Assert.AreSame(reply, armed.Source, "its CheckArmed reads the reply itself (an error reply is refused)");
-            Assert.AreEqual(OptoFeedbackKind.Ended, ZapitMatlabOpto.ToOptoFeedback(new ZapitReply { Command = ZapitCommandType.StopStimulus }).Kind);
-            Assert.IsNull(ZapitMatlabOpto.ToOptoFeedback(new ZapitReply { Command = ZapitCommandType.GetState }));
-            Assert.IsNull(ZapitMatlabOpto.ToOptoFeedback(null));
-        }
-
-        // Each system supplies its Go numbers; the lead rule is one rule, worded as each system's own was.
-        [TestMethod]
-        public void EachZapitSuppliesItsGoLimits()
+        public void ZapitSuppliesItsGoLimits()
         {
             foreach (var lead in new[] { 3.1, 3.2, 3.3 })
             {
-                Assert.AreEqual(ZapitTrial.LeadProblem(lead, 3.4), ZapitMatlabOptoSystem.Limits(0.5).LeadProblem(lead, 3.4));
                 Assert.AreEqual(ZapitDaqTrial.LeadProblem(lead, 3.4), ZapitBonsaiOptoSystem.Limits(0.5).LeadProblem(lead, 3.4));
             }
-            var matlab = ZapitMatlabOptoSystem.Limits(0.5);
-            Assert.AreEqual(0.5 + ZapitTrial.ReplyMarginSeconds, matlab.OverheadSeconds, 1e-12, "the ramp-down plus the reply margin");
             var path = ZapitDaqTrialTests.UnpackBank();
             var bank = ZapitBank.Load(path);
             System.IO.Directory.Delete(System.IO.Path.GetDirectoryName(path), true);
@@ -170,9 +150,9 @@ namespace OpenRigs.Trials.Tests
             }
         }
 
-        // The two Zapits' policies, as the loop had them hard-coded before the port.
+        // Zapit's policy, as the loop had it hard-coded before the port.
         [TestMethod]
-        public void TheZapitsPoliciesAreTheLoopsOldOnes()
+        public void ZapitsPolicyIsTheLoopsOldOne()
         {
             var daq = ZapitBonsaiOptoSystem.Instance;
             Assert.AreEqual(ZapitDaqTrial.ArmSeconds, daq.ArmLeadSeconds);
@@ -181,12 +161,6 @@ namespace OpenRigs.Trials.Tests
             Assert.AreEqual(10 + Math.Max(2.0, 1.5 + 0.3) + ZapitDaqTrial.FreeMarginSeconds, daq.FreeAt(10, 1.5, 0.3, 2.0), 0);
             StringAssert.Contains(daq.TimingProblem(LaserTiming.ForDuration(false, 0.3)), "ZapitDaq arms every trial before its trigger");
             Assert.IsNull(daq.TimingProblem(LaserTiming.ForDuration(0.3)));
-            var matlab = ZapitMatlabOptoSystem.Instance;
-            Assert.AreEqual(ZapitTrial.ReplyMarginSeconds, matlab.ArmLeadSeconds);
-            Assert.IsTrue(!matlab.ConfirmsStart && !matlab.ArmCarriesLaserSeconds && matlab.EndNeedsReply);
-            Assert.AreEqual(0.25, matlab.EndReplyMarginSeconds);
-            Assert.AreEqual(10 + 1.5 + 0.3, matlab.FreeAt(10, 1.5, 0.3, 2.0), 0);
-            Assert.IsNull(matlab.TimingProblem(LaserTiming.ForDuration(false, 0.3)), "MATLAB Zapit runs on a rig without hardware triggering (the test mouse)");
         }
     }
 }

@@ -4,88 +4,61 @@ using OpenCV.Net;
 namespace OpenRigs.Zapit
 {
     /// <summary>
-    /// The Zapit camera's frame as 8 bits, whatever the experiment .pfs's PixelFormat. Bonsai.Pylon gives a Mono12 frame as a
-    /// 16-bit image holding the camera's raw 0-4095 counts, unshifted (measured on an acA1920-40um: every
-    /// pixel equal to the grab's own Mono12 buffer); recording (FfmpegRecording), the live view's JPEG and the setup PNGs
-    /// all take 8 bits. A Mono8 frame passes through untouched, so a rig whose .pfs stays Mono8 sees no change.
-    /// <para>Experiment frames are stretched from 0 to StretchTop (the frame's own 97.3rd percentile, at least MinTop counts)
-    /// to 0-255, saturating, so the skull sits near 80 of 255. A dim scene is brought back to normal brightness too (2 %
-    /// light shows at the usual mean), so a lighting failure does not show as a dark picture; MinTop stops the
-    /// amplification only for a frame below about 0.4 % of full scale (lights off). A grid
-    /// run's frames (its exposure and gain set) are scaled to Mono8's range (counts / 16), so the beam keeps the
-    /// unsaturated peak the spot detection's 90 %-of-peak threshold and 500 px size limit were tuned on (a beam saturated
-    /// at 255 is a wide flat top). Crop cuts the viewed frame to a crop that fits inside it; the recorded frame too when the crop is recorded.</para>
+    /// The Zapit camera's frame, handed on raw, with the recording's 8 bits on a fixed scale. Bonsai.Pylon gives a Mono12
+    /// frame as a 16-bit image holding the camera's raw 0-4095 counts, unshifted (measured on an acA1920-40um: every pixel
+    /// equal to the grab's own Mono12 buffer). Recording (FfmpegRecording) takes 8 bits: the count rig.yml's
+    /// zapit.camera.recordingWhiteCounts names is 255, the same for every frame, so the mp4's brightness is the camera's.
+    /// The viewed frame and the still go on raw (16-bit) for the workflow to brighten for the eye, except a grid run's
+    /// still, scaled to Mono8's range (counts / 16), so the beam keeps the unsaturated peak the spot detection's 90 %-of-peak
+    /// threshold and 500 px size limit were tuned on. A Mono8 frame passes through untouched everywhere.
     /// </summary>
     internal static class ZapitFrameDepth
     {
         /// <summary>The 16-bit count that is Mono8's 1: a 12-bit count over 16.</summary>
         public const double Mono12PerMono8 = 16;
 
-        /// <summary>The share of the frame, averaged 8 x 8, at or below the stretch's white: the brightest 2.7 % (the head
-        /// bars, ring and glints) go white, so the skull sits near 80 of 255 (an acA1920-40um at 30 ms; the brightest
-        /// 8 x 8 average puts it near 24).</summary>
-        public const double WhitePercentile = 97.3;
-
-        /// <summary>The least StretchTop, in counts (about 0.4 % of Mono12's 4095): the stretch's gain is at most 255 / 16, so
-        /// only a frame darker than that (lights off) stays dark rather than noise amplified up to 255 times; any brighter
-        /// frame is stretched to full brightness.</summary>
-        public const double MinTop = 16;
-
-        /// <summary>The 16-bit count an experiment frame's stretch puts at 255: the frame averaged over 8 x 8 pixels, about what
-        /// the live view shows, at its WhitePercentile, so no glint or noisy pixel sets it (stretched to
-        /// each frame's single brightest pixel, the view brightens and dims frame to frame).</summary>
-        public static double StretchTop(IplImage image)
-        {
-            if (image.Depth != IplDepth.U16 || image.Channels != 1) return 0;   // ToEightBit refuses it, naming PixelFormat
-            using var small = new IplImage(new Size(Math.Max(1, image.Width / 8), Math.Max(1, image.Height / 8)), IplDepth.U16, 1);
-            CV.Resize(image, small, SubPixelInterpolation.Area);
-            var raw = new short[small.Width * small.Height];
-            for (int y = 0; y < small.Height; y++)   // a row at a time: the indexer per pixel is too slow at 30 frames/s
-                System.Runtime.InteropServices.Marshal.Copy(small.ImageData + y * small.WidthStep, raw, y * small.Width, small.Width);
-            var values = Array.ConvertAll(raw, v => (ushort)v);
-            Array.Sort(values);
-            return Math.Max(MinTop, values[(int)Math.Round((values.Length - 1) * WhitePercentile / 100.0)]);
-        }
-
         /// <summary><paramref name="image"/> itself when it is already 8-bit; else (16-bit, one channel) a new 8-bit image:
-        /// with <paramref name="mono8Scale"/> its counts over 16 (rounded, as Mono8); else 0 to <paramref name="top"/>
-        /// stretched to 0-255 (saturating), or its raw counts when <paramref name="top"/> is 0 or less.</summary>
-        public static IplImage ToEightBit(IplImage image, bool mono8Scale, double top)
+        /// its counts times 255 / <paramref name="whiteCounts"/>, rounded and saturating at 255.</summary>
+        public static IplImage ToEightBit(IplImage image, double whiteCounts)
         {
             if (image == null || image.Depth == IplDepth.U8) return image!;
             if (image.Depth != IplDepth.U16 || image.Channels != 1)
                 throw new InvalidOperationException(
                     $"The Zapit camera gave a {image.Depth} image with {image.Channels} channels; it must be Mono8 or Mono12 (set PixelFormat in its .pfs).");
+            if (!(whiteCounts > 0)) throw new ArgumentOutOfRangeException(nameof(whiteCounts), whiteCounts, "The recording's white must be above 0 counts (rig.yml zapit.camera.recordingWhiteCounts).");
             var eight = new IplImage(image.Size, IplDepth.U8, 1);
-            CV.ConvertScale(image, eight, mono8Scale ? 1.0 / Mono12PerMono8 : top > 0 ? 255.0 / top : 1.0, 0);   // saturates at 255
+            CV.ConvertScale(image, eight, 255.0 / whiteCounts, 0);   // saturates at 255
             return eight;
         }
 
-        /// <summary>A grabbed frame as the viewed image (stretched, cropped), the recorded one (stretched, whole) and the
-        /// still Zapit's setup saves (whole; Mono8's scale in a grid run), each null for a null frame.</summary>
-        public static void Split(IplImage? image, bool grid, Rect crop, out IplImage? shown, out IplImage? still, out string? cropRefusal, out IplImage? recorded)
+        /// <summary>A grabbed frame as the viewed image (raw, cut to <paramref name="crop"/>), the still Zapit's setup saves
+        /// (raw and whole; Mono8's scale in a grid run) and the recorded one (whole, 8-bit with <paramref name="whiteCounts"/>
+        /// as 255), each null for a null frame.</summary>
+        public static void Split(IplImage? image, bool grid, Rect crop, double whiteCounts, out IplImage? shown, out IplImage? still, out string? cropRefusal, out IplImage? recorded)
         {
             shown = still = recorded = image;
             cropRefusal = null;
             if (image == null) return;
-            if (image.Depth != IplDepth.U8)
-            {
-                shown = ToEightBit(image, false, StretchTop(image));
-                still = grid ? ToEightBit(image, true, 0) : shown;
-                recorded = shown;
-            }
-            shown = Crop(shown!, crop, out cropRefusal);
+            recorded = ToEightBit(image, whiteCounts);   // refuses any format but Mono8 and Mono12, naming PixelFormat
+            if (grid && image.Depth != IplDepth.U8) still = ToEightBit(image, 255 * Mono12PerMono8);
+            shown = Crop(image, crop, out cropRefusal);
         }
 
         /// <summary>The Zapit camera's frame for a grab (ZapitPylonCapture's, or a test's): <paramref name="image"/> split
-        /// (<paramref name="grid"/>: a grid run's exposure is on the camera) and cut to <paramref name="crop"/>'s crop, carrying
-        /// the crop's answer when this frame is the first cut to it. The recorded frame is the cropped one when
-        /// <paramref name="recordCrop"/> (rig.yml's zapit.camera.recordCrop), else whole.</summary>
-        public static ZapitFrame Frame(IplImage? image, bool grid, ZapitCropState crop, long frameId, long timestamp, bool recordCrop = true)
+        /// (<paramref name="grid"/>: a grid run's exposure is on the camera; <paramref name="whiteCounts"/>: the recording's
+        /// 255), the viewed frame cut to <paramref name="crop"/>'s crop and the recorded one to <paramref name="videoCrop"/>'s,
+        /// each independently, carrying each crop's answer when this frame is the first cut to it.</summary>
+        public static ZapitFrame Frame(IplImage? image, bool grid, ZapitCropState crop, ZapitCropState videoCrop, double whiteCounts, long frameId, long timestamp)
         {
             var cut = crop.Current;
-            Split(image, grid, cut, out var shown, out var still, out var refusal, out var recorded);
-            return new ZapitFrame { View = shown, Image = recordCrop ? shown : recorded, Still = still, CropReports = crop.Finish(cut, refusal), FrameID = frameId, Timestamp = timestamp };
+            var videoCut = videoCrop.Current;
+            Split(image, grid, cut, whiteCounts, out var shown, out var still, out var refusal, out var recorded);
+            var video = Crop(recorded!, videoCut, out var videoRefusal);
+            return new ZapitFrame
+            {
+                Frame = image, View = shown, Image = video, Still = still, FrameID = frameId, Timestamp = timestamp,
+                CropReports = crop.Finish(cut, refusal), VideoCropReports = videoCrop.Finish(videoCut, videoRefusal),
+            };
         }
 
         /// <summary>Why <paramref name="crop"/> cannot be cut from a frame of <paramref name="frame"/>'s size, or null when it
@@ -98,8 +71,8 @@ namespace OpenRigs.Zapit
 
         /// <summary><paramref name="image"/> cut to <paramref name="crop"/> (pixels of the frame), a new image, exactly as
         /// asked; <paramref name="image"/> itself for no crop (an empty one), the whole frame as the crop, or a crop that does
-        /// not fit (never clamped: <paramref name="refusal"/> says why). The Zapit camera's viewed frame: the window cropped
-        /// to the brain; the mp4 and the stills stay whole, so every fit stays in the whole frame's pixels.</summary>
+        /// not fit (never clamped: <paramref name="refusal"/> says why). The Zapit camera's viewed frame cut to the crop, and its
+        /// recorded frame to the video crop; the stills stay whole, so every fit stays in the whole frame's pixels.</summary>
         public static IplImage Crop(IplImage image, Rect crop, out string? refusal)
         {
             refusal = null;
@@ -112,8 +85,9 @@ namespace OpenRigs.Zapit
         }
     }
 
-    /// <summary>The Zapit camera's crop and what it has answered: set by a Zapit-Main.Crop command, reported only from a frame
-    /// cut to it (Finish), so the metric never says Cropped while the stream is whole.</summary>
+    /// <summary>A Zapit camera crop and what it has answered: set by a Zapit-Main.Crop command (the viewed frame's) or a
+    /// Zapit-Main.VideoCrop command (the recorded frame's), reported only from a frame cut to it (Finish), so the metric never
+    /// says Cropped while the frame is whole.</summary>
     internal sealed class ZapitCropState
     {
         readonly object gate = new object();

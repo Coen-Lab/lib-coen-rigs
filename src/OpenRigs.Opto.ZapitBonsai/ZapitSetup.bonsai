@@ -7,7 +7,7 @@
                  xmlns:orcl="clr-namespace:OpenRigs.Control;assembly=OpenRigs.Control"
                  xmlns:zdq="clr-namespace:OpenRigs.Opto.ZapitBonsai;assembly=OpenRigs.Opto.ZapitBonsai"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>Zapit's setup phase, between launch and Go, inside ConnectForTaskZapitDaq's Zapit group: the protocol is lib-open-rigs' docs/zapit-setup-protocol.md. Declares the device Zapit-Main's commands (DeclareDeviceControls): Zapit-Main.Setup (args: a grid run folder in RigConfigs\&lt;RIG&gt;\pending holding the agent's grid.json) points the galvos at each point, saving point_NNNN.png and background_K.png there (ZapitSetupCapture); Zapit-Main.Still (args: a new .png in pending) saves the next camera frame, laser off; Zapit-Main.LoadBank (args: the bank's Settings_ZapitBank_&lt;DateTime&gt;.json in pending) loads it into ZapitDaq (ZapitSetupCapture checks the path), which publishes it on Zapit.Bank; Zapit-Main.LaserOff zeroes every line at once, before or after Go, and refuses a grid run or still in progress ("Refused Laser Off came during a setup step: the lines are zeroed and nothing more is saved for &lt;folder or png&gt;", camera settings put back, the run ending there, not pointing the beam again, no aim held). Zapit-Main.Aim (args: xVolts,yVolts,laserVolts) points the beam by hand, reported on its own metric Zapit-Main.Aim ("Aiming &lt;volts&gt;", "Off Go", "Off Laser Off" (Laser Off always sends a Zero of its own, so with no step running the metric shows it), "Off no aim for 10 s" (an aim not renewed within 10 s is zeroed: the aim watchdog) or "Refused &lt;why&gt;", ZapitDaq's own refusal of the Point while a play is armed included: "Refused ZapitDaq cannot Point while Play Condition is armed") so the Setup metric keeps BankLoaded; refused at rig.yml zapit.ceilingMw 0, above laserMinMaxControlVolts[1] or below the laser's off level (LaserOffControlVolts, the grid's backgrounds' laser; all from ZapitRig), above the ceiling's volts (Zapit.LaserCeilingVolts, ConnectForTaskZapitDaq's launch property LaserCeilingVolts) or during a grid run or still; a grid's laserVolts is held to the same rules; at Go a beam still aimed is zeroed, and a grid run or still in progress refused with the lines zeroed. A grid.json whose skipFrames is not a whole number from 0 to 100 or whose backgrounds is not a whole number from 1 to 100 is refused naming grid.json and the field. A grid run with no Pointed within 2 s of its start or no camera frame within 2 s of Pointed (or of its last frame), and a still with no camera frame in 2 s, is refused. Setup, Still and LoadBank are taken until Go (ExperimentGo) and ignored after it. Each stage is reported as the metric Zapit-Main.Setup: "Pointing &lt;folder&gt;", "FramesSaved &lt;folder&gt;", "StillSaved &lt;png&gt;", "Loading &lt;json&gt;", "BankLoaded &lt;json&gt;" or "Refused &lt;why&gt;", each stage before its command goes to ZapitDaq, whose answer (BankLoaded comes back inside LoadBank) must not be overwritten by it; a refused request leaves the workflow running. A grid.json camera block's exposure and gain go to the Zapit camera with the run's first point, and its experiment settings back with the run's end, on Camera-Zapit.Settings (ZapitCamera's ZapitPylonCapture). Zapit-Main.Play (args: condition,powerMw,seconds) is Play Condition (ZapitPlay; open_rigs.zapit.play drives the sequence): ZapitDaq's own Arm of that condition from the loaded bank as trial 0, refused (never an error) with no bank, a play already armed, the laser disabled, or a condition, power or duration the bank cannot play (a play longer than ZapitBank.LongestTrialSeconds with its ramp as "Refused a Zapit trial of &lt;seconds&gt; s with its ramp is longer than ZapitBank.LongestTrialSeconds (60 s)"; a missing condition as "Refused the Zapit waveforms have no condition 4; they have 3"), reported on the metric Zapit-Main.Play (Arming, Armed, Playing, Ended, Off or Refused); Zapit-Main.Trigger (args: on, else off) raises or clears the ZapitTrigger line on BehaviorBoard-Main.Commands (SetZapitTriggerLine; the twin's trigger with on), which starts the armed play on the NI DAQ's trigger terminal as a trial's trigger does; the line is cleared by LaserOff before Go, by the play's end (its own, a stop or a Zero) and at every Go (a play still armed has its lines zeroed too), and by the board itself its pulse width after it rose (ZapitTriggerLine). Play and Trigger are taken until Go and ignored after it. Zapit-Main.Crop (args: #n x,y,w,h in pixels of the camera's frame, or #n full; n a whole number from 1, echoed in every answer) cuts the Zapit camera's viewed frame, for viewing only, before or after Go (the mp4 stays whole; ZapitCropRequest, on Camera-Zapit.Settings to ZapitCamera), reported on the metric Zapit-Main.Crop ("Cropping #n &lt;x,y,w,h&gt;" or "Cropping #n Full Frame" when taken, then the camera's answer from its next frame: "Cropped #n &lt;x,y,w,h&gt;", "Full Frame #n", "Refused #n &lt;why&gt;; Now Full Frame" or "Refused #n &lt;why&gt;; Now Cropped &lt;x,y,w,h&gt;"; no valid number is #0). It cuts the live view (View), and the recording too (Image) when rig.yml's zapit.camera.recordCrop is true, the default: then from Go each request is refused ("Refused #n the crop is recorded ... ; Now ...", CropRecorded? sets CropRequest's Fixed), so the recording, which starts at Go, keeps one frame size; with recordCrop false it cuts the live view only and is taken before and after Go. Stills and grid runs save Camera-Zapit.Data's Still, the whole frame (a grid run's at Mono8's scale), never the cropped View. A bank ZapitDaq refuses (hash, sample rate, a volt outside +/-10 V) stops the workflow naming it. Needs ControlEvents, ExperimentGo, RigFile, ZapitRig, Zapit.LaserCeilingVolts, Zapit.Commands, Zapit.Events, Zapit.Bank, Camera-Zapit.Settings, Camera-Zapit.Data, ZapitTriggerLine and BehaviorBoard-Main.Commands from the workflow.</Description>
+  <Description>Zapit's setup phase, between launch and Go, inside ConnectForTaskZapitDaq's Zapit group: the protocol is lib-open-rigs' docs/zapit-setup-protocol.md. Declares the device Zapit-Main's commands (DeclareDeviceControls): Zapit-Main.Setup (args: a grid run folder in RigConfigs\&lt;RIG&gt;\pending holding the agent's grid.json) points the galvos at each point, saving point_NNNN.png and background_K.png there (ZapitSetupCapture); Zapit-Main.Still (args: a new .png in pending) saves the next camera frame, laser off; Zapit-Main.LoadBank (args: the bank's Settings_ZapitBank_&lt;DateTime&gt;.json in pending) loads it into ZapitDaq (ZapitSetupCapture checks the path), which publishes it on Zapit.Bank; Zapit-Main.LaserOff zeroes every line at once, before or after Go, and refuses a grid run or still in progress ("Refused Laser Off came during a setup step: the lines are zeroed and nothing more is saved for &lt;folder or png&gt;", camera settings put back, the run ending there, not pointing the beam again, no aim held). Zapit-Main.Aim (args: xVolts,yVolts,laserVolts) points the beam by hand, reported on its own metric Zapit-Main.Aim ("Aiming &lt;volts&gt;", "Off Go", "Off Laser Off" (Laser Off always sends a Zero of its own, so with no step running the metric shows it), "Off no aim for 10 s" (an aim not renewed within 10 s is zeroed: the aim watchdog) or "Refused &lt;why&gt;", ZapitDaq's own refusal of the Point while a play is armed included: "Refused ZapitDaq cannot Point while Play Condition is armed") so the Setup metric keeps BankLoaded; refused at rig.yml zapit.ceilingMw 0, above laserMinMaxControlVolts[1] or below the laser's off level (LaserOffControlVolts, the grid's backgrounds' laser; all from ZapitRig), above the ceiling's volts (Zapit.LaserCeilingVolts, ConnectForTaskZapitDaq's launch property LaserCeilingVolts) or during a grid run or still; a grid's laserVolts is held to the same rules; at Go a beam still aimed is zeroed, and a grid run or still in progress refused with the lines zeroed. A grid.json whose skipFrames is not a whole number from 0 to 100 or whose backgrounds is not a whole number from 1 to 100 is refused naming grid.json and the field. A grid run with no Pointed within 2 s of its start or no camera frame within 2 s of Pointed (or of its last frame), and a still with no camera frame in 2 s, is refused. Setup, Still and LoadBank are taken until Go (ExperimentGo) and ignored after it. Each stage is reported as the metric Zapit-Main.Setup: "Pointing &lt;folder&gt;", "FramesSaved &lt;folder&gt;", "StillSaved &lt;png&gt;", "Loading &lt;json&gt;", "BankLoaded &lt;json&gt;" or "Refused &lt;why&gt;", each stage before its command goes to ZapitDaq, whose answer (BankLoaded comes back inside LoadBank) must not be overwritten by it; a refused request leaves the workflow running. A grid.json camera block's exposure and gain go to the Zapit camera with the run's first point, and its experiment settings back with the run's end, on Camera-Zapit.Settings (ZapitCamera's ZapitPylonCapture). Zapit-Main.Play (args: condition,powerMw,seconds) is Play Condition (ZapitPlay; open_rigs.zapit.play drives the sequence): ZapitDaq's own Arm of that condition from the loaded bank as trial 0, refused (never an error) with no bank, a play already armed, the laser disabled, or a condition, power or duration the bank cannot play (a play longer than ZapitBank.LongestTrialSeconds with its ramp as "Refused a Zapit trial of &lt;seconds&gt; s with its ramp is longer than ZapitBank.LongestTrialSeconds (60 s)"; a missing condition as "Refused the Zapit waveforms have no condition 4; they have 3"), reported on the metric Zapit-Main.Play (Arming, Armed, Playing, Ended, Off or Refused); Zapit-Main.Trigger (args: on, else off) raises or clears the ZapitTrigger line on BehaviorBoard-Main.Commands (SetZapitTriggerLine; the twin's trigger with on), which starts the armed play on the NI DAQ's trigger terminal as a trial's trigger does; the line is cleared by LaserOff before Go, by the play's end (its own, a stop or a Zero) and at every Go (a play still armed has its lines zeroed too), and by the board itself its pulse width after it rose (ZapitTriggerLine). Play and Trigger are taken until Go and ignored after it. Zapit-Main.ViewWhiteMargin (args: #n m) sets the live view's and setup stills' white margin, before and after Go (ZapitViewWhiteMarginRequest): rig.yml's zapit.camera.viewWhiteMargin at start, reported on the metric Zapit-Main.ViewWhiteMargin (Set #n m, or Refused #n &lt;why&gt;; Now m) and sent on Camera-Zapit.ViewWhiteMargin to the task's view; the exposure is the experiment .pfs's. Zapit-Main.Crop (args: #n x,y,w,h in pixels of the camera's frame, or #n full; n a whole number from 1, echoed in every answer) cuts the Zapit camera's viewed frame (View, the live view), for viewing only, before or after Go (ZapitCropRequest, on Camera-Zapit.Settings to ZapitCamera), reported on the metric Zapit-Main.Crop ("Cropping #n &lt;x,y,w,h&gt;" or "Cropping #n Full Frame" when taken, then the camera's answer from its next frame: "Cropped #n &lt;x,y,w,h&gt;", "Full Frame #n", "Refused #n &lt;why&gt;; Now Full Frame" or "Refused #n &lt;why&gt;; Now Cropped &lt;x,y,w,h&gt;"; no valid number is #0). Zapit-Main.VideoCrop (the same args, validation and answers, on its own metric Zapit-Main.VideoCrop; VideoCropRequest, VideoCropReport) cuts the recorded frame (Image, the mp4) independently of the crop, until Go: from Go each request is refused ("Refused #n the video crop is fixed from Go; Now ...", VideoCropFixed sets VideoCropRequest's Fixed), so the recording, which starts at Go, keeps one frame size. At Go, unless the metric Zapit-Main.VideoCrop reads "Cropped #n ..." or "Full Frame #n" (the camera's confirmed video crop), the workflow stops naming what it reads (VideoCropAtGo). Stills and grid runs save Camera-Zapit.Data's Still (the task's: the whole frame brightened as the live view is; a grid run's at Mono8's scale, as the camera gave it), never the cropped View. A bank ZapitDaq refuses (hash, sample rate, a volt outside +/-10 V) stops the workflow naming it. Needs ControlEvents, ExperimentGo, RigFile, ZapitRig, Zapit.LaserCeilingVolts, Zapit.Commands, Zapit.Events, Zapit.Bank, Camera-Zapit.Settings, Camera-Zapit.ViewWhiteMargin, Camera-Zapit.Frames, Camera-Zapit.Data (the task's), ZapitTriggerLine and BehaviorBoard-Main.Commands from the workflow.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="SubscribeSubject">
@@ -47,7 +47,7 @@
         <Name>Camera-Zapit.Data</Name>
       </Expression>
       <Expression xsi:type="MemberSelector">
-        <Selector>Value.Still</Selector>
+        <Selector>Still</Selector>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
         <Name>RigFile</Name>
@@ -195,7 +195,15 @@
             </orcl:Command>
             <orcl:Command>
               <orcl:Name>Crop</orcl:Name>
-              <orcl:Description>Cut the Zapit camera's live view (and its mp4 when rig.yml's zapit.camera.recordCrop is true, the default), to args #n x,y,w,h (pixels of the camera's frame; x and y from 0, w and h even and from 16), or to the whole frame for #n full, n a whole number from 1; the stills stay whole. Reported on the metric Zapit-Main.Crop with n echoed: Cropping #n when taken, then the camera's answer from the next frame (Cropped #n x,y,w,h, Full Frame #n, or Refused #n &lt;why&gt;; Now Full Frame or Now Cropped x,y,w,h for the crop in force); no valid number is Refused #0. A recorded crop is refused from Go (Refused #n the crop is recorded ...; Now ...); a view-only crop (recordCrop false) is taken before and after Go.</orcl:Description>
+              <orcl:Description>Cut the Zapit camera's live view to args #n x,y,w,h (pixels of the camera's frame; x and y from 0, w and h even and from 16), or to the whole frame for #n full, n a whole number from 1; the mp4 and the stills are not cut by it. Reported on the metric Zapit-Main.Crop with n echoed: Cropping #n when taken, then the camera's answer from the next frame (Cropped #n x,y,w,h, Full Frame #n, or Refused #n &lt;why&gt;; Now Full Frame or Now Cropped x,y,w,h for the crop in force); no valid number is Refused #0. Before and after Go.</orcl:Description>
+            </orcl:Command>
+            <orcl:Command>
+              <orcl:Name>VideoCrop</orcl:Name>
+              <orcl:Description>Cut the Zapit camera's recorded frame (the mp4) to args #n x,y,w,h or #n full, as Crop, independently of the live view's crop. Reported on the metric Zapit-Main.VideoCrop as Crop is on Zapit-Main.Crop. Refused from Go (Refused #n the video crop is fixed from Go; Now ...). Go stops the workflow unless the metric reads Cropped #n or Full Frame #n.</orcl:Description>
+            </orcl:Command>
+            <orcl:Command>
+              <orcl:Name>ViewWhiteMargin</orcl:Name>
+              <orcl:Description>Dim or brighten the Zapit camera's live view and setup stills: args #n m, the white margin m (above 0, at most 100): white is the frame's zapit.camera.viewWhitePercentile (at least viewMinWhiteCounts) times m, so 1.25 shows 80 % as bright as 1. Starts at rig.yml's zapit.camera.viewWhiteMargin. Reported on the metric Zapit-Main.ViewWhiteMargin with n echoed: Set #n m, or Refused #n &lt;why&gt;; Now m; Set #0 m is rig.yml's. The mp4 is not changed by it. Before and after Go.</orcl:Description>
             </orcl:Command>
           </orcl:Commands>
         </Combinator>
@@ -498,7 +506,7 @@
       </Expression>
       <Expression xsi:type="Combinator">
         <Name>CropRequest</Name>
-        <Description>Zapit-Main.Crop: the viewed frame's crop (x,y,w,h, or the whole frame), and the recorded frame's when rig.yml's zapit.camera.recordCrop is true (the default; from Go then refused, CropRecorded? setting Fixed), reported as Zapit-Main.Crop (Cropping, then the camera's answer) and sent to the camera on Camera-Zapit.Settings.</Description>
+        <Description>Zapit-Main.Crop: the viewed frame's crop (x,y,w,h, or the whole frame), before or after Go, reported as Zapit-Main.Crop (Cropping, then the camera's answer) and sent to the camera on Camera-Zapit.Settings.</Description>
         <Combinator xsi:type="zap:ZapitCropRequest" />
       </Expression>
       <Expression xsi:type="Combinator">
@@ -531,7 +539,7 @@
         <Name>Camera-Zapit.Settings</Name>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>Camera-Zapit.Data</Name>
+        <Name>Camera-Zapit.Frames</Name>
       </Expression>
       <Expression xsi:type="MemberSelector">
         <Selector>Value.CropReports</Selector>
@@ -557,22 +565,47 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>ExperimentGo</Name>
       </Expression>
+      <Expression xsi:type="scr:ExpressionTransform">
+        <scr:Name>VideoCropFixed</scr:Name>
+        <scr:Description>Go: VideoCropRequest's Fixed is set, so each later video crop is refused by the camera naming the video crop in force, and the mp4 keeps one frame size. The video crop chain is never ended, so Camera-Zapit.Settings stays open for the setup's Restore.</scr:Description>
+        <scr:Expression>true</scr:Expression>
+      </Expression>
+      <Expression xsi:type="PropertyMapping">
+        <PropertyMappings>
+          <Property Name="Fixed" />
+        </PropertyMappings>
+      </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>ZapitRig</Name>
+        <Name>ControlEvents</Name>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="rx:WithLatestFrom" />
+        <Combinator xsi:type="orcl:OnDeviceCommand">
+          <orcl:Name>Zapit-Main</orcl:Name>
+          <orcl:Command>VideoCrop</orcl:Command>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Name>VideoCropRequest</Name>
+        <Description>Zapit-Main.VideoCrop: the recorded frame's crop (x,y,w,h, or the whole frame), until Go (from Go refused, VideoCropFixed setting Fixed), reported as Zapit-Main.VideoCrop (Cropping, then the camera's answer) and sent to the camera on Camera-Zapit.Settings.</Description>
+        <Combinator xsi:type="zap:ZapitCropRequest">
+          <zap:VideoCrop>true</zap:VideoCrop>
+          <zap:Fixed>false</zap:Fixed>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="orcl:ReportMetric">
+          <orcl:Name>Zapit-Main.VideoCrop</orcl:Name>
+        </Combinator>
       </Expression>
       <Expression xsi:type="rx:Condition">
-        <Name>CropRecorded?</Name>
-        <Description>Go on a rig whose Zapit camera records its crop (rig.yml's zapit.camera.recordCrop, the default): CropRequest's Fixed is set, so each later crop is refused by the camera naming the crop in force, and the mp4 keeps one frame size. The crop chain is never ended, so Camera-Zapit.Settings stays open for the setup's Restore.</Description>
+        <Name>HasCamera?</Name>
         <Workflow>
           <Nodes>
             <Expression xsi:type="WorkflowInput">
               <Name>Source1</Name>
             </Expression>
             <Expression xsi:type="scr:ExpressionTransform">
-              <scr:Expression>Item2.Camera != null &amp;&amp; Item2.Camera.RecordCrop</scr:Expression>
+              <scr:Expression>Camera != null</scr:Expression>
             </Expression>
             <Expression xsi:type="WorkflowOutput" />
           </Nodes>
@@ -582,10 +615,87 @@
           </Edges>
         </Workflow>
       </Expression>
-      <Expression xsi:type="PropertyMapping">
-        <PropertyMappings>
-          <Property Name="Fixed" Selector="Item2.Camera.RecordCrop" />
-        </PropertyMappings>
+      <Expression xsi:type="MemberSelector">
+        <Selector>Camera</Selector>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>Camera-Zapit.Settings</Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>Camera-Zapit.Frames</Name>
+      </Expression>
+      <Expression xsi:type="MemberSelector">
+        <Selector>Value.VideoCropReports</Selector>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Name>VideoCropReport</Name>
+        <Description>The camera's answer to a video crop, from the first frame cut to it: Cropped #n, Full Frame #n, or Refused #n, as CropReport's; the metric reads Cropping until then.</Description>
+        <Combinator xsi:type="zap:ZapitCropReport" />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="orcl:ReportMetric">
+          <orcl:Name>Zapit-Main.VideoCrop</orcl:Name>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Merge" />
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>ExperimentGo</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Name>VideoCropAtGo</Name>
+        <Description>Go stops the workflow, naming what Zapit-Main.VideoCrop reads, unless its latest request or answer is the camera's Cropped #n or Full Frame #n: the mp4's frame is always one the agent asked for and the camera took.</Description>
+        <Combinator xsi:type="zap:ZapitVideoCropAtGo" />
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>ZapitRig</Name>
+      </Expression>
+      <Expression xsi:type="MemberSelector">
+        <Selector>Camera.ViewWhiteMargin</Selector>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>ControlEvents</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="orcl:OnDeviceCommand">
+          <orcl:Name>Zapit-Main</orcl:Name>
+          <orcl:Command>ViewWhiteMargin</orcl:Command>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Name>ViewWhiteMarginRequest</Name>
+        <Description>The Zapit view's white margin: rig.yml's zapit.camera.viewWhiteMargin at start (Set #0 m), then each Zapit-Main.ViewWhiteMargin request (#n m), before and after Go, reported on the metric Zapit-Main.ViewWhiteMargin and its margin sent on Camera-Zapit.ViewWhiteMargin, which the task's live view and stills take.</Description>
+        <Combinator xsi:type="zap:ZapitViewWhiteMarginRequest" />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="orcl:ReportMetric">
+          <orcl:Name>Zapit-Main.ViewWhiteMargin</orcl:Name>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MemberSelector">
+        <Selector>Margin</Selector>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>Camera-Zapit.ViewWhiteMargin</Name>
+      </Expression>
+      <Expression xsi:type="rx:Condition">
+        <Name>HasCamera?</Name>
+        <Workflow>
+          <Nodes>
+            <Expression xsi:type="WorkflowInput">
+              <Name>Source1</Name>
+            </Expression>
+            <Expression xsi:type="scr:ExpressionTransform">
+              <scr:Expression>Camera != null</scr:Expression>
+            </Expression>
+            <Expression xsi:type="WorkflowOutput" />
+          </Nodes>
+          <Edges>
+            <Edge From="0" To="1" Label="Source1" />
+            <Edge From="1" To="2" Label="Source1" />
+          </Edges>
+        </Workflow>
       </Expression>
     </Nodes>
     <Edges>
@@ -664,11 +774,6 @@
       <Edge From="76" To="77" Label="Source1" />
       <Edge From="78" To="79" Label="Source1" />
       <Edge From="79" To="80" Label="Source1" />
-      <Edge From="91" To="93" Label="Source1" />
-      <Edge From="92" To="93" Label="Source2" />
-      <Edge From="93" To="94" Label="Source1" />
-      <Edge From="94" To="95" Label="Source1" />
-      <Edge From="95" To="80" Label="Source2" />
       <Edge From="80" To="81" Label="Source1" />
       <Edge From="81" To="82" Label="Source1" />
       <Edge From="82" To="83" Label="Source1" />
@@ -677,6 +782,30 @@
       <Edge From="86" To="87" Label="Source1" />
       <Edge From="87" To="88" Label="Source1" />
       <Edge From="89" To="90" Label="Source1" />
+      <Edge From="91" To="92" Label="Source1" />
+      <Edge From="92" To="93" Label="Source1" />
+      <Edge From="94" To="95" Label="Source1" />
+      <Edge From="95" To="96" Label="Source1" />
+      <Edge From="93" To="96" Label="Source2" />
+      <Edge From="96" To="97" Label="Source1" />
+      <Edge From="97" To="98" Label="Source1" />
+      <Edge From="98" To="99" Label="Source1" />
+      <Edge From="99" To="100" Label="Source1" />
+      <Edge From="101" To="102" Label="Source1" />
+      <Edge From="102" To="103" Label="Source1" />
+      <Edge From="103" To="104" Label="Source1" />
+      <Edge From="97" To="105" Label="Source1" />
+      <Edge From="104" To="105" Label="Source2" />
+      <Edge From="105" To="107" Label="Source1" />
+      <Edge From="106" To="107" Label="Source2" />
+      <Edge From="110" To="111" Label="Source1" />
+      <Edge From="109" To="112" Label="Source1" />
+      <Edge From="111" To="112" Label="Source2" />
+      <Edge From="112" To="113" Label="Source1" />
+      <Edge From="113" To="114" Label="Source1" />
+      <Edge From="114" To="115" Label="Source1" />
+      <Edge From="108" To="116" Label="Source1" />
+      <Edge From="116" To="109" Label="Source1" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>

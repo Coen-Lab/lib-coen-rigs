@@ -56,7 +56,7 @@ def task_file(**block) -> dict:
 
 
 @pytest.mark.parametrize("block", [{}, {"device": "zapitBonsai", "zapitConditionsPath": "c.yml", "laserPowerMw": 3.0},
-                                   {"device": "zapitMatlab", "zapitConditionsPath": "c.yml", "laserPowerMw": 3.0, "laserEnd": "outcome", "laserDurationSeconds": None}])
+                                   {"device": "zapitBonsai", "zapitConditionsPath": "c.yml", "laserPowerMw": 3.0, "laserEnd": "outcome", "laserDurationSeconds": None}])
 def test_a_shipped_block_passes_the_launcher_s_closed_schema(block):
     validator = jsonschema.Draft202012Validator(closed(schema()))
     assert [e.message for e in validator.iter_errors(task_file(**block))] == []

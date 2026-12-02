@@ -571,58 +571,34 @@ namespace OpenRigs.Zapit.Tests
 
         static int[] Values(IplImage image) => Enumerable.Range(0, image.Width).Select(i => (int)image[0, i].Val0).ToArray();
 
-        // Mono12 as Bonsai.Pylon gives it (16-bit, raw 0-4095 counts): experiment frames stretched 0 to the top to 255
-        // (a dim view peaks near 46); a grid run's frames are Mono8's scale, counts over 16.
+        // Mono12 as Bonsai.Pylon gives it (16-bit, raw 0-4095 counts) to 8 bits on a fixed scale: the white count is 255,
+        // rounded and saturating (4095, the default, the camera's whole range); 255 x 16 is a grid run's counts over 16.
         [TestMethod]
-        public void Mono12FramesAreStretchedZeroToTheTopAndAGridRunsOver16()
+        public void Mono12FramesGoToEightBitsOnAFixedScale()
         {
-            var dim = Row(IplDepth.U16, 10, 11, 28, 46);
-            var experiment = ZapitFrameDepth.ToEightBit(dim, mono8Scale: false, top: 46);
-            Assert.AreEqual(IplDepth.U8, experiment.Depth);
-            Assert.AreEqual(1, experiment.Channels);
-            CollectionAssert.AreEqual(new[] { 55, 61, 155, 255 }, Values(experiment));
-            CollectionAssert.AreEqual(new[] { 7, 7 }, Values(ZapitFrameDepth.ToEightBit(Row(IplDepth.U16, 7, 7), false, 0)));
             var mono12 = Row(IplDepth.U16, 0, 1, 2, 45, 46, 255, 256, 4095);
-            var grid = ZapitFrameDepth.ToEightBit(mono12, mono8Scale: true, top: 0);
-            Assert.AreEqual(IplDepth.U8, grid.Depth);
-            CollectionAssert.AreEqual(new[] { 0, 0, 0, 3, 3, 16, 16, 255 }, Values(grid));
+            var whole = ZapitFrameDepth.ToEightBit(mono12, 4095);
+            Assert.AreEqual(IplDepth.U8, whole.Depth);
+            Assert.AreEqual(1, whole.Channels);
+            CollectionAssert.AreEqual(new[] { 0, 0, 0, 3, 3, 16, 16, 255 }, Values(whole));
+            CollectionAssert.AreEqual(new[] { 0, 0, 0, 3, 3, 16, 16, 255 }, Values(ZapitFrameDepth.ToEightBit(mono12, 255 * ZapitFrameDepth.Mono12PerMono8)));
+            CollectionAssert.AreEqual(new[] { 0, 1, 1, 28, 29, 159, 159, 255 }, Values(ZapitFrameDepth.ToEightBit(mono12, 409.5)));   // 409.5 is 255: ten times brighter
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => ZapitFrameDepth.ToEightBit(mono12, 0));
         }
 
-        // The stretch's top is the frame averaged 8 x 8 at its WhitePercentile: one hot pixel (4000 in a field of 40) is
-        // above it and leaves it at 40, so single pixels do not brighten and dim the view.
-        [TestMethod]
-        public void StretchTopIsAPercentileOfTheFrameAveragedEightByEight()
-        {
-            var frame = new IplImage(new Size(64, 64), IplDepth.U16, 1);
-
-            frame.Set(new Scalar(40));
-            frame[10, 10] = new Scalar(4000);
-            var top = ZapitFrameDepth.StretchTop(frame);
-            Assert.AreEqual(40, top, 0.01);   // the hot pixel's 8 x 8 cell is above the WhitePercentile
-            CollectionAssert.AreEqual(new[] { 255 }, Values(ZapitFrameDepth.ToEightBit(Row(IplDepth.U16, 4000), false, top)));
-        }
-
-        // A near-dark frame (lights off, 1 to 5 counts) has its top held at MinTop, so it is not stretched to noise.
-        [TestMethod]
-        public void StretchTopHasAFloorSoADarkFrameIsNotAmplified()
-        {
-            var frame = new IplImage(new Size(64, 64), IplDepth.U16, 1);
-            frame.Set(new Scalar(3));
-            Assert.AreEqual(ZapitFrameDepth.MinTop, ZapitFrameDepth.StretchTop(frame), 0.01);
-            CollectionAssert.AreEqual(new[] { 48 }, Values(ZapitFrameDepth.ToEightBit(Row(IplDepth.U16, 3), false, ZapitFrameDepth.StretchTop(frame))));   // 3 of 16, not 255
-        }
-
-        // Once the crop is Fixed (recorded, and Go has come) every request is a refusal for the camera to answer under its
-        // own number, naming the crop in force; before, requests are parsed as ever.
+        // Once the video crop is Fixed (Go has come) every request is a refusal for the camera to answer under its own
+        // number, naming the crop in force; before, requests are parsed as ever. Each is marked the video crop's.
         [TestMethod]
         public void AFixedCropRefusesEveryRequestUnderItsNumber()
         {
-            var request = new ZapitCropRequest { Fixed = true };
+            var request = new ZapitCropRequest { VideoCrop = true, Fixed = true };
             ZapitSetupStep step = null!;
             using (request.Process(System.Reactive.Linq.Observable.Return("#3 16,16,32,16")).Subscribe(s => step = s)) { }
             Assert.AreEqual("Cropping #3 16,16,32,16", step.ToString());
             Assert.AreEqual(3, step.Camera!.CropRequest);
+            Assert.IsTrue(step.Camera.VideoCrop);
             Assert.AreEqual(ZapitCropRequest.FixedReason, step.Camera.RejectReason);
+            Assert.AreEqual("the video crop is fixed from Go", ZapitCropRequest.FixedReason);
             using (request.Process(System.Reactive.Linq.Observable.Return("#4 full")).Subscribe(s => step = s)) { }
             Assert.AreEqual(4, step.Camera!.CropRequest);
             Assert.AreEqual(ZapitCropRequest.FixedReason, step.Camera.RejectReason);
@@ -631,48 +607,127 @@ namespace OpenRigs.Zapit.Tests
             Assert.IsNull(step.Camera!.RejectReason);
         }
 
-        // rig.yml's zapit.camera.recordCrop: the mp4's frame (Image) is the cropped View when the crop is recorded, else whole.
+        // The streamed frame (View) is cut to the crop and the mp4's (Image) to the video crop, each on its own and answered
+        // on its own reports; the mp4 is whole until a video crop comes, whatever the crop.
         [TestMethod]
-        public void TheRecordedFrameIsCutOnlyWhenTheCropIsRecorded()
+        public void ViewAndImageAreCutIndependently()
         {
             var frame = new IplImage(new Size(64, 48), IplDepth.U8, 1);
-            var state = new ZapitCropState();
-            state.Set(new Rect(16, 8, 32, 24), 1);
-            var recorded = ZapitFrameDepth.Frame(frame, false, state, 0, 0, recordCrop: true);
-            Assert.AreEqual(new Size(32, 24), recorded.View!.Size);
-            Assert.AreSame(recorded.View, recorded.Image, "a recorded crop: the mp4 gets the cropped frame");
-            var viewOnly = ZapitFrameDepth.Frame(frame, false, state, 0, 0, recordCrop: false);
-            Assert.AreEqual(new Size(32, 24), viewOnly.View!.Size);
-            Assert.AreEqual(new Size(64, 48), viewOnly.Image!.Size, "a view-only crop: the mp4 stays whole");
+            var crop = new ZapitCropState();
+            var videoCrop = new ZapitCropState();
+            crop.Set(new Rect(16, 8, 32, 24), 1);
+            var first = ZapitFrameDepth.Frame(frame, false, crop, videoCrop, 4095, 0, 0);
+            Assert.AreEqual(new Size(32, 24), first.View!.Size);
+            Assert.AreEqual(new Size(64, 48), first.Image!.Size, "no video crop yet: the mp4 is whole");
+            Assert.AreEqual("Cropped #1 16,8,32,24", Say(first.CropReports));
+            Assert.IsNull(first.VideoCropReports);
+
+            Assert.IsTrue(videoCrop.Apply(new ZapitCameraSettings { SetCrop = true, VideoCrop = true, CropRequest = 1, CropX = 8, CropY = 0, CropWidth = 48, CropHeight = 48 }));
+            var second = ZapitFrameDepth.Frame(frame, false, crop, videoCrop, 4095, 0, 0);
+            Assert.AreEqual(new Size(32, 24), second.View!.Size, "the crop is untouched by the video crop");
+            Assert.AreEqual(new Size(48, 48), second.Image!.Size);
+            Assert.IsNull(second.CropReports);
+            Assert.AreEqual("Cropped #1 8,0,48,48", Say(second.VideoCropReports));
+
+            crop.Set(default, 2);
+            var third = ZapitFrameDepth.Frame(frame, false, crop, videoCrop, 4095, 0, 0);
+            Assert.AreEqual(new Size(64, 48), third.View!.Size);
+            Assert.AreEqual(new Size(48, 48), third.Image!.Size, "the video crop is untouched by the crop");
+            Assert.AreEqual("Full Frame #2", Say(third.CropReports));
+
+            videoCrop.Set(new Rect(40, 0, 48, 48), 2);   // off the frame: refused, the mp4 whole
+            var fourth = ZapitFrameDepth.Frame(frame, false, crop, videoCrop, 4095, 0, 0);
+            Assert.AreEqual(new Size(64, 48), fourth.Image!.Size);
+            Assert.AreEqual("Refused #2 the crop 40,0,48,48 does not fit the camera's 64 x 48 frame; Now Full Frame", Say(fourth.VideoCropReports));
         }
 
-        // The display and the measurement split: a grid run's shown frame is the stretched picture, cut to
-        // the crop, while its still stays whole at Mono8's scale for the spot detection; outside a grid run the still is
-        // the stretched picture, whole.
+        // At Go the video crop must be the camera's confirmed one (Cropped or Full Frame); none, one not yet answered or one
+        // refused stops the workflow naming the metric's value.
         [TestMethod]
-        public void AFrameIsShownStretchedAndCroppedItsStillWholeAtMono8sScaleInAGridRun()
+        public void GoStopsWithoutAConfirmedVideoCrop()
+        {
+            ZapitVideoCropAtGo.Check(new ZapitSetupStep { Stage = "Cropped", Detail = "#1 0,0,32,32" });
+            ZapitVideoCropAtGo.Check(new ZapitSetupStep { Stage = "Full Frame", Detail = "#1" });
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => ZapitVideoCropAtGo.Check(null)).Message, "none was sent");
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => ZapitVideoCropAtGo.Check(new ZapitSetupStep { Stage = "Cropping", Detail = "#2 Full Frame" })).Message,
+                "Zapit-Main.VideoCrop reads Cropping #2 Full Frame");
+            Assert.ThrowsException<InvalidOperationException>(() => ZapitVideoCropAtGo.Check(new ZapitSetupStep { Stage = "Refused", Detail = "#2 why; Now Full Frame" }));
+
+            var steps = new System.Reactive.Subjects.Subject<ZapitSetupStep>();
+            var go = new System.Reactive.Subjects.Subject<int>();
+            Exception? error = null;
+            var passed = 0;
+            using (new ZapitVideoCropAtGo().Process(steps, go).Subscribe(_ => passed++, e => error = e))
+            {
+                steps.OnNext(new ZapitSetupStep { Stage = "Cropping", Detail = "#1 0,0,32,32" });
+                steps.OnNext(new ZapitSetupStep { Stage = "Cropped", Detail = "#1 0,0,32,32" });
+                go.OnNext(1);
+                Assert.AreEqual(1, passed);
+                steps.OnNext(new ZapitSetupStep { Stage = "Cropping", Detail = "#2 Full Frame" });
+                go.OnNext(2);
+            }
+            Assert.AreEqual(1, passed);
+            StringAssert.StartsWith(error!.Message, "No Zapit video crop was confirmed before Go");
+        }
+
+        // The camera hands frames on and records them: the view is the raw frame cut to the crop, the still the raw frame
+        // whole, and Frame the raw frame, for the workflow to brighten; the mp4 is whole (no video crop) on the fixed scale;
+        // a grid run's still is whole at Mono8's scale for the spot detection. A Mono8 frame passes through.
+        [TestMethod]
+        public void AFrameIsHandedOnRawAndRecordedOnTheFixedScaleItsGridStillAtMono8sScale()
         {
             var frame = new IplImage(new Size(64, 48), IplDepth.U16, 1);
             frame.Set(new Scalar(48));
             frame[20, 30] = new Scalar(1600);   // the beam
             var crop = new Rect(16, 8, 32, 24);
-            ZapitFrameDepth.Split(frame, true, crop, out var shown, out var still, out _, out var recorded);
+            ZapitFrameDepth.Split(frame, true, crop, 4095, out var shown, out var still, out _, out var recorded);
             Assert.AreEqual(new Size(32, 24), shown!.Size);
-            Assert.AreEqual(255, (int)shown[20 - 8, 30 - 16].Val0);   // stretched: the beam white
-            Assert.AreEqual(255, (int)shown[0, 0].Val0);               // and the skull's 48 at the stretch's top
+            Assert.AreEqual(IplDepth.U16, shown.Depth);
+            Assert.AreEqual(1600, (int)shown[20 - 8, 30 - 16].Val0);   // raw counts
+            Assert.AreEqual(48, (int)shown[0, 0].Val0);
             Assert.AreEqual(new Size(64, 48), still!.Size);
-            Assert.AreEqual(new Size(64, 48), recorded!.Size);         // the crop is for viewing only: the mp4 is whole
-            Assert.AreEqual(255, (int)recorded[20, 30].Val0);          // and stretched as the view is
+            Assert.AreEqual(new Size(64, 48), recorded!.Size);
+            Assert.AreEqual(IplDepth.U8, recorded.Depth);
+            Assert.AreEqual(100, (int)recorded[20, 30].Val0);          // 1600 x 255 / 4095
+            Assert.AreEqual(3, (int)recorded[0, 0].Val0);
             Assert.AreEqual(100, (int)still[20, 30].Val0);             // counts over 16
             Assert.AreEqual(3, (int)still[0, 0].Val0);
-            ZapitFrameDepth.Split(frame, false, default, out shown, out still, out _, out recorded);
-            Assert.AreEqual(new Size(64, 48), shown!.Size);
-            Assert.AreSame(shown, still);
+            ZapitFrameDepth.Split(frame, false, default, 1024, out shown, out still, out _, out recorded);
+            Assert.AreSame(frame, shown);
+            Assert.AreSame(frame, still);                                 // raw, for the workflow to brighten
+            Assert.AreEqual(255, (int)recorded![20, 30].Val0);            // 1024 is 255
+            Assert.AreEqual(12, (int)recorded[0, 0].Val0);
+            Assert.AreSame(frame, ZapitFrameDepth.Frame(frame, true, new ZapitCropState(), new ZapitCropState(), 4095, 0, 0).Frame);
             var mono8 = new IplImage(new Size(64, 48), IplDepth.U8, 1);
-            ZapitFrameDepth.Split(mono8, true, crop, out shown, out still, out _, out recorded);
+            ZapitFrameDepth.Split(mono8, true, crop, 4095, out shown, out still, out _, out recorded);
             Assert.AreSame(mono8, still);
             Assert.AreSame(mono8, recorded);
             Assert.AreEqual(new Size(32, 24), shown!.Size);
+        }
+
+        // Zapit-Main.ViewWhiteMargin: rig.yml's margin at start (Set #0), then each request's; a bad one is refused naming
+        // the margin in force, which stays.
+        [TestMethod]
+        public void TheViewWhiteMarginStartsAtRigYmlsAndTakesEachValidRequest()
+        {
+            var starts = new System.Reactive.Subjects.Subject<double>();
+            var requests = new System.Reactive.Subjects.Subject<string>();
+            var steps = new List<ZapitViewWhiteMarginStep>();
+            using (new ZapitViewWhiteMarginRequest().Process(starts, requests).Subscribe(steps.Add))
+            {
+                starts.OnNext(1.25);
+                requests.OnNext("#1 1.5");
+                requests.OnNext("#2 0");
+                requests.OnNext("#3 bright");
+                requests.OnNext("1.1");
+                requests.OnNext("#4 0.8");
+            }
+            CollectionAssert.AreEqual(new[]
+            {
+                "Set #0 1.25", "Set #1 1.5", "Refused #2 the margin must be above 0 and at most 100, not 0; Now 1.5",
+                "Refused #3 not one margin (#n m): #3 bright; Now 1.5", "Refused #0 no request number (#n, n from 1): 1.1; Now 1.5", "Set #4 0.8",
+            }, steps.Select(x => x.ToString()).ToArray());
+            CollectionAssert.AreEqual(new[] { 1.25, 1.5, 1.5, 1.5, 1.5, 0.8 }, steps.Select(x => x.Margin).ToArray());
         }
 
         // A crop is cut exactly as asked; none, or the whole frame, is the frame itself; one that does not fit the frame
@@ -708,7 +763,7 @@ namespace OpenRigs.Zapit.Tests
             var raw = new InvalidOperationException("AutoFunctionROIWidth 1920 > Max 964");
             var settings = ZapitCameraRefusal.Settings("40123456", @"C:\rig\zapit.pfs", raw);
             Assert.AreSame(raw, settings.InnerException);
-            foreach (var part in new[] { "Zapit camera", "40123456", @"C:\rig\zapit.pfs", "AutoFunctionROIWidth 1920 > Max 964. The camera's settings", "MATLAB Zapit", "power-cycle" })
+            foreach (var part in new[] { "Zapit camera", "40123456", @"C:\rig\zapit.pfs", "AutoFunctionROIWidth 1920 > Max 964. The camera's settings", "Pylon Viewer", "power-cycle" })
                 StringAssert.Contains(settings.Message, part);
             // A message that already ends a sentence gets no second full stop.
             StringAssert.Contains(ZapitCameraRefusal.Open("40123456", new InvalidOperationException("No device is available.")).Message, "No device is available. Check that");
@@ -812,7 +867,7 @@ namespace OpenRigs.Zapit.Tests
                 var unplugged = new PylonOrder(pfs) { OpenError = new InvalidOperationException("No device is available or no device contains the provided device info properties.") };
                 var said = unplugged.Run();
                 Assert.AreSame(unplugged.OpenError, said!.InnerException);
-                foreach (var part in new[] { "Zapit camera", "24876055", "could not be opened", unplugged.OpenError.Message, "plugged in", "MATLAB Zapit", "Pylon Viewer", "untick Zapit-Bonsai" })
+                foreach (var part in new[] { "Zapit camera", "24876055", "could not be opened", unplugged.OpenError.Message, "plugged in", "Pylon Viewer", "untick Zapit-Bonsai" })
                     StringAssert.Contains(said.Message, part);
                 Assert.AreEqual(pfs, unplugged.ParameterFile, "the base's ParameterFile is put back after a failed open");
 
@@ -999,8 +1054,8 @@ namespace OpenRigs.Zapit.Tests
         public void Mono8FramesPassThroughUnchanged()
         {
             var mono8 = Row(IplDepth.U8, 0, 3, 200, 255);
-            Assert.AreSame(mono8, ZapitFrameDepth.ToEightBit(mono8, mono8Scale: false, top: 0));
-            Assert.AreSame(mono8, ZapitFrameDepth.ToEightBit(mono8, mono8Scale: true, top: 0));
+            Assert.AreSame(mono8, ZapitFrameDepth.ToEightBit(mono8, 4095));
+            Assert.AreSame(mono8, ZapitFrameDepth.ToEightBit(mono8, 0));
             CollectionAssert.AreEqual(new[] { 0, 3, 200, 255 }, Values(mono8));
         }
 
@@ -1009,7 +1064,7 @@ namespace OpenRigs.Zapit.Tests
         public void AFrameNeitherMono8NorMono12IsRefusedNamingPixelFormat()
         {
             var colour = new IplImage(new Size(2, 1), IplDepth.U16, 3);
-            var error = Assert.ThrowsException<InvalidOperationException>(() => ZapitFrameDepth.ToEightBit(colour, false, 0));
+            var error = Assert.ThrowsException<InvalidOperationException>(() => ZapitFrameDepth.ToEightBit(colour, 4095));
             StringAssert.Contains(error.Message, "PixelFormat");
         }
 

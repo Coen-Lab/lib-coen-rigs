@@ -3,6 +3,7 @@ using OpenRigs.Core;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 
@@ -21,7 +22,8 @@ namespace OpenRigs.Trials
     /// its StimulusOff, once, at StimulusTiming.Time (rules that are an IStimulusAfterOutcome update it after the outcome until then; a
     /// LaserTiming.UntilStimulusOff laser ends with it, LaserOff). What is the task's own (the draw, the stimulus, the
     /// response rule, the outcome) is its <see cref="ITrialRules{TTrial, TUpdate, TOutcome}"/>. Every time is on the Harp
-    /// clock: inputs between ticks are timed at the latest tick. Not thread-safe: <see cref="TrialLoop.Observe"/> runs it
+    /// clock: inputs between ticks are timed at the latest tick. The controller's stop on its way (OnStopping) ends a timed
+    /// stimulus still on and leaves the loop quiet, Stopping its last event. Not thread-safe: TrialLoop.Observe runs it
     /// under one lock.
     /// </summary>
     public class TrialLoop<TTrial, TUpdate, TOutcome>
@@ -71,6 +73,7 @@ namespace OpenRigs.Trials
         TTrial stopped;         // the last trial ended
         bool stopAnswered;      // the system has answered an end, counted from the next tick
         double stopFreeAt = double.NegativeInfinity;   // the soonest the next trial may be armed after the last end's reply
+        bool halted;            // the controller's stop is on its way (OnStopping): the loop is quiet
 
         /// <summary>A loop running <paramref name="rules"/>' trials; the first is drawn at the first clock tick. Without
         /// a wheel (<paramref name="hasWheel"/> false) the wheel's distance stays NaN and a trial that waits for the wheel
@@ -105,6 +108,7 @@ namespace OpenRigs.Trials
         /// <summary>A tick of the Harp clock, in seconds.</summary>
         public List<TrialEvent<TTrial, TUpdate, TOutcome>> OnClock(double seconds)
         {
+            if (halted) return new List<TrialEvent<TTrial, TUpdate, TOutcome>>();
             if (double.IsNaN(seconds) || double.IsInfinity(seconds)) throw new InvalidOperationException(string.Format("The Harp clock gave {0} s.", seconds));
             if (!double.IsNaN(now) && seconds < now) throw new InvalidOperationException(string.Format("The Harp clock went backwards, from {0} s to {1} s.", now, seconds));
             now = seconds;
@@ -158,6 +162,7 @@ namespace OpenRigs.Trials
         {
             if (spout < 0) throw new ArgumentOutOfRangeException("spout", spout, "A spout is numbered from 0.");
             var events = new List<TrialEvent<TTrial, TUpdate, TOutcome>>();
+            if (halted) return events;
             while (touched.Count <= spout) touched.Add(false);
             if (touched[spout] == isTouched) return events;
             touched[spout] = isTouched;
@@ -172,6 +177,7 @@ namespace OpenRigs.Trials
         /// <summary>The wheel's distance in cm.</summary>
         public List<TrialEvent<TTrial, TUpdate, TOutcome>> OnWheel(double cm)
         {
+            if (halted) return new List<TrialEvent<TTrial, TUpdate, TOutcome>>();
             if (double.IsNaN(cm) || double.IsInfinity(cm)) throw new InvalidOperationException(string.Format("The wheel's distance is {0} cm.", cm));
             var events = new List<TrialEvent<TTrial, TUpdate, TOutcome>>();
             wheel = cm;
@@ -192,11 +198,11 @@ namespace OpenRigs.Trials
         /// the system's own event rows settle it. A Started for the armed trial before its trigger stops the workflow
         /// (IOptoSystem.StartedBeforeTrigger). An Ended while a laser played until stopped is on or its end unanswered (a system whose
         /// end needs a reply) frees the system its EndReplyMarginSeconds from the next tick. Any other message is not the loop's; with
-        /// no opto system, none is.
+        /// no opto system, none is; after the stop (OnStopping), none is either.
         /// </summary>
         public void OnOpto(OptoFeedback feedback)
         {
-            if (feedback == null || opto == null) return;
+            if (feedback == null || opto == null || halted) return;
             if (feedback.Kind == OptoFeedbackKind.Ended)
             {
                 if (stopAwaited != null || stopOwed != null) stopAnswered = true;
@@ -214,6 +220,23 @@ namespace OpenRigs.Trials
             armedPowerMw = feedback.On ? feedback.PowerMw : 0;
             armedSeconds = feedback.PlaySeconds;
             awaitingReply = null;
+        }
+
+        /// <summary>
+        /// The controller's stop is on its way, before the workflow ends: a timed stimulus still on goes off (StimulusOff, with
+        /// LaserOff for its UntilStimulusOff laser), every timer is dropped (no cue or TriggerOff follows), and Stopping is the
+        /// last event. From then on ticks, licks, the wheel and opto messages change nothing: no trial is drawn, armed, started,
+        /// triggered or ended, and an Arm left unanswered stops nothing. Once; a second changes nothing.
+        /// </summary>
+        public List<TrialEvent<TTrial, TUpdate, TOutcome>> OnStopping()
+        {
+            var events = new List<TrialEvent<TTrial, TUpdate, TOutcome>>();
+            if (halted) return events;
+            halted = true;
+            if (onTrial != null) Off(events);
+            timers.Clear();
+            events.Add(Event(TrialEventKind.Stopping, now, trial, null));
+            return events;
         }
 
         void NextTrial(List<TrialEvent<TTrial, TUpdate, TOutcome>> events)
@@ -547,21 +570,36 @@ namespace OpenRigs.Trials
         {
             if (opto == null) throw new ArgumentNullException("opto", "The trial loop's opto system: a task with no opto takes the overload without one.");
             if (optoFeedback == null) throw new ArgumentNullException("optoFeedback");
-            return Run(rules, clock, licks, wheelCm, opto, optoFeedback);
+            return Run(rules, clock, licks, wheelCm, opto, optoFeedback, null);
         }
 
-        /// <summary>The trials as the overload above, with no opto system: a laser trial is refused.</summary>
+        /// <summary>The trials as the overload above, quiet from the first of <paramref name="stopping"/> (the controller's stop on
+        /// its way; any type, so Trials names nothing of OpenRigs.Control): the loop's OnStopping, taken under the same lock in
+        /// order with the ticks, so Stopping is its last event.</summary>
+        public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome, TStop>(
+            IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks,
+            IOptoSystem opto, IObservable<OptoFeedback> optoFeedback, IObservable<double> wheelCm, IObservable<TStop> stopping)
+            where TTrial : class, ITrial
+            where TOutcome : class, ITrialOutcome
+        {
+            if (opto == null) throw new ArgumentNullException("opto", "The trial loop's opto system: a task with no opto takes the overload without one.");
+            if (optoFeedback == null) throw new ArgumentNullException("optoFeedback");
+            if (stopping == null) throw new ArgumentNullException("stopping");
+            return Run(rules, clock, licks, wheelCm, opto, optoFeedback, stopping.Select(_ => Unit.Default));
+        }
+
+        /// <summary>The trials as the first overload, with no opto system: a laser trial is refused.</summary>
         public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome>(
             IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks, IObservable<double> wheelCm = null)
             where TTrial : class, ITrial
             where TOutcome : class, ITrialOutcome
         {
-            return Run(rules, clock, licks, wheelCm, null, null);
+            return Run(rules, clock, licks, wheelCm, null, null, null);
         }
 
         static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Run<TTrial, TUpdate, TOutcome>(
             IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks, IObservable<double> wheelCm,
-            IOptoSystem opto, IObservable<OptoFeedback> optoFeedback)
+            IOptoSystem opto, IObservable<OptoFeedback> optoFeedback, IObservable<Unit> stopping)
             where TTrial : class, ITrial
             where TOutcome : class, ITrialOutcome
         {
@@ -634,6 +672,8 @@ namespace OpenRigs.Trials
                     subscriptions.Add(licks[i].Subscribe(lick => run(() => loop.OnLick(spout, lick)), fail, ended("lick input " + spout)));
                 }
                 if (optoFeedback != null) subscriptions.Add(optoFeedback.Subscribe(feedback => run(() => { loop.OnOpto(feedback); return none; }), fail));
+                // Before the clock: a stop polled off the same tick is taken ahead of it.
+                if (stopping != null) subscriptions.Add(stopping.Subscribe(_ => run(loop.OnStopping), fail));
                 subscriptions.Add(clock.Subscribe(seconds => run(() => loop.OnClock(seconds)), fail, () => run(() => null)));
                 return subscriptions;
             }));

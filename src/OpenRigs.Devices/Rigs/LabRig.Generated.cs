@@ -288,14 +288,12 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// Zapit: MATLAB Zapit's server endpoint (contacted only when the task enables optogenetics), ZapitDaq's NI DAQ, laser limits and camera, or both; a rig without Zapit has none.
+        /// Zapit: ZapitDaq's NI DAQ, laser limits and camera; a rig without Zapit has none.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
         [Newtonsoft.Json.JsonPropertyAttribute("zapit")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="zapit")]
-        [System.ComponentModel.DescriptionAttribute("Zapit: MATLAB Zapit\'s server endpoint (contacted only when the task enables optog" +
-            "enetics), ZapitDaq\'s NI DAQ, laser limits and camera, or both; a rig without Zap" +
-            "it has none.")]
+        [System.ComponentModel.DescriptionAttribute("Zapit: ZapitDaq\'s NI DAQ, laser limits and camera; a rig without Zapit has none.")]
         public Zapit Zapit
         {
             get
@@ -4521,26 +4519,18 @@ namespace OpenRigs.Devices.Rigs
 
 
     /// <summary>
-    /// Zapit on this rig: MATLAB Zapit's TCP endpoint (host, port, hardwareTriggered: the tcpServer section of its settings
-    ///file; the trigger line is the board's ZapitTrigger in wiring), ZapitDaq's NI DAQ wiring, laser limits and camera (the
-    ///Zapit-Bonsai fields, all given once device is), or both while a rig runs both. A channel is named on its own (ao0, PFI0)
-    ///beside the device; OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0).
+    /// Zapit on this rig: ZapitDaq's NI DAQ wiring, laser limits and camera (the Zapit-Bonsai fields, all given once device
+    ///is; the trigger line is the board's ZapitTrigger in wiring). A channel is named on its own (ao0, PFI0) beside the device;
+    ///OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0).
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
-    [System.ComponentModel.DescriptionAttribute(@"Zapit on this rig: MATLAB Zapit's TCP endpoint (host, port, hardwareTriggered: the tcpServer section of its settings
-    file; the trigger line is the board's ZapitTrigger in wiring), ZapitDaq's NI DAQ wiring, laser limits and camera (the
-    Zapit-Bonsai fields, all given once device is), or both while a rig runs both. A channel is named on its own (ao0, PFI0)
-    beside the device; OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0).")]
+    [System.ComponentModel.DescriptionAttribute(@"Zapit on this rig: ZapitDaq's NI DAQ wiring, laser limits and camera (the Zapit-Bonsai fields, all given once device
+    is; the trigger line is the board's ZapitTrigger in wiring). A channel is named on its own (ao0, PFI0) beside the device;
+    OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0).")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class Zapit
     {
-    
-        private string _host;
-    
-        private int _port;
-    
-        private bool _hardwareTriggered;
     
         private string _device;
     
@@ -4580,18 +4570,12 @@ namespace OpenRigs.Devices.Rigs
     
         public Zapit()
         {
-            _host = "127.0.0.1";
-            _port = 1488;
-            _hardwareTriggered = false;
             _invertXScanner = false;
             _invertYScanner = false;
         }
     
         protected Zapit(Zapit other)
         {
-            _host = other._host;
-            _port = other._port;
-            _hardwareTriggered = other._hardwareTriggered;
             _device = other._device;
             _galvoXChannel = other._galvoXChannel;
             _galvoYChannel = other._galvoYChannel;
@@ -4610,61 +4594,6 @@ namespace OpenRigs.Devices.Rigs
             _invertXScanner = other._invertXScanner;
             _invertYScanner = other._invertYScanner;
             _camera = other._camera;
-        }
-    
-        /// <summary>
-        /// Host name or IP address of the PC running Zapit.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("host")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="host")]
-        [System.ComponentModel.DescriptionAttribute("Host name or IP address of the PC running Zapit.")]
-        public string Host
-        {
-            get
-            {
-                return _host;
-            }
-            set
-            {
-                _host = value;
-            }
-        }
-    
-        /// <summary>
-        /// TCP port the Zapit server listens on.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("port")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="port")]
-        [System.ComponentModel.DescriptionAttribute("TCP port the Zapit server listens on.")]
-        public int Port
-        {
-            get
-            {
-                return _port;
-            }
-            set
-            {
-                _port = value;
-            }
-        }
-    
-        /// <summary>
-        /// True: Zapit arms its DAQ on the TCP command and the ZapitTrigger line starts the stimulus. False: Zapit starts the stimulus on receipt of the command.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("hardwareTriggered")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="hardwareTriggered")]
-        [System.ComponentModel.DescriptionAttribute("True: Zapit arms its DAQ on the TCP command and the ZapitTrigger line starts the " +
-            "stimulus. False: Zapit starts the stimulus on receipt of the command.")]
-        public bool HardwareTriggered
-        {
-            get
-            {
-                return _hardwareTriggered;
-            }
-            set
-            {
-                _hardwareTriggered = value;
-            }
         }
     
         /// <summary>
@@ -4795,14 +4724,14 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// The laser blanking time, onset shift and offset shift, in ms, as open_rigs.zapit reads them. Absent, open_rigs.zapit uses MATLAB's 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.
+        /// The laser blanking time, onset shift and offset shift, in ms, as open_rigs.zapit reads them. Absent, open_rigs.zapit uses 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
         [Newtonsoft.Json.JsonPropertyAttribute("blankingTimesMs")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="blankingTimesMs")]
         [System.ComponentModel.DescriptionAttribute("The laser blanking time, onset shift and offset shift, in ms, as open_rigs.zapit " +
-            "reads them. Absent, open_rigs.zapit uses MATLAB\'s 0.3, -0.12, 0.25. Optional, an" +
-            "d not part of the Zapit-Bonsai fields a block gives together.")]
+            "reads them. Absent, open_rigs.zapit uses 0.3, -0.12, 0.25. Optional, and not par" +
+            "t of the Zapit-Bonsai fields a block gives together.")]
         public System.Collections.Generic.List<double> BlankingTimesMs
         {
             get
@@ -5011,9 +4940,6 @@ namespace OpenRigs.Devices.Rigs
     
         protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
         {
-            stringBuilder.Append("Host = " + _host + ", ");
-            stringBuilder.Append("Port = " + _port + ", ");
-            stringBuilder.Append("HardwareTriggered = " + _hardwareTriggered + ", ");
             stringBuilder.Append("Device = " + _device + ", ");
             stringBuilder.Append("GalvoXChannel = " + _galvoXChannel + ", ");
             stringBuilder.Append("GalvoYChannel = " + _galvoYChannel + ", ");
@@ -5051,13 +4977,16 @@ namespace OpenRigs.Devices.Rigs
 
 
     /// <summary>
-    /// Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. Its frames
-    ///are paired with the Behavior board camera trigger whose wiring line names Camera-Zapit in targets.
+    /// Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. The experiment
+    ///.pfs says how it runs: with a TriggerMode On, at the board trigger whose wiring line names Camera-Zapit in targets;
+    ///with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger line may name it. Its video is
+    ///recorded at that rate.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
-    [System.ComponentModel.DescriptionAttribute("Zapit\'s Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera " +
-        "settings (.pfs) file. Its frames\nare paired with the Behavior board camera trigg" +
-        "er whose wiring line names Camera-Zapit in targets.")]
+    [System.ComponentModel.DescriptionAttribute(@"Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. The experiment
+    .pfs says how it runs: with a TriggerMode On, at the board trigger whose wiring line names Camera-Zapit in targets;
+    with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger line may name it. Its video is
+    recorded at that rate.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class ZapitCamera
@@ -5069,13 +4998,22 @@ namespace OpenRigs.Devices.Rigs
     
         private string _calibrationPfsPath;
     
-        private bool _recordCrop;
+        private double _recordingWhiteCounts;
+    
+        private double _viewWhitePercentile;
+    
+        private double _viewMinWhiteCounts;
+    
+        private double _viewWhiteMargin;
     
         public ZapitCamera()
         {
             _experimentPfsPath = "calibration/Zapit-Experiment.pfs";
             _calibrationPfsPath = "calibration/Zapit-Calibration.pfs";
-            _recordCrop = true;
+            _recordingWhiteCounts = 4095D;
+            _viewWhitePercentile = 97.3D;
+            _viewMinWhiteCounts = 16D;
+            _viewWhiteMargin = 1D;
         }
     
         protected ZapitCamera(ZapitCamera other)
@@ -5083,7 +5021,10 @@ namespace OpenRigs.Devices.Rigs
             _serialNumber = other._serialNumber;
             _experimentPfsPath = other._experimentPfsPath;
             _calibrationPfsPath = other._calibrationPfsPath;
-            _recordCrop = other._recordCrop;
+            _recordingWhiteCounts = other._recordingWhiteCounts;
+            _viewWhitePercentile = other._viewWhitePercentile;
+            _viewMinWhiteCounts = other._viewMinWhiteCounts;
+            _viewWhiteMargin = other._viewWhiteMargin;
         }
     
         /// <summary>
@@ -5105,12 +5046,12 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// The experiment's camera settings (hardware triggered, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.
+        /// The experiment's camera settings (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("experimentPfsPath")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="experimentPfsPath")]
-        [System.ComponentModel.DescriptionAttribute("The experiment\'s camera settings (hardware triggered, ROI, ExposureAuto), relativ" +
-            "e to rig.yml\'s folder, from the camera set-up calibration.")]
+        [System.ComponentModel.DescriptionAttribute("The experiment\'s camera settings (trigger mode, AcquisitionFrameRate, ROI, Exposu" +
+            "reAuto), relative to rig.yml\'s folder, from the camera set-up calibration.")]
         public string ExperimentPfsPath
         {
             get
@@ -5143,22 +5084,80 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// Whether the crop (Zapit-Main.Crop) cuts the recording too: then it is fixed from Go. False: the crop cuts only the live view, the recording stays whole, and the crop can change at any time.
+        /// The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).
         /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("recordCrop")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="recordCrop")]
-        [System.ComponentModel.DescriptionAttribute("Whether the crop (Zapit-Main.Crop) cuts the recording too: then it is fixed from " +
-            "Go. False: the crop cuts only the live view, the recording stays whole, and the " +
-            "crop can change at any time.")]
-        public bool RecordCrop
+        [Newtonsoft.Json.JsonPropertyAttribute("recordingWhiteCounts")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="recordingWhiteCounts")]
+        [System.ComponentModel.DescriptionAttribute("The Mono12 count the recorded video shows as 255, the same for every frame: 4095," +
+            " the default, is the camera\'s whole range (counts x 255 / 4095).")]
+        public double RecordingWhiteCounts
         {
             get
             {
-                return _recordCrop;
+                return _recordingWhiteCounts;
             }
             set
             {
-                _recordCrop = value;
+                _recordingWhiteCounts = value;
+            }
+        }
+    
+        /// <summary>
+        /// The live view's and setup stills' white, before viewWhiteMargin: this percentile of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest 2.7 % (head bars, ring, glints) at white.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("viewWhitePercentile")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewWhitePercentile")]
+        [System.ComponentModel.DescriptionAttribute("The live view\'s and setup stills\' white, before viewWhiteMargin: this percentile " +
+            "of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest " +
+            "2.7 % (head bars, ring, glints) at white.")]
+        public double ViewWhitePercentile
+        {
+            get
+            {
+                return _viewWhitePercentile;
+            }
+            set
+            {
+                _viewWhitePercentile = value;
+            }
+        }
+    
+        /// <summary>
+        /// The least white the live view and setup stills take, in Mono12 counts, so a dark frame (lights off) is not stretched up to noise.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("viewMinWhiteCounts")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewMinWhiteCounts")]
+        [System.ComponentModel.DescriptionAttribute("The least white the live view and setup stills take, in Mono12 counts, so a dark " +
+            "frame (lights off) is not stretched up to noise.")]
+        public double ViewMinWhiteCounts
+        {
+            get
+            {
+                return _viewMinWhiteCounts;
+            }
+            set
+            {
+                _viewMinWhiteCounts = value;
+            }
+        }
+    
+        /// <summary>
+        /// The live view's and setup stills' white is the frame's viewWhitePercentile (at least viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as bright).
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("viewWhiteMargin")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewWhiteMargin")]
+        [System.ComponentModel.DescriptionAttribute("The live view\'s and setup stills\' white is the frame\'s viewWhitePercentile (at le" +
+            "ast viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as brig" +
+            "ht).")]
+        public double ViewWhiteMargin
+        {
+            get
+            {
+                return _viewWhiteMargin;
+            }
+            set
+            {
+                _viewWhiteMargin = value;
             }
         }
     
@@ -5177,7 +5176,10 @@ namespace OpenRigs.Devices.Rigs
             stringBuilder.Append("SerialNumber = " + _serialNumber + ", ");
             stringBuilder.Append("ExperimentPfsPath = " + _experimentPfsPath + ", ");
             stringBuilder.Append("CalibrationPfsPath = " + _calibrationPfsPath + ", ");
-            stringBuilder.Append("RecordCrop = " + _recordCrop);
+            stringBuilder.Append("RecordingWhiteCounts = " + _recordingWhiteCounts + ", ");
+            stringBuilder.Append("ViewWhitePercentile = " + _viewWhitePercentile + ", ");
+            stringBuilder.Append("ViewMinWhiteCounts = " + _viewMinWhiteCounts + ", ");
+            stringBuilder.Append("ViewWhiteMargin = " + _viewWhiteMargin);
             return true;
         }
     

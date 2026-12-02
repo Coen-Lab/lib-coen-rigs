@@ -69,10 +69,13 @@ def test_a_different_layout_is_kept_as_main_saved_layout(tmp_path):
     assert "Get-FileHash" not in SCRIPT.read_text(encoding="utf-8")
 
 
-def test_a_failed_restore_removes_nothing(tmp_path):
+def test_a_failed_restore_removes_no_package_but_the_old_build(tmp_path):
+    dll = tmp_path / ".bonsai" / "Extensions" / "Extensions.dll"
+    dll.parent.mkdir(parents=True)
+    dll.write_text("an old build")
     run, left = run_setup(tmp_path, 1)
     assert run.returncode != 0
-    assert left == set(FOLDERS)
+    assert left == set(FOLDERS) and not dll.exists()
 
 
 # A stand-in restore: Bonsai.config is first replaced by next.config when there is one (kept when `always` is there, as

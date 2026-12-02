@@ -7,7 +7,7 @@ from open_rigs.rigs import workflow_checks
 
 def test_each_shared_check_is_a_test_named_as_the_repositories_copies(tmp_path):
     tests = workflow_checks.tests(tmp_path)
-    assert len(tests) == 18 and all(name.startswith("test_") and test.__name__ == name for name, test in tests.items())
+    assert len(tests) == 19 and all(name.startswith("test_") and test.__name__ == name for name, test in tests.items())
 
 
 def test_a_check_reads_the_repository_it_was_given(tmp_path):

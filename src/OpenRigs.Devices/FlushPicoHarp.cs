@@ -25,7 +25,9 @@ namespace OpenRigs.Devices
     {
         const int OpenAttempts = 5;
         const int RetryMs = 100;
-        const int AnswerMs = 250;
+        const int AnswerMs = 400; // per WhoAmI request
+        const int WhoAmIRequests = 3;
+        const int MinFrameLength = 4; // address, port, payload type, checksum
         const int SettleMs = 50;
         static readonly byte[] WhoAmI = { 0x01, 0x04, 0x00, 0xFF, 0x02, 0x06 };
 
@@ -79,42 +81,63 @@ namespace OpenRigs.Devices
             }
         }
 
-        /// <summary>Asks WhoAmI; on silence writes 320 zeros, then 5 zeros twice, and asks again.</summary>
+        /// <summary>Asks WhoAmI up to three times; on silence writes 320 zeros, then 5 zeros twice, and asks again.</summary>
         public static Outcome Recover(Stream port)
         {
-            var received = new List<byte>();
-            var parsed = 0;
-            if (Answers(port, received, ref parsed)) return Outcome.Answered;
+            if (Answers(port)) return Outcome.Answered;
             port.Write(new byte[320], 0, 320);
             for (var i = 0; i < 2; i++)
             {
                 port.Write(new byte[5], 0, 5); // with fewer than a header's 5 bytes pending, the core drops what follows a frame
                 Thread.Sleep(SettleMs);
             }
-            return Answers(port, received, ref parsed) ? Outcome.Flushed : Outcome.Silent;
+            return Answers(port) ? Outcome.Flushed : Outcome.Silent;
         }
 
-        // Sends WhoAmI and waits for a Read reply (or its error) at address 0, frame by frame past heartbeats.
-        static bool Answers(Stream port, List<byte> received, ref int parsed)
+        // Sends WhoAmI up to WhoAmIRequests times, each with its own answer window and a fresh buffer.
+        static bool Answers(Stream port)
         {
-            port.Write(WhoAmI, 0, WhoAmI.Length);
             var buffer = new byte[256];
-            var watch = Stopwatch.StartNew();
-            while (watch.ElapsedMilliseconds < AnswerMs)
+            for (var request = 0; request < WhoAmIRequests; request++)
             {
-                int count;
-                try { count = port.Read(buffer, 0, buffer.Length); }
-                catch (TimeoutException) { count = 0; }
-                if (count == 0) { Thread.Sleep(5); continue; }
-                for (var i = 0; i < count; i++) received.Add(buffer[i]);
-                while (parsed + 2 <= received.Count && parsed + 2 + received[parsed + 1] <= received.Count)
+                port.Write(WhoAmI, 0, WhoAmI.Length);
+                var received = new List<byte>();
+                var watch = Stopwatch.StartNew();
+                while (watch.ElapsedMilliseconds < AnswerMs)
                 {
-                    var type = received[parsed];
-                    var length = received[parsed + 1];
-                    var atZero = length > 0 && received[parsed + 2] == 0;
-                    parsed += 2 + length;
-                    if ((type == 0x01 || type == 0x09) && atZero) return true;
+                    int count;
+                    try { count = port.Read(buffer, 0, buffer.Length); }
+                    catch (TimeoutException) { count = 0; }
+                    if (count == 0) { Thread.Sleep(5); continue; }
+                    for (var i = 0; i < count; i++) received.Add(buffer[i]);
+                    if (HasWhoAmIReply(received)) return true;
                 }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// True if the bytes hold a Harp Read (1) or Read error (9) reply at register 0, from the device's port 0xFF. A frame is type, length (the
+        /// bytes after it), address, port, payload type, payload and a checksum (the sum of every byte before it, mod
+        /// 256). A stream may start mid-frame, so a bad or incomplete frame advances one byte: only a complete,
+        /// checksummed frame counts, and a payload byte that looks like a header never hides a reply after it.
+        /// </summary>
+        public static bool HasWhoAmIReply(IList<byte> data)
+        {
+            var start = 0;
+            while (start + 2 <= data.Count)
+            {
+                var type = data[start];
+                var length = data[start + 1];
+                var validType = type == 0x01 || type == 0x02 || type == 0x03 || type == 0x09 || type == 0x0A;
+                if (!validType || length < MinFrameLength) { start++; continue; }
+                var end = start + 1 + length; // index of the checksum
+                if (end >= data.Count) { start++; continue; } // incomplete, or a payload byte read as a header
+                var sum = 0;
+                for (var i = start; i < end; i++) sum += data[i];
+                if ((byte)sum != data[end]) { start++; continue; }
+                if ((type == 0x01 || type == 0x09) && data[start + 2] == 0x00 && data[start + 3] == 0xFF) return true;
+                start = end + 1;
             }
             return false;
         }

@@ -31,7 +31,7 @@ from pydantic import (
 from open_rigs.core.base import Double, String
 from open_rigs.core.task import STIMULUS_LEVEL_DBFS, SoundLevelDbfs, TaskBlock, level_dbfs
 from open_rigs.rigs import conditions
-from open_rigs.rigs.opto import OPTO_EXPERIMENT_FIELDS, BankTiming, Optogenetics, optogenetics_problems
+from open_rigs.rigs.opto import OPTO_EXPERIMENT_FIELDS, ZAPIT_MATLAB_RECORD, BankTiming, Optogenetics, optogenetics_problems
 from open_rigs.components.zapit import ramp_down_from
 
 ALL_SPEAKERS = "all"  # an auditoryStimulus.initialAzimuthsDeg item: every rig.yml speaker plays (OpenRigs.Audio SoundAzimuths.AllSpeakers)
@@ -262,9 +262,10 @@ class ConditionedTask(TaskBlock):
         if problems := conditions.required_problems(list(self.REQUIRED_CONDITIONS), base, drawn):
             raise ValueError("; ".join(f"{problem} (x-required-conditions)" for problem in problems))
         self.between_trials(drawn, context=info.context)
-        if isinstance(optogenetics, Optogenetics):
+        if isinstance(optogenetics, Optogenetics) and str(optogenetics.device) != ZAPIT_MATLAB_RECORD:
             # OpenRigs.Opto OptoExperiment's rules short of the rig: the ramp-down once the bank or conditions file is known
-            # (RAMP_DOWN_CONTEXT), the arm time alone before; Go has the last word.
+            # (RAMP_DOWN_CONTEXT), the arm time alone before; Go has the last word. A record of a MATLAB Zapit run (a task
+            # enum that keeps the label) loads as it ran: no device to check against, and the launch checks refuse it.
             if problems := optogenetics_problems(base, drawn, BankTiming(0.0, ramp_down_from(info))):
                 raise ValueError("; ".join(problems))
         return self
@@ -395,11 +396,15 @@ def task_schema_cs(experiment_fields, list_fields, trial_types) -> str:
     )
 
 
-EXTENSIONS_ROOT = Path("./src/Extensions/")
+# Not src\Extensions, which Bonsai would compile at every start: build-extensions.ps1 builds it once.
+EXTENSIONS_ROOT = Path("./src/TaskLogic/")
 
 
 def regenerate(logic: type, parameters: type, schema_file: Path, extensions_root: Path = EXTENSIONS_ROOT) -> None:
     """A conditioned task's regenerate-schemas: TaskSchema.Generated.cs, the task logic's JSON schema and its Bonsai.Sgen C#."""
+    old = extensions_root.parent / "Extensions"
+    if any(old.glob("*.cs")):
+        raise SystemExit(f"{old} still holds the task's C#: move it to {extensions_root} (git mv), then regenerate")
     schema_file.parent.mkdir(parents=True, exist_ok=True)
     (extensions_root / "TaskSchema.Generated.cs").write_text(task_schema_cs(parameters.EXPERIMENT_FIELDS, parameters.list_fields(), parameters.TRIAL_TYPES), encoding="utf-8")
     schema = pydantic.RootModel[logic].model_json_schema(by_alias=True, mode="serialization", union_format="primitive_type_array")

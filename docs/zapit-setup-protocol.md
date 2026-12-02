@@ -13,6 +13,7 @@ Zapit's setup phase runs inside the experiment workflow, between launch and Go, 
   - `Zapit-Main.Play`
   - `Zapit-Main.Trigger`
   - `Zapit-Main.Crop`
+  - `Zapit-Main.VideoCrop`
 
   A rig without the block declares none of them, so the agent finds out whether the rig has Zapit from `status.commands`.
 - **State.** `status.metrics["Zapit-Main.Setup"]` holds the latest stage as `<Stage> <detail>`. The stages are:
@@ -26,7 +27,8 @@ Zapit's setup phase runs inside the experiment workflow, between launch and Go, 
   Hand aiming has its own metric, `status.metrics["Zapit-Main.Aim"]`: `Aiming <xVolts>,<yVolts>,<laserVolts>`, `Off Go`, `Off Laser Off`, `Off no aim for 10 s` or `Refused <why>`, so an aim never overwrites `BankLoaded`. Play Condition has its own too, `status.metrics["Zapit-Main.Play"]` (below).
 
   The metric keeps only the latest value. The agent sends one request, then polls until that request's terminal stage comes back: `FramesSaved`, `StillSaved`, `BankLoaded` or `Refused`.
-- **Live.** The camera `Camera-Zapit` is streamed by StreamDevices as the camera Zapit, on a rig whose `zapit` block names `zapit.device`. Its frames are on `Camera-Zapit.Data`, published at `ConnectForTaskZapitDaq`'s top level (a subject inside its `Zapit` SelectMany would be out of StreamDevices' reach), and the live view streams the cropped image (`View`; a Mono12 frame stretched, a Mono8 frame as it comes), while the mp4 records `Image`: the cropped picture when rig.yml's `zapit.camera.recordCrop` is true (the default), else the same picture whole. The setup saves the whole frame (`Still`), so a crop never changes a still or a grid run's frames.
+- **Live.** The camera `Camera-Zapit` is streamed by StreamDevices as the camera Zapit, on a rig whose `zapit` block names `zapit.device`. The camera hands its frames on raw as `Camera-Zapit.Frames`, published at `ConnectForTaskZapitDaq`'s top level (a subject inside its `Zapit` SelectMany would be out of the workflow's reach): `Frame` (whole), `View` (cut to the crop) and `Still` (whole; a grid run's at Mono8's scale, counts / 16), and records `Image`, cut to the video crop (whole until one comes), 8-bit on a fixed scale: rig.yml's `zapit.camera.recordingWhiteCounts` (default 4095, the camera's whole range) is 255 for every frame. The task brightens View and Still for the eye and publishes them as `Camera-Zapit.Data`, which StreamDevices streams (`View`) and the setup saves stills from (`Still`), declared before `ConnectForTaskZapitDaq`. Its white is each frame's `zapit.camera.viewWhitePercentile` (default 97.3) of the whole frame averaged over 8 x 8 pixels, at least `viewMinWhiteCounts` (16), times the white margin, `viewWhiteMargin` (1) at start and then each `Zapit-Main.ViewWhiteMargin` (below). The two crops are independent, and neither changes a still or a grid run's frames.
+- **Brightness.** The camera's exposure is the experiment .pfs's; only a grid run sets its own. `Zapit-Main.ViewWhiteMargin #<n> <m>` sets the live view's and setup stills' white margin, before and after Go: `m` above 0 and at most 100 (1.25 shows 80 % as bright as 1). The answer is the metric `Zapit-Main.ViewWhiteMargin`: `Set #<n> <m>`, or `Refused #<n> <why>; Now <m>` with the margin in force; `Set #0 <m>` is rig.yml's at start. The mp4 is not changed by it.
 - **Log.** Every ZapitDaq event is a row in `WorkflowData_Events`, with `Event` set to `Zapit` and `Value` set to the trial number.
 
 ## Files
@@ -62,7 +64,7 @@ Every path the agent sends must be inside `RigConfigs\<RIG>\pending\`, the folde
    - the fit, accuracy and sample have been accepted;
    - nothing was refused after them.
 
-   At Go, if optogenetics is on, the workflow checks the loaded bank against the task: its conditions SHA-256 must match `optogenetics.zapitConditionsPath`, and every condition must hold `laserPowerMw`. If the rig has no `zapit` block, or the check fails, the workflow stops and names the reason. With no bank loaded, the first Arm stops it.
+   At Go the workflow stops, naming what the metric reads, unless `Zapit-Main.VideoCrop` reads `Cropped #<n> …` or `Full Frame #<n>` (Video crop, below). If optogenetics is on, it also checks the loaded bank against the task: its conditions SHA-256 must match `optogenetics.zapitConditionsPath`, and every condition must hold `laserPowerMw`. If the rig has no `zapit` block, or the check fails, the workflow stops and names the reason. With no bank loaded, the first Arm stops it.
 8. **After Go.** Once the workflow's experiment folder exists, the agent moves the experiment's files into it, before the first trial:
    - `pending\Settings_ZapitBank_<DT>.*`, the laser curve it was built from (`Settings_ZapitLaserCurve_<DT>.json`) and the conditions copy go to `Settings\`.
    - The agent writes `Settings\Settings_ZapitSample_<DT>.json` and `.png`, `Settings_ZapitScannerFit_<DT>.json` and `Settings_ZapitAccuracy_<DT>.json`.
@@ -74,7 +76,7 @@ Every path the agent sends must be inside `RigConfigs\<RIG>\pending\`, the folde
 
 ## Crop
 
-`Zapit-Main.Crop #<n> <x,y,w,h>` cuts the Zapit camera's live view to a rectangle in camera pixels; `Zapit-Main.Crop #<n> full` puts the whole frame back. `<n>` is the request number, a positive whole number the agent chooses (a new one for each request), and every answer echoes it, so the agent matches answers to requests without timing. A command without a valid `#<n>` is answered `Refused #0 <reason>; Now …`. rig.yml's `zapit.camera.recordCrop` says whether the crop is recorded. True (the default): the mp4 is cut to the crop too, so from Go every crop is refused and the recording keeps one frame size: `Cropping #<n> …`, then from the next frame `Refused #<n> the crop is recorded (rig.yml's zapit.camera.recordCrop), so it is fixed from Go; Now …` naming the crop in force. False: the crop cuts only the live view, the mp4 stays whole, and the crop is taken before and after Go. Either way the stills and a grid run's frames stay whole, so every fit stays in the whole frame's pixels. The live view fits the Zapit camera's frame whole into its `liveView` size (320 x 240 by default), black where its shape differs, never cutting it, so the whole frame shows with black bars and a 4:3 crop fills the tile.
+`Zapit-Main.Crop #<n> <x,y,w,h>` cuts the Zapit camera's live view to a rectangle in camera pixels; `Zapit-Main.Crop #<n> full` puts the whole frame back. `<n>` is the request number, a positive whole number the agent chooses (a new one for each request), and every answer echoes it, so the agent matches answers to requests without timing. A command without a valid `#<n>` is answered `Refused #0 <reason>; Now …`. The crop cuts only the live view and is taken before and after Go; the mp4 has its own crop (Video crop, below). The stills and a grid run's frames stay whole, so every fit stays in the whole frame's pixels. The live view fits the Zapit camera's frame whole into its `liveView` size (320 x 240 by default), black where its shape differs, never cutting it, so the whole frame shows with black bars and a 4:3 crop fills the tile.
 
 The answer is on its own metric, `status.metrics["Zapit-Main.Crop"]`. Only the camera knows its frame's size and the crop in force, so the metric answers from the camera, never from the command. The grammar, with `<n>` the number echoed:
 
@@ -85,7 +87,20 @@ The answer is on its own metric, `status.metrics["Zapit-Main.Crop"]`. Only the c
 
 Every refusal comes from the camera, so it follows `Cropping #<n> …` (the next frame): a command is refused when it has no valid number, is not four whole numbers, x or y is below 0, or w or h is odd or below 16 (the crop in force stays), or when the crop runs off the frame (x+w above the width, y+h above the height; the camera drops it and shows the whole frame, never a clamped crop). The agent polls the metric until it reads `Cropped`, `Full Frame` or `Refused` with its number, and sends Go only then, since `Cropping` can still turn into `Refused`. An answer carrying another number is an older request's and is skipped. Answers come in request order. When one frame answers two requests, the metric may show only the later one, so the agent waits for its own number.
 
-`Cropping` can stay pending if the camera is not running or restarts, so the agent times out and resends the crop under a new number. The agent still sends one crop at a time: the metric keeps only the latest answer, so a second request can overwrite the first's.
+`Cropping` can stay pending if the camera is not running, so the agent times out and resends the crop under a new number. The agent still sends one crop at a time: the metric keeps only the latest answer, so a second request can overwrite the first's.
+
+## Video crop
+
+`Zapit-Main.VideoCrop #<n> <x,y,w,h>` or `Zapit-Main.VideoCrop #<n> full` sets the crop of the recorded frame (`Image`, the mp4), independently of the live view's crop. The args, validation and answers are the crop's, on its own metric, `status.metrics["Zapit-Main.VideoCrop"]`:
+
+- `Cropping #<n> <x,y,w,h>`, `Cropping #<n> Full Frame`, or `Cropping #<n> <request text>`: taken, not yet answered (pending).
+- `Cropped #<n> <x,y,w,h>`: the camera has cut a recorded frame to it.
+- `Full Frame #<n>`: the camera records the whole frame.
+- `Refused #<n> <reason>; Now Full Frame` or `Refused #<n> <reason>; Now Cropped <x,y,w,h>`.
+
+The video crop is taken until Go. From Go every request is refused, so the recording, which starts at Go, keeps one frame size: `Cropping #<n> …`, then from the next frame `Refused #<n> the video crop is fixed from Go; Now …` naming the video crop in force. At Go the workflow stops, naming what the metric reads, unless it reads `Cropped #<n> …` or `Full Frame #<n>`: none sent, `Cropping` not yet answered and `Refused` all stop it. The agent sends Go only once the metric confirms the request it sent.
+
+The camera is opened once per run and never reopened while the workflow runs, so a video crop the camera confirmed stays in force until the workflow ends.
 
 ## Hand aiming
 
@@ -123,7 +138,7 @@ The workflow reports `Refused <why>` and keeps running if a request:
 - arrives while another Setup or Still is in progress;
 - names a bank ZapitDaq will not take: over the rig's ceiling (built under a higher `ceilingMw`, delivering more than it, or with laser samples above `LaserCeilingVolts`, 0 when the launch has no laser curve), with laser samples outside the laser's off level to `laserMinMaxControlVolts[1]` (the off level is 0 mW on rig.yml's linear line, `LaserOffControlVolts`, never above 0 V: one rig's -0.04 V; a bank built on another line can go below it), one that does not read (a missing file, an unknown version, no conditions, a block outside its section), a bad hash, the wrong sample rate or a value out of range. ZapitDaq answers `Refused <why> <json>` and keeps any bank loaded before; the agent shows the reason (`Waveforms Refused: <why>`).
 
-After Go, the workflow ignores `Zapit-Main.Setup`, `Zapit-Main.Still`, `Zapit-Main.LoadBank`, `Zapit-Main.Aim`, `Zapit-Main.Play`, `Zapit-Main.Trigger` and `Zapit-Main.Crop`, and the metric stays where it was, so the agent must not send them. `Zapit-Main.LaserOff` is taken at any time: ZapitDaq `Zero` sets the galvos and LED to 0 V and the laser to its off level (the loaded bank's `laser_off_volts`, its laser curve's 0 mW volts, or before a bank rig.yml's linear line at 0 mW; 0 V on a line from 0 V) at once, with no ramp, and a grid run or still in progress is refused (`Refused Laser Off came during a setup step: the lines are zeroed and nothing more is saved for <folder or png>`).
+After Go, the workflow ignores `Zapit-Main.Setup`, `Zapit-Main.Still`, `Zapit-Main.LoadBank`, `Zapit-Main.Aim`, `Zapit-Main.Play` and `Zapit-Main.Trigger`, and the metric stays where it was, so the agent must not send them. `Zapit-Main.Crop` is taken at any time, and `Zapit-Main.VideoCrop` is refused from Go (Video crop). `Zapit-Main.LaserOff` is taken at any time: ZapitDaq `Zero` sets the galvos and LED to 0 V and the laser to its off level (the loaded bank's `laser_off_volts`, its laser curve's 0 mW volts, or before a bank rig.yml's linear line at 0 mW; 0 V on a line from 0 V) at once, with no ramp, and a grid run or still in progress is refused (`Refused Laser Off came during a setup step: the lines are zeroed and nothing more is saved for <folder or png>`).
 
 ## Reruns
 
@@ -142,6 +157,8 @@ Beyond the loaded bank, the workflow keeps the crop in force and any armed or pl
 | `Zapit.Commands` | ConnectForTaskZapitDaq | BehaviorSubject of ZapitDaqCommand |
 | `Zapit.Events` | ConnectForTaskZapitDaq | PublishSubject of ZapitDaqEvent; ZapitBonsaiOpto.Observe takes it (the trial loop's opto feedback) |
 | `Zapit.Bank` | ConnectForTaskZapitDaq | BehaviorSubject of ZapitBank; the task's draw takes it at Go (`ZapitDaqTrial.Draw`) |
-| `Camera-Zapit.Data` | ZapitCamera | PublishSubject of Harp-timestamped frames |
+| `Camera-Zapit.Frames` | ZapitCamera | PublishSubject of Harp-timestamped raw frames (Frame, View, Image, Still, the crops' answers) |
+| `Camera-Zapit.ViewWhiteMargin` | ConnectForTaskZapitDaq | BehaviorSubject of double: rig.yml's `viewWhiteMargin`, then each `Zapit-Main.ViewWhiteMargin` |
+| `Camera-Zapit.Data` | the task | its brightened View (streamed) and Still (saved by the setup), declared before ConnectForTaskZapitDaq |
 | `Optogenetics` | ConnectForTaskZapitDaq | AsyncSubject of bool; the condition of Zapit's ExpectedFiles |
 | `OptogeneticsLaserEnabled` | ConnectForTaskZapitDaq | AsyncSubject of bool, Optogenetics with rig.yml's `zapit.ceilingMw` above 0; the condition of `ZapitScanner/`, `Settings_ZapitAccuracy_` and `Settings_ZapitLaserCurve_` |

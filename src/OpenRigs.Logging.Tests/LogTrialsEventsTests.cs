@@ -106,7 +106,7 @@ namespace OpenRigs.Logging.Tests
     /// <summary>
     /// TaskLogs keeps logging trials after Settings_Task is written: its input (the task file at Go) sends
     /// once and completes, and an include whose output completes disposes its side branches, so a
-    /// WorkflowOutput fed by Settings_Task ended LogTrials and Zapit's logs before trial 1.
+    /// WorkflowOutput fed by Settings_Task ended LogTrials before trial 1.
     /// </summary>
     [TestClass]
     public class TaskLogsTests : LoggingTestBase
@@ -143,7 +143,7 @@ namespace OpenRigs.Logging.Tests
         }
     }
 
-    /// <summary>TaskLogsZapitDaq: TaskLogs with ZapitDaq's events (Zapit.Events) in place of ZapitLogs.</summary>
+    /// <summary>TaskLogsZapitDaq: TaskLogs with ZapitDaq's events (Zapit.Events).</summary>
     [TestClass]
     public class TaskLogsZapitDaqTests : TaskLogsTests
     {
@@ -225,22 +225,6 @@ namespace OpenRigs.Logging.Tests
             Assert.AreEqual("A;B", e.Event);
             Assert.IsFalse(e.Detail.Contains("\n") || e.Detail.Contains("\r"));
             Assert.AreEqual("A;B,x  y,1", e.ToString());
-        }
-
-        [TestMethod]
-        public void AZapitReply_IsAZapitReplyRow_ItsResultTheValue()
-        {
-            // ZapitLogs' row: everything the reply carries, in one Events row.
-            var reply = new OpenRigs.Devices.Zapit.ZapitReply
-            {
-                Command = OpenRigs.Devices.Zapit.ZapitCommandType.StartStimulus, Value = 3, LaserOn = 1, ServerDatenum = 739000.5
-            };
-            var e = new CreateEvent { Event = "ZapitReply" }.Process(Observable.Return(reply)).Wait();
-            Assert.AreEqual("ZapitReply", e.Event);
-            Assert.AreEqual(3.0, e.Value);
-            Assert.AreEqual("StartStimulus laserOn=1 serverDatenum=739000.5", e.Detail);
-            reply.IsError = true;
-            Assert.AreEqual("StartStimulus laserOn=1 serverDatenum=739000.5 error", reply.Detail);
         }
     }
 

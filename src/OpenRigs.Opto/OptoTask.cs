@@ -1,3 +1,4 @@
+using OpenRigs.Devices;
 using OpenRigs.Trials;
 using System;
 
@@ -9,9 +10,7 @@ namespace OpenRigs.Opto
         /// <summary>No optogenetics: no trial is armed and the trigger line never rises.</summary>
         None,
         /// <summary>Zapit-Bonsai: ZapitDaq (OpenRigs.Zapit) on the rig's NI card, through OpenRigs.Opto.ZapitBonsai.</summary>
-        ZapitBonsai,
-        /// <summary>Zapit-MATLAB: MATLAB Zapit over TCP, through OpenRigs.Opto.ZapitMatlab. Goes when MATLAB Zapit is retired.</summary>
-        ZapitMatlab
+        ZapitBonsai
     }
 
     /// <summary>The task file's optogenetics.laserEnd: when each trial's laser ends.</summary>
@@ -28,10 +27,15 @@ namespace OpenRigs.Opto
     /// <summary>A task file's choice read as one of these enums, whatever enum or string the task's generated class holds it as.</summary>
     public static class OptoChoices
     {
-        /// <summary>The value as <typeparamref name="T"/>, by its name, case ignored; ArgumentException naming the value when it is none of T's.</summary>
+        /// <summary>The value as <typeparamref name="T"/>, by its name, case ignored; ArgumentException naming the value when it is none of T's.
+        /// An <see cref="OptoDevice"/> of zapitMatlab, a record label that cannot run, throws <see cref="OptoTaskFile.ZapitMatlabRetired"/>.</summary>
         public static T Parse<T>(object value) where T : struct
         {
             var text = value == null ? "" : value.ToString();
+            if (typeof(T) == typeof(OptoDevice) && string.Equals(text.Trim(), OptoTaskFile.ZapitMatlabRecord, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(OptoTaskFile.ZapitMatlabRetired);
+            }
             try
             {
                 return (T)Enum.Parse(typeof(T), text, true);
@@ -52,8 +56,17 @@ namespace OpenRigs.Opto
         /// <summary>ConnectForTaskZapitDaq's OpenedBy in ConnectOptoForTask: ZapitDaq, the Zapit camera and the setup phase open at launch only for this.</summary>
         public const string OpenedByZapitBonsai = DevicePath + "=zapitBonsai";
 
-        /// <summary>The task file at launch chooses MATLAB Zapit.</summary>
-        public const string OpenedByZapitMatlab = DevicePath + "=zapitMatlab";
+        /// <summary>The device a record of a MATLAB Zapit run holds (retired 2026): a record label, never a device, so no experiment runs with it.</summary>
+        public const string ZapitMatlabRecord = "zapitMatlab";
+
+        /// <summary>The stop for a task file whose device is <see cref="ZapitMatlabRecord"/>, at Start (RefuseRetiredOptoDevice) and at Go (OptoChoices.Parse).</summary>
+        public const string ZapitMatlabRetired = "MATLAB Zapit is retired: set the device to zapitBonsai or none";
+
+        /// <summary>Throws <see cref="ZapitMatlabRetired"/> when the task file at <paramref name="taskPath"/> records <see cref="ZapitMatlabRecord"/>.</summary>
+        public static void RefuseRetired(string taskPath)
+        {
+            if (TaskFileSwitch.Read(taskPath, DevicePath + "=" + ZapitMatlabRecord)) throw new InvalidOperationException(ZapitMatlabRetired);
+        }
     }
 
     /// <summary>A task file's optogenetics block, as every conditioned task's generated class gives it (a task's glue implements it).</summary>
