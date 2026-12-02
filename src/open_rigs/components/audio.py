@@ -96,7 +96,12 @@ class Microphone(BaseSchema):
         examples=["Microphone (UltraMic 192K 16 bi"],
         description="The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
     )
-    sample_rate: data_types.Int = Field(default=192000, gt=0, description="Capture sampling rate, in Hz: the WAV's.")
+    sample_rate: data_types.Int = Field(
+        default=192000,
+        gt=0,
+        le=192000,
+        description="Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold.",
+    )
     buffer_length_ms: data_types.Double = Field(
         default=100, gt=0, description="The length of each buffer read from the device, in milliseconds: one row of the buffers' CSV each."
     )

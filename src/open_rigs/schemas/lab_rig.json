@@ -1040,9 +1040,9 @@
         },
         "sampleRate": {
           "default": 192000,
-          "description": "Capture sampling rate, in Hz: the WAV's.",
+          "description": "Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold.",
           "exclusiveMinimum": 0,
-          "maximum": 2147483647,
+          "maximum": 192000,
           "minimum": -2147483648,
           "title": "SampleRate",
           "type": "integer"

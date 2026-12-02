@@ -2483,11 +2483,12 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// Capture sampling rate, in Hz: the WAV's.
+        /// Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("sampleRate")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="sampleRate")]
-        [System.ComponentModel.DescriptionAttribute("Capture sampling rate, in Hz: the WAV\'s.")]
+        [System.ComponentModel.DescriptionAttribute("Capture sampling rate, in Hz: the WAV\'s. At most 192000, so a WAV of 3 h (LogAudi" +
+            "o\'s ChunkSize) stays under the 4 GB a WAV can hold.")]
         public int SampleRate
         {
             get

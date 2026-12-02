@@ -358,6 +358,9 @@ def test_the_microphone_is_optional_and_its_name_is_openal_s():
         LabRig.model_validate({**RIG, "microphone": {"deviceName": "Microphone (UltraMic 192K 16 bit r4)"}})
     with pytest.raises(ValidationError, match="sampleRate"):
         LabRig.model_validate({**RIG, "microphone": {"deviceName": "Mic", "sampleRate": 0}})
+    # Above 192 kHz a 3 h WAV (LogAudio's ChunkSize) would pass the 4 GB a WAV can hold.
+    with pytest.raises(ValidationError, match="sampleRate"):
+        LabRig.model_validate({**RIG, "microphone": {"deviceName": "Mic", "sampleRate": 250000}})
     with pytest.raises(ValidationError, match="deviceName"):
         LabRig.model_validate({**RIG, "microphone": {"sampleRate": 192000}})
     with pytest.raises(ValidationError, match="microphone.channels"):

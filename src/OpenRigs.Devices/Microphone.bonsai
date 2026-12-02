@@ -7,7 +7,7 @@
                  xmlns:core="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core"
                  xmlns:dev="clr-namespace:OpenRigs.Devices;assembly=OpenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>The rig's microphone, from rig.yml's microphone (RigConfigs), on a rig that has one: publishes whether the rig has one as the AsyncSubject RigHasMicrophone, the condition of its files in ExperimentManifest's ExpectedFiles (Microphone/Microphone_?RigHasMicrophone). On a rig with one, publishes the section as the AsyncSubject Microphone and opens its deviceName at Start through Bonsai.Audio AudioCapture (OpenAL, 16-bit mono, at sampleRate, a buffer each bufferLengthMs), its buffers published on Microphone.Data; a deviceName OpenAL does not list stops the workflow at Start, naming microphone.deviceName and the devices there are (RequireMicrophone), as AudioCapture would quietly record the PC's default microphone instead. Announces Microphone into ReadyStages at its first buffer, or at Start on a rig without one. Once the experiment folder exists (PathPrefix), stamps each buffer with the Harp time it arrived (Timestamp) and logs, by the hour of the experiment, the buffers as Microphone\Microphone_date.wav (LogAudio) and a row per buffer as Microphone\Microphone_date.csv (LogData): harpTime, and firstSampleIndex, the buffer's first sample counted from the first sample recorded, across the hours' WAVs in order, so analysis can fit the microphone's clock to the Harp clock. Needs Bonsai.Audio and Bonsai.Scripting.Expressions in the workflow's environment.</Description>
+  <Description>The rig's microphone, from rig.yml's microphone (RigConfigs), on a rig that has one: publishes whether the rig has one as the AsyncSubject RigHasMicrophone, the condition of its files in ExperimentManifest's ExpectedFiles (Microphone/Microphone_?RigHasMicrophone). On a rig with one, publishes the section as the AsyncSubject Microphone and opens its deviceName at Start through Bonsai.Audio AudioCapture (OpenAL, 16-bit mono, at sampleRate, a buffer each bufferLengthMs), its buffers published on Microphone.Data; a deviceName OpenAL does not list stops the workflow at Start, naming microphone.deviceName and the devices there are (RequireMicrophone), as AudioCapture would quietly record the PC's default microphone instead. Announces Microphone into ReadyStages at its first buffer, or at Start on a rig without one. Once the experiment folder exists (PathPrefix), stamps each buffer with the Harp time it arrived (Timestamp) and logs the buffers as Microphone\Microphone_date.wav (LogAudio, a WAV per 3 h of the experiment, the most a 192 kHz WAV can hold, so one for any real session) and a row per buffer as Microphone\Microphone_date.csv (LogData, one file a run): harpTime, and firstSampleIndex, the buffer's first sample counted from the first sample recorded, across the WAVs in order, so analysis can fit the microphone's clock to the Harp clock. Needs Bonsai.Audio and Bonsai.Scripting.Expressions in the workflow's environment.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="SubscribeSubject">
@@ -118,7 +118,7 @@
       <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Logging:LogAudio.bonsai">
         <Name>Microphone</Name>
         <SampleRate>44100</SampleRate>
-        <ChunkSize>1</ChunkSize>
+        <ChunkSize>3</ChunkSize>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="rx:ElementIndex" />
@@ -133,7 +133,7 @@
         <Combinator xsi:type="rx:Zip" />
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Logging:LogData.bonsai">
-        <ChunkSize>1</ChunkSize>
+        <ChunkSize>0</ChunkSize>
         <ClosingDuration xsi:nil="true" />
         <LogName>Microphone</LogName>
         <Selector>Seconds, Value.firstSampleIndex</Selector>
