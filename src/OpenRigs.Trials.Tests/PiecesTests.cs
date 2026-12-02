@@ -116,11 +116,13 @@ namespace OpenRigs.Trials.Tests
         }
     }
 
-    /// <summary>Three outcomes 0.2 s apart from 0.5 s: trial 1 rewarded, 2 penalised at -36 dBFS, 3 penalised with the sound mute.</summary>
+    /// <summary>Three outcomes GapSeconds apart from 0.5 s: trial 1 rewarded, 2 penalised at -36 dBFS, 3 penalised with the sound mute.</summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class PieceOutcomes
     {
+        public double GapSeconds { get; set; } = 0.2;
+
         public IObservable<PieceOutcome> Process()
         {
             var rows = new[]
@@ -130,7 +132,7 @@ namespace OpenRigs.Trials.Tests
                 new PieceRow { trialNumber = 3, outcome = TrialOutcomes.NoResponse, penalised = true },
             };
             var levels = new[] { -36, -36, double.NaN };
-            return Observable.Timer(TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(0.2)).Take(rows.Length)
+            return Observable.Timer(TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(GapSeconds)).Take(rows.Length)
                 .Select(i => new PieceOutcome(rows[i], levels[i]));
         }
     }
@@ -290,14 +292,15 @@ namespace OpenRigs.Trials.Tests
         static List<string> RunEffects(bool valve, int answerAfterMs = 10)
         {
             var rig = Rig();
-            var outputs = Run("TrialOutcomeEffects.bonsai", 2, xml => xml.Replace("RIG_FILE", SecurityElement.Escape(rig)).Replace("VALVE_PRESENT", valve ? "true" : "false")
+            var outputs = Run("TrialOutcomeEffects.bonsai", 2.5, xml => xml.Replace("RIG_FILE", SecurityElement.Escape(rig)).Replace("VALVE_PRESENT", valve ? "true" : "false")
                 .Replace("ANSWER_MS", answerAfterMs.ToString(System.Globalization.CultureInfo.InvariantCulture)));
             Directory.Delete(Path.GetDirectoryName(rig), true);
             return outputs;
         }
 
         // Trial 1's reward goes into RewardRequests before its row goes into TrialRow; the row waits for the valve's
-        // RewardDelivered, the board's answer 10 ms later, and is rewarded; trial 2's penalty sound into PenaltySounds (the
+        // RewardDelivered, the board's answer 10 ms later (well before trial 2's outcome 0.5 s on: 0.2 s was too short
+        // for a loaded CI runner, which answered after it and logged the row not rewarded), and is rewarded; trial 2's penalty sound into PenaltySounds (the
         // mixer's four channels); every outcome is passed on.
         [TestMethod]
         public void TrialOutcomeEffectsSendsTheRewardThenTheRowAndThePenaltySoundAndPassesTheOutcomeOn()
