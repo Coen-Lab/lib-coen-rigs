@@ -7,7 +7,7 @@
                  xmlns:core="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core"
                  xmlns:dev="clr-namespace:OpenRigs.Devices;assembly=OpenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>The rig's microphone, from rig.yml's microphone (RigConfigs), on a rig that has one: publishes whether the rig has one as the AsyncSubject RigHasMicrophone, the condition of its files in ExperimentManifest's ExpectedFiles (Microphone/Microphone_?RigHasMicrophone). On a rig with one, publishes the section as the AsyncSubject Microphone and opens its deviceName at Start through Bonsai.Audio AudioCapture (OpenAL, 16-bit mono, at sampleRate, a buffer each bufferLengthMs), its buffers published on Microphone.Data; no buffer for 15 s, such as from a microphone unplugged mid-run, stops the workflow naming the microphone (GapWatchdog); a deviceName OpenAL does not list stops the workflow at Start, naming microphone.deviceName and the devices there are (RequireMicrophone), as AudioCapture would quietly record the PC's default microphone instead. Announces Microphone into ReadyStages at its first buffer, or at Start on a rig without one. Once the experiment folder exists (PathPrefix), stamps each buffer with the Harp time it arrived (Timestamp) and logs, by the hour of the experiment, the buffers as Microphone\Microphone_date.wav (LogAudio) and a row per buffer as Microphone\Microphone_date.csv (LogData): harpTime, and firstSampleIndex, the buffer's first sample counted from the first sample recorded, across the hours' WAVs in order, so analysis can fit the microphone's clock to the Harp clock. Needs Bonsai.Audio and Bonsai.Scripting.Expressions in the workflow's environment.</Description>
+  <Description>The rig's microphone, from rig.yml's microphone (RigConfigs), on a rig that has one: publishes whether the rig has one as the AsyncSubject RigHasMicrophone, the condition of its files in ExperimentManifest's ExpectedFiles (Microphone/Microphone_?RigHasMicrophone). On a rig with one, publishes the section as the AsyncSubject Microphone and opens its deviceName at Start through Bonsai.Audio AudioCapture (OpenAL, 16-bit mono, at sampleRate, a buffer each bufferLengthMs), its buffers published on Microphone.Data; a deviceName OpenAL does not list stops the workflow at Start, naming microphone.deviceName and the devices there are (RequireMicrophone), as AudioCapture would quietly record the PC's default microphone instead. Announces Microphone into ReadyStages at its first buffer, or at Start on a rig without one. Once the experiment folder exists (PathPrefix), stamps each buffer with the Harp time it arrived (Timestamp) and logs, by the hour of the experiment, the buffers as Microphone\Microphone_date.wav (LogAudio) and a row per buffer as Microphone\Microphone_date.csv (LogData): harpTime, and firstSampleIndex, the buffer's first sample counted from the first sample recorded, across the hours' WAVs in order, so analysis can fit the microphone's clock to the Harp clock. Needs Bonsai.Audio and Bonsai.Scripting.Expressions in the workflow's environment.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="SubscribeSubject">
@@ -36,7 +36,7 @@
       </Expression>
       <Expression xsi:type="rx:SelectMany">
         <Name>Capture</Name>
-        <Description>Opens the microphone with its rig.yml settings, only on a rig that has one: AudioCapture runs with its own settings, on the PC's default microphone, whenever it is subscribed. A microphone that sends no buffer for 15 s, such as one unplugged mid-run, stops the workflow naming it (GapWatchdog), as a camera without frames does.</Description>
+        <Description>Opens the microphone with its rig.yml settings, only on a rig that has one: AudioCapture runs with its own settings, on the PC's default microphone, whenever it is subscribed.</Description>
         <Workflow>
           <Nodes>
             <Expression xsi:type="WorkflowInput">
@@ -57,20 +57,12 @@
                 <bau:BufferLength>10</bau:BufferLength>
               </Combinator>
             </Expression>
-            <Expression xsi:type="Combinator">
-              <Combinator xsi:type="core:GapWatchdog">
-                <core:GapSeconds>15</core:GapSeconds>
-                <core:Message>no sound for 15 s, so the run was stopped. Usually the microphone's USB cable; also check Windows still lists it under Sound, Recording. Then Start again.</core:Message>
-                <core:Name>Microphone</core:Name>
-              </Combinator>
-            </Expression>
             <Expression xsi:type="WorkflowOutput" />
           </Nodes>
           <Edges>
             <Edge From="0" To="1" Label="Source1" />
             <Edge From="1" To="2" Label="Source1" />
             <Edge From="2" To="3" Label="Source1" />
-            <Edge From="3" To="4" Label="Source1" />
           </Edges>
         </Workflow>
       </Expression>
