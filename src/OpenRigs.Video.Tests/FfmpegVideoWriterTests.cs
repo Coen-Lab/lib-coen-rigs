@@ -240,13 +240,16 @@ namespace OpenRigs.Video.Tests
         // ExperimentManifest's final write read every camera's CSV as open: it was closed
         // after ffmpeg exited. A stand-in that reads its stdin to the end and then takes 3 s to exit
         // shows the CSV closed while it still runs: closed as the queue drained, not after ffmpeg.
+        // The stand-in reads nothing until PowerShell has started, so the recording's deadline is
+        // 120 s, not 20: a loaded CI runner kept it from reading for 20 s, and the deadline then
+        // killed it with the queue undrained and the CSV still open.
         [TestMethod]
         public void TheCsvIsClosedOnceTheQueueDrains_BeforeFfmpegExits()
         {
             var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), @"WindowsPowerShell\v1.0\powershell.exe");
             var encoder = new VideoEncoder(VideoEncoder.DefaultCodec, powershell,
                 "-NoProfile -NonInteractive -Command \"$s = [Console]::OpenStandardInput(); $b = New-Object byte[] 65536; while ($s.Read($b, 0, $b.Length) -gt 0) { }; Start-Sleep -Seconds 3\"");
-            var recording = new FfmpegRecording(Video, FrameRate, encoder, 50, TimeSpan.FromSeconds(20), TextWriter.Null);
+            var recording = new FfmpegRecording(Video, FrameRate, encoder, 50, TimeSpan.FromSeconds(120), TextWriter.Null);
             foreach (var frame in Frames(10)) recording.Add(frame);
             recording.End();
             Process stand = null;

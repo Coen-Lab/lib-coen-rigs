@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Reactive.Disposables;
+using System.Reactive.Linq;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using System.Text;
 using System.Xml.Serialization;
 using Bonsai.Expressions;
 
@@ -40,6 +44,8 @@ namespace OpenRigs.Logging
 
         static readonly MethodInfo WriteRowMethod = typeof(LoggedRows).GetMethod(nameof(LoggedRows.WriteRow));
 
+        static readonly MethodInfo WriteNowMethod = typeof(CsvWriter).GetMethod(nameof(WriteNow), BindingFlags.Instance | BindingFlags.NonPublic);
+
         /// <summary>
         /// Gets or sets a value indicating whether each row is flushed to disk as it is written.
         /// </summary>
@@ -47,10 +53,14 @@ namespace OpenRigs.Logging
         /// The Bonsai CsvWriter writes through a StreamWriter that flushes only when its 4 KB buffer
         /// fills or the file closes. An experiment's trial log, a few rows a minute, then reached disk
         /// tens of trials late, and a Bonsai ended by force lost its unflushed tail
-        /// (411 rows against 503 frames). A flush per row costs a write per row, so it
-        /// is for slow logs only (LogTrials and LogEvents turn it on), never a Harp log at 1 kHz.
+        /// (411 rows against 503 frames). The Bonsai writer also writes on a background thread, after
+        /// the row has been passed on, and headless Bonsai exits with that thread wherever it was:
+        /// a run that ended at its last row left the file empty (CI). With AutoFlush on, each row is
+        /// written and flushed on the source's thread before it is passed on. A flush per row costs a
+        /// write per row, so it is for slow logs only (LogTrials and LogEvents turn it on), never a
+        /// Harp log at 1 kHz.
         /// </remarks>
-        [Description("Whether each row is flushed to disk as it is written, so the file is never behind and a Bonsai ended by force loses no rows. For slow logs only (trials, events): a flush per row at a Harp log's rate costs a disk write per row.")]
+        [Description("Whether each row is written and flushed to disk before it is passed on, so the file is never behind and a Bonsai ended by force, or headless Bonsai exiting, loses no rows. For slow logs only (trials, events): a flush per row at a Harp log's rate costs a disk write per row.")]
         public bool AutoFlush { get; set; }
 
         /// <summary>
@@ -103,10 +113,32 @@ namespace OpenRigs.Logging
             if (AutoFlush || PublishRows) writeAction = WithRowActions(writeAction, headerText, AutoFlush, PublishRows);
             return Expression.Call(
                 Expression.Constant(this),
-                process.Method,
+                AutoFlush ? WriteNowMethod.MakeGenericMethod(process.Method.GetGenericArguments()) : process.Method,
                 process.Arguments[0],
                 Expression.Constant(headerText),
                 writeAction);
+        }
+
+        // The Bonsai writer's Process, with each row written on the source's thread rather than queued
+        // to a background one: the file, its checks and its header are as Bonsai makes them.
+        IObservable<TSource> WriteNow<TSource>(IObservable<TSource> source, string header, Action<TSource, StreamWriter> writeAction)
+        {
+            return Observable.Create<TSource>(observer =>
+            {
+                var fileName = FileName;
+                if (string.IsNullOrEmpty(fileName)) throw new InvalidOperationException("A valid file path must be specified.");
+                Bonsai.IO.PathHelper.EnsureDirectory(fileName);
+                fileName = Bonsai.IO.PathHelper.AppendSuffix(fileName, Suffix);
+                if (File.Exists(fileName) && !Overwrite && !Append) throw new IOException(string.Format("The file '{0}' already exists.", fileName));
+
+                var gate = new object();
+                var writer = new StreamWriter(fileName, Append, Encoding.ASCII);
+                if (!string.IsNullOrEmpty(header)) writer.WriteLine(header);
+                writer.Flush();
+                var closed = false;
+                var process = source.Do(input => { lock (gate) if (!closed) writeAction(input, writer); }).SubscribeSafe(observer);
+                return new CompositeDisposable(process, Disposable.Create(() => { lock (gate) { closed = true; writer.Dispose(); } }));
+            });
         }
 
         /// <summary>

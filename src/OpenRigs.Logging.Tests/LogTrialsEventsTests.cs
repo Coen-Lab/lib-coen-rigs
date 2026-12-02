@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Reactive.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -290,6 +291,26 @@ namespace OpenRigs.Logging.Tests
                 LoggedRows.WriteRow(writer, "1.5,Correct", "harpTime,response", flush: false, publish: false);
                 Assert.AreEqual(string.Empty, ReadShared(path));
             }
+        }
+
+        // The Bonsai writer queued each row to a background thread and passed it on at once: headless Bonsai, ended by
+        // the row it had just passed on, exited with the file empty. With AutoFlush each row is written (and published)
+        // on the source's thread, and is on disk as it is passed on.
+        [TestMethod]
+        public void AutoFlush_WritesEachRowBeforePassingItOn()
+        {
+            var path = LogFile("WorkflowData_Events", "2026-11-05T08-00-00");
+            var writer = new CsvWriter { FileName = path, IncludeHeader = true, AutoFlush = true, PublishRows = true };
+            var rows = Expression.Constant(Observable.Range(1, 3).Select(i => new EventRow("Go", "", i)), typeof(IObservable<EventRow>));
+            var written = (IObservable<EventRow>)Expression.Lambda(writer.Build(new Expression[] { rows })).Compile().DynamicInvoke();
+            var writingThreads = new List<int>();
+            List<int> linesOnDisk;
+            using (new LoggedRows().Generate().Subscribe(_ => { lock (writingThreads) writingThreads.Add(Environment.CurrentManagedThreadId); }))
+            {
+                linesOnDisk = written.Select(_ => ReadShared(path).Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries).Length).ToList().Wait().ToList();
+            }
+            CollectionAssert.AreEqual(new[] { 2, 3, 4 }, linesOnDisk);
+            lock (writingThreads) CollectionAssert.AreEqual(Enumerable.Repeat(Environment.CurrentManagedThreadId, 3).ToList(), writingThreads);
         }
 
         [TestMethod]
