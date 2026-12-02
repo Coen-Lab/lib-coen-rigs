@@ -2435,11 +2435,11 @@ namespace OpenRigs.Devices.Rigs
 
 
     /// <summary>
-    /// A microphone recorded on one channel of 16-bit samples through OpenAL (Bonsai.Audio AudioCapture).
+    /// A microphone recorded on one channel of 16-bit samples through WASAPI exclusive mode (OpenRigs.Devices MicrophoneCapture).
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
-    [System.ComponentModel.DescriptionAttribute("A microphone recorded on one channel of 16-bit samples through OpenAL (Bonsai.Aud" +
-        "io AudioCapture).")]
+    [System.ComponentModel.DescriptionAttribute("A microphone recorded on one channel of 16-bit samples through WASAPI exclusive m" +
+        "ode (OpenRigs.Devices MicrophoneCapture).")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class Microphone
@@ -2465,11 +2465,11 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.
+        /// The capture device's name cut to its first 31 characters, as OpenAL listed it, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("deviceName", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="deviceName")]
-        [System.ComponentModel.DescriptionAttribute(@"The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.")]
+        [System.ComponentModel.DescriptionAttribute(@"The capture device's name cut to its first 31 characters, as OpenAL listed it, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.")]
         public string DeviceName
         {
             get
@@ -2483,11 +2483,11 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. Windows' Default Format for the device (Sound > Recording > Properties > Advanced) must be 1 channel, 16 bit at this rate, or the workflow stops at Start (OpenRigs.Devices RequireMicrophone): Windows converts a capture to its Default Format, so one left at 48000 Hz records nothing above 24 kHz.
+        /// Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. The device is opened in WASAPI exclusive mode at this rate, so Windows' Default Format does not decide it; a device that will not open at it, or that another program has open, stops the workflow at Start (OpenRigs.Devices MicrophoneCapture).
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("sampleRate")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="sampleRate")]
-        [System.ComponentModel.DescriptionAttribute(@"Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. Windows' Default Format for the device (Sound > Recording > Properties > Advanced) must be 1 channel, 16 bit at this rate, or the workflow stops at Start (OpenRigs.Devices RequireMicrophone): Windows converts a capture to its Default Format, so one left at 48000 Hz records nothing above 24 kHz.")]
+        [System.ComponentModel.DescriptionAttribute(@"Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. The device is opened in WASAPI exclusive mode at this rate, so Windows' Default Format does not decide it; a device that will not open at it, or that another program has open, stops the workflow at Start (OpenRigs.Devices MicrophoneCapture).")]
         public int SampleRate
         {
             get

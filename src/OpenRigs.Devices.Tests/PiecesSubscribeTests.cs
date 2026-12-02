@@ -170,13 +170,13 @@ namespace OpenRigs.Devices.Tests
             Assert.IsFalse(Directory.Exists(Path.Combine(folder, "Microphone-UltraMic")));
         }
 
-        // Before Ready: AudioCapture alone would record the PC's default microphone in its place.
+        // Before Ready: a name Windows lists no capture device by stops at Start, naming those it lists.
         [TestMethod]
         public void AMicrophoneNoCaptureDeviceHasStopsTheWorkflowAtStartNamingIt()
         {
             var errors = RunMicrophone(ExperimentFolder(), "PT0S", rig => rig.Replace("deviceName: Microphone (UltraMic 192K 16 bi", "deviceName: No such microphone"));
             Assert.AreEqual(1, errors.Count, string.Join(" || ", errors));
-            StringAssert.Contains(errors[0], "rig.yml's microphone ultraMic (Microphone-UltraMic) has deviceName 'No such microphone', and no capture device on this PC has that name.");
+            StringAssert.Contains(errors[0], "rig.yml's microphone ultraMic (Microphone-UltraMic) has deviceName 'No such microphone'. No capture device on this PC has the name 'No such microphone'.");
         }
 
         // The rig template's microphone, on a PC with it plugged in: Ready waits for its first buffer, and once the
@@ -186,7 +186,8 @@ namespace OpenRigs.Devices.Tests
         public void TheMicrophoneRecordsAWavAndARowPerBufferIntoTheExperimentFolder()
         {
             var name = Regex.Match(WithMicrophone(File.ReadAllText(Path.Combine(Folder, "rig.yml"))), @"(?m)^microphone:\r?\n  ultraMic:\r?\n    deviceName: (.*?)\r?$").Groups[1].Value.Trim();
-            if (!OpenTK.Audio.AudioCapture.AvailableDevices.Contains(name)) Assert.Inconclusive("No capture device '" + name + "' on this PC, so the microphone cannot record here.");
+            var devices = MicrophoneCapture.WasapiCaptureDevices().Select(d => d.Value).ToList();
+            if (!devices.Any(d => d == name || RequireMicrophone.OpenALName(d) == name)) Assert.Inconclusive("No capture device '" + name + "' on this PC, so the microphone cannot record here.");
             var folder = ExperimentFolder();
             Assert.AreEqual("InvalidOperationException: ready", string.Join(" || ", RunMicrophone(folder, "PT3S", seconds: 10)));
 

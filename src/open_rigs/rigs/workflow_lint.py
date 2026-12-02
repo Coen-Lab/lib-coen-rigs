@@ -888,7 +888,7 @@ def experiment_records_problems(wf: Workflow) -> list[str]:
 # piece's checks, log and Ready stage.
 PIECED_SOURCES = {("Bonsai.Spinnaker", "SpinnakerCapture"): "SpinnakerCamera", ("OpenRigs.Video", "TriggeredSpinnaker"): "SpinnakerCamera",
                   ("OpenRigs.Video", "UsbCamera"): "UsbCamera", ("Bonsai.Shaders", "CreateWindow"): "ProjectorDisplay or RawProjectorDisplay",
-                  ("Bonsai.Audio", "AudioCapture"): "Microphone",
+                  ("Bonsai.Audio", "AudioCapture"): "Microphone", ("OpenRigs.Devices", "MicrophoneCapture"): "Microphone",
                   # A serial port, opened by name (Bonsai.System's SerialPortManager) by any of these: a balance is
                   # SerialBalance's, every other serial device its kind's piece.
                   **{("Bonsai.IO.Ports", t): "SerialBalance, or the device's piece" for t in ("CreateSerialPort", "SerialReadLine", "SerialStringRead")}}

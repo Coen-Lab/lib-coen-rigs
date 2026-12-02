@@ -3,11 +3,10 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
-                 xmlns:bau="clr-namespace:Bonsai.Audio;assembly=Bonsai.Audio"
                  xmlns:core="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core"
                  xmlns:dev="clr-namespace:OpenRigs.Devices;assembly=OpenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>One microphone, Name (Microphone-&lt;Entry&gt;), from its entry under microphone in rig.yml (RigConfigs), on a rig that has one: publishes the entry as the AsyncSubject Name (with no settings on a rig whose rig.yml has no microphone, where nothing is opened or recorded). At Start it stops the workflow, saying what to change, unless OpenAL lists its deviceName and Windows' Default Format for that device (Sound, Recording, Properties, Advanced) is its sampleRate, 1 channel, 16 bit (RequireMicrophone): AudioCapture would quietly record the PC's default microphone for a name OpenAL lacks, and Windows converts a capture to its Default Format, so a microphone left at 48 kHz there records nothing above 24 kHz. Then opens it through Bonsai.Audio AudioCapture (OpenAL, 16-bit mono, at sampleRate, a buffer each bufferLengthMs), its buffers published on DataSubjectName (Name.Data). Announces Name into ReadyStages at its first buffer, or at Start on a rig without a microphone. Once the experiment folder exists (PathPrefix), stamps each buffer with the Harp time it arrived (Timestamp) and logs the buffers as Name\Name_date.wav (LogAudio, a WAV per 3 h of the experiment, the most a 192 kHz WAV can hold, so one for any real session) and a row per buffer as Name\Name_date.csv (LogData, one file a run): harpTime, and firstSampleIndex, the buffer's first sample counted from the first sample recorded, across the WAVs in order, so analysis can fit the microphone's clock to the Harp clock. Needs Bonsai.Audio and Bonsai.Scripting.Expressions in the workflow's environment.</Description>
+  <Description>One microphone, Name (Microphone-&lt;Entry&gt;), from its entry under microphone in rig.yml (RigConfigs), on a rig that has one: publishes the entry as the AsyncSubject Name (with no settings on a rig whose rig.yml has no microphone, where nothing is opened or recorded). At Start it stops the workflow, naming the devices there are, unless Windows lists a capture device by its deviceName (RequireMicrophone). Then opens it through MicrophoneCapture in WASAPI exclusive mode (16-bit mono, at sampleRate, a buffer each bufferLengthMs), its buffers published on DataSubjectName (Name.Data): exclusive mode takes the device's own samples, so Windows' Default Format no longer decides the rate (Windows' shared path handed programs 48 kHz whatever it was, so nothing above 24 kHz), and the workflow stops at Start, saying so, if the device will not open at sampleRate or another program has it open. A microphone that stops sending mid-run is reported on stderr and the run goes on. Announces Name into ReadyStages at its first buffer, or at Start on a rig without a microphone. Once the experiment folder exists (PathPrefix), stamps each buffer with the Harp time it arrived (Timestamp) and logs the buffers as Name\Name_date.wav (LogAudio, a WAV per 3 h of the experiment, the most a 192 kHz WAV can hold, so one for any real session) and a row per buffer as Name\Name_date.csv (LogData, one file a run): harpTime, and firstSampleIndex, the buffer's first sample counted from the first sample recorded, across the WAVs in order, so analysis can fit the microphone's clock to the Harp clock. Needs Bonsai.Audio (LogAudio's AudioWriter), Bonsai.Scripting.Expressions and PortAudioNet (with Bonsai.Mixer) in the workflow's environment.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
@@ -38,7 +37,7 @@
       </Expression>
       <Expression xsi:type="rx:SelectMany">
         <Name>Capture</Name>
-        <Description>Opens the microphone with its rig.yml settings, only on a rig that has one: AudioCapture runs with its own settings, on the PC's default microphone, whenever it is subscribed.</Description>
+        <Description>Opens the microphone with its rig.yml settings in WASAPI exclusive mode (MicrophoneCapture), only on a rig that has one.</Description>
         <Workflow>
           <Nodes>
             <Expression xsi:type="WorkflowInput">
@@ -52,11 +51,11 @@
               </PropertyMappings>
             </Expression>
             <Expression xsi:type="Combinator">
-              <Combinator xsi:type="bau:AudioCapture">
-                <bau:DeviceName>UNMAPPED</bau:DeviceName>
-                <bau:SampleRate>44100</bau:SampleRate>
-                <bau:SampleFormat>Mono16</bau:SampleFormat>
-                <bau:BufferLength>10</bau:BufferLength>
+              <Combinator xsi:type="dev:MicrophoneCapture">
+                <dev:DeviceName>UNMAPPED</dev:DeviceName>
+                <dev:SampleRate>192000</dev:SampleRate>
+                <dev:BufferLength>10</dev:BufferLength>
+                <dev:Exclusive>true</dev:Exclusive>
               </Combinator>
             </Expression>
             <Expression xsi:type="WorkflowOutput" />

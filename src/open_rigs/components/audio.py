@@ -85,22 +85,22 @@ class SpeakerArray(BaseSchema):
     )
 
 
-# OpenAL (Bonsai.Audio's openal.redist) lists a capture device by Windows' name cut to this many characters.
+# rig.yml holds a capture device's name cut to this many characters, as OpenAL listed it; MicrophoneCapture finds the device by it.
 OPENAL_NAME_LENGTH = 31
 
 
 class Microphone(BaseSchema):
-    """A microphone recorded on one channel of 16-bit samples through OpenAL (Bonsai.Audio AudioCapture)."""
+    """A microphone recorded on one channel of 16-bit samples through WASAPI exclusive mode (OpenRigs.Devices MicrophoneCapture)."""
 
     device_name: str = Field(
         examples=["Microphone (UltraMic 192K 16 bi"],
-        description="The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
+        description="The capture device's name cut to its first 31 characters, as OpenAL listed it, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
     )
     sample_rate: data_types.Int = Field(
         default=192000,
         gt=0,
         le=192000,
-        description="Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. Windows' Default Format for the device (Sound > Recording > Properties > Advanced) must be 1 channel, 16 bit at this rate, or the workflow stops at Start (OpenRigs.Devices RequireMicrophone): Windows converts a capture to its Default Format, so one left at 48000 Hz records nothing above 24 kHz.",
+        description="Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. The device is opened in WASAPI exclusive mode at this rate, so Windows' Default Format does not decide it; a device that will not open at it, or that another program has open, stops the workflow at Start (OpenRigs.Devices MicrophoneCapture).",
     )
     buffer_length_ms: data_types.Double = Field(
         default=100, gt=0, description="The length of each buffer read from the device, in milliseconds: one row of the buffers' CSV each."
@@ -111,7 +111,7 @@ class Microphone(BaseSchema):
     def _as_openal_lists_it(cls, name: str) -> str:
         if len(name) > OPENAL_NAME_LENGTH:
             raise ValueError(
-                f"A microphone's deviceName '{name}' is longer than the {OPENAL_NAME_LENGTH} characters OpenAL lists a capture device's "
-                f"name by, so no device has it (lab rig model, open_rigs.rigs.lab_rig). Cut it to `{name[:OPENAL_NAME_LENGTH]}`."
+                f"A microphone's deviceName '{name}' is longer than the {OPENAL_NAME_LENGTH} characters rig.yml holds a capture device's "
+                f"name to, as OpenAL listed it (lab rig model, open_rigs.rigs.lab_rig). Cut it to `{name[:OPENAL_NAME_LENGTH]}`."
             )
         return name

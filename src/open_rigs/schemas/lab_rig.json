@@ -1023,10 +1023,10 @@
       "type": "object"
     },
     "Microphone": {
-      "description": "A microphone recorded on one channel of 16-bit samples through OpenAL (Bonsai.Audio AudioCapture).",
+      "description": "A microphone recorded on one channel of 16-bit samples through WASAPI exclusive mode (OpenRigs.Devices MicrophoneCapture).",
       "properties": {
         "deviceName": {
-          "description": "The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
+          "description": "The capture device's name cut to its first 31 characters, as OpenAL listed it, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
           "examples": [
             "Microphone (UltraMic 192K 16 bi"
           ],
@@ -1035,7 +1035,7 @@
         },
         "sampleRate": {
           "default": 192000,
-          "description": "Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. Windows' Default Format for the device (Sound > Recording > Properties > Advanced) must be 1 channel, 16 bit at this rate, or the workflow stops at Start (OpenRigs.Devices RequireMicrophone): Windows converts a capture to its Default Format, so one left at 48000 Hz records nothing above 24 kHz.",
+          "description": "Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. The device is opened in WASAPI exclusive mode at this rate, so Windows' Default Format does not decide it; a device that will not open at it, or that another program has open, stops the workflow at Start (OpenRigs.Devices MicrophoneCapture).",
           "exclusiveMinimum": 0,
           "maximum": 192000,
           "minimum": -2147483648,

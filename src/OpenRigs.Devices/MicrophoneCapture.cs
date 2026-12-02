@@ -18,7 +18,7 @@ namespace OpenRigs.Devices
     /// Records a microphone through WASAPI in exclusive mode (PortAudio), as 16-bit mono buffers of BufferLength ms, the
     /// same Mat (1 row, a column a sample) Bonsai.Audio's AudioCapture gives. Exclusive mode takes the device's own samples
     /// at SampleRate: Windows' shared capture path, which AudioCapture's OpenAL uses, can hand programs 48 kHz whatever the
-    /// device's Default Format, so an ultrasonic microphone recorded through it has nothing above 24 kHz (GREEN-DOME-1,
+    /// device's Default Format, so an ultrasonic microphone recorded through it has nothing above 24 kHz (a lab rig,
     /// 2 Dec 2026). The device must open at SampleRate, 1 channel, or the workflow stops at Start saying why, as it does
     /// when another program has the microphone. A microphone that stops sending mid-run is reported on stderr and the run
     /// goes on.
@@ -119,6 +119,7 @@ namespace OpenRigs.Devices
         sealed unsafe class CaptureStream : IDisposable
         {
             const double SilentWarningSeconds = 2;
+            const uint DeviceInUse = 0x8889000A;  // AUDCLNT_E_DEVICE_IN_USE: another program has the device in exclusive mode
             readonly IObserver<Mat> observer;
             readonly string deviceName;
             readonly int sampleRate;
@@ -184,6 +185,13 @@ namespace OpenRigs.Devices
                         Marshal.GetFunctionPointerForDelegate(callback), null);
                 if (error < PaError.NoError)
                 {
+                    var host = error == PaError.UnanticipatedHostError ? PortAudio.GetLastHostErrorInfo() : null;
+                    if (exclusive && host != null && (uint)host->errorCode == DeviceInUse)
+                    {
+                        throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
+                            "The microphone '{0}' is in use: another program has it open (a recorder, a call, another Bonsai, a preflight), and in WASAPI exclusive mode only one program can. Close it and Start again.",
+                            device.Value));
+                    }
                     throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
                         "The microphone '{0}' would not open in {1} at {2} Hz, 1 channel, 16 bit: {3}. {4}",
                         device.Value, mode, sampleRate, Describe(error),

@@ -7,7 +7,7 @@ namespace OpenRigs.Devices.Tests
     [TestClass]
     public class MicrophoneCaptureTests
     {
-        // WASAPI's capture devices on GREEN-DOME-1, 2 Dec 2026, with a second UltraMic added.
+        // WASAPI's capture devices on a lab rig, 2 Dec 2026, with a second UltraMic added.
         static readonly List<string> Devices = new List<string>
         {
             "Microphone (Realtek(R) Audio)",

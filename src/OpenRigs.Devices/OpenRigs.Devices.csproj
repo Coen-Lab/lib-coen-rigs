@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <PackageReference Include="Bonsai.Arduino" />
+    <!-- Microphone.bonsai's LogAudio writes its WAV with Bonsai.Audio's AudioWriter. -->
     <PackageReference Include="Bonsai.Audio" />
     <PackageReference Include="Bonsai.Core" />
     <PackageReference Include="Harp.Behavior" />
