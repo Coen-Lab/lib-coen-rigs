@@ -37,7 +37,7 @@ namespace OpenRigs.Devices
 
         /// <summary>Gets or sets each buffer's length, in milliseconds.</summary>
         [Description("Each buffer's length, in milliseconds.")]
-        public double BufferLength { get; set; } = 10;
+        public double BufferLength { get; set; } = 100;
 
         /// <summary>
         /// Gets or sets whether the device is opened in exclusive mode (the default). False opens it shared, in raw mode

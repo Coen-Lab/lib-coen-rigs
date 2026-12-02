@@ -54,7 +54,7 @@
               <Combinator xsi:type="dev:MicrophoneCapture">
                 <dev:DeviceName>UNMAPPED</dev:DeviceName>
                 <dev:SampleRate>192000</dev:SampleRate>
-                <dev:BufferLength>10</dev:BufferLength>
+                <dev:BufferLength>100</dev:BufferLength>
                 <dev:Exclusive>true</dev:Exclusive>
               </Combinator>
             </Expression>

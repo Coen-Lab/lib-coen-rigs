@@ -371,6 +371,18 @@ def test_the_microphones_are_optional_named_and_their_names_openal_s():
         mic(channels=2)
 
 
+def test_the_microphone_piece_opens_each_buffer_at_rig_yml_s_length():
+    # MicrophoneCapture's own BufferLength is only its default: the piece maps rig.yml's settings onto it, so a buffer, and
+    # a row of the CSV, is bufferLengthMs (100 ms, 19200 samples at 192 kHz), not the node's default.
+    text = (Path(__file__).parents[2] / "src/OpenRigs.Devices/Microphone.bonsai").read_text(encoding="utf-8-sig")
+    capture = text[text.index("<Name>Capture</Name>"):]
+    capture = capture[:capture.index("</Workflow>")]
+    for mapping in ('Name="DeviceName" Selector="Settings.DeviceName"', 'Name="SampleRate" Selector="Settings.SampleRate"',
+                    'Name="BufferLength" Selector="Settings.BufferLengthMs"'):
+        assert mapping in capture
+    assert 'xsi:type="dev:MicrophoneCapture"' in capture
+
+
 def test_a_microphone_given_directly_is_refused_naming_the_named_form():
     # The flat form, one unnamed microphone, as rig.yml had it before Microphone-UltraMic.
     with pytest.raises(ValidationError, match=r"each microphone is now named, as a camera is .* `microphone: \{ ultraMic: \{ deviceName:"):
