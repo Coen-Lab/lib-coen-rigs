@@ -4,6 +4,7 @@ from open_rigs.components.audio import (
     AudioDevice,
     SpeakerArray,
     SpeakerFilter,
+    Microphone,
 )
 from open_rigs.components.projector import Projector
 
@@ -13,5 +14,6 @@ __all__ = [
     "AudioDevice",
     "SpeakerArray",
     "SpeakerFilter",
+    "Microphone",
     "Projector",
 ]

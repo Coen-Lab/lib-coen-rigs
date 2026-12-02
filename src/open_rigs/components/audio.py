@@ -1,6 +1,6 @@
 from typing import Dict, List
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from swc.aeon.schema import BaseSchema
 
 import open_rigs.core.base as data_types
@@ -83,3 +83,30 @@ class SpeakerArray(BaseSchema):
     unused_channels: list[data_types.Int] = Field(
         default_factory=list, description="Output channels with nothing connected."
     )
+
+
+# OpenAL (Bonsai.Audio's openal.redist) lists a capture device by Windows' name cut to this many characters.
+OPENAL_NAME_LENGTH = 31
+
+
+class Microphone(BaseSchema):
+    """A microphone recorded on one channel of 16-bit samples through OpenAL (Bonsai.Audio AudioCapture)."""
+
+    device_name: str = Field(
+        examples=["Microphone (UltraMic 192K 16 bi"],
+        description="The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
+    )
+    sample_rate: data_types.Int = Field(default=192000, gt=0, description="Capture sampling rate, in Hz: the WAV's.")
+    buffer_length_ms: data_types.Double = Field(
+        default=100, gt=0, description="The length of each buffer read from the device, in milliseconds: one row of the buffers' CSV each."
+    )
+
+    @field_validator("device_name")
+    @classmethod
+    def _as_openal_lists_it(cls, name: str) -> str:
+        if len(name) > OPENAL_NAME_LENGTH:
+            raise ValueError(
+                f"microphone.deviceName '{name}' is longer than the {OPENAL_NAME_LENGTH} characters OpenAL lists a capture device's "
+                f"name by, so no device has it (lab rig model, open_rigs.rigs.lab_rig). Cut it to `{name[:OPENAL_NAME_LENGTH]}`."
+            )
+        return name

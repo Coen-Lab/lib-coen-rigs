@@ -104,6 +104,7 @@ PULSE_OUTPUTS = DEVICES + "PulseOutputs.bonsai"
 RUNNING_WHEEL = DEVICES + "RunningWheel.bonsai"
 REWARD_VALVE = DEVICES + "RewardValve.bonsai"
 HARP_CLOCK_AGREES = DEVICES + "HarpClockAgrees.bonsai"
+MICROPHONE = DEVICES + "Microphone.bonsai"
 # The lab clock checked at Start, a Ready stage: after ReadyGate, as ExperimentLogs (before the hardware) announcing
 # into ReadyStages would make Bonsai build the hardware, whose logs wait for its PathPrefix, in terms of itself.
 LAB_CLOCK_READY = "OpenRigs.Logging:LabClockReady.bonsai"
@@ -128,12 +129,13 @@ PIECES = {
     HARP_CLOCK_AGREES: ("Device", "Device.Data"),
     RAW_PROJECTOR_DISPLAY: (),
     LAB_CLOCK_READY: (),
+    MICROPHONE: (),
 }
 # The Kind each named piece's Name starts with (Kind-Instance): RigDevice finds the entry by the Instance alone, in the
 # piece's own rig.yml group, so a BehaviorBoard piece named Camera-Main would open the board main and log as a camera.
 KINDS = {CLOCK_FROM_GENERATOR: "TimestampGeneratorGen3", BOARD: "BehaviorBoard", LICKETY_SPLIT: "LicketySplit", CAMERA: "Camera",
          REWARD_VALVE: "RewardValve"}
-ONE_EACH = (LICK_SPOUT_STAGE, SPEAKER_MIXER, PROJECTOR_DISPLAY, RAW_PROJECTOR_DISPLAY)  # pieces a workflow has at most once
+ONE_EACH = (LICK_SPOUT_STAGE, SPEAKER_MIXER, PROJECTOR_DISPLAY, RAW_PROJECTOR_DISPLAY, MICROPHONE)  # pieces a workflow has at most once
 # Pieces of which a workflow has one or the other, never both: each opens the projector's window.
 EXCLUSIVE = ((PROJECTOR_DISPLAY, RAW_PROJECTOR_DISPLAY),)
 # Each piece that declares its controls named from its device (OpenRigs.Control DeclareDeviceControls), by the property
@@ -143,7 +145,8 @@ DEVICE_DECLARERS = {CAMERA_LIVE_CONTROLS: "Camera", REWARD_VALVE: "Name"}
 # The stage each piece announces into ReadyStages (its AnnounceStage's Stage), which ReadyGate must wait for; a camera
 # announces its own Name, HarpClockAgrees its Device. test_ready_stages checks each piece's file (or the file it announces from) says the same.
 READY_STAGES = {CLOCK_FROM_GENERATOR: "HarpClockSet", CLOCK_FROM_BOARD: "HarpClockSet", LICK_SPOUT_STAGE: "SpoutsHomed",
-                PULSE_OUTPUTS: "PulsesEnabled", SPEAKER_MIXER: "MixerStarted", LAB_CLOCK_READY: "LabClockChecked"}
+                PULSE_OUTPUTS: "PulsesEnabled", SPEAKER_MIXER: "MixerStarted", LAB_CLOCK_READY: "LabClockChecked",
+                MICROPHONE: "Microphone"}
 # LabClockReady's stage goes in ReadyGate's WorkflowStages, not PieceStages: a rig list fixes its PieceStages, and the
 # same rig list serves workflows that record nothing (NoExperimentFolder), which have no LabClockReady.
 # A lick detector's lick state subject is LickState<Instance> (LicketySplit-Left: LickStateLeft), the name TrialLoop's tasks read.
@@ -544,7 +547,8 @@ def hardware_problems(wf: Workflow) -> list[str]:
     camera, expecting every camera; with ClockFromTimestampGenerator, one HarpClockAgrees for each Behavior board, Lickety
     Split and lick spout stage driver, and none without; ReadyGate's PieceStages exactly the stages the pieces announce (HarpClockSet, or
     HarpClockRead for a ClockFromBoard with SetClock false, which only a NoExperimentFolder workflow may have,
-    SpoutsHomed for the lick spout stage, each camera's Name, each HarpClockAgrees' Device, MixerStarted for SpeakerMixer) and its WorkflowStages
+    SpoutsHomed for the lick spout stage, each camera's Name, each HarpClockAgrees' Device, MixerStarted for SpeakerMixer,
+    Microphone for Microphone) and its WorkflowStages
     exactly those the workflow announces itself (its own AnnounceStage nodes, such as a calibration's CalibrationReady,
     and LabClockReady's LabClockChecked, which a workflow with ExperimentLogs includes once, after ReadyGate);
     and the workflow makes no Ready report or StartCameras of its own. A named piece's Name starts with its Kind
@@ -625,7 +629,7 @@ def hardware_problems(wf: Workflow) -> list[str]:
     announced = list(dict.fromkeys(CLOCK_READ if p == CLOCK_FROM_BOARD and reads else READY_STAGES[p]
                                    for p in (*CLOCKS, PULSE_OUTPUTS, LICK_SPOUT_STAGE) if p in always)) \
         + [props.get("Name", "") for p, props, conditional in walked if p == CAMERA and not conditional] \
-        + ([READY_STAGES[SPEAKER_MIXER]] if SPEAKER_MIXER in always else [])         + [props.get("Device", "") for p, props, conditional in walked if p == HARP_CLOCK_AGREES and not conditional]
+        + [READY_STAGES[p] for p in (SPEAKER_MIXER, MICROPHONE) if p in always]         + [props.get("Device", "") for p, props, conditional in walked if p == HARP_CLOCK_AGREES and not conditional]
     if CLOCK_FROM_GENERATOR in paths:
         followers = [props.get("Name", "") for p, props in pieces if p in HARP_FOLLOWERS]             + (list(LICK_SPOUT_DRIVERS) if LICK_SPOUT_STAGE in paths else [])
         checked = [props.get("Device", "") for p, props in pieces if p == HARP_CLOCK_AGREES]
@@ -885,6 +889,7 @@ def experiment_records_problems(wf: Workflow) -> list[str]:
 # piece's checks, log and Ready stage.
 PIECED_SOURCES = {("Bonsai.Spinnaker", "SpinnakerCapture"): "SpinnakerCamera", ("OpenRigs.Video", "TriggeredSpinnaker"): "SpinnakerCamera",
                   ("OpenRigs.Video", "UsbCamera"): "UsbCamera", ("Bonsai.Shaders", "CreateWindow"): "ProjectorDisplay or RawProjectorDisplay",
+                  ("Bonsai.Audio", "AudioCapture"): "Microphone",
                   # A serial port, opened by name (Bonsai.System's SerialPortManager) by any of these: a balance is
                   # SerialBalance's, every other serial device its kind's piece.
                   **{("Bonsai.IO.Ports", t): "SerialBalance, or the device's piece" for t in ("CreateSerialPort", "SerialReadLine", "SerialStringRead")}}
@@ -1223,7 +1228,7 @@ def output_ends_logs_problems(root: ET.Element) -> list[str]:
 # The blocks that write an experiment's files, and what each writes. A log's file is FormatFileName's
 # <LogName up to the first _>/<LogName>_<time>.<ext>, so the start of its path is known from its name.
 NAMED_LOGS = ("OpenRigs.Logging:LogData.bonsai", "OpenRigs.Logging:LogWorkflowData.bonsai",
-              "OpenRigs.Logging:LogDataSchema.bonsai")  # the name is the node's LogName or Name
+              "OpenRigs.Logging:LogDataSchema.bonsai", "OpenRigs.Logging:LogAudio.bonsai")  # the name is the node's LogName or Name
 FIXED_LOGS = {  # block: [(log name, the bool subject that decides whether it is written, or None)]
     "OpenRigs.Logging:LogTrials.bonsai": [("WorkflowData_Trials", None)],
     "OpenRigs.Logging:LogEvents.bonsai": [("WorkflowData_Events", None)],
@@ -1235,6 +1240,8 @@ FIXED_LOGS[TASK_LOGS_ZAPIT_DAQ] = [("Settings_Task", None), *FIXED_LOGS["OpenRig
 FIXED_LOGS[CONDITIONED_TASK_LOGS_ZAPIT_DAQ] = [("Settings_Combinations", None), *FIXED_LOGS[TASK_LOGS_ZAPIT_DAQ]]
 # The conditions file's copy is the agent's, named with ConnectOptoForTask (OPTO_EXPECTED_FILES).
 FIXED_LOGS[CONDITIONED_TASK_LOGS_OPTO] = FIXED_LOGS[CONDITIONED_TASK_LOGS_ZAPIT_DAQ]
+# Microphone's WAV and CSV, Microphone/Microphone_<start>.wav and .csv, written on a rig whose rig.yml has a microphone.
+MICROPHONE_LOGS = [("Microphone", "RigHasMicrophone")]
 DEVICE_LOGS = ("OpenRigs.Logging:LogHarpDevice.bonsai", "OpenRigs.Logging:LogHarp.bonsai", "OpenRigs.Logging:LogHarpDemux.bonsai",
                "OpenRigs.Logging:LogVideoFfmpeg.bonsai", "OpenRigs.Logging:LogVideo.bonsai", "OpenRigs.Logging:LogRawVideo.bonsai",
                *DEVICE_GROUPS, LICK_SPOUT_STAGE, REWARD_VALVE, *RIG_LISTS)  # a device's folder: ExpectedFiles' auto (each piece logs itself)
@@ -1254,7 +1261,8 @@ def expected_files_problems(wf: Workflow) -> list[str]:
     """Every file the workflow writes is named in ExperimentManifest's ExpectedFiles, one entry per log
     (the start of its path, not its folder: a folder is met by any one file in it), with the condition
     its block writes it under (path?Subject); every named entry is a file the workflow writes; device
-    logs need auto and RecordHarpDevices needs harp. ExperimentRecords' ExpectedFiles is its manifest's (blank by
+    logs need auto and RecordHarpDevices needs harp; a Microphone piece, alone or in a rig list, writes
+    Microphone/Microphone_ on a rig with a microphone (?RigHasMicrophone). ExperimentRecords' ExpectedFiles is its manifest's (blank by
     default) and it records the Harp devices. Empty without an ExperimentManifest."""
     manifest = next((e for e in wf.root.iter(W + "Expression") if (e.get(XSI) or "").endswith(":ExperimentManifest")
                      or e.get("Path") == EXPERIMENT_RECORDS), None)
@@ -1290,6 +1298,8 @@ def expected_files_problems(wf: Workflow) -> list[str]:
             problems.append(f"{include} writes files this check does not know: add it to workflow_lint's writers")
         elif local in OTHER_WRITERS:
             problems.append(f"a {local} node writes a file the workflow's XML cannot name: log through OpenRigs.Logging's LogData")
+    if any(path == MICROPHONE for path, _ in hardware(wf)):
+        writes.update({log_prefix(name): condition for name, condition in MICROPHONE_LOGS})
     for prefix, condition in writes.items():
         entry = prefix + ("?" + condition if condition else "")
         if prefix not in entries:

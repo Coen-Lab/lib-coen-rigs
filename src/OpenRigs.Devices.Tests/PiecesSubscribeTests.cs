@@ -16,13 +16,13 @@ namespace OpenRigs.Devices.Tests
     /// <summary>
     /// Each piece and core include, built and subscribed in this process as a rig runs it, for a few seconds against
     /// Pieces\rig.yml (filled_rig's rig with every port COM97 and camera serial 1, tests\rigs\test_pieces_rig.py): it
-    /// may stop only because a port or camera is missing, never on a setting left at its XML default (UNMAPPED, a
+    /// may stop only because a port, camera or microphone is missing, never on a setting left at its XML default (UNMAPPED, a
     /// stage with no name) or an exception while it is torn down.
     /// </summary>
     [TestClass]
     public class PiecesSubscribeTests
     {
-        const string Missing = @"port '?COM97'? does not exist|Spinnaker camera with serial number 1 was not found";
+        const string Missing = @"port '?COM97'? does not exist|Spinnaker camera with serial number 1 was not found|no capture device on this PC has that name";
         static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(PiecesSubscribeTests).Assembly.Location), "Pieces");
 
         static string Solution
@@ -129,6 +129,79 @@ namespace OpenRigs.Devices.Tests
             RequireSpinnaker();
             Check(Run("DomeHardware.bonsai", rig => Regex.Replace(rig, @"(?ms)^projector:.*?(?=^\S)", "")),
                   "projector");
+        }
+
+        static List<string> RunMicrophone(string pathPrefix, string readyAfter, Func<string, string> editRig = null, double seconds = 4)
+        {
+            return Run("Microphone.bonsai", editRig, seconds, xml => xml.Replace("PATH_PREFIX", SecurityElement.Escape(pathPrefix)).Replace("READY_AFTER", readyAfter));
+        }
+
+        static string ExperimentFolder()
+        {
+            var folder = Path.Combine(Path.GetTempPath(), "PiecesSubscribeTests", Guid.NewGuid().ToString("N"), "sub-test", "ses-001D1_2026-11-30T15-00-00+00-00");
+            Directory.CreateDirectory(folder);
+            return folder;
+        }
+
+        // A buffered writer closes its file on its own thread after the workflow is torn down, as at a stop.
+        static byte[] ReadOnceClosed(string path)
+        {
+            for (var tries = 0; ; tries++)
+            {
+                try { return File.ReadAllBytes(path); }
+                catch (IOException) when (tries < 50) { Thread.Sleep(100); }
+            }
+        }
+
+        // A rig without a microphone builds the piece, is ready at once and records nothing.
+        [TestMethod]
+        public void ARigWithoutAMicrophoneIsReadyAndRecordsNothing()
+        {
+            var folder = ExperimentFolder();
+            var errors = RunMicrophone(folder, "PT0S", rig => Regex.Replace(rig, @"(?ms)^microphone:.*?(?=^\S)", ""));
+            Assert.AreEqual("InvalidOperationException: ready", string.Join(" || ", errors));
+            Assert.IsFalse(Directory.Exists(Path.Combine(folder, "Microphone")));
+        }
+
+        // Before Ready: AudioCapture alone would record the PC's default microphone in its place.
+        [TestMethod]
+        public void AMicrophoneNoCaptureDeviceHasStopsTheWorkflowAtStartNamingIt()
+        {
+            var errors = RunMicrophone(ExperimentFolder(), "PT0S", rig => rig.Replace("deviceName: Microphone (UltraMic 192K 16 bi", "deviceName: No such microphone"));
+            Assert.AreEqual(1, errors.Count, string.Join(" || ", errors));
+            StringAssert.Contains(errors[0], "rig.yml's microphone.deviceName is 'No such microphone', and no capture device on this PC has that name.");
+        }
+
+        // The rig template's microphone, on a PC with it plugged in: Ready waits for its first buffer, and once the
+        // experiment folder exists the WAV holds every buffer the CSV has a row for, each row's firstSampleIndex the
+        // buffers before it times the buffer's samples.
+        [TestMethod]
+        public void TheMicrophoneRecordsAWavAndARowPerBufferIntoTheExperimentFolder()
+        {
+            var name = Regex.Match(File.ReadAllText(Path.Combine(Folder, "rig.yml")), @"(?m)^microphone:\r?\n  deviceName: (.*?)\r?$").Groups[1].Value.Trim();
+            if (!OpenTK.Audio.AudioCapture.AvailableDevices.Contains(name)) Assert.Inconclusive("No capture device '" + name + "' on this PC, so the microphone cannot record here.");
+            var folder = ExperimentFolder();
+            Assert.AreEqual("InvalidOperationException: ready", string.Join(" || ", RunMicrophone(folder, "PT3S", seconds: 10)));
+
+            var wav = Directory.GetFiles(Path.Combine(folder, "Microphone"), "Microphone_*.wav").Single();
+            var bytes = ReadOnceClosed(wav);
+            Assert.AreEqual(1, BitConverter.ToInt16(bytes, 22), "channels");
+            Assert.AreEqual(192000, BitConverter.ToInt32(bytes, 24), "sample rate");
+            Assert.AreEqual(16, BitConverter.ToInt16(bytes, 34), "bits per sample");
+            var samples = BitConverter.ToInt32(bytes, 40) / 2;
+            var rows = System.Text.Encoding.UTF8.GetString(ReadOnceClosed(Path.ChangeExtension(wav, ".csv"))).Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
+            Assert.AreEqual("harpTime,firstSampleIndex", rows[0]);
+            const int buffer = 192000 / 10;
+            var times = new List<double>();
+            for (var i = 1; i < rows.Length; i++)
+            {
+                var cells = rows[i].Split(',');
+                times.Add(double.Parse(cells[0], System.Globalization.CultureInfo.InvariantCulture));
+                Assert.AreEqual((long)(i - 1) * buffer, long.Parse(cells[1]), rows[i]);
+            }
+            Assert.IsTrue(rows.Length > 20, rows.Length + " rows in 3 s");
+            Assert.AreEqual((rows.Length - 1) * buffer, samples, "the WAV holds every buffer the CSV has a row for");
+            Assert.IsTrue(times.Zip(times.Skip(1), (a, b) => b >= a).All(later => later), "harpTime never goes back");
         }
 
         // The pieces' rig's face camera as the box's overhead one, on the same trigger.

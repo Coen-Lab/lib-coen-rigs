@@ -349,6 +349,21 @@ def test_video_encoder_optional():
         LabRig.model_validate({**RIG, "videoEncoder": {"codec": "h264_nvenc", "ffmpeg": "x"}})
 
 
+def test_the_microphone_is_optional_and_its_name_is_openal_s():
+    assert LabRig.model_validate(RIG).microphone is None
+    microphone = LabRig.model_validate({**RIG, "microphone": {"deviceName": "Microphone (UltraMic 192K 16 bi"}}).microphone
+    assert (microphone.sample_rate, microphone.buffer_length_ms) == (192000, 100)
+    # OpenAL lists Windows' name cut to 31 characters, and AudioCapture records the default microphone for one it lacks.
+    with pytest.raises(ValidationError, match=r"is longer than the 31 characters .* Cut it to `Microphone \(UltraMic 192K 16 bi`"):
+        LabRig.model_validate({**RIG, "microphone": {"deviceName": "Microphone (UltraMic 192K 16 bit r4)"}})
+    with pytest.raises(ValidationError, match="sampleRate"):
+        LabRig.model_validate({**RIG, "microphone": {"deviceName": "Mic", "sampleRate": 0}})
+    with pytest.raises(ValidationError, match="deviceName"):
+        LabRig.model_validate({**RIG, "microphone": {"sampleRate": 192000}})
+    with pytest.raises(ValidationError, match="microphone.channels"):
+        LabRig.model_validate({**RIG, "microphone": {"deviceName": "Mic", "channels": 2}})
+
+
 def test_the_lab_rig_template_validates_and_fits_the_committed_schema():
     # Every lab workflow's rig.yml starts from this file and is read by OpenRigs.Devices.Rigs, generated
     # from schemas/lab_rig.json: regenerate both with `uv run regenerate-lab-rig`.

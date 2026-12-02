@@ -557,6 +557,20 @@ def test_a_workflow_without_a_manifest_has_nothing_to_name(tmp_path):
     assert lint.expected_files_problems(workflow(tmp_path, LOGS)) == []
 
 
+def test_the_microphone_s_files_are_named_with_its_condition_in_a_rig_list_or_alone(tmp_path):
+    # DomeHardware's Microphone writes Microphone/Microphone_<start>.wav and .csv on a rig whose rig.yml has a microphone.
+    rig_list = include(lint.READ_LAB_RIG) + include(lint.DEVICES + "DomeHardware.bonsai")
+    expected = EXPECTED + ";Microphone/Microphone_?RigHasMicrophone"
+    assert lint.expected_files_problems(workflow(tmp_path, LOGS + rig_list + manifest_node(expected))) == []
+    assert lint.expected_files_problems(workflow(tmp_path / "b", LOGS + rig_list + manifest_node(EXPECTED))) == [
+        "Microphone/Microphone_?RigHasMicrophone is written but not in ExpectedFiles"]
+    alone = include(lint.READ_LAB_RIG) + include(lint.READY_GATE) + include(lint.MICROPHONE)
+    assert lint.expected_files_problems(workflow(tmp_path / "c", LOGS + alone + manifest_node(EXPECTED))) == [
+        "Microphone/Microphone_?RigHasMicrophone is written but not in ExpectedFiles"]
+    assert lint.expected_files_problems(workflow(tmp_path / "d", LOGS + manifest_node(expected))) == [
+        "ExpectedFiles names Microphone/Microphone_, which no node in the workflow writes"]
+
+
 def block_text(path: str) -> str:
     package, resource = path.split(":")
     return (ROOT / "src" / package / resource.replace(".", "/", resource.count(".") - 1)).read_text(encoding="utf-8-sig")

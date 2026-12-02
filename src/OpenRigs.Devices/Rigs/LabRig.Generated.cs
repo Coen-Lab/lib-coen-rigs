@@ -11,12 +11,12 @@ namespace OpenRigs.Devices.Rigs
 
     /// <summary>
     /// A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick
-    ///spout stage), lick detectors, cameras, projection, a speaker array, Zapit and the video encoder.
+    ///spout stage), lick detectors, cameras, projection, a speaker array, a microphone, Zapit and the video encoder.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
     [System.ComponentModel.DescriptionAttribute("A rig\'s parts, each optional: Behavior boards, timestamp generators, stepper driv" +
         "ers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, " +
-        "Zapit and the video encoder.")]
+        "a microphone, Zapit and the video encoder.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class LabRig
@@ -40,6 +40,8 @@ namespace OpenRigs.Devices.Rigs
     
         private EqualisedSpeakerArray _speakerArray;
     
+        private Microphone _microphone;
+    
         private SpoutPositions _lickSpoutDefaultPosition;
     
         private Zapit _zapit;
@@ -61,6 +63,7 @@ namespace OpenRigs.Devices.Rigs
             _camera = other._camera;
             _projector = other._projector;
             _speakerArray = other._speakerArray;
+            _microphone = other._microphone;
             _lickSpoutDefaultPosition = other._lickSpoutDefaultPosition;
             _zapit = other._zapit;
             _videoEncoder = other._videoEncoder;
@@ -245,6 +248,26 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
+        /// The microphone recorded from Go to stop (OpenRigs.Devices Microphone); a rig without one has none.
+        /// </summary>
+        [System.Xml.Serialization.XmlIgnoreAttribute()]
+        [Newtonsoft.Json.JsonPropertyAttribute("microphone")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="microphone")]
+        [System.ComponentModel.DescriptionAttribute("The microphone recorded from Go to stop (OpenRigs.Devices Microphone); a rig with" +
+            "out one has none.")]
+        public Microphone Microphone
+        {
+            get
+            {
+                return _microphone;
+            }
+            set
+            {
+                _microphone = value;
+            }
+        }
+    
+        /// <summary>
         /// The lick spout stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside rig.yml.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
@@ -323,6 +346,7 @@ namespace OpenRigs.Devices.Rigs
             stringBuilder.Append("Camera = " + _camera + ", ");
             stringBuilder.Append("Projector = " + _projector + ", ");
             stringBuilder.Append("SpeakerArray = " + _speakerArray + ", ");
+            stringBuilder.Append("Microphone = " + _microphone + ", ");
             stringBuilder.Append("LickSpoutDefaultPosition = " + _lickSpoutDefaultPosition + ", ");
             stringBuilder.Append("Zapit = " + _zapit + ", ");
             stringBuilder.Append("VideoEncoder = " + _videoEncoder);
@@ -2392,6 +2416,124 @@ namespace OpenRigs.Devices.Rigs
             stringBuilder.Append("Rate = " + _rate + ", ");
             stringBuilder.Append("Width = " + _width + ", ");
             stringBuilder.Append("Height = " + _height);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    /// <summary>
+    /// A microphone recorded on one channel of 16-bit samples through OpenAL (Bonsai.Audio AudioCapture).
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute("A microphone recorded on one channel of 16-bit samples through OpenAL (Bonsai.Aud" +
+        "io AudioCapture).")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class Microphone
+    {
+    
+        private string _deviceName;
+    
+        private int _sampleRate;
+    
+        private double _bufferLengthMs;
+    
+        public Microphone()
+        {
+            _sampleRate = 192000;
+            _bufferLengthMs = 100D;
+        }
+    
+        protected Microphone(Microphone other)
+        {
+            _deviceName = other._deviceName;
+            _sampleRate = other._sampleRate;
+            _bufferLengthMs = other._bufferLengthMs;
+        }
+    
+        /// <summary>
+        /// The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("deviceName", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="deviceName")]
+        [System.ComponentModel.DescriptionAttribute(@"The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.")]
+        public string DeviceName
+        {
+            get
+            {
+                return _deviceName;
+            }
+            set
+            {
+                _deviceName = value;
+            }
+        }
+    
+        /// <summary>
+        /// Capture sampling rate, in Hz: the WAV's.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("sampleRate")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="sampleRate")]
+        [System.ComponentModel.DescriptionAttribute("Capture sampling rate, in Hz: the WAV\'s.")]
+        public int SampleRate
+        {
+            get
+            {
+                return _sampleRate;
+            }
+            set
+            {
+                _sampleRate = value;
+            }
+        }
+    
+        /// <summary>
+        /// The length of each buffer read from the device, in milliseconds: one row of the buffers' CSV each.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("bufferLengthMs")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="bufferLengthMs")]
+        [System.ComponentModel.DescriptionAttribute("The length of each buffer read from the device, in milliseconds: one row of the b" +
+            "uffers\' CSV each.")]
+        public double BufferLengthMs
+        {
+            get
+            {
+                return _bufferLengthMs;
+            }
+            set
+            {
+                _bufferLengthMs = value;
+            }
+        }
+    
+        public System.IObservable<Microphone> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new Microphone(this)));
+        }
+    
+        public System.IObservable<Microphone> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new Microphone(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("DeviceName = " + _deviceName + ", ");
+            stringBuilder.Append("SampleRate = " + _sampleRate + ", ");
+            stringBuilder.Append("BufferLengthMs = " + _bufferLengthMs);
             return true;
         }
     
@@ -5514,6 +5656,11 @@ namespace OpenRigs.Devices.Rigs
             return Process<LiveView>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<Microphone> source)
+        {
+            return Process<Microphone>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<MotorLine> source)
         {
             return Process<MotorLine>(source);
@@ -5625,6 +5772,7 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<HarpTimestampGeneratorGen3>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LicketySplit>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LiveView>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Microphone>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MotorLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Projector>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseController>))]
@@ -5863,6 +6011,11 @@ namespace OpenRigs.Devices.Rigs
             return Process<LiveView>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<Microphone> source)
+        {
+            return Process<Microphone>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<MotorLine> source)
         {
             return Process<MotorLine>(source);
@@ -5974,6 +6127,7 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<HarpTimestampGeneratorGen3>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LicketySplit>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LiveView>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Microphone>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MotorLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Projector>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseController>))]

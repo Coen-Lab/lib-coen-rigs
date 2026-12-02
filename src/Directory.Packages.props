@@ -6,6 +6,7 @@
     <PackageVersion Include="AllenNeuralDynamics.LicketySplit" Version="0.2.0" />
     <PackageVersion Include="BonVision" Version="0.12.0" />
     <PackageVersion Include="Bonsai.Arduino" Version="2.9.0" />
+    <PackageVersion Include="Bonsai.Audio" Version="2.9.0" />
     <PackageVersion Include="Bonsai.Core" Version="2.9.0" />
     <PackageVersion Include="Bonsai.DAQmx" Version="0.5.0" />
     <PackageVersion Include="Bonsai.Dsp" Version="2.9.0" />
@@ -29,6 +30,7 @@
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.3" />
     <PackageVersion Include="OpenCV.Net" Version="3.4.2" />
     <PackageVersion Include="YamlDotNet" Version="17.1.0" />
+    <PackageVersion Include="openal.redist" Version="2.0.7" />
     <PackageVersion Include="coverlet.collector" Version="6.0.4" />
   </ItemGroup>
 </Project>

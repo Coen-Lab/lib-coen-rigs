@@ -15,7 +15,7 @@ from typing import Any, Dict, Iterator, Optional
 
 from pydantic import Field, ModelWrapValidatorHandler, model_validator
 
-from open_rigs.components import Projector
+from open_rigs.components import Microphone, Projector
 from open_rigs.components.harp_boards import BehaviorBoard, HarpStepperDriver
 from open_rigs.components.speakers import EqualisedSpeakerArray
 from open_rigs.components.video import SpinnakerCamera, VideoEncoder
@@ -44,7 +44,7 @@ PREFLIGHT_SINGLE_SECTIONS = ("speakerArray", "projector")
 
 class LabRig(Rig):
     """A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick
-    spout stage), lick detectors, cameras, projection, a speaker array, Zapit and the video encoder."""
+    spout stage), lick detectors, cameras, projection, a speaker array, a microphone, Zapit and the video encoder."""
 
     behavior_board: Dict[str, BehaviorBoard] = Field(
         default_factory=dict,
@@ -70,6 +70,9 @@ class LabRig(Rig):
         default=None, description="Mesh-map and gamma-LUT files for the projector's display, each relative to rig.yml's folder."
     )
     speaker_array: Optional[EqualisedSpeakerArray] = Field(default=None, description="Speaker array and audio output device.")
+    microphone: Optional[Microphone] = Field(
+        default=None, description="The microphone recorded from Go to stop (OpenRigs.Devices Microphone); a rig without one has none."
+    )
     lick_spout_default_position: Optional[SpoutPositions] = Field(
         default=None, description="The lick spout stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside rig.yml."
     )
