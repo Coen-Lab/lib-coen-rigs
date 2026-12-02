@@ -118,13 +118,13 @@ namespace OpenRigs.Zapit
             frames.Catch<T, Exception>(error => Observable.Throw<T>(opened() ? error : Open(serialNumber, error)));
 
         /// <summary>Throws when the camera would open with no serial number (Pylon would take whichever camera it finds first):
-        /// the workflow did not pass it rig.yml's zapit.camera.</summary>
+        /// rig.yml's zapit.camera.serialNumber is blank, or the workflow did not pass it.</summary>
         public static void CheckSerial(string? serialNumber)
         {
             if (string.IsNullOrWhiteSpace(serialNumber))
                 throw new InvalidOperationException(
-                    "The Zapit camera was started with no serial number: the workflow did not pass it its settings from rig.yml's zapit.camera " +
-                    "(ZapitPylonCapture's second input, the Zip of serialNumber, experimentPfsPath and recordingWhiteCounts). This is a fault in the workflow, not in rig.yml or the camera.");
+                    "The Zapit camera was started with no serial number. Check rig.yml's zapit.camera.serialNumber; if it is set, the workflow " +
+                    "did not pass it to the camera (ZapitPylonCapture's second input, the Zip of serialNumber, experimentPfsPath and recordingWhiteCounts).");
         }
 
         /// <summary>Throws, naming the file and where it should be, when <paramref name="parameterFile"/> is named but missing
@@ -324,20 +324,10 @@ namespace OpenRigs.Zapit
         /// RecordingWhiteCounts, so it cannot open before them. Each of <paramref name="settings"/> is applied while it grabs:
         /// each frame whole (Frame), raw and cropped (View), recorded 8-bit and cut to the video crop (Image), and whole for
         /// Zapit's setup (Still). Both crops are reset when the camera closes, which ends the workflow: it is opened once
-        /// (ZapitCamera's SelectMany over the AsyncSubject ZapitRig) and never reopened while the workflow runs.</summary>
-        public IObservable<ZapitFrame> Generate(IObservable<ZapitCameraSettings> settings, IObservable<Tuple<string, string, double>> camera) =>
-            ZapitCameraOpening.After(camera, values =>
-            {
-                SerialNumber = values.Item1;
-                ParameterFile = values.Item2;
-                RecordingWhiteCounts = values.Item3;
-            }, Frames(settings));
-
-        IObservable<ZapitFrame> Frames(IObservable<ZapitCameraSettings> settings) => Observable.Create<ZapitFrame>(observer =>
+        /// (ZapitCamera's SelectMany over the AsyncSubject ZapitRig) and never reopened while the workflow runs. The settings
+        /// are taken from subscription, before the camera opens: a crop is kept for its first frame.</summary>
+        public IObservable<ZapitFrame> Generate(IObservable<ZapitCameraSettings> settings, IObservable<Tuple<string, string, double>> camera) => Observable.Create<ZapitFrame>(observer =>
             new CompositeDisposable(
-                opening.Open(() => base.Generate())
-                    .Select(frame => ZapitFrameDepth.Frame(frame.Image, gridApplied, crop, videoCrop, RecordingWhiteCounts, frame.GrabResult?.ID ?? 0, frame.GrabResult?.Timestamp ?? 0))
-                    .Finally(() => { lock (cameraLock) { exposure = null; gridApplied = false; } crop.Reset(); videoCrop.Reset(); }).Subscribe(observer),
                 settings.Subscribe(s =>
                 {
                     lock (cameraLock)
@@ -352,7 +342,15 @@ namespace OpenRigs.Zapit
                         }
                         catch (Exception error) { observer.OnError(error); }   // stops the workflow naming it
                     }
-                }, observer.OnError)));
+                }, observer.OnError),
+                ZapitCameraOpening.After(camera, values =>
+                {
+                    SerialNumber = values.Item1;
+                    ParameterFile = values.Item2;
+                    RecordingWhiteCounts = values.Item3;
+                }, opening.Open(() => base.Generate()))
+                    .Select(frame => ZapitFrameDepth.Frame(frame.Image, gridApplied, crop, videoCrop, RecordingWhiteCounts, frame.GrabResult?.ID ?? 0, frame.GrabResult?.Timestamp ?? 0))
+                    .Finally(() => { lock (cameraLock) { exposure = null; gridApplied = false; } crop.Reset(); videoCrop.Reset(); }).Subscribe(observer)));
 
         sealed class BaslerFeatures : ICameraFeatures
         {

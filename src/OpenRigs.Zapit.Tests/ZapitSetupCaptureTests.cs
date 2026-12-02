@@ -872,17 +872,18 @@ namespace OpenRigs.Zapit.Tests
             }
         }
 
-        // #31: a camera started with no serial (the workflow passed it nothing) stops saying the workflow is at fault, before
+        // #31: a camera started with no serial (blank in rig.yml, or the workflow passed it nothing) stops naming both, before
         // the camera or the .pfs is touched: Pylon would otherwise open whichever camera it finds first.
         [TestMethod]
-        public void ACameraWithNoSerialStopsBlamingTheWorkflow()
+        public void ACameraWithNoSerialStopsNamingRigYmlAndTheWorkflow()
         {
             foreach (var serial in new[] { null, "", " " })
             {
                 var unpassed = new PylonOrder(null, serial);
                 var said = unpassed.Run();
                 StringAssert.Contains(said!.Message, "no serial number");
-                StringAssert.Contains(said.Message, "fault in the workflow");
+                StringAssert.Contains(said.Message, "zapit.camera.serialNumber");
+                StringAssert.Contains(said.Message, "the workflow did not pass it");
                 Assert.IsFalse(unpassed.Opened, "the camera is not touched");
                 Assert.AreEqual("unread", unpassed.FileTheBaseRead);
             }
