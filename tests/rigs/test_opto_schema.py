@@ -2,6 +2,7 @@
 app, which closes every object that lists properties (additionalProperties false) before it validates a task file."""
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -76,8 +77,12 @@ def test_bonsai_sgen_s_csharp_of_the_block_compiles(tmp_path):
     file.write_text(json.dumps(schema(), indent=2), encoding="utf-8")
     out = tmp_path / "Extensions"
     out.mkdir()
-    subprocess.run(["dotnet", "bonsai.sgen", str(file), "--output", str(out), "--serializer", "json", "--serializer", "yaml"], cwd=ROOT, check=True,
-                   capture_output=True)
+    sgen = subprocess.run(["dotnet", "bonsai.sgen", str(file), "--output", str(out), "--serializer", "json", "--serializer", "yaml"], cwd=ROOT,
+                          capture_output=True, text=True)
+    # CI restores the tool before the tests (OpenRigs.yml), so there a missing tool fails rather than skips.
+    if sgen.returncode != 0 and "dotnet tool restore" in sgen.stdout + sgen.stderr and not os.environ.get("CI"):
+        pytest.skip("bonsai.sgen is not restored: run dotnet tool restore")
+    assert sgen.returncode == 0, (sgen.stdout + sgen.stderr)[-3000:]
     generated = "".join(f.read_text(encoding="utf-8") for f in out.glob("*.cs"))
     assert re.search(r"class Optogenetics\b", generated) and ": @object" not in generated
     props = (ROOT / "src" / "Directory.Packages.props").read_text(encoding="utf-8-sig")
