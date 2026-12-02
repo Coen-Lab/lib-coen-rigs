@@ -85,14 +85,9 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 The real pair (`tests/zapit/data`, the two skull stills) registers on 33 to 36 ORB inliers on Windows and 32 on Linux CI, against `MIN_INLIERS` 30; its round trip is 19 um on Windows and 56 um on Linux (limit 25), with the same opencv lock. So a small change in the matched set moves the rigid fit by a few pixels, and `test_the_real_pair_registers_both_ways_and_the_round_trip_lands_within_25_um` is Windows-only until this is fixed. Candidates: more ORB features, or a subpixel refinement (ECC on the contrast-equalised stills) after the rigid refit. Either changes rig behaviour, so test it on a Zapit rig before merging, then drop the skip.
 
-## Streamed early stop, 26 Nov 2026 (open)
-
-- One hang after a streamed trial ran dry, cause unknown: on a USB-6453 (Dev1), a trial cut short ran out of samples at its ramp's end, but NI's count of samples generated stayed short of the samples written, so nothing ended the trial (no Stopped in 6 s). Patched, not explained: with all its samples written, ZapitDaq's feeder asks the card whether the task is done (`IsDone`, which reports the run-out), and `ACutTrialEndsThoughTheDaqsCountStaysShortOfItsEnd` holds that. Seen once in the first idle hardware run, not in the 80 trials after the patch or in the 42-trial Bonsai experiment. Keep the patch; find the cause if a Stopped is ever late again.
-
 ## Opto port, 26 Nov 2026 (open)
 
 OpenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, and each system is an adapter package (`OpenRigs.Opto.ZapitBonsai`) that depends on Trials and its own driver. Left for later, each with its reason:
-- **Retiring MATLAB Zapit**: done 30 Nov 2026. `OpenRigs.Opto.ZapitMatlab`, Devices' MATLAB Zapit pieces and `TaskLogs`' `ZapitLogs` are gone; `TrialLoopTests` runs on a stand-in system (`ReplyOptoSystem`); `zapitMatlab` is only a record label, which stops a workflow at Start (`RefuseRetiredOptoDevice`).
 - **Neutral `opto*` trial columns** (`optoSystem`, `optoCondition`, ..., `optoDetail`, a fixed block): deferred. The `laser*` columns, `TrialTimes.Laser*`, `LaserTiming` and the event names `Arm`, `Trigger`, `LaserCap`, `LaserOff`, `TriggerOff` keep their names until then, so no task's row, schema or workflow changed with the port.
 - **Per-adapter test projects**: the Zapit adapter's tests (`TrialLoopZapitDaqTests`, `ZapitDaqTrialTests`, the Zapit pieces) still run in `OpenRigs.Trials.Tests`, which references the adapter (test only); `OpenRigs.Zapit` keeps `InternalsVisibleTo OpenRigs.Trials.Tests` for them.
 - **Logging still forks by system** (`TaskLogs` vs the adapter's `TaskLogsZapitDaq`): a per-system log include passed to `TaskLogs` would end the fork.

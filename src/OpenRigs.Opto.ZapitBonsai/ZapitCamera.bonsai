@@ -3,12 +3,11 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
-                 xmlns:pyl="clr-namespace:Bonsai.Pylon;assembly=Bonsai.Pylon"
                  xmlns:zap="clr-namespace:OpenRigs.Zapit;assembly=OpenRigs.Zapit"
                  xmlns:core="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core"
                  xmlns:dev="clr-namespace:OpenRigs.Devices;assembly=OpenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>The Zapit camera, Camera-Zapit, at ConnectForTaskZapitDaq's top level, opened only once ZapitRig (rig.yml's zapit block, on a rig whose zapit block names its NI device) has a value (the SelectMany Camera-Zapit): OpenRigs.Zapit's ZapitPylonCapture (Bonsai.Pylon's PylonCapture) with zapit.camera's serialNumber, its experiment settings file (experimentPfsPath, relative to rig.yml's folder: ResolveRigFile stops the workflow at start on a full path or no file) and recordingWhiteCounts, taking each Camera-Zapit.Settings from ZapitSetup: a grid run's exposure and gain (auto off) set while it grabs, the experiment's put back after the run, the viewed frame's crop (Zapit-Main.Crop) and the recorded frame's video crop (Zapit-Main.VideoCrop). Each frame (Frame, the whole raw frame; View, the raw frame cut to the crop Camera-Zapit.Settings last set; Image, which LogVideoFfmpeg records: 8-bit with recordingWhiteCounts as 255, the same for every frame, cut to the video crop, whole until one comes; Still, the whole raw frame, or 8-bit at Mono8's scale during a grid run; the crops' answers; and ChunkData of the grab's ID and camera timestamp, as FfmpegVideoWriter reads it) is stamped with the latest Harp time (WithLatestTimestamp) and published on Camera-Zapit.Frames, here at the top level so the including workflow sees it. The task brightens Frame, View and Still for the eye and publishes the result as Camera-Zapit.Data (View, which StreamDevices streams as the camera Zapit, and Still, which ZapitSetup saves); ZapitSetup reads the crops' answers here. A SelectMany is a subject scope of its own, so a subject published inside one reaches no StreamDevices. In an optogenetics experiment, once the experiment folder exists (PathPrefix), the frames are recorded as Camera-Zapit (LogVideoFfmpeg) at the camera's frame rate (ZapitFrameRate): with a TriggerMode On in the experiment .pfs, the frequency of the one enabled board trigger whose wiring line names Camera-Zapit in targets; with every TriggerMode Off, the .pfs's AcquisitionFrameRate, and no trigger line may name it (the workflow stops at start otherwise, or on auto exposure or an exposure longer than a frame). Needs ZapitRig, RigFile, Camera-Zapit.Settings, ConfigRoot, Timestamp, PathPrefix, Optogenetics and BehaviorBoard-Main from the workflow.</Description>
+  <Description>The Zapit camera, Camera-Zapit, at ConnectForTaskZapitDaq's top level, opened only once ZapitRig (rig.yml's zapit block, on a rig whose zapit block names its NI device) has a value (the SelectMany Camera-Zapit): OpenRigs.Zapit's ZapitPylonCapture (Bonsai.Pylon's PylonCapture), given zapit.camera's serialNumber, its experiment settings file (experimentPfsPath, relative to rig.yml's folder: ResolveRigFile stops the workflow at start on a full path or no file) and recordingWhiteCounts as its second input, one Zip it waits for before opening the camera, and taking each Camera-Zapit.Settings from ZapitSetup: a grid run's exposure and gain (auto off) set while it grabs, the experiment's put back after the run, the viewed frame's crop (Zapit-Main.Crop) and the recorded frame's video crop (Zapit-Main.VideoCrop). Each frame (Frame, the whole raw frame; View, the raw frame cut to the crop Camera-Zapit.Settings last set; Image, which LogVideoFfmpeg records: 8-bit with recordingWhiteCounts as 255, the same for every frame, cut to the video crop, whole until one comes; Still, the whole raw frame, or 8-bit at Mono8's scale during a grid run; the crops' answers; and ChunkData of the grab's ID and camera timestamp, as FfmpegVideoWriter reads it) is stamped with the latest Harp time (WithLatestTimestamp) and published on Camera-Zapit.Frames, here at the top level so the including workflow sees it. The task brightens Frame, View and Still for the eye and publishes the result as Camera-Zapit.Data (View, which StreamDevices streams as the camera Zapit, and Still, which ZapitSetup saves); ZapitSetup reads the crops' answers here. A SelectMany is a subject scope of its own, so a subject published inside one reaches no StreamDevices. In an optogenetics experiment, once the experiment folder exists (PathPrefix), the frames are recorded as Camera-Zapit (LogVideoFfmpeg) at the camera's frame rate (ZapitFrameRate): with a TriggerMode On in the experiment .pfs, the frequency of the one enabled board trigger whose wiring line names Camera-Zapit in targets; with every TriggerMode Off, the .pfs's AcquisitionFrameRate, and no trigger line may name it (the workflow stops at start otherwise, or on auto exposure or an exposure longer than a frame). Needs ZapitRig, RigFile, Camera-Zapit.Settings, ConfigRoot, Timestamp, PathPrefix, Optogenetics and BehaviorBoard-Main from the workflow.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="SubscribeSubject">
@@ -49,18 +48,8 @@
             <Expression xsi:type="Combinator">
               <Combinator xsi:type="rx:Zip" />
             </Expression>
-            <Expression xsi:type="PropertyMapping">
-              <PropertyMappings>
-                <Property Name="SerialNumber" Selector="Item1" />
-                <Property Name="ParameterFile" Selector="Item2" />
-                <Property Name="RecordingWhiteCounts" Selector="Item3" />
-              </PropertyMappings>
-            </Expression>
             <Expression xsi:type="Combinator">
-              <Combinator xsi:type="zap:ZapitPylonCapture">
-                <pyl:SerialNumber>UNMAPPED</pyl:SerialNumber>
-                <pyl:ParameterFile>UNMAPPED</pyl:ParameterFile>
-              </Combinator>
+              <Combinator xsi:type="zap:ZapitPylonCapture" />
             </Expression>
             <Expression xsi:type="scr:ExpressionTransform">
               <scr:Expression>new(Frame as Frame, View as View, Image as Image, Still as Still, CropReports as CropReports, VideoCropReports as VideoCropReports, new(FrameID as FrameID, Timestamp as Timestamp) as ChunkData)</scr:Expression>
@@ -132,24 +121,6 @@
             <Expression xsi:type="Combinator">
               <Combinator xsi:type="rx:Zip" />
             </Expression>
-            <Expression xsi:type="SubscribeSubject">
-              <Name>RigFile</Name>
-            </Expression>
-            <Expression xsi:type="SubscribeSubject">
-              <Name>ZapitRig</Name>
-            </Expression>
-            <Expression xsi:type="MemberSelector">
-              <Selector>Camera.ExperimentPfsPath</Selector>
-            </Expression>
-            <Expression xsi:type="Combinator">
-              <Combinator xsi:type="rx:Zip" />
-            </Expression>
-            <Expression xsi:type="Combinator">
-              <Combinator xsi:type="core:ResolveRigFile">
-                <core:Directory />
-                <core:Setting>zapit.camera.experimentPfsPath</core:Setting>
-              </Combinator>
-            </Expression>
           </Nodes>
           <Edges>
             <Edge From="1" To="2" Label="Source1" />
@@ -159,31 +130,26 @@
             <Edge From="6" To="7" Label="Source1" />
             <Edge From="2" To="8" Label="Source1" />
             <Edge From="7" To="8" Label="Source2" />
-            <Edge From="8" To="9" Label="Source1" />
-            <Edge From="24" To="10" Label="Source1" />
-            <Edge From="9" To="10" Label="Source2" />
+            <Edge From="23" To="9" Label="Source1" />
+            <Edge From="8" To="9" Label="Source2" />
+            <Edge From="9" To="10" Label="Source1" />
             <Edge From="10" To="11" Label="Source1" />
-            <Edge From="11" To="12" Label="Source1" />
-            <Edge From="12" To="23" Label="Source1" />
-            <Edge From="29" To="30" Label="Source1" />
-            <Edge From="28" To="31" Label="Source1" />
-            <Edge From="30" To="31" Label="Source2" />
-            <Edge From="31" To="32" Label="Source1" />
-            <Edge From="32" To="27" Label="Source1" />
-            <Edge From="26" To="27" Label="Source2" />
-            <Edge From="27" To="13" Label="Source1" />
-            <Edge From="14" To="16" Label="Source1" />
-            <Edge From="15" To="16" Label="Source2" />
-            <Edge From="16" To="17" Label="Source1" />
+            <Edge From="11" To="22" Label="Source1" />
+            <Edge From="7" To="26" Label="Source1" />
+            <Edge From="25" To="26" Label="Source2" />
+            <Edge From="26" To="12" Label="Source1" />
+            <Edge From="13" To="15" Label="Source1" />
+            <Edge From="14" To="15" Label="Source2" />
+            <Edge From="15" To="16" Label="Source1" />
+            <Edge From="11" To="17" Label="Source1" />
+            <Edge From="16" To="17" Label="Source2" />
             <Edge From="12" To="18" Label="Source1" />
-            <Edge From="17" To="18" Label="Source2" />
-            <Edge From="13" To="19" Label="Source1" />
-            <Edge From="20" To="21" Label="Source1" />
-            <Edge From="18" To="22" Label="Source1" />
-            <Edge From="19" To="22" Label="Source2" />
-            <Edge From="21" To="22" Label="Source3" />
-            <Edge From="1" To="25" Label="Source1" />
-            <Edge From="25" To="8" Label="Source3" />
+            <Edge From="19" To="20" Label="Source1" />
+            <Edge From="17" To="21" Label="Source1" />
+            <Edge From="18" To="21" Label="Source2" />
+            <Edge From="20" To="21" Label="Source3" />
+            <Edge From="1" To="24" Label="Source1" />
+            <Edge From="24" To="8" Label="Source3" />
           </Edges>
         </Workflow>
       </Expression>
