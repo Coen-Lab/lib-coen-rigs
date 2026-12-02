@@ -88,10 +88,9 @@ namespace OpenRigs.Devices.Tests
         }
 
         // The view's white margin (1 Dec 2026): Zapit-Main.ViewWhiteMargin declared, rig.yml's margin then each request's on
-        // Camera-Zapit.ViewWhiteMargin for the task's view, the camera's exposure no longer set live; ZapitPylonCapture's
-        // RecordingWhiteCounts mapped from rig.yml.
+        // Camera-Zapit.ViewWhiteMargin for the task's view, the camera's exposure no longer set live.
         [TestMethod]
-        public void TheViewWhiteMarginIsDeclaredAndSentAndTheRecordingWhiteMapped()
+        public void TheViewWhiteMarginIsDeclaredAndSent()
         {
             WorkflowBuilder builder;
             using (var reader = XmlReader.Create(Path.Combine(Folder, "ZapitLiveView.bonsai")))
@@ -106,8 +105,36 @@ namespace OpenRigs.Devices.Tests
             var request = setup.Single(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator is OpenRigs.Zapit.ZapitViewWhiteMarginRequest);
             var margin = setup.Single(n => ExpressionBuilder.Unwrap(n.Value) is MulticastSubject m && m.Name == "Camera-Zapit.ViewWhiteMargin");
             Assert.IsTrue(setup.Any(n => n.Successors.Any(s => s.Target == margin) && request.Successors.Any(s => s.Target.Successors.Any(t => t.Target == n))));
+        }
+
+        // #31: a PropertyMapping is read when the camera is subscribed, and #29's second use of the .pfs path once had the
+        // camera open before it, with serial UNMAPPED. So rig.yml's serial, resolved .pfs and recording white come in as data,
+        // ZapitPylonCapture's second input (a Zip it waits for), with no mapping into it; ZapitFrameRate shares that
+        // ResolveRigFile (one in the camera, not #30's second chain). The stand-in has only that overload, so every build
+        // here also proves the workflow takes it.
+        [TestMethod]
+        public void TheZapitCameraTakesItsSerialAndPfsAsItsSecondInput()
+        {
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(Path.Combine(Folder, "ZapitLiveView.bonsai")))
+            {
+                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            }
+            var connect = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow;
             var camera = Included(connect, "OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai").Workflow;
-            Assert.IsTrue(Nested(camera).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<PropertyMappingBuilder>().Any(m => m.PropertyMappings.Any(p => p.Name == "RecordingWhiteCounts")));
+            var graph = ((Bonsai.Reactive.SelectMany)camera.Select(n => ExpressionBuilder.Unwrap(n.Value)).Single(b => b is Bonsai.Reactive.SelectMany)).Workflow;
+            Func<ExpressionBuilder, string> kind = b => (ExpressionBuilder.Unwrap(b) is CombinatorBuilder c ? c.Combinator.GetType() : ExpressionBuilder.Unwrap(b).GetType()).Name;
+            var pylon = graph.Single(n => kind(n.Value) == "ZapitPylonCapture");
+            var inputs = graph.Where(n => n.Successors.Any(s => s.Target == pylon)).ToArray();
+            Assert.IsFalse(inputs.Any(n => kind(n.Value) == nameof(PropertyMappingBuilder)), "no property is mapped into the camera");
+            var zip = inputs.Single(n => n.Successors.Single(s => s.Target == pylon).Label.Index == 1);
+            Assert.AreEqual("Zip", kind(zip.Value));
+            var parts = graph.Where(n => n.Successors.Any(s => s.Target == zip)).OrderBy(n => n.Successors.Single(s => s.Target == zip).Label.Index)
+                .Select(n => ExpressionBuilder.Unwrap(n.Value)).ToArray();
+            Assert.AreEqual("Camera.SerialNumber", ((MemberSelectorBuilder)parts[0]).Selector);
+            Assert.AreEqual("ResolveRigFile", kind(parts[1]));
+            Assert.AreEqual("Camera.RecordingWhiteCounts", ((MemberSelectorBuilder)parts[2]).Selector);
+            Assert.AreEqual(1, graph.Count(n => kind(n.Value) == "ResolveRigFile"), "ZapitFrameRate reads the camera's own resolved .pfs");
         }
 
         // Audit 1 Dec 2026: the task's view subscribes Camera-Zapit.ViewWhiteMargin after ZapitSetup has sent rig.yml's margin
@@ -232,19 +259,11 @@ namespace OpenRigs.Devices.Tests
     /// </summary>
     public class StandInPylonCapture : Bonsai.Source<StandInZapitFrame>
     {
-        /// <summary>Mapped from rig.yml's zapit.camera.serialNumber.</summary>
-        public string SerialNumber { get; set; }
-
-        /// <summary>Mapped from rig.yml's zapit.camera.experimentPfsPath.</summary>
-        public string ParameterFile { get; set; }
-
-        /// <summary>Mapped from rig.yml's zapit.camera.recordingWhiteCounts.</summary>
-        public double RecordingWhiteCounts { get; set; }
-
-        /// <summary>No frames: the workflow is only built, with the grid's camera settings as its input as ZapitPylonCapture takes them.</summary>
+        /// <summary>No frames: the workflow is only built, with ZapitPylonCapture's two inputs.</summary>
         /// <param name="settings">Camera-Zapit.Settings.</param>
+        /// <param name="camera">rig.yml's zapit.camera serialNumber, resolved experimentPfsPath and recordingWhiteCounts.</param>
         /// <returns>A sequence that never produces a frame.</returns>
-        public IObservable<StandInZapitFrame> Generate(IObservable<OpenRigs.Zapit.ZapitCameraSettings> settings)
+        public IObservable<StandInZapitFrame> Generate(IObservable<OpenRigs.Zapit.ZapitCameraSettings> settings, IObservable<Tuple<string, string, double>> camera)
         {
             return System.Reactive.Linq.Observable.Never<StandInZapitFrame>();
         }
