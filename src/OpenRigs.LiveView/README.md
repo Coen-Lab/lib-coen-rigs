@@ -13,6 +13,7 @@ When the workflow is built, `StreamDevices` reads `<ConfigRoot>\<MACHINE-NAME>\r
 | `behaviorBoard` | `BehaviorBoard-Main.channels` on the data port | every change; analog inputs 100/s | every channel of the board, for a controller's Board tab |
 | `licketySplit` | `LicketySplit-Left.channels` on the data port | every change | `LickState`, shaped as the board's channels |
 | `stepperDriver` | `StepperDriver-A.channels` on the data port | every change; positions 10/s | `MotorStopped` (sent as `{State, Changed}`, Harp.StepperDriver 0.4.0's `MotorStoppedPayload`, not a bitmask), `DigitalInputState` (home switches), `MotorRaisedError`, and `AccumulatedSteps` when the workflow has the driver send them, shaped as the board's channels |
+| `microphone` | `Microphone-UltraMic.spectrum` on the data port | every buffer (10/s at `bufferLengthMs: 100`) | the spectrum of each buffer OpenRigs.Devices' `Microphone` piece publishes (`MicrophoneBuffer`), worked out by OpenRigs.Devices' `MicrophoneSpectrum` on a thread of its own, so recording never waits on it: see [Microphone Spectrum](#microphone-spectrum) |
 
 A camera's frame is never stretched to the tile. Every camera is treated alike: the frame is cut to the tile's shape about its centre (`TrimToTile`), the largest such rectangle, and only then shrunk. A frame that already has the tile's shape (a 1280 x 960 camera, or Camera-Zapit cropped to 4:3) is shown whole; a 1936 x 1216 frame loses 157 pixels at each side and is shown 1621 x 1216 wide. Each frame's header says where it was cut, after the fields every message has: `"sourceSize":[1936,1216],"trim":[157,0,1621,1216]`, the frame's width and height as it came and the part shown as x, y, width and height in its pixels. A viewer that maps a click on the picture to the frame, or draws on the picture at a point of the frame, maps through `trim`: the point (u, v), as fractions of the picture, is at x + u * width, y + v * height of the frame. The Zapit camera alone is never cut (`TrimToTile.Fit`): its whole frame is put on a black canvas of the tile's shape, so a frame with no crop is shown whole with black bars, and `trim` then has a negative x or y by the black added (1936 x 1216 in a 4:3 tile: `[0,-118,1936,1452]`); the same mapping holds, and a point in the black maps outside the frame. A reader that does not know these fields ignores them (a viewer and OpenRigs.Streaming's readers take the fields they name).
 
@@ -31,6 +32,20 @@ Devices with no recipe, or whose data the workflow does not publish, are skipped
 - `liveview`: every 5 s, the workflow running (its path within its repository, the project, origin URL, branch, commit, whether tracked files differ from it) and the streams sent, the devices skipped and why, and any problem with rig.yml. The workflow is found as OpenRigs.Manifest's `ExperimentManifest` finds it (both compile `src\Shared\WorkflowFile.cs`), so the two name the same commit.
 
 Every message carries the rig's name (the stream header's `rigId`, which is the machine name, not rig.yml's two-character `rigId`, since the live-view windows find a rig's streams by the machine they connect to) and the experiment key, `ready` until `PathPrefix` names the experiment folder and then that folder's last two names (`sub-<SubjectId>/ses-<SessionId>_<start>`). A workflow without `PathPrefix` keeps `ready` and sends no `elapsed`.
+
+## Microphone Spectrum
+
+Each `<Name>.spectrum` message is one microphone buffer, a column each 10 ms (ten in a 100 ms buffer), each column 1 kHz bands from 0 to half the sample rate (96 at 192 kHz, band `b` from `b` to `b + 1` kHz). The payload (`"enc":"raw"`, `"type":"SpectrumColumns"`) is the bytes, columns x bands, a column after another, band 0 first in each. A byte is the band's power in dBFS, `dB = dbMin + dbStep * byte` (-128 + 0.5 x byte: 0 is -128 dBFS or quieter, silence included; 255 is -0.5 dBFS or louder). The header says so, after the fields every message has:
+
+```json
+{"rigId":"...","experimentKey":"...","stream":"Microphone-UltraMic.spectrum","index":42,"enc":"raw","type":"SpectrumColumns",
+ "kind":"spectrum","harpTime":1234.5,"columnSeconds":0.01,"bands":96,"bandHz":1000,"dbMin":-128,"dbStep":0.5}
+```
+
+- `harpTime` is the Harp time, in seconds, of the first column's first sample: the time the buffer reached the workflow less its length. Column `c` starts at `harpTime + c * columnSeconds`. It is `null` until the Harp clock has ticked.
+- The columns are the payload's length over `bands`. Samples past the last whole column of a buffer are left out.
+- Each column is 10 ms of samples under a Hann window, not overlapped, so a 50 ms sound that starts on a column's edge fills five columns and the next five are silent. A band's power is the mean square of the samples its bins hold, so a full-scale sine reads 0 dBFS in its band. A tone on a band's edge (30 kHz) shows in the band below too: a sixth of its power, 7 dB under its own band.
+- Power over a range of bands (below and above 24 kHz) is the sum of the bands' powers: `10 * log10(sum(10 ** (dB / 10)))`.
 
 ## Changing a Device's Rates in rig.yml
 
@@ -65,8 +80,8 @@ Data on TCP `DataPort` (5556), video on `VideoPort` (5558), on every interface, 
 
 ## Needs
 
-`Bonsai.Core`, `YamlDotNet`, `OpenCV.Net` and `NetMQ` (both already installed with OpenRigs.Streaming), and in the workflow's environment `OpenRigs.Streaming`, `Bonsai.ZeroMQ`, `Bonsai.Vision` (cameras) and `Harp.Behavior` (Behavior boards).
+`Bonsai.Core`, `YamlDotNet`, `OpenCV.Net` and `NetMQ` (both already installed with OpenRigs.Streaming), and in the workflow's environment `OpenRigs.Streaming`, `Bonsai.ZeroMQ`, `Bonsai.Vision` (cameras), `Harp.Behavior` (Behavior boards) and `OpenRigs.Devices` (microphones, which its `Microphone` piece brings; one from before `MicrophoneSpectrum` has its microphone skipped, saying so).
 
 ## Tested
 
-`dotnet run --project src\OpenRigs.LiveView.Tests` decides the plan from rig.yml files in a temporary folder, with stand-ins for the device data types: what is streamed and skipped and why, the `liveView:` settings, the experiment key, the workflow's path, and the part of a frame each shape of camera keeps. Exit 0 when every check passes. The inner workflow it builds is checked by building a workflow that uses it (the workflow's own check). `src\OpenRigs.Devices.Tests`' `LiveViewTrimTests` run the camera's inner workflow on ports of their own: a 1936 x 1216 frame arrives 320 x 240 with its centre square still square, its side strips gone and its header carrying `sourceSize` and `trim`; a 4:3 frame arrives whole.
+`dotnet run --project src\OpenRigs.LiveView.Tests` decides the plan from rig.yml files in a temporary folder, with stand-ins for the device data types: what is streamed and skipped and why, the `liveView:` settings, the experiment key, the workflow's path, and the part of a frame each shape of camera keeps. Exit 0 when every check passes. The inner workflow it builds is checked by building a workflow that uses it (the workflow's own check). `src\OpenRigs.Devices.Tests`' `LiveViewTrimTests` run the camera's inner workflow on ports of their own: a 1936 x 1216 frame arrives 320 x 240 with its centre square still square, its side strips gone and its header carrying `sourceSize` and `trim`; a 4:3 frame arrives whole. Its `MicrophoneSpectrumTests` check the spectrum (a sine at 30 kHz lands in band 30, a 50 ms on/off pulse train gives clean five-column runs, the bytes' scale and clamping) and run the microphone's inner workflow the same way, checking the message's header and payload.

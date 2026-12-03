@@ -24,6 +24,7 @@ namespace OpenRigs.LiveView
         public string Channels;  // a second stream, every channel of the board (BehaviorBoard-Main.channels); null for none
         public double AnalogRate; // the channels stream's analog inputs, samples per second
         public string Sends;     // what a device's one stream carries, for its summary; null for the rate's
+        public bool EveryElement; // every element is sent, so a liveView rate does nothing
 
         public bool IsVideo { get { return Width > 0; } }
 
@@ -51,7 +52,20 @@ namespace OpenRigs.LiveView
                 Kind = "stepperDriver", Template = "StepperDriver", Stream = "channels", Rate = 10, Harp = true,
                 Sends = "which motors are stopped (MotorStopped), its digital inputs (DigitalInputState) and motor errors (MotorRaisedError) at every change, and the motors' positions (AccumulatedSteps, when the workflow has the driver send them) sampled",
             },
+            // A microphone (OpenRigs.Devices' Microphone piece): every buffer's spectrum, its bytes as the payload.
+            new DeviceRecipe
+            {
+                Kind = "microphone", Template = "Microphone", Stream = "spectrum", Rate = 10, EveryElement = true,
+                // The template names MicrophoneSpectrum: an OpenRigs.Devices from before it is skipped, not a failed build.
+                Accepts = t => t.FullName != MicrophoneBufferType ? "its data (" + t.Name + ") is not MicrophoneCapture's buffers"
+                    : t.Assembly.GetType(MicrophoneSpectrumType) == null ? "its OpenRigs.Devices is from before MicrophoneSpectrum: update OpenRigs.Devices"
+                    : null,
+                Sends = "every buffer's spectrum (OpenRigs.Devices MicrophoneSpectrum: a column each 10 ms, 1 kHz bands, a byte each), with the Harp time of its first column",
+            },
         };
+
+        const string MicrophoneBufferType = "OpenRigs.Devices.MicrophoneBuffer";
+        const string MicrophoneSpectrumType = "OpenRigs.Devices.MicrophoneSpectrum";
 
         const string ImageType = "OpenCV.Net.IplImage";
 
@@ -317,7 +331,8 @@ namespace OpenRigs.LiveView
                         else Notes.Add(device.Name + ": liveView enabled '" + value + "' is not true or false; ignored");
                         break;
                     case "rate":
-                        if (TryPositive(value, out number) && number <= 1000) device.Rate = number;
+                        if (device.Recipe.EveryElement) Notes.Add(device.Name + ": liveView rate applies to sampled devices only; every " + device.Recipe.Kind + " message is sent; ignored");
+                        else if (TryPositive(value, out number) && number <= 1000) device.Rate = number;
                         else Notes.Add(device.Name + ": liveView rate '" + value + "' is not a number above 0 and at most 1000 per second; " + device.Rate.ToString(CultureInfo.InvariantCulture) + " kept");
                         break;
                     case "width":

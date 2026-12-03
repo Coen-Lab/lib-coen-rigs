@@ -21,7 +21,7 @@ namespace OpenRigs.Devices.Tests
         [TestMethod]
         public void BlocksFillBuffersInOrderEachWithTheLossesBeforeItsFirstSample()
         {
-            var buffers = new MicrophoneBuffers(4);
+            var buffers = new MicrophoneBuffers(4, 40);
             var sent = new List<MicrophoneBuffer>();
             sent.AddRange(buffers.Add(new short[] { 0, 1, 2 }, 0, 0));
             Assert.AreEqual(0, sent.Count, "3 of 4 samples");
@@ -33,6 +33,7 @@ namespace OpenRigs.Devices.Tests
                 Assert.AreEqual(1, sent[b].Rows);
                 Assert.AreEqual(4, sent[b].Cols);
                 Assert.AreEqual(OpenCV.Net.Depth.S16, sent[b].Depth);
+                Assert.AreEqual(40, sent[b].SampleRate);
                 for (var i = 0; i < 4; i++) Assert.AreEqual((double)(4 * b + i), sent[b].GetReal(0, i));
             }
             CollectionAssert.AreEqual(new long[] { 0, 0, 0 }, sent.Select(s => s.DroppedSamples).ToList());
@@ -49,7 +50,7 @@ namespace OpenRigs.Devices.Tests
         {
             var buffers = new[]
             {
-                new MicrophoneBuffer(4, 120, 2), new MicrophoneBuffer(4, 120, 2), new MicrophoneBuffer(4, 150, 3),
+                new MicrophoneBuffer(4, 40, 120, 2), new MicrophoneBuffer(4, 40, 120, 2), new MicrophoneBuffer(4, 40, 150, 3),
             }.Select((b, i) => new Bonsai.Harp.Timestamped<MicrophoneBuffer>(b, i * 0.1));
             var rows = new MicrophoneSampleIndex().Process(buffers.ToObservable()).ToList().Wait();
             CollectionAssert.AreEqual(new long[] { 0, 4, 8 }, rows.Select(r => r.FirstSampleIndex).ToList());
