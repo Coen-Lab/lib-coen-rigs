@@ -80,7 +80,7 @@ Data on TCP `DataPort` (5556), video on `VideoPort` (5558), on every interface, 
 
 ## Needs
 
-`Bonsai.Core`, `YamlDotNet`, `OpenCV.Net` and `NetMQ` (both already installed with OpenRigs.Streaming), and in the workflow's environment `OpenRigs.Streaming`, `Bonsai.ZeroMQ`, `Bonsai.Vision` (cameras), `Harp.Behavior` (Behavior boards) and `OpenRigs.Devices` (microphones, which its `Microphone` piece brings).
+`Bonsai.Core`, `YamlDotNet`, `OpenCV.Net` and `NetMQ` (both already installed with OpenRigs.Streaming), and in the workflow's environment `OpenRigs.Streaming`, `Bonsai.ZeroMQ`, `Bonsai.Vision` (cameras), `Harp.Behavior` (Behavior boards) and `OpenRigs.Devices` (microphones, which its `Microphone` piece brings; one from before `MicrophoneSpectrum` has its microphone skipped, saying so).
 
 ## Tested
 
