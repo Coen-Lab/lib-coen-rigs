@@ -14,7 +14,7 @@ Changed:
 - L3-L2: patches README's Core row names Core's balance operators (`ApplyBalancePort`, `ManualWeighingEvent`) for `ManualBalance`, which is the Devices include.
 - S5-L8: patches README has rows for the Opto and Zapit packages.
 - Repeats: the "Lab workflows differ" note is whole in Project Structure only, the five tutorials point to it; LogEvents' docs point to LogTrials' for the flush and publish paragraph.
-- L4-H1 (Pip, 3 Dec 2026): after Go, a Harp device that falls off the rig's clock also writes a `HarpClockOff` row into the experiment's Events (`Detail` the device, `Value` its clock minus the rig's in seconds), once each time it falls out, as its stderr warning; no row for its return. Changes what a rig records; reaches rigs with the next Devices release.
+- L4-H1 (decided 3 Dec 2026): after Go, a Harp device that falls off the rig's clock also writes a `HarpClockOff` row into the experiment's Events (`Detail` the device, `Value` its clock minus the rig's in seconds), once each time it falls out, as its stderr warning; no row for its return. Changes what a rig records; reaches rigs with the next Devices release.
 
 Open:
 - L4-L2 (changes data): MicrophoneCapture drops the last part-buffer and any queued blocks at Stop, in no record. Fix: on Dispose stop the stream (`StopStream`, not Abort), drain `blocks` and send the part-buffer as a shorter last buffer; a test of a `MicrophoneBuffers` flush. The WAV gains its tail.
