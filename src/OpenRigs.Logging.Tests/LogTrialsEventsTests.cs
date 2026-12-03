@@ -296,6 +296,8 @@ namespace OpenRigs.Logging.Tests
         // The Bonsai writer queued each row to a background thread and passed it on at once: headless Bonsai, ended by
         // the row it had just passed on, exited with the file empty. With AutoFlush each row is written (and published)
         // on the source's thread, and is on disk as it is passed on.
+        // LoggedRows' subject is the process's, so a test that counts its rows runs alone, after the parallel batch (L1-M1).
+        [DoNotParallelize]
         [TestMethod]
         public void AutoFlush_WritesEachRowBeforePassingItOn()
         {
@@ -313,6 +315,8 @@ namespace OpenRigs.Logging.Tests
             lock (writingThreads) CollectionAssert.AreEqual(Enumerable.Repeat(Environment.CurrentManagedThreadId, 3).ToList(), writingThreads);
         }
 
+        // LoggedRows' subject is the process's, so a test that counts its rows runs alone, after the parallel batch (L1-M1).
+        [DoNotParallelize]
         [TestMethod]
         public void PublishRows_NamesTheExperimentAndLog_AndNumbersRowsAcrossALogsFiles()
         {
