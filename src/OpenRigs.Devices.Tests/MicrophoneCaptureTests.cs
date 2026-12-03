@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reactive.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace OpenRigs.Devices.Tests
@@ -39,6 +40,21 @@ namespace OpenRigs.Devices.Tests
             // The third buffer starts at sample 8, in the second block: the drop before the third block shows in the next one.
             sent.AddRange(buffers.Add(new short[] { 12, 13, 14, 15 }, 50, 1));
             Assert.AreEqual(50, sent[3].DroppedSamples);
+        }
+
+        // Losses before logging began (a drop and an overflow since Start) are not the recording's: the first logged row is
+        // 0, 0, 0, and later rows count from it.
+        [TestMethod]
+        public void TheFirstLoggedRowIsZeroEvenAfterLossesBeforeLogging()
+        {
+            var buffers = new[]
+            {
+                new MicrophoneBuffer(4, 120, 2), new MicrophoneBuffer(4, 120, 2), new MicrophoneBuffer(4, 150, 3),
+            }.Select((b, i) => new Bonsai.Harp.Timestamped<MicrophoneBuffer>(b, i * 0.1));
+            var rows = new MicrophoneSampleIndex().Process(buffers.ToObservable()).ToList().Wait();
+            CollectionAssert.AreEqual(new long[] { 0, 4, 8 }, rows.Select(r => r.FirstSampleIndex).ToList());
+            CollectionAssert.AreEqual(new long[] { 0, 0, 30 }, rows.Select(r => r.DroppedSamples).ToList());
+            CollectionAssert.AreEqual(new long[] { 0, 0, 1 }, rows.Select(r => r.OverflowEvents).ToList());
         }
 
         [TestMethod]
