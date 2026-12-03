@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reactive;
+using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Bonsai.Harp;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OpenRigs.Logging;
 
 namespace OpenRigs.Devices.Tests
 {
@@ -16,14 +19,14 @@ namespace OpenRigs.Devices.Tests
 
         static HarpMessage Beat(double seconds) => HarpMessage.FromUInt32(TimestampSeconds.Address, seconds, MessageType.Event, (uint)seconds);
 
-        // Each step a (clock time, follower heartbeat) pair, Go sent before step goAt (never if -1); returns what passed,
-        // the error, if any, and what was written to Console.Error.
-        static Tuple<List<double>, Exception, string> Run(int goAt, params double[][] steps)
+        // Each step a (clock time, follower heartbeat) pair, Go sent before step goAt (never if -1); returns the agreeing
+        // heartbeats that passed, the error, if any, what was written to Console.Error and the Events rows made.
+        static Tuple<List<double>, Exception, string, List<string>> Run(int goAt, params double[][] steps)
         {
             var device = new Subject<HarpMessage>();
             var clock = new Subject<double>();
             var go = new Subject<Unit>();
-            var passed = new List<double>();
+            var passed = new List<HarpClockBeat>();
             Exception error = null;
             var written = new StringWriter();
             var console = Console.Error;
@@ -41,7 +44,8 @@ namespace OpenRigs.Devices.Tests
                 }
             }
             finally { Console.SetError(console); }
-            return Tuple.Create(passed, error, written.ToString());
+            var rows = new CreateEvent().Process(passed.Where(beat => beat.Event != null).ToObservable()).Select(row => row.ToString()).ToList().Wait();
+            return Tuple.Create(passed.Where(beat => beat.Event == null).Select(beat => beat.Seconds).ToList(), error, written.ToString(), rows.ToList());
         }
 
         static readonly double[][] Drift = { new[] { Now, Now }, new[] { Now + 1, Now + 1 }, new[] { Now + 2, Now + 2 },
@@ -105,11 +109,22 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(1, run.Item3.Split(new[] { "warning:" }, StringSplitOptions.None).Length - 1, run.Item3);
         }
 
+        // L4-H1 (audit 3 Dec 2026): the fall-out after Go is also one Events row, so the experiment records it: the device
+        // and how far its clock is from the rig's, once each time it falls out, as the warning.
+        [TestMethod]
+        public void DriftAfterGo_IsOneHarpClockOffRowEachTimeItFallsOut()
+        {
+            Assert.IsTrue(Run(-1, Drift).Item4.Count == 0, "before Go the workflow stops instead");
+            CollectionAssert.AreEqual(new[] { "HarpClockOff,BehaviorBoard-Main,10.8" }, Run(1, Drift).Item4);
+            var twice = Drift.Concat(new[] { new[] { Now + 10, Now - 2 }, new[] { Now + 11, Now - 1 }, new[] { Now + 12, Now }, new[] { Now + 13, Now + 1 } }).ToArray();
+            CollectionAssert.AreEqual(new[] { "HarpClockOff,BehaviorBoard-Main,10.8", "HarpClockOff,BehaviorBoard-Main,-12" }, Run(1, twice).Item4);
+        }
+
         [TestMethod]
         public void BeatsBeforeTheClock_AreNotJudged()
         {
             var device = new Subject<HarpMessage>();
-            var passed = new List<double>();
+            var passed = new List<HarpClockBeat>();
             using (new HarpClockAgrees { Name = "LicketySplit-Left" }.Process(device, new Subject<double>(), new Subject<Unit>()).Subscribe(passed.Add))
             {
                 for (var i = 0; i < 5; i++) device.OnNext(Beat(i));
