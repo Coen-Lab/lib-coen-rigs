@@ -250,6 +250,32 @@ namespace OpenRigs.LiveView
         }
     }
 
+    /// <summary>
+    /// Adds fields to a message's header, after the fields every message has: a microphone's spectrum (kind,
+    /// harpTime, columnSeconds, bands, bandHz, dbMin, dbStep), which says how to read its payload's bytes.
+    /// </summary>
+    [Combinator]
+    [WorkflowElementCategory(ElementCategory.Transform)]
+    [Description("Adds fields, JSON with no braces, to each message's header.")]
+    public class AddToHeader
+    {
+        /// <summary>Adds the fields to each message's header, its second frame.</summary>
+        /// <param name="source">Each message paired with the fields to add, JSON with no braces.</param>
+        /// <returns>The messages, their headers with the fields added.</returns>
+        public IObservable<NetMQMessage> Process(IObservable<Tuple<NetMQMessage, string>> source)
+        {
+            return source.Select(pair =>
+            {
+                var frames = pair.Item1.ToList();
+                var header = frames[1].ConvertToString();
+                var at = header.LastIndexOf('}');
+                if (at < 0 || string.IsNullOrEmpty(pair.Item2)) return pair.Item1;
+                frames[1] = new NetMQFrame(header.Substring(0, at) + "," + pair.Item2 + header.Substring(at));
+                return new NetMQMessage(frames);
+            });
+        }
+    }
+
     /// <summary>One message of a board's channels stream: the register it came from and its value with the board's timestamp.</summary>
     public class BoardChannelMessage
     {

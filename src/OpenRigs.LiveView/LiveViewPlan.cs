@@ -51,7 +51,16 @@ namespace OpenRigs.LiveView
                 Kind = "stepperDriver", Template = "StepperDriver", Stream = "channels", Rate = 10, Harp = true,
                 Sends = "which motors are stopped (MotorStopped), its digital inputs (DigitalInputState) and motor errors (MotorRaisedError) at every change, and the motors' positions (AccumulatedSteps, when the workflow has the driver send them) sampled",
             },
+            // A microphone (OpenRigs.Devices' Microphone piece): every buffer's spectrum, its bytes as the payload.
+            new DeviceRecipe
+            {
+                Kind = "microphone", Template = "Microphone", Stream = "spectrum", Rate = 10,
+                Accepts = t => t.FullName == MicrophoneBufferType ? null : "its data (" + t.Name + ") is not MicrophoneCapture's buffers",
+                Sends = "every buffer's spectrum (OpenRigs.Devices MicrophoneSpectrum: a column each 10 ms, 1 kHz bands, a byte each), with the Harp time of its first column",
+            },
         };
+
+        const string MicrophoneBufferType = "OpenRigs.Devices.MicrophoneBuffer";
 
         const string ImageType = "OpenCV.Net.IplImage";
 

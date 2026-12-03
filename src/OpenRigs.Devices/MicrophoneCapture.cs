@@ -15,17 +15,21 @@ using PortAudioNet.Wasapi;
 namespace OpenRigs.Devices
 {
     /// <summary>
-    /// A microphone buffer: 1 row of 16-bit samples, a column a sample (so LogAudio writes it as any Mat), with the
-    /// microphone's losses since Start before its first sample.
+    /// A microphone buffer: 1 row of 16-bit samples, a column a sample (so LogAudio writes it as any Mat), with its sample
+    /// rate and the microphone's losses since Start before its first sample.
     /// </summary>
     public class MicrophoneBuffer : Mat
     {
         /// <summary>Makes an empty buffer of <paramref name="frames"/> samples.</summary>
-        public MicrophoneBuffer(int frames, long droppedSamples, long overflowEvents) : base(1, frames, Depth.S16, 1)
+        public MicrophoneBuffer(int frames, int sampleRate, long droppedSamples, long overflowEvents) : base(1, frames, Depth.S16, 1)
         {
+            SampleRate = sampleRate;
             DroppedSamples = droppedSamples;
             OverflowEvents = overflowEvents;
         }
+
+        /// <summary>The samples a second, in Hz, the device was opened at.</summary>
+        public int SampleRate { get; }
 
         /// <summary>
         /// Samples MicrophoneCapture dropped since Start, before this buffer's first sample, because the workflow fell
@@ -46,13 +50,15 @@ namespace OpenRigs.Devices
     public class MicrophoneBuffers
     {
         readonly int frames;
+        readonly int sampleRate;
         MicrophoneBuffer? buffer;
         int filled;
 
-        /// <summary>Buffers of <paramref name="frames"/> samples.</summary>
-        public MicrophoneBuffers(int frames)
+        /// <summary>Buffers of <paramref name="frames"/> samples at <paramref name="sampleRate"/> Hz.</summary>
+        public MicrophoneBuffers(int frames, int sampleRate)
         {
             this.frames = frames;
+            this.sampleRate = sampleRate;
         }
 
         /// <summary>
@@ -65,7 +71,7 @@ namespace OpenRigs.Devices
             var offset = 0;
             while (offset < samples.Length)
             {
-                buffer ??= new MicrophoneBuffer(frames, droppedBefore, overflowsBefore);
+                buffer ??= new MicrophoneBuffer(frames, sampleRate, droppedBefore, overflowsBefore);
                 var count = Math.Min(samples.Length - offset, frames - filled);
                 Marshal.Copy(samples, offset, buffer.Data + filled * sizeof(short), count);
                 offset += count;
@@ -305,7 +311,7 @@ namespace OpenRigs.Devices
             void SendBuffers()
             {
                 var token = cancel.Token;
-                var buffers = new MicrophoneBuffers(frames);
+                var buffers = new MicrophoneBuffers(frames, sampleRate);
                 var silentSince = DateTime.UtcNow;
                 var warnedSilent = false;
                 long reportedOverflows = 0, reportedDropped = 0;

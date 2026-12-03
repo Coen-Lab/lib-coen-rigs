@@ -9,6 +9,8 @@ using OpenRigs.LiveView;
 namespace Bonsai.Harp { public class HarpMessage { } }
 // OpenRigs.Logging's LoggedRows, found by full name among the loaded assemblies.
 namespace OpenRigs.Logging { public class LoggedRows { } }
+// OpenRigs.Devices' microphone buffers, which the microphone's recipe recognises by full name.
+namespace OpenRigs.Devices { public class MicrophoneBuffer { } }
 
 // Decides StreamDevices' plan from a rig.yml in a temporary folder, without Bonsai's editor or
 // hardware: exit 0 when every check passes. dotnet run --project src\OpenRigs.LiveView.Tests
@@ -107,6 +109,14 @@ namespace OpenRigs.LiveView.Tests
                     stepper == null ? "not streamed" : stepper.TemplateValues()["Interval"] + " " + stepper.Summary);
                 var notHarp = Plan(root, "licketySplit:\n  left:\n    portName: COM15\n", name => name == "LicketySplit-Left.Data" ? typeof(string) : null);
                 Check("a Lickety Split whose data is not HarpMessage is skipped", notHarp.Skipped.Any(s => s.Contains("is not HarpMessage")), string.Join(" | ", notHarp.Skipped));
+                // A microphone (OpenRigs.Devices' Microphone piece): its buffers' spectrum.
+                var mic = Plan(root, "microphone:\n  ultraMic:\n    deviceName: Microphone (UltraMic 192K 16 bi\n    sampleRate: 192000\n",
+                    name => name == "Microphone-UltraMic.Data" ? typeof(OpenRigs.Devices.MicrophoneBuffer) : null);
+                var micStreams = string.Join(", ", mic.Streamed.SelectMany(d => d.Streams));
+                Check("a microphone streams its spectrum", micStreams == "Microphone-UltraMic.spectrum", micStreams + " | " + string.Join(" | ", mic.Skipped));
+                var notBuffers = Plan(root, "microphone:\n  ultraMic:\n    deviceName: x\n", name => name == "Microphone-UltraMic.Data" ? typeof(string) : null);
+                Check("a microphone whose data is not MicrophoneCapture's buffers is skipped, saying why",
+                    notBuffers.Skipped.Any(s => s.StartsWith("Microphone-UltraMic: its data (String) is not MicrophoneCapture's buffers")), string.Join(" | ", notBuffers.Skipped));
                 // One empty instance hid its whole kind, without a word.
                 var empty = Plan(root, "behaviorBoard:\n  main:\n    portName: COM3\n  spare:\ncamera:\n  overhead:\n    serialNumber: '1'\n",
                     name => name == "BehaviorBoard-Main.Data" ? typeof(Bonsai.Harp.HarpMessage) : name == "Camera-Overhead.Data" ? typeof(OpenCV.Net.IplImage) : null);

@@ -132,7 +132,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // The rig with the template's microphone block uncommented, as a rig with a microphone has it.
-        static string WithMicrophone(string rig)
+        internal static string WithMicrophone(string rig)
         {
             return Regex.Replace(rig, @"(?m)^# (microphone:|  ultraMic:|    deviceName:|    sampleRate:|    bufferLengthMs:)", "$1");
         }
