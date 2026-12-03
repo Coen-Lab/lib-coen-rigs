@@ -2,6 +2,31 @@
 
 Changes considered and not made, with the reason, so they are not proposed again without a new one.
 
+## Audit 2026-12-03 (/audit-rigs, full)
+
+Changed:
+- L2-M1: the live view tests' `AssertSeen` matches a message's header `stream` field, not its text, so the `liveview` report (which names every stream in `Streamed`) is no longer taken for the spectrum; `TheLiveviewReportIsNotTakenForAStreamItNames` holds it.
+- L2-M2: `ZapitDaqTests.Harness.ErrorMessage` waits up to 5 s for the refusal, which the monitor thread may deliver, and `Error` is volatile.
+- L1-M1: the two `LoggedRows` tests that count rows from the process's subject are `[DoNotParallelize]`.
+- L2-L1: ZapitDaq's `Deliver` comment and the outbox line above say a command's events usually come inside its call, as the monitor may deliver them itself.
+- L4-L1: MicrophoneCapture's summary says the device's channel count is reported on stderr, not checked (only the rate stops the workflow).
+- T3: a reason comment on each of ZapitDaq's seven empty catches at exit.
+- L3-L2: patches README's Core row names Core's balance operators (`ApplyBalancePort`, `ManualWeighingEvent`) for `ManualBalance`, which is the Devices include.
+- S5-L8: patches README has rows for the Opto and Zapit packages.
+- Repeats: the "Lab workflows differ" note is whole in Project Structure only, the five tutorials point to it; LogEvents' docs point to LogTrials' for the flush and publish paragraph.
+
+Open:
+- L4-L2 (changes data): MicrophoneCapture drops the last part-buffer and any queued blocks at Stop, in no record. Fix: on Dispose stop the stream (`StopStream`, not Abort), drain `blocks` and send the part-buffer as a shorter last buffer; a test of a `MicrophoneBuffers` flush. The WAV gains its tail.
+- L4-L3: the trial loop's Stopping, and ZapitDaqTrials' zero at it, come only when a running piece declares a stop delay (`ControlServer` sends Stopping only for `StopDelaySeconds > 0`; only LickSpoutStage declares one). Fix: ZapitDaqTrials declares its own `StopDelaySeconds` (0.5 s), the Trials docs say Stopping needs one, and workflow_lint checks that a workflow using the stopping overload has a piece with a stop delay.
+- L1-I2: `ControlState.FinishedAt` (`ControlServer.cs`) is read by `ControlExperiment` across threads with no lock or volatile. Fix: a `Locked` read, or a volatile backing flag, as `StopReason` has.
+- S2-H1: an answered Stop after a workflow error was recorded `stopped`. Fixed in app-rig-control alone: an answered stop wins only with the stopped mark in stderr or no error line. A `taken` field in OpenRigs.Control's stop reply is not needed for it; left as an option.
+
+Awaiting Pip:
+- L4-H1: an Events row `HarpClockOff` from HarpClockAgrees after Go (device and seconds apart, and its return to agreement), so the experiment records a follower off its clock. Changes what a rig records and needs a release.
+
+Not changed, do not raise again without new information:
+- L4-L4: `open_rigs.zapit` reading rig.yml with a plain `safe_load`: the launch check reads the whole rig.yml through `rig_yaml.load` first, which refuses a duplicate key and a leading zero.
+
 ## Audit 24 Nov 2026 (not recommended)
 
 - The agent's Zapit backstop skips while another Bonsai runs: not changed, as a running Bonsai may own the NI lines and zeroing them under it would fight it.
@@ -35,7 +60,7 @@ Changes considered and not made, with the reason, so they are not proposed again
 - Wrapping ZapitPylonCapture's observer (and ZapitSetupCapture's input OnError handlers) in Observer.Synchronize: not done, as the lock would create a new deadlock with the setup gate and the race is harmless today.
 - An observer that throws from OnCompleted or OnError on the monitor thread, and a swallowed OnNext exception: not guarded, as that breaks the Rx contract and AutoDetach zeroes the lines.
 - Removing the monitor's Deliver: not done, as its events would wait for the next command.
-- Replacing ZapitDaq's outbox with ObserveOn(EventLoopScheduler), or waiting for events under ZapitDaq's gate again: not done, as callers and tests rely on a command's events coming inside its call and the gate wait reopens the LaserOff-during-a-grid deadlock.
+- Replacing ZapitDaq's outbox with ObserveOn(EventLoopScheduler), or waiting for events under ZapitDaq's gate again: not done, as a command's events usually come inside its call (the monitor, polling every 1 ms, may deliver them itself, so a caller waits for them) and the gate wait reopens the LaserOff-during-a-grid deadlock.
 - An unbounded ZapitDaq Dispose join: not done, as it risks the deadlock at stop it was meant to cure, and the lines are zeroed before the join.
 - Removing Python `plan_play`'s ceiling and cycles checks because C# repeats them: not done, as the app needs the shortened plan before it sends anything and C# stays the authority.
 - Removing the second validator (pydantic schema plus `rig_config`): not done, as this repo already validates twice, once for the editor schema and once at runtime.
