@@ -409,9 +409,9 @@ namespace OpenRigs.Zapit
                 if (!entered) zeroedUngated = true;
                 try
                 {
-                    try { device.StopClocked(); } catch (Exception) { }
-                    try { device.WriteOnDemand(Zeros); } catch (Exception) { }
-                    try { device.Dispose(); } catch (Exception) { }
+                    try { device.StopClocked(); } catch (Exception) { }   // at exit each step is tried: a failed stop must not keep the zeros from being written
+                    try { device.WriteOnDemand(Zeros); } catch (Exception) { }   // at exit nothing is left to tell: the lines are zeroed by every pass that can
+                    try { device.Dispose(); } catch (Exception) { }   // at exit, after the zeros: a failed close changes nothing on the lines
                 }
                 finally
                 {
@@ -433,8 +433,8 @@ namespace OpenRigs.Zapit
                 try
                 {
                     if (zeroedAgain) return;
-                    try { device.StopClocked(); } catch (Exception) { }
-                    try { device.WriteOnDemand(Zeros); } catch (Exception) { }
+                    try { device.StopClocked(); } catch (Exception) { }   // at exit each step is tried: a failed stop must not keep the zeros from being written
+                    try { device.WriteOnDemand(Zeros); } catch (Exception) { }   // at exit nothing is left to tell: the lines are zeroed by every pass that can
                     zeroedAgain = true;
                 }
                 finally { System.Threading.Monitor.Exit(deviceGate); }
@@ -485,8 +485,8 @@ namespace OpenRigs.Zapit
             void ZeroIfExiting()
             {
                 if (!zeroedUngated) return;
-                try { device.StopClocked(); } catch (Exception) { }
-                try { device.WriteOnDemand(Zeros); } catch (Exception) { }
+                try { device.StopClocked(); } catch (Exception) { }   // at exit each step is tried: a failed stop must not keep the zeros from being written
+                try { device.WriteOnDemand(Zeros); } catch (Exception) { }   // at exit nothing is left to tell: the lines are zeroed by every pass that can
             }
 
             public void Fail(Exception error)
@@ -825,7 +825,8 @@ namespace OpenRigs.Zapit
 
             // With no gate held: sends the events posted so far, unless another thread is sending them, which then sends these
             // too, so no caller waits on a subscriber another thread holds. A call with nothing to send claims nothing, so a
-            // command's events come inside its call unless the monitor is sending events of its own at that moment.
+            // command's events usually come inside its call: the monitor, polling every 1 ms, may deliver them itself, so a
+            // caller waits for them.
             void Deliver()
             {
                 lock (outbox)
