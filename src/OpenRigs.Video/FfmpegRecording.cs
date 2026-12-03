@@ -276,6 +276,10 @@ namespace OpenRigs.Video
                 }
             }
             stdin!.Write(buffer!, 0, buffer!.Length);
+            // .NET Framework's FileStream takes ERROR_NO_DATA, a write to a pipe whose reader has
+            // gone, as success: a write fails only if it was waiting when ffmpeg died, so an exited
+            // ffmpeg is checked for here, or every later frame would vanish with a row in the CSV.
+            if (process!.HasExited) throw new IOException("ffmpeg has exited");
             var chunk = frame.Value.ChunkData;
             // Each row reaches the file system as its frame reaches ffmpeg: a killed Bonsai leaves
             // ffmpeg its stdin's frames to finish the file with, and the CSV a row for each, short by

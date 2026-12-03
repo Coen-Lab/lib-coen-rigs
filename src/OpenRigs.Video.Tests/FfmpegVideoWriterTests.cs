@@ -469,15 +469,24 @@ namespace OpenRigs.Video.Tests
                 FfmpegVideoWriter.DefaultQueueCapacity, TimeSpan.FromSeconds(5), TextWriter.Null);
             var frames = Frames(50);
             var clock = Stopwatch.StartNew();
-            Exception failed = null;
-            for (var n = 0; n < 250 && failed == null; n++)  // 5 s at 50 Hz, ffmpeg killed after 3
+            for (var n = 0; n < 150; n++)  // 3 s at 50 Hz
             {
                 while (clock.Elapsed.TotalSeconds < n / FrameRate) Thread.Sleep(1);
-                if (n == 150)
-                {
-                    while (recording.Written < 140) Thread.Sleep(1);
-                    Process.GetProcessById(recording.FfmpegProcessId.Value).Kill();
-                }
+                recording.Add(Frame(n, frames[n % frames.Length].Value.Image));
+            }
+            while (recording.Written < 140) Thread.Sleep(1);
+            using (var killed = Process.GetProcessById(recording.FfmpegProcessId.Value))
+            {
+                killed.Kill();
+                killed.WaitForExit();
+            }
+            // ffmpeg is dead before the writer's next write, so that write cannot fail on its own (see
+            // FfmpegRecording.Write): frames keep coming at 50 Hz until one is refused, for at most 10 s.
+            Exception failed = null;
+            clock.Restart();
+            for (var n = 150; failed == null && clock.Elapsed.TotalSeconds < 10; n++)
+            {
+                while (clock.Elapsed.TotalSeconds < (n - 150) / FrameRate) Thread.Sleep(1);
                 try { recording.Add(Frame(n, frames[n % frames.Length].Value.Image)); }
                 catch (InvalidOperationException ex) { failed = ex; }
             }
