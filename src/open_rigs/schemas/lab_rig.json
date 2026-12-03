@@ -771,7 +771,7 @@
       "type": "object"
     },
     "LabRig": {
-      "description": "A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, a microphone, Zapit and the video encoder.",
+      "description": "A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, microphones, Zapit and the video encoder.",
       "properties": {
         "rootPath": {
           "description": "The root path on which to log all data.",
@@ -854,17 +854,12 @@
           "title": "SpeakerArray"
         },
         "microphone": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Microphone"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null,
-          "description": "The microphone recorded from Go to stop (OpenRigs.Devices Microphone); a rig without one has none.",
-          "title": "Microphone"
+          "additionalProperties": {
+            "$ref": "#/$defs/Microphone"
+          },
+          "description": "Microphones by name, such as ultraMic (Microphone-UltraMic), each recorded from Go to stop (OpenRigs.Devices Microphone); a rig without one has none.",
+          "title": "Microphone",
+          "type": "object"
         },
         "lickSpoutDefaultPosition": {
           "anyOf": [
@@ -1028,10 +1023,10 @@
       "type": "object"
     },
     "Microphone": {
-      "description": "A microphone recorded on one channel of 16-bit samples through OpenAL (Bonsai.Audio AudioCapture).",
+      "description": "A microphone recorded on one channel of 16-bit samples through WASAPI exclusive mode (OpenRigs.Devices MicrophoneCapture).",
       "properties": {
         "deviceName": {
-          "description": "The capture device's name as OpenAL lists it: Windows' name cut to its first 31 characters, so Microphone (UltraMic 192K 16 bit r4) is Microphone (UltraMic 192K 16 bi. A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
+          "description": "The capture device's name as Windows lists it, such as Microphone (UltraMic 192K 16 bit r4), or its first 31 characters, as OpenAL listed it (Microphone (UltraMic 192K 16 bi). A name no capture device has stops the workflow at Start (OpenRigs.Devices RequireMicrophone), naming the devices there are.",
           "examples": [
             "Microphone (UltraMic 192K 16 bi"
           ],
@@ -1040,9 +1035,9 @@
         },
         "sampleRate": {
           "default": 192000,
-          "description": "Capture sampling rate, in Hz: the WAV's.",
+          "description": "Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. The device is opened in WASAPI exclusive mode at this rate, so Windows' Default Format does not decide it; a device that will not open at it, or that another program has open, stops the workflow at Start (OpenRigs.Devices MicrophoneCapture).",
           "exclusiveMinimum": 0,
-          "maximum": 2147483647,
+          "maximum": 192000,
           "minimum": -2147483648,
           "title": "SampleRate",
           "type": "integer"

@@ -4,36 +4,63 @@ using System.ComponentModel;
 using System.Linq;
 using System.Reactive.Linq;
 using Bonsai;
+using OpenRigs.Core;
 using OpenRigs.Devices.Rigs;
 
 namespace OpenRigs.Devices
 {
     /// <summary>
-    /// Passes rig.yml's microphone on once OpenAL lists a capture device by its deviceName, so Bonsai.Audio's
-    /// AudioCapture opens it. A name OpenAL does not list stops the workflow at Start, naming rig.yml's
-    /// microphone.deviceName and the capture devices this PC has: AudioCapture's own error names neither.
+    /// One microphone, Name (Microphone-&lt;Entry&gt;), from rig.yml's microphone entries (the input), checked before
+    /// MicrophoneCapture opens it: Windows must list a WASAPI capture device by its deviceName, in full or cut to 31
+    /// characters (MicrophoneCapture.FindDevice). A name no device has, or several have, stops the workflow at Start,
+    /// naming the devices there are. MicrophoneCapture then stops it, saying so, if the device will not open at the
+    /// sampleRate or another program has it open. A rig with no microphone entries gives Name with no settings, and
+    /// nothing is opened.
     /// </summary>
     [Combinator]
+    [DefaultProperty("Name")]
     [WorkflowElementCategory(ElementCategory.Transform)]
-    [Description("Passes rig.yml's microphone on once OpenAL lists a capture device by its deviceName. Stops the workflow at Start otherwise, naming microphone.deviceName and the capture devices this PC has.")]
+    [Description("Takes one microphone from rig.yml's microphone entries (the input) by its name, Microphone-<Entry>, with no settings on a rig without one. Stops the workflow at Start unless Windows lists a capture device by its deviceName, naming those there are.")]
     public class RequireMicrophone
     {
-        /// <summary>Passes each microphone whose capture device OpenAL lists.</summary>
-        public IObservable<Microphone> Process(IObservable<Microphone> source)
+        /// <summary>Gets or sets the microphone's name in the data, Microphone-Entry.</summary>
+        [Description("The microphone's name in the data: Microphone and its rig.yml entry, starting with a capital, joined by a hyphen, such as Microphone-UltraMic.")]
+        public string Name { get; set; }
+
+        /// <summary>The microphone named <see cref="Name"/>, checked against this PC's capture devices.</summary>
+        public IObservable<NamedDevice<Microphone>> Process(IObservable<Dictionary<string, Microphone>> source)
         {
-            return source.Do(microphone => Check(microphone.DeviceName, OpenTK.Audio.AudioCapture.AvailableDevices));
+            return source.Select(entries =>
+            {
+                var name = Name;
+                if (entries == null || entries.Count == 0) return new NamedDevice<Microphone>(name, null);
+                var microphone = RigDevice.Find(entries, name);
+                Check(name, microphone.DeviceName, MicrophoneCapture.WasapiCaptureDevices().Select(d => d.Value).ToList());
+                return new NamedDevice<Microphone>(name, microphone);
+            });
         }
 
-        /// <summary>Throws, saying what to change, unless <paramref name="devices"/> has <paramref name="deviceName"/>.</summary>
-        public static void Check(string deviceName, IEnumerable<string> devices)
+        /// <summary>Throws, naming the rig.yml entry and the devices there are, unless <paramref name="devices"/> has <paramref name="deviceName"/> once.</summary>
+        public static void Check(string name, string deviceName, IList<string> devices)
         {
-            var listed = devices.ToList();
-            if (listed.Contains(deviceName, StringComparer.Ordinal)) return;
-            throw new InvalidOperationException(string.Format(
-                "rig.yml's microphone.deviceName is '{0}', and no capture device on this PC has that name. {1} " +
-                "Plug the microphone in, or set deviceName to its name as listed here (Windows' name cut to 31 characters).",
-                deviceName,
-                listed.Count == 0 ? "OpenAL lists no capture device." : "OpenAL lists: " + string.Join(", ", listed.Select(name => "'" + name + "'")) + "."));
+            try { MicrophoneCapture.FindDevice(devices, deviceName); }
+            catch (InvalidOperationException error)
+            {
+                throw new InvalidOperationException(Where(name) + " has deviceName '" + deviceName + "'. " + error.Message, error);
+            }
+        }
+
+        /// <summary>A device's name cut to its first 31 characters, as OpenAL listed it and rig.yml holds it.</summary>
+        public static string OpenALName(string windowsName)
+        {
+            return windowsName.Length > 31 ? windowsName.Substring(0, 31) : windowsName;
+        }
+
+        // rig.yml's microphone ultraMic (Microphone-UltraMic)
+        static string Where(string name)
+        {
+            var entry = (name ?? string.Empty).Split('-').Last();
+            return "rig.yml's microphone " + (entry.Length == 0 ? entry : char.ToLowerInvariant(entry[0]) + entry.Substring(1)) + " (" + name + ")";
         }
     }
 }

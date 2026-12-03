@@ -27,7 +27,7 @@ namespace OpenRigs.Devices
         public string Kind { get; set; }
         /// <summary>The device's name in the data, such as Camera-Body; SpeakerArray for a single section.</summary>
         public string Name { get; set; }
-        /// <summary>What its count is of: messages (a Harp board), frames (a camera, a projector), sounds (a speaker array).</summary>
+        /// <summary>What its count is of: messages (a Harp board), frames (a camera, a projector), buffers (a microphone), sounds (a speaker array).</summary>
         public string Measure { get; set; }
     }
 
@@ -58,7 +58,7 @@ namespace OpenRigs.Devices
     {
         /// <summary>The device's name.</summary>
         public string device { get; set; }
-        /// <summary>What was measured: messages, frames, seconds, sounds:&lt;speaker&gt;, person, error.</summary>
+        /// <summary>What was measured: messages, frames, buffers, seconds, sounds:&lt;speaker&gt;, person, error.</summary>
         public string measure { get; set; }
         /// <summary>The number measured.</summary>
         public string value { get; set; }
@@ -159,7 +159,7 @@ namespace OpenRigs.Devices
     public class PreflightDevices
     {
         /// <summary>Every kind a preflight lists, in its order.</summary>
-        public static readonly string[] AllKinds = { "behaviorBoard", "timestampGeneratorGen3", "stepperDriver", "licketySplit", "camera", "speakerArray", "projector" };
+        public static readonly string[] AllKinds = { "behaviorBoard", "timestampGeneratorGen3", "stepperDriver", "licketySplit", "camera", "microphone", "speakerArray", "projector" };
 
         /// <summary>The rig.yml keys to list, separated by commas.</summary>
         [Description("The rig.yml keys to list, separated by commas.")]
@@ -184,6 +184,7 @@ namespace OpenRigs.Devices
                     case "stepperDriver": devices.AddRange(Each(kind, rig.StepperDriver, "messages")); break;
                     case "licketySplit": devices.AddRange(Each(kind, rig.LicketySplit, "messages")); break;
                     case "camera": devices.AddRange(Each(kind, rig.Camera, "frames")); break;
+                    case "microphone": devices.AddRange(Each(kind, rig.Microphone, "buffers")); break;
                     case "speakerArray": if (rig.SpeakerArray != null) devices.Add(Device(kind, Pascal(kind), "sounds")); break;
                     case "projector": if (rig.Projector != null) devices.Add(Device(kind, Pascal(kind), "frames")); break;
                     default: throw new InvalidOperationException("PreflightDevices' Kinds names '" + kind + "', which is not one of " + string.Join(", ", AllKinds) + ".");

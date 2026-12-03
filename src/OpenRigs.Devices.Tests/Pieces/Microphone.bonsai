@@ -35,7 +35,10 @@
       <Expression xsi:type="rx:ReplaySubject" TypeArguments="sys:String">
         <rx:Name>ReadyStages</rx:Name>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:Microphone.bonsai" />
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:Microphone.bonsai">
+        <Name>Microphone-UltraMic</Name>
+        <DataSubjectName>Microphone-UltraMic.Data</DataSubjectName>
+      </Expression>
       <Expression xsi:type="SubscribeSubject">
         <Name>ReadyStages</Name>
       </Expression>

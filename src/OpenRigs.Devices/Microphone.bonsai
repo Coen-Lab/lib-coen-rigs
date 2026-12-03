@@ -3,40 +3,41 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
-                 xmlns:bau="clr-namespace:Bonsai.Audio;assembly=Bonsai.Audio"
                  xmlns:core="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core"
                  xmlns:dev="clr-namespace:OpenRigs.Devices;assembly=OpenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>The rig's microphone, from rig.yml's microphone (RigConfigs), on a rig that has one: publishes whether the rig has one as the AsyncSubject RigHasMicrophone, the condition of its files in ExperimentManifest's ExpectedFiles (Microphone/Microphone_?RigHasMicrophone). On a rig with one, publishes the section as the AsyncSubject Microphone and opens its deviceName at Start through Bonsai.Audio AudioCapture (OpenAL, 16-bit mono, at sampleRate, a buffer each bufferLengthMs), its buffers published on Microphone.Data; a deviceName OpenAL does not list stops the workflow at Start, naming microphone.deviceName and the devices there are (RequireMicrophone), as AudioCapture would quietly record the PC's default microphone instead. Announces Microphone into ReadyStages at its first buffer, or at Start on a rig without one. Once the experiment folder exists (PathPrefix), stamps each buffer with the Harp time it arrived (Timestamp) and logs, by the hour of the experiment, the buffers as Microphone\Microphone_date.wav (LogAudio) and a row per buffer as Microphone\Microphone_date.csv (LogData): harpTime, and firstSampleIndex, the buffer's first sample counted from the first sample recorded, across the hours' WAVs in order, so analysis can fit the microphone's clock to the Harp clock. Needs Bonsai.Audio and Bonsai.Scripting.Expressions in the workflow's environment.</Description>
+  <Description>One microphone, Name (Microphone-&lt;Entry&gt;), from its entry under microphone in rig.yml (RigConfigs), on a rig that has one: publishes the entry as the AsyncSubject Name (with no settings on a rig whose rig.yml has no microphone, where nothing is opened or recorded). At Start it stops the workflow, naming the devices there are, unless Windows lists a capture device by its deviceName (RequireMicrophone). Then opens it through MicrophoneCapture in WASAPI exclusive mode (16-bit mono, at sampleRate, a buffer each bufferLengthMs), its buffers published on DataSubjectName (Name.Data): exclusive mode takes the device's own samples, so Windows' Default Format no longer decides the rate (Windows' shared path handed programs 48 kHz whatever it was, so nothing above 24 kHz), and the workflow stops at Start, saying so, if the device will not open at sampleRate or another program has it open. A microphone that stops sending mid-run is reported on stderr and the run goes on. Announces Name into ReadyStages at its first buffer, or at Start on a rig without a microphone. Once the experiment folder exists (PathPrefix), stamps each buffer with the Harp time it arrived (Timestamp) and logs the buffers as Name\Name_date.wav (LogAudio, a WAV per 3 h of the experiment, the most a 192 kHz WAV can hold, so one for any real session) and a row per buffer as Name\Name_date.csv (LogData, one file a run): harpTime, and firstSampleIndex, the buffer's first sample counted from the first sample recorded, across the WAVs in order; droppedSamples, the samples MicrophoneCapture dropped before that one because the workflow fell behind, an exact count, so its true position is firstSampleIndex + droppedSamples; and overflowEvents, the device's overflow flags before it, each an unknown number of samples lost, so after a rise every later row's position may be off by an unknown amount. All three count from the first buffer logged (MicrophoneSampleIndex), so the first row is 0, 0, 0, so analysis can fit the microphone's clock to the Harp clock. Needs Bonsai.Audio (LogAudio's AudioWriter), Bonsai.Scripting.Expressions and PortAudioNet (with Bonsai.Mixer) in the workflow's environment.</Description>
   <Workflow>
     <Nodes>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="Name" Description="The microphone's name in the data, Microphone-&lt;Entry&gt; such as Microphone-UltraMic: its rig.yml entry, its subjects, its Ready stage and its folder." />
+      </Expression>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="Name" DisplayName="DataSubjectName" Description="Name.Data: the subject the microphone's buffers are published on." />
+      </Expression>
       <Expression xsi:type="SubscribeSubject">
         <Name>RigConfigs</Name>
       </Expression>
       <Expression xsi:type="MemberSelector">
         <Selector>Microphone</Selector>
       </Expression>
-      <Expression xsi:type="scr:ExpressionTransform">
-        <scr:Expression>it != null</scr:Expression>
-      </Expression>
-      <Expression xsi:type="rx:AsyncSubject">
-        <Name>RigHasMicrophone</Name>
-      </Expression>
-      <Expression xsi:type="scr:ExpressionCondition">
-        <scr:Expression>it != null</scr:Expression>
-      </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="dev:RequireMicrophone" />
+        <Combinator xsi:type="dev:RequireMicrophone">
+          <dev:Name />
+        </Combinator>
       </Expression>
       <Expression xsi:type="rx:AsyncSubject">
-        <Name>Microphone</Name>
+        <Name />
       </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>Microphone</Name>
+        <Name />
+      </Expression>
+      <Expression xsi:type="scr:ExpressionCondition">
+        <scr:Expression>it.Settings != null</scr:Expression>
       </Expression>
       <Expression xsi:type="rx:SelectMany">
         <Name>Capture</Name>
-        <Description>Opens the microphone with its rig.yml settings, only on a rig that has one: AudioCapture runs with its own settings, on the PC's default microphone, whenever it is subscribed.</Description>
+        <Description>Opens the microphone with its rig.yml settings in WASAPI exclusive mode (MicrophoneCapture), only on a rig that has one.</Description>
         <Workflow>
           <Nodes>
             <Expression xsi:type="WorkflowInput">
@@ -44,17 +45,17 @@
             </Expression>
             <Expression xsi:type="PropertyMapping">
               <PropertyMappings>
-                <Property Name="DeviceName" Selector="DeviceName" />
-                <Property Name="SampleRate" Selector="SampleRate" />
-                <Property Name="BufferLength" Selector="BufferLengthMs" />
+                <Property Name="DeviceName" Selector="Settings.DeviceName" />
+                <Property Name="SampleRate" Selector="Settings.SampleRate" />
+                <Property Name="BufferLength" Selector="Settings.BufferLengthMs" />
               </PropertyMappings>
             </Expression>
             <Expression xsi:type="Combinator">
-              <Combinator xsi:type="bau:AudioCapture">
-                <bau:DeviceName>UNMAPPED</bau:DeviceName>
-                <bau:SampleRate>44100</bau:SampleRate>
-                <bau:SampleFormat>Mono16</bau:SampleFormat>
-                <bau:BufferLength>10</bau:BufferLength>
+              <Combinator xsi:type="dev:MicrophoneCapture">
+                <dev:DeviceName>UNMAPPED</dev:DeviceName>
+                <dev:SampleRate>192000</dev:SampleRate>
+                <dev:BufferLength>100</dev:BufferLength>
+                <dev:Exclusive>true</dev:Exclusive>
               </Combinator>
             </Expression>
             <Expression xsi:type="WorkflowOutput" />
@@ -67,19 +68,19 @@
         </Workflow>
       </Expression>
       <Expression xsi:type="rx:PublishSubject">
-        <Name>Microphone.Data</Name>
+        <Name />
       </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>RigHasMicrophone</Name>
+        <Name />
       </Expression>
       <Expression xsi:type="scr:ExpressionCondition">
-        <scr:Expression>!it</scr:Expression>
+        <scr:Expression>it.Settings == null</scr:Expression>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>RigHasMicrophone</Name>
+        <Name />
       </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>Microphone.Data</Name>
+        <Name />
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="rx:SubscribeWhen" />
@@ -87,16 +88,24 @@
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="rx:Merge" />
       </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name />
+      </Expression>
+      <Expression xsi:type="PropertyMapping">
+        <PropertyMappings>
+          <Property Name="Stage" Selector="Name" />
+        </PropertyMappings>
+      </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="core:AnnounceStage">
-          <core:Stage>Microphone</core:Stage>
+          <core:Stage />
         </Combinator>
       </Expression>
       <Expression xsi:type="MulticastSubject">
         <Name>ReadyStages</Name>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>Microphone.Data</Name>
+        <Name />
       </Expression>
       <Expression xsi:type="SubscribeSubject">
         <Name>PathPrefix</Name>
@@ -108,23 +117,23 @@
         <Name>Timestamp</Name>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>Microphone</Name>
+        <Name />
       </Expression>
       <Expression xsi:type="PropertyMapping">
         <PropertyMappings>
-          <Property Name="SampleRate" Selector="SampleRate" />
+          <Property Name="SampleRate" Selector="Settings.SampleRate" />
         </PropertyMappings>
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Logging:LogAudio.bonsai">
-        <Name>Microphone</Name>
+        <Name />
         <SampleRate>44100</SampleRate>
-        <ChunkSize>1</ChunkSize>
+        <ChunkSize>3</ChunkSize>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="rx:ElementIndex" />
+        <Combinator xsi:type="dev:MicrophoneSampleIndex" />
       </Expression>
       <Expression xsi:type="scr:ExpressionTransform">
-        <scr:Expression>new(Convert.ToInt64(Index) * Value.Value.Cols as firstSampleIndex)</scr:Expression>
+        <scr:Expression>new(FirstSampleIndex as firstSampleIndex, DroppedSamples as droppedSamples, OverflowEvents as overflowEvents)</scr:Expression>
       </Expression>
       <Expression xsi:type="MemberSelector">
         <Selector>Value.Seconds</Selector>
@@ -133,21 +142,42 @@
         <Combinator xsi:type="rx:Zip" />
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Logging:LogData.bonsai">
-        <ChunkSize>1</ChunkSize>
+        <ChunkSize>0</ChunkSize>
         <ClosingDuration xsi:nil="true" />
-        <LogName>Microphone</LogName>
-        <Selector>Seconds, Value.firstSampleIndex</Selector>
+        <LogName>UNMAPPED</LogName>
+        <Selector>Seconds, Value.firstSampleIndex, Value.droppedSamples, Value.overflowEvents</Selector>
         <AutoFlush>false</AutoFlush>
         <PublishRows>false</PublishRows>
       </Expression>
+      <Expression xsi:type="PropertyMapping">
+        <PropertyMappings>
+          <Property Name="LogName" Selector="Name" />
+        </PropertyMappings>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name />
+      </Expression>
+      <Expression xsi:type="scr:ExpressionCondition">
+        <scr:Expression>it.Settings != null</scr:Expression>
+      </Expression>
     </Nodes>
     <Edges>
-      <Edge From="0" To="1" Label="Source1" />
-      <Edge From="1" To="2" Label="Source1" />
+      <Edge From="0" To="4" Label="Source2" />
+      <Edge From="0" To="5" Label="Source2" />
+      <Edge From="0" To="6" Label="Source1" />
+      <Edge From="0" To="10" Label="Source1" />
+      <Edge From="0" To="12" Label="Source1" />
+      <Edge From="0" To="16" Label="Source1" />
+      <Edge From="0" To="24" Label="Source1" />
+      <Edge From="0" To="26" Label="Source3" />
+      <Edge From="0" To="33" Label="Source1" />
+      <Edge From="1" To="9" Label="Source2" />
+      <Edge From="1" To="13" Label="Source1" />
+      <Edge From="1" To="20" Label="Source1" />
       <Edge From="2" To="3" Label="Source1" />
-      <Edge From="1" To="4" Label="Source1" />
+      <Edge From="3" To="4" Label="Source1" />
       <Edge From="4" To="5" Label="Source1" />
-      <Edge From="5" To="6" Label="Source1" />
+      <Edge From="6" To="7" Label="Source1" />
       <Edge From="7" To="8" Label="Source1" />
       <Edge From="8" To="9" Label="Source1" />
       <Edge From="10" To="11" Label="Source1" />
@@ -155,20 +185,25 @@
       <Edge From="12" To="14" Label="Source1" />
       <Edge From="13" To="14" Label="Source2" />
       <Edge From="14" To="15" Label="Source2" />
-      <Edge From="15" To="16" Label="Source1" />
+      <Edge From="15" To="18" Label="Source1" />
       <Edge From="16" To="17" Label="Source1" />
-      <Edge From="18" To="20" Label="Source1" />
-      <Edge From="19" To="20" Label="Source2" />
-      <Edge From="20" To="21" Label="Source1" />
-      <Edge From="21" To="24" Label="Source1" />
+      <Edge From="17" To="18" Label="Source2" />
+      <Edge From="18" To="19" Label="Source1" />
+      <Edge From="20" To="22" Label="Source1" />
+      <Edge From="21" To="22" Label="Source2" />
       <Edge From="22" To="23" Label="Source1" />
-      <Edge From="23" To="24" Label="Source2" />
-      <Edge From="21" To="25" Label="Source1" />
-      <Edge From="25" To="26" Label="Source1" />
-      <Edge From="25" To="27" Label="Source1" />
-      <Edge From="26" To="28" Label="Source1" />
-      <Edge From="27" To="28" Label="Source2" />
-      <Edge From="28" To="29" Label="Source1" />
+      <Edge From="23" To="26" Label="Source1" />
+      <Edge From="24" To="34" Label="Source1" />
+      <Edge From="34" To="25" Label="Source1" />
+      <Edge From="25" To="26" Label="Source2" />
+      <Edge From="23" To="27" Label="Source1" />
+      <Edge From="27" To="28" Label="Source1" />
+      <Edge From="27" To="29" Label="Source1" />
+      <Edge From="28" To="30" Label="Source1" />
+      <Edge From="29" To="30" Label="Source2" />
+      <Edge From="30" To="31" Label="Source1" />
+      <Edge From="33" To="32" Label="Source1" />
+      <Edge From="32" To="31" Label="Source2" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>

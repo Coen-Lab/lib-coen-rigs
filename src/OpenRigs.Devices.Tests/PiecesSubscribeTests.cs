@@ -131,9 +131,16 @@ namespace OpenRigs.Devices.Tests
                   "projector");
         }
 
+        // The rig with the template's microphone block uncommented, as a rig with a microphone has it.
+        static string WithMicrophone(string rig)
+        {
+            return Regex.Replace(rig, @"(?m)^# (microphone:|  ultraMic:|    deviceName:|    sampleRate:|    bufferLengthMs:)", "$1");
+        }
+
         static List<string> RunMicrophone(string pathPrefix, string readyAfter, Func<string, string> editRig = null, double seconds = 4)
         {
-            return Run("Microphone.bonsai", editRig, seconds, xml => xml.Replace("PATH_PREFIX", SecurityElement.Escape(pathPrefix)).Replace("READY_AFTER", readyAfter));
+            return Run("Microphone.bonsai", rig => (editRig ?? (r => r))(WithMicrophone(rig)), seconds,
+                xml => xml.Replace("PATH_PREFIX", SecurityElement.Escape(pathPrefix)).Replace("READY_AFTER", readyAfter));
         }
 
         static string ExperimentFolder()
@@ -160,16 +167,16 @@ namespace OpenRigs.Devices.Tests
             var folder = ExperimentFolder();
             var errors = RunMicrophone(folder, "PT0S", rig => Regex.Replace(rig, @"(?ms)^microphone:.*?(?=^\S)", ""));
             Assert.AreEqual("InvalidOperationException: ready", string.Join(" || ", errors));
-            Assert.IsFalse(Directory.Exists(Path.Combine(folder, "Microphone")));
+            Assert.IsFalse(Directory.Exists(Path.Combine(folder, "Microphone-UltraMic")));
         }
 
-        // Before Ready: AudioCapture alone would record the PC's default microphone in its place.
+        // Before Ready: a name Windows lists no capture device by stops at Start, naming those it lists.
         [TestMethod]
         public void AMicrophoneNoCaptureDeviceHasStopsTheWorkflowAtStartNamingIt()
         {
             var errors = RunMicrophone(ExperimentFolder(), "PT0S", rig => rig.Replace("deviceName: Microphone (UltraMic 192K 16 bi", "deviceName: No such microphone"));
             Assert.AreEqual(1, errors.Count, string.Join(" || ", errors));
-            StringAssert.Contains(errors[0], "rig.yml's microphone.deviceName is 'No such microphone', and no capture device on this PC has that name.");
+            StringAssert.Contains(errors[0], "rig.yml's microphone ultraMic (Microphone-UltraMic) has deviceName 'No such microphone'. No capture device on this PC has the name 'No such microphone'.");
         }
 
         // The rig template's microphone, on a PC with it plugged in: Ready waits for its first buffer, and once the
@@ -178,19 +185,20 @@ namespace OpenRigs.Devices.Tests
         [TestMethod]
         public void TheMicrophoneRecordsAWavAndARowPerBufferIntoTheExperimentFolder()
         {
-            var name = Regex.Match(File.ReadAllText(Path.Combine(Folder, "rig.yml")), @"(?m)^microphone:\r?\n  deviceName: (.*?)\r?$").Groups[1].Value.Trim();
-            if (!OpenTK.Audio.AudioCapture.AvailableDevices.Contains(name)) Assert.Inconclusive("No capture device '" + name + "' on this PC, so the microphone cannot record here.");
+            var name = Regex.Match(WithMicrophone(File.ReadAllText(Path.Combine(Folder, "rig.yml"))), @"(?m)^microphone:\r?\n  ultraMic:\r?\n    deviceName: (.*?)\r?$").Groups[1].Value.Trim();
+            var devices = MicrophoneCapture.WasapiCaptureDevices().Select(d => d.Value).ToList();
+            if (!devices.Any(d => d == name || RequireMicrophone.OpenALName(d) == name)) Assert.Inconclusive("No capture device '" + name + "' on this PC, so the microphone cannot record here.");
             var folder = ExperimentFolder();
             Assert.AreEqual("InvalidOperationException: ready", string.Join(" || ", RunMicrophone(folder, "PT3S", seconds: 10)));
 
-            var wav = Directory.GetFiles(Path.Combine(folder, "Microphone"), "Microphone_*.wav").Single();
+            var wav = Directory.GetFiles(Path.Combine(folder, "Microphone-UltraMic"), "Microphone-UltraMic_*.wav").Single();
             var bytes = ReadOnceClosed(wav);
             Assert.AreEqual(1, BitConverter.ToInt16(bytes, 22), "channels");
             Assert.AreEqual(192000, BitConverter.ToInt32(bytes, 24), "sample rate");
             Assert.AreEqual(16, BitConverter.ToInt16(bytes, 34), "bits per sample");
             var samples = BitConverter.ToInt32(bytes, 40) / 2;
             var rows = System.Text.Encoding.UTF8.GetString(ReadOnceClosed(Path.ChangeExtension(wav, ".csv"))).Split(new[] { "\r\n", "\n" }, StringSplitOptions.RemoveEmptyEntries);
-            Assert.AreEqual("harpTime,firstSampleIndex", rows[0]);
+            Assert.AreEqual("harpTime,firstSampleIndex,droppedSamples,overflowEvents", rows[0]);
             const int buffer = 192000 / 10;
             var times = new List<double>();
             for (var i = 1; i < rows.Length; i++)
@@ -198,6 +206,7 @@ namespace OpenRigs.Devices.Tests
                 var cells = rows[i].Split(',');
                 times.Add(double.Parse(cells[0], System.Globalization.CultureInfo.InvariantCulture));
                 Assert.AreEqual((long)(i - 1) * buffer, long.Parse(cells[1]), rows[i]);
+                Assert.AreEqual("0", cells[2], "no samples dropped in 3 s: " + rows[i]);
             }
             Assert.IsTrue(rows.Length > 20, rows.Length + " rows in 3 s");
             Assert.AreEqual((rows.Length - 1) * buffer, samples, "the WAV holds every buffer the CSV has a row for");

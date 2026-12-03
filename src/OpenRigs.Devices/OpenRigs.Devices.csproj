@@ -18,11 +18,14 @@
 
   <ItemGroup>
     <PackageReference Include="Bonsai.Arduino" />
+    <!-- Microphone.bonsai's LogAudio writes its WAV with Bonsai.Audio's AudioWriter. -->
     <PackageReference Include="Bonsai.Audio" />
     <PackageReference Include="Bonsai.Core" />
     <PackageReference Include="Harp.Behavior" />
     <PackageReference Include="Harp.StepperDriver" />
     <PackageReference Include="Harp.TimestampGeneratorGen3" />
+    <!-- MicrophoneCapture: WASAPI exclusive capture. Its native portaudio.dll comes with PortAudioNet (Bonsai.Mixer brings it too). -->
+    <PackageReference Include="PortAudioNet" />
     <PackageReference Include="AllenNeuralDynamics.LicketySplit" />
   </ItemGroup>
 

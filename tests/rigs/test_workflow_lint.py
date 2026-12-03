@@ -162,6 +162,10 @@ def lick(name: str) -> str:
                  LickStateSubjectName="LickState" + name.removeprefix("LicketySplit-"))
 
 
+def microphone(name: str) -> str:
+    return piece(lint.MICROPHONE, Name=name, DataSubjectName=f"{name}.Data")
+
+
 def camera(name: str) -> str:
     return piece(lint.CAMERA, Name=name, Board="BehaviorBoard-Main", BoardDataSubjectName="BehaviorBoard-Main.Data",
                  DataSubjectName=f"{name}.Data")
@@ -557,18 +561,26 @@ def test_a_workflow_without_a_manifest_has_nothing_to_name(tmp_path):
     assert lint.expected_files_problems(workflow(tmp_path, LOGS)) == []
 
 
-def test_the_microphone_s_files_are_named_with_its_condition_in_a_rig_list_or_alone(tmp_path):
-    # DomeHardware's Microphone writes Microphone/Microphone_<start>.wav and .csv on a rig whose rig.yml has a microphone.
-    rig_list = include(lint.READ_LAB_RIG) + include(lint.DEVICES + "DomeHardware.bonsai")
-    expected = EXPECTED + ";Microphone/Microphone_?RigHasMicrophone"
-    assert lint.expected_files_problems(workflow(tmp_path, LOGS + rig_list + manifest_node(expected))) == []
-    assert lint.expected_files_problems(workflow(tmp_path / "b", LOGS + rig_list + manifest_node(EXPECTED))) == [
-        "Microphone/Microphone_?RigHasMicrophone is written but not in ExpectedFiles"]
-    alone = include(lint.READ_LAB_RIG) + include(lint.READY_GATE) + include(lint.MICROPHONE)
-    assert lint.expected_files_problems(workflow(tmp_path / "c", LOGS + alone + manifest_node(EXPECTED))) == [
-        "Microphone/Microphone_?RigHasMicrophone is written but not in ExpectedFiles"]
-    assert lint.expected_files_problems(workflow(tmp_path / "d", LOGS + manifest_node(expected))) == [
+def test_a_microphone_s_folder_is_auto_s_as_every_device_s(tmp_path):
+    # Microphone-UltraMic/ is expected by auto on a rig whose rig.yml has microphone ultraMic, as a camera's folder is.
+    alone = include(lint.READ_LAB_RIG) + include(lint.READY_GATE) + microphone("Microphone-UltraMic")
+    assert lint.expected_files_problems(workflow(tmp_path, LOGS + alone + manifest_node(EXPECTED))) == []
+    assert lint.expected_files_problems(workflow(tmp_path / "b", LOGS + alone + manifest_node(EXPECTED.removeprefix("auto;")))) == [
+        "the workflow logs devices but ExpectedFiles has no auto"]
+    assert lint.expected_files_problems(workflow(tmp_path / "c", LOGS + manifest_node(EXPECTED + ";Microphone/Microphone_?RigHasMicrophone"))) == [
         "ExpectedFiles names Microphone/Microphone_, which no node in the workflow writes"]
+
+
+def test_a_microphone_is_named_microphone_instance_with_its_data_subject_and_ready_stage(tmp_path):
+    gate = piece(lint.READY_GATE, PieceStages="HarpClockSet, Microphone-UltraMic")
+    good = include(lint.READ_LAB_RIG) + gate + board_line(lint.CLOCK_FROM_BOARD) + named(lint.BOARD, "BehaviorBoard-Main")
+    assert lint.hardware_problems(workflow(tmp_path, good + microphone("Microphone-UltraMic"))) == []
+    assert lint.hardware_problems(workflow(tmp_path / "b", good + microphone("Mic-UltraMic"))) == [
+        "Microphone Mic-UltraMic is not named Microphone-<Instance>",
+        "ReadyGate's PieceStages is HarpClockSet, Microphone-UltraMic, not HarpClockSet, Mic-UltraMic"]
+    assert lint.hardware_problems(workflow(tmp_path / "c", good + include(lint.MICROPHONE))) == [
+        "Microphone has no Name", "Microphone 's DataSubjectName is not set, not .Data",
+        "ReadyGate's PieceStages is HarpClockSet, Microphone-UltraMic, not HarpClockSet, "]
 
 
 def block_text(path: str) -> str:
@@ -1159,6 +1171,7 @@ def test_each_rig_list_s_taps_tap_its_devices(tmp_path, rig_list):
     expected = [name for name, _ in lint.required_devices(wf)]
     if "OpenRigs.Vision:ProjectorDisplay.bonsai" in (ROOT / "src" / "OpenRigs.Devices" / rig_list.split(":")[1]).read_text(encoding="utf-8-sig"):
         expected.append("Projector")
+    expected += [props["Name"] for path, props in lint.hardware(wf) if path == lint.MICROPHONE]
     text = (ROOT / "src" / "OpenRigs.Devices" / lint.RIG_LIST_TAPS[rig_list].split(":")[1]).read_text(encoding="utf-8-sig")
     taps = re.findall(r"<Name>([\w.-]+)</Name>\s*</Expression>\s*<Expression xsi:type=\"Combinator\">\s*<Combinator xsi:type=\"dev:PreflightTap\">\s*<dev:Device>([\w-]+)</dev:Device>", text)
     assert [device for _, device in taps] == expected
