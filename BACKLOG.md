@@ -25,8 +25,8 @@ Open, each with its package's next build (a package source edit makes its .nupkg
 - S5-I2 (Streaming): `src\OpenRigs.Streaming\README.md` repeats nine sentences of `docs\bonsai-operators\OpenRigs.Streaming\streaming.md`, but it is packed into the Streaming .nupkg. Fix: cut it to a pointer to streaming.md plus anything only it says.
 - L2-M2's harness (tests): the projector window tests crash the test host at exit about one run in four (0xC000041D, after every assert passed). Fix: run the window tests in a child process, as `BonsaiWorkflowRunner` does for headless runs, and report its exit code in the assert. Whether Bonsai on a projector rig ever exits with that code needs a rig (deferred).
 
-Awaiting Pip:
-- Q10 (S5-M6, with claude-tools): claude-tools records.md:919 retires this file, live again since 24 Nov. (a, recommended) this BACKLOG takes claude-tools' `lib-open-rigs-backlog.md`, that file is deleted, the retired row reversed and app-rig-control BACKLOG.md:124 moved; (b) the reverse.
+Awaiting a decision:
+- Q10 (S5-M6, with claude-tools): claude-tools records.md:919 retires this file, live again since 24 Nov. (a, recommended) this BACKLOG takes claude-tools' `lib-open-rigs-backlog.md`, that file is deleted, and the retired row reversed; (b) the reverse.
 
 ## Audit 2026-12-03 (/audit-rigs, full)
 
