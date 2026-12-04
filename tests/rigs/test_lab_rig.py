@@ -413,6 +413,36 @@ def test_the_lab_rig_template_validates_and_fits_the_committed_schema():
     assert committed == json.loads(json.dumps(build_schema()))
 
 
+def test_the_template_s_zapit_camera_lines_parse_uncommented():
+    # A Zapit rig uncomments the camera: zapit: entry and the zapit lines; the camera before the NI card is a valid rig.
+    from importlib import resources
+
+    from open_rigs.components.video import PylonCamera
+
+    text = (resources.files("open_rigs") / "rigs" / "rig-template.yml").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    start = lines.index("  # zapit:")
+    for i in range(start, start + 5):
+        lines[i] = "  " + lines[i][4:]
+    start = lines.index("zapit:") + 1
+    for i in range(start, start + 3):
+        lines[i] = "  " + lines[i][4:]
+    rig = LabRig.model_validate(yaml.safe_load("\n".join(lines).replace("CHANGE-ME", "FILLED")))
+    camera = rig.camera["zapit"].root
+    assert isinstance(camera, PylonCamera) and camera.pfs_path == "calibration/Zapit-Experiment.pfs"
+    assert rig.zapit is not None and rig.zapit.camera == "Camera-Zapit" and not rig.zapit.has_daq
+
+
+def test_settings_rig_keeps_the_flir_entries_and_gives_the_zapit_camera_no_flir_fields():
+    # check-workflow writes Settings_Rig as the parsed model with its defaults: a FLIR entry as before this change.
+    b2 = yaml.safe_load((Path(__file__).parents[2] / "fixtures" / "rig-yml" / "B2-both.yml").read_text(encoding="utf-8"))
+    cameras = LabRig.model_validate(b2).model_dump(by_alias=True, mode="json")["camera"]
+    assert cameras["face"] == {"exposureUs": 19000.0, "serialNumber": "25366326", "gainDb": 0.0, "binning": 1,
+                               "discriminatorType": "SpinnakerCamera", "liveView": None, "pixelFormat": "Mono8"}
+    assert cameras["zapit"] == {"serialNumber": "24876055", "pfsPath": "calibration/Zapit-Experiment.pfs",
+                                "recordingWhiteCounts": 128.0, "discriminatorType": "PylonCamera"}
+
+
 def test_the_mixer_boot_delay_is_in_seconds():
     defs = LabRig.model_json_schema(by_alias=True)["$defs"]
     assert "bootDelaySeconds" in defs["AudioDevice"]["properties"]
