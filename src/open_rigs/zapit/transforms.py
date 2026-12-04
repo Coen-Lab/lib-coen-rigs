@@ -240,7 +240,7 @@ def select_scanner_transform(target: np.ndarray, actual: np.ndarray,
                 err[j] = np.linalg.norm(fit(target[keep], actual[keep]).inverse(actual[j:j + 1])[0] - target[j])
             fits[name] = fit(target, actual)
         except (np.linalg.LinAlgError, ValueError):
-            continue
+            continue  # this model cannot be fitted to these points: it is not a candidate
         loo[name] = float(np.sqrt(np.mean(err ** 2)) * 1e3)
 
     refused = []

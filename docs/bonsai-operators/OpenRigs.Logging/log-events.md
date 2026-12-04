@@ -27,4 +27,4 @@ A typed subject declaration names itself with `<rx:Name>`, not `<Name>`; with th
 
 ## Live, and on disk at once
 
-Each row is flushed to disk as it is written (`AutoFlush`) and published to `LoggedRows` (`PublishRows`), both on in this include: rows that reached disk 4 KB at a time put a controller's window tens of trials behind, and a Bonsai ended by force lost its unflushed tail. The write and flush run on the sender's own thread before the row moves on, so Events is for a few rows a second: never send a fast stream to it. OpenRigs.LiveView's `StreamDevices` sends every published row as the `logs` stream on the data port, with its experiment, log name, row number (from 0), header and line, so a live view has each row as it is written, with nothing wired in the workflow.
+Each row is flushed to disk and published as it is written, as in [LogTrials](log-trials.md#live-and-on-disk-at-once). The write and flush run on the sender's own thread before the row moves on, so Events is for a few rows a second: never send a fast stream to it.

@@ -1,6 +1,6 @@
 # Project Structure
 
-> **Lab workflows differ.** This page describes the generic open-rigs template, where a project has its own rig model (`rig.py`). A lab workflow has no `rig.py`: every lab rig is `open_rigs.rigs.lab_rig.LabRig`, read from the machine's `rig.yml`, and its devices are the pieces in [Building Blocks](building-blocks.md).
+> **Lab workflows differ.** This page describes the generic open-rigs template, where a project has its own rig model in `rig.py` and its own `examples\rig.py`. A lab workflow has neither: every lab rig is `open_rigs.rigs.lab_rig.LabRig`, read from the machine's `rig.yml` (camelCase keys such as `behaviorBoard`, `timestampGeneratorGen3`, `licketySplit` and `camera`, each device kind a group of named entries; `open_rigs\rigs\rig-template.yml` is the whole file), and its devices are the pieces in [Building Blocks](building-blocks.md). A new lab device is a new part of `LabRig`, not a field of a project's rig.
 
 When you run the copier template you are asked for three inputs:
 

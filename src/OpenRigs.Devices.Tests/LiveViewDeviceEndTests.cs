@@ -45,6 +45,17 @@ namespace OpenRigs.Devices.Tests
             }));
         }
 
+        [TestMethod]
+        public void TheLiveviewReportIsNotTakenForAStreamItNames()
+        {
+            var report = new NetMQMessage();
+            report.Append("rig.liveview");
+            report.Append("{\"stream\":\"liveview\",\"index\":0,\"enc\":\"json\",\"type\":\"LiveViewReport\"}");
+            report.Append("{\"Streamed\":[\"Microphone-UltraMic.spectrum\"],\"Skipped\":[],\"Notes\":[]}");
+            Assert.IsFalse(report.Any(frame => StreamOf(frame) == "Microphone-UltraMic.spectrum"));
+            Assert.AreEqual("liveview", StreamOf(report[1]));
+        }
+
         // A rig.yml that names zapit.device, in a config root of its own; the root is removed after.
         internal static void WithRig(Action<string> run)
         {
@@ -107,14 +118,21 @@ namespace OpenRigs.Devices.Tests
                         NetMQMessage message = null;
                         if (!subscriber.TryReceiveMultipartMessage(TimeSpan.FromMilliseconds(200), ref message)) continue;
                         last = string.Join(" ", message.Select(frame => Encoding.UTF8.GetString(frame.ToByteArray())));
-                        // The live view's report names every stream too, so it is not the stream's message.
-                        if (last.Contains(stream) && !last.Contains("\"LiveViewReport\"")) return message;
+                        if (message.Any(frame => StreamOf(frame) == stream)) return message;
                     }
                 }
                 if (attempt < 3 && TestPorts.Taken(stopped)) continue;
                 Assert.IsNull(stopped, "the workflow stopped: " + stopped);
                 Assert.Fail("no " + stream + " message in 15 s on port " + port + (last.Length > 0 ? "; last: " + last.Substring(0, Math.Min(200, last.Length)) : ""));
             }
+        }
+
+        // The header's stream field, or null for a frame that is no JSON header. Matched exactly, not as text: the liveview
+        // report names every stream sent in its Streamed field, and came first on CI's runner (L2-M1).
+        internal static string StreamOf(NetMQFrame frame)
+        {
+            try { return (string)Newtonsoft.Json.Linq.JObject.Parse(frame.ConvertToString())["stream"]; }
+            catch (Newtonsoft.Json.JsonException) { return null; }   // a topic or payload frame, not a header
         }
     }
 
