@@ -551,14 +551,20 @@ namespace OpenRigs.Devices.Tests
         {
             var events = new Subject<HarpMessage>();
             var targets = new Subject<SpoutPositions>();
-            var sent = new List<HarpMessage>();
-            new MoveLickSpoutDriver { Driver = LickSpoutDriver.B, RigFile = RigFile(TempFolder()) }.Process(targets, events).Subscribe(sent.Add);
+            var read = new System.Threading.ManualResetEventSlim();
+            var unpowered = new System.Threading.ManualResetEventSlim();
+            var disable = default(HarpMessage);
+            new MoveLickSpoutDriver { Driver = LickSpoutDriver.B, RigFile = RigFile(TempFolder()) }.Process(targets, events).Subscribe(m =>
+            {
+                if (m.Address == MotorStopped.Address) read.Set();
+                if (m.Address == DisableDriver.Address) { disable = m; unpowered.Set(); }
+            });
             targets.OnNext(Target(0, 7));
             events.OnNext(Powered(StepperMotors.Motor0 | StepperMotors.Motor1));
-            var deadline = DateTime.UtcNow.AddSeconds(5);
-            while (!sent.Any(m => m.Address == MotorStopped.Address) && DateTime.UtcNow < deadline) System.Threading.Thread.Sleep(10);
+            Assert.IsTrue(read.Wait(TimeSpan.FromSeconds(5)), "a MotorStopped read goes out on the default scheduler");
             events.OnNext(Stopped(StepperMotors.Motor0 | StepperMotors.Motor1));
-            Assert.AreEqual(StepperMotors.Motor0 | StepperMotors.Motor1, DisableDriver.GetPayload(sent.Last()));
+            Assert.IsTrue(unpowered.Wait(TimeSpan.FromSeconds(5)));
+            Assert.AreEqual(StepperMotors.Motor0 | StepperMotors.Motor1, DisableDriver.GetPayload(disable));
         }
 
         [TestMethod]
