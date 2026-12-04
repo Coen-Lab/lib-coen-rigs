@@ -92,8 +92,9 @@ namespace OpenRigs.Devices
     /// same Mat (1 row, a column a sample) Bonsai.Audio's AudioCapture gives. Exclusive mode takes the device's own samples
     /// at SampleRate: Windows' shared capture path, which AudioCapture's OpenAL uses, can hand programs 48 kHz whatever the
     /// device's Default Format, so an ultrasonic microphone recorded through it has nothing above 24 kHz (a lab rig,
-    /// 2 Dec 2026). The device must open at SampleRate, 1 channel, or the workflow stops at Start saying why, as it does
-    /// when another program has the microphone. A microphone that stops sending mid-run is reported on stderr and the run
+    /// 2 Dec 2026). The device must open at SampleRate, or the workflow stops at Start saying why, as it does when another
+    /// program has the microphone; the stream is asked for 1 channel, and the device's own channel count is reported on
+    /// stderr, not checked. A microphone that stops sending mid-run is reported on stderr and the run
     /// goes on. Each buffer carries the losses since Start (MicrophoneBuffer: DroppedSamples, OverflowEvents).
     /// </summary>
     [Description("Records a microphone through WASAPI exclusive mode as 16-bit mono buffers, as AudioCapture's, at the device's own SampleRate. Stops the workflow at Start, saying why, if the device cannot be opened at SampleRate.")]
