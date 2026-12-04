@@ -77,6 +77,14 @@ Changes considered and not made, with the reason, so they are not proposed again
 - `ZapitDaq.Open()`'s guard (a Point past Handle's check writes nothing after the exit's zeros) is held by `APointPastHandlesCheckWritesNothingAfterTheExitsZeros`; the older test of that name is now `APointInFlightPastTheExitsWaitLeavesTheLinesAtZero`, which holds the end state after `ZeroIfExiting`.
 - The shared laser-limit vectors grew from 205 to 261 (sample rates other than 100 kHz, per-condition laserToStimulus and response windows, a lead of 0 or below, a weight-0 laser over its own limit, every tail 0 at 50 kHz): Python and C# agreed on every one.
 
+## Projector display in the live view, 4 Dec 2026 (open)
+
+`ProjectorDisplay` publishes a small copy of what the projector shows on `Projector-Display.Data` (OpenRigs.Vision `CopyDisplay`, `rig.yml`'s `projector.liveView`), streamed as `Projector-Display.video`. Its OpenGL steps are tested in a hidden window on a known picture; nothing has run on a projector.
+- Measure frame timing on one dome with the copy on and off before it goes to all rigs: the photodiode on the sync square, or the render loop's frame intervals, over a few minutes of a task each way, looking for frames dropped or late when a copy is taken (2 a second).
+- Not measured either: whether the read into the pixel buffer returns at once on the domes' NVIDIA drivers (some drivers wait on a read into a buffer object), and how long the halving blits take on the GPU at 1920 x 1080.
+- `CopyDisplayTests.ProjectorDisplayPublishesACopy_OfRigYmlsWidth` (the whole display on a 64 px window, a 32 px copy arriving) opens a window, so it has not been run here; run it on a desk with a display.
+- The copy is taken after BonVision's `Gamma` shader's queued draws (`CopyDisplay.ShaderName`), which relies on Bonsai.Shaders 2.9 dispatching each shader's queue in order once the frame's chain has run; a Bonsai.Shaders or BonVision upgrade must rerun the test above.
+
 ## Spouts out at the stop, 30 Nov 2026 (open)
 
 `LickSpoutStage` declares a 2 s stop delay (`StopDelaySeconds`), five times the computed retract (1500 steps at 280 us on separate motors in parallel, about 0.4 s plus the firmware's ramp), and the workflow ends when it has passed. Follow-up: end the delay early on arrival, once each moving motor's `MotorStopped` has come for the retract, so a stop takes only as long as the spouts do. Needs a way for a piece to release the delay (Control) and the drivers' `MotorStopped` joined in the piece; measure the retract on a rig first.
