@@ -19,27 +19,51 @@ namespace OpenRigs.Devices.Tests
     {
         static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(ZapitLiveViewTests).Assembly.Location), "Pieces");
 
-        const string ZapitDaq = "zapit:\n  device: Dev1\n  camera:\n    serialNumber: \"00000000\"\n";
+        // rig.yml's camera: zapit: entry, put first in Pieces\rig.yml's camera list.
+        const string ZapitEntry = "  zapit:\n    discriminatorType: PylonCamera\n    serialNumber: \"00000000\"\n    pfsPath: calibration/Zapit-Experiment.pfs\n";
 
+        const string ZapitDaq = "zapit:\n  device: Dev1\n  camera: Camera-Zapit\n";
+
+        // The camera before the NI card: the block names its camera and no device.
+        const string CameraOnly = "zapit:\n  camera: Camera-Zapit\n";
+
+        const string N1 = "Camera-Zapit: rig.yml's zapit block names no NI device (zapit.device), so this task does not open the Zapit camera (Preflight does)";
+
+        // One stream, from the camera: zapit: entry and ConnectForTaskZapitDaq's Camera-Zapit.Data, fitted whole.
         [TestMethod]
         public void TheZapitCameraIsStreamedOnARigWithZapitDaq()
         {
-            CollectionAssert.Contains(Streams(ZapitDaq), "Camera-Zapit.video");
+            var plan = Plan(ZapitDaq, ZapitEntry);
+            Assert.AreEqual(1, plan.Streams.Keys.Count(s => s.StartsWith("Camera-Zapit", StringComparison.Ordinal)));
+            Assert.IsTrue(plan.Streams.ContainsKey("Camera-Zapit.video"));
+            Assert.AreEqual("true", plan.Fit, "the Zapit camera is fitted whole, never cut");
+            Assert.IsFalse(plan.Skipped.Any(s => s.StartsWith("Camera-Zapit", StringComparison.Ordinal)), string.Join(" | ", plan.Skipped));
         }
 
-        // The window gets the task's Camera-Zapit.Data (its brightened, cropped View; here stood in), never the frame the
+        // The window gets ConnectForTaskZapitDaq's Camera-Zapit.Data (its brightened, cropped View), never the frame the
         // setup saves (Still): the live view takes a member named View before any other image.
         [TestMethod]
         public void TheZapitStreamIsTheShownImageNotTheStill()
         {
-            Assert.AreEqual("View", StreamImages(ZapitDaq)["Camera-Zapit.video"]);
+            Assert.AreEqual("View", Plan(ZapitDaq, ZapitEntry).Streams["Camera-Zapit.video"]);
         }
 
-        // A rig with no zapit block opens no camera, so the live view shows none.
+        // A task on a rig whose zapit block names no NI device does not open the camera, and the live view says why (N1).
         [TestMethod]
-        public void NoZapitCameraIsStreamedWithoutZapitDaq()
+        public void ATaskOnACameraOnlyRigSkipsTheZapitCameraSayingWhy()
         {
-            CollectionAssert.DoesNotContain(Streams(""), "Camera-Zapit.video");
+            var plan = Plan(CameraOnly, ZapitEntry);
+            Assert.IsFalse(plan.Streams.ContainsKey("Camera-Zapit.video"));
+            CollectionAssert.Contains(plan.Skipped, N1);
+        }
+
+        // A rig with no Zapit camera entry shows none.
+        [TestMethod]
+        public void NoZapitCameraIsStreamedWithoutItsEntry()
+        {
+            var plan = Plan("", "");
+            Assert.IsFalse(plan.Streams.ContainsKey("Camera-Zapit.video"));
+            Assert.IsFalse(plan.Skipped.Any(s => s.StartsWith("Camera-Zapit", StringComparison.Ordinal)), string.Join(" | ", plan.Skipped));
         }
 
         // Audit 24 Nov 2026 L1 and C6: the include's Simulated (false by default) reaches ZapitDaq, so the wiring can run the
@@ -197,11 +221,17 @@ namespace OpenRigs.Devices.Tests
                     && graph.Any(source => source.Successors.Any(s => s.Target == mapping) && ExpressionBuilder.Unwrap(source.Value) is SubscribeSubject named && named.Name == subject))));
         }
 
-        // The streams StreamDevices plans from a rig.yml whose zapit block is this one.
-        static string[] Streams(string zapit) => StreamImages(zapit).Keys.ToArray();
+        // What StreamDevices plans: each stream with the member its image is read from, the devices skipped and why, and the
+        // Zapit camera's Fit.
+        sealed class LiveViewPlanned
+        {
+            public System.Collections.Generic.Dictionary<string, string> Streams;
+            public string[] Skipped;
+            public string Fit;
+        }
 
-        // Each stream StreamDevices plans from a rig.yml whose zapit block is this one, with the member its image is read from.
-        static System.Collections.Generic.Dictionary<string, string> StreamImages(string zapit)
+        // StreamDevices' plan from Pieces\rig.yml with this zapit block and this entry first in its camera list.
+        static LiveViewPlanned Plan(string zapit, string cameraEntry)
         {
             var root = Path.Combine(Path.GetTempPath(), "ZapitLiveViewTests", Guid.NewGuid().ToString("N"));
             try
@@ -211,7 +241,11 @@ namespace OpenRigs.Devices.Tests
                 var at = rig.IndexOf("\nzapit:\n", StringComparison.Ordinal);
                 var end = rig.IndexOf("\n\n", at + 1, StringComparison.Ordinal);
                 Assert.IsTrue(at >= 0 && end > at, "Pieces\\rig.yml has no zapit block");
-                File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), rig.Substring(0, at + 1) + zapit + rig.Substring(end + 1));
+                rig = rig.Substring(0, at + 1) + zapit + rig.Substring(end + 1);
+                var cameras = rig.IndexOf("\ncamera:\n", StringComparison.Ordinal);
+                Assert.IsTrue(cameras >= 0, "Pieces\\rig.yml has no camera list");
+                rig = rig.Insert(cameras + "\ncamera:\n".Length, cameraEntry);
+                File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), rig);
                 var xml = File.ReadAllText(Path.Combine(Folder, "ZapitLiveView.bonsai")).Replace("CONFIG_ROOT", SecurityElement.Escape(root));
                 WorkflowBuilder builder;
                 using (var reader = XmlReader.Create(new StringReader(xml)))
@@ -224,8 +258,18 @@ namespace OpenRigs.Devices.Tests
                 builder.Workflow.Build();
                 var liveView = builder.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<OpenRigs.LiveView.StreamDevices>().Single();
                 var generated = liveView.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<GroupWorkflowBuilder>().Single();
-                return generated.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<GroupWorkflowBuilder>().ToDictionary(g => g.Name,
-                    g => g.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<MemberSelectorBuilder>().Select(m => m.Selector).FirstOrDefault());
+                var groups = generated.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<GroupWorkflowBuilder>().ToArray();
+                var report = Nested(groups.Single(g => g.Name == "liveview").Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>()
+                    .Select(c => c.Combinator).OfType<OpenRigs.LiveView.ReportLiveView>().Single();
+                var zapitStream = groups.SingleOrDefault(g => g.Name == "Camera-Zapit.video");
+                return new LiveViewPlanned
+                {
+                    Streams = groups.Where(g => g.Name != "liveview").ToDictionary(g => g.Name,
+                        g => g.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<MemberSelectorBuilder>().Select(m => m.Selector).FirstOrDefault()),
+                    Skipped = report.Skipped.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries),
+                    Fit = zapitStream == null ? null : Nested(zapitStream.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>()
+                        .Select(c => c.Combinator).OfType<OpenRigs.LiveView.TrimToTile>().Single().Fit.ToString().ToLowerInvariant(),
+                };
             }
             finally
             {
@@ -261,7 +305,7 @@ namespace OpenRigs.Devices.Tests
     {
         /// <summary>No frames: the workflow is only built, with ZapitPylonCapture's two inputs.</summary>
         /// <param name="settings">Camera-Zapit.Settings.</param>
-        /// <param name="camera">rig.yml's zapit.camera serialNumber, resolved experimentPfsPath and recordingWhiteCounts.</param>
+        /// <param name="camera">rig.yml's camera: zapit: serialNumber, resolved pfsPath and recordingWhiteCounts.</param>
         /// <returns>A sequence that never produces a frame.</returns>
         public IObservable<StandInZapitFrame> Generate(IObservable<OpenRigs.Zapit.ZapitCameraSettings> settings, IObservable<Tuple<string, string, double>> camera)
         {

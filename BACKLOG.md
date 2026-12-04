@@ -43,11 +43,10 @@ Not changed, do not raise again without new information:
 - Changing the live view's resize from Area to Linear: not done, as it saves 1.4 ms at 5 frames/s and loses the anti-aliasing.
 - Stretching the Zapit frame again in the rig app: not done, as the rig app's video code documents the flicker that caused.
 - Gen2 garbage collection every two frames from the per-frame 8-bit and crop images: left, as it is the normal Bonsai pattern and memory stays bounded.
-- A smoothed top for the percentile stretch, and a fixed floor for dark frames: left, as real skull scenes show no flicker (0.2% swing on the rig) and MinTop keeps a dim skull visible. The stretch moved out of the camera into the tasks' own code on 1 Dec 2026 (rig.yml zapit.camera.view*): each task using the Zapit camera keeps a copy, to move into a package here once the method is settled. The tasks' copies became fixed-scale (recordingWhiteCounts times viewWhiteMargin, no percentile), and that operator is OpenRigs.Zapit's ZapitViewWhite since 4 Dec 2026, for ZapitCameraView, the camera alone a preflight shows; the tasks keep their copies until they move to it.
+- A smoothed top for the percentile stretch, and a fixed floor for dark frames: left, as real skull scenes show no flicker (0.2% swing on the rig) and MinTop keeps a dim skull visible. The percentile stretch was replaced by a fixed scale on 1 Dec 2026 (recordingWhiteCounts times viewWhiteMargin), OpenRigs.Zapit's ZapitViewWhite, which ConnectForTaskZapitDaq and ZapitCameraView run since 4 Dec 2026: no task keeps a copy.
 
 ## The Zapit camera alone, 4 Dec 2026 (open)
 
-- rig.yml's zapit.camera.viewWhitePercentile and viewMinWhiteCounts, and the descriptions of viewWhiteMargin (the schema's and ZapitSetup's Zapit-Main.ViewWhiteMargin), still describe the percentile stretch the fixed scale replaced on 1 Dec 2026: nothing reads the two fields. Dropping them changes the rig model, so every rig takes a new Devices.
 - ZapitCameraView catches the camera's error twice by design: on ZapitCamera's own branch (ZapitCameraErrors, the message) and on Camera-Zapit.Frames' readers (OnErrorResumeNext), as Bonsai 2.9's PublishSubject passes its source's error to them. A second reader of Camera-Zapit.Frames in a workflow with ZapitCameraView must catch it too.
 - Matching Mono8 truncation in the /16 grid scale: not done, as the offset is under half a count.
 - Queuing crop requests so superseded ones are answered: not done, as the protocol has the agent send one at a time and resend on a timeout.

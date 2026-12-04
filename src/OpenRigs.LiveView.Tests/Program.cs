@@ -163,18 +163,27 @@ namespace OpenRigs.LiveView.Tests
                 Check("a published Camera-Balance.Data is streamed by the camera recipe, with no rig.yml",
                     extra != null && extra.Name == "Camera-Balance" && extra.Rate == 5 && extra.ImagePath == "it", extra == null ? string.Join(" | ", also.Skipped) : extra.ToString());
                 Check("a balance device not published is not mentioned", !none.Skipped.Any(s => s.Contains("Balance")), string.Join(" | ", none.Skipped));
-                Func<string, Type> zapitPublished = name => name == "Camera-Zapit.Data" ? typeof(OpenCV.Net.IplImage) : null;
-                var zapit = Plan(root, "zapit:\n  host: 127.0.0.1\n  device: Dev1\n", zapitPublished).Streamed.SingleOrDefault();
-                Check("a published Camera-Zapit.Data (rig.yml's zapit camera) is streamed by the camera recipe when zapit.device is set",
-                    zapit != null && zapit.Name == "Camera-Zapit", zapit == null ? "none" : zapit.ToString());
+                // The Zapit camera, rig.yml's camera: zapit: entry.
+                const string zapitEntry = "camera:\n  zapit:\n    discriminatorType: PylonCamera\n    serialNumber: '1'\n    pfsPath: calibration/Zapit-Experiment.pfs\n";
+                const string n1 = "Camera-Zapit: rig.yml's zapit block names no NI device (zapit.device), so this task does not open the Zapit camera (Preflight does)";
+                Func<string, Type> taskPublished = name => name == "Camera-Zapit.Data" ? typeof(OpenCV.Net.IplImage) : name == "Zapit.Commands" ? typeof(object) : null;
+                Func<string, Type> viewPublished = name => name == "Camera-Zapit.Data" ? typeof(OpenCV.Net.IplImage) : null;
+                var task = Plan(root, zapitEntry + "zapit:\n  device: Dev1\n  camera: Camera-Zapit\n", taskPublished);
+                var zapit = task.Streamed.SingleOrDefault();
+                Check("a task on a rig with zapit.device streams the entry as one Camera-Zapit.video",
+                    zapit != null && zapit.Stream == "Camera-Zapit.video" && zapit.ImagePath == "it", zapit == null ? string.Join(" | ", task.Skipped) : zapit.ToString());
                 Check("the Zapit camera is fitted whole with black, every other camera cut", zapit != null && zapit.TemplateValues()["Fit"] == "true" && cameraValues["Fit"] == "false", zapit == null ? "none" : zapit.TemplateValues()["Fit"] + " / " + cameraValues["Fit"]);
-                foreach (var zapitRig in new[] { "zapit:\n  host: 127.0.0.1\n  port: 1488\n", "zapit:\n  device: null\n", "camera:\n  overhead:\n    serialNumber: '1'\n" })
+                foreach (var cameraOnly in new[] { "zapit:\n  camera: Camera-Zapit\n", "zapit:\n  device: null\n  camera: Camera-Zapit\n" })
                 {
-                    var noDevice = Plan(root, zapitRig, zapitPublished);
-                    Check("... and not when rig.yml's zapit block names no NI device (no camera is opened), saying so: " + zapitRig.Replace("\n", " "),
-                        noDevice.Streamed.All(d => d.Name != "Camera-Zapit") && noDevice.Skipped.Any(s => s.StartsWith("Camera-Zapit: rig.yml's zapit block names no NI device")),
-                        string.Join(" | ", noDevice.Skipped));
+                    var skipped = Plan(root, zapitEntry + cameraOnly, taskPublished);
+                    Check("a task on a camera-only rig skips Camera-Zapit with N1: " + cameraOnly.Replace("\n", " "),
+                        !skipped.Streamed.Any() && skipped.Skipped.SequenceEqual(new[] { n1 }), string.Join(" | ", skipped.Skipped));
+                    var view = Plan(root, zapitEntry + cameraOnly, viewPublished);
+                    Check("ZapitCameraView on a camera-only rig streams Camera-Zapit, without N1: " + cameraOnly.Replace("\n", " "),
+                        view.Streamed.Select(d => d.Stream).SequenceEqual(new[] { "Camera-Zapit.video" }) && !view.Skipped.Any(), string.Join(" | ", view.Skipped));
                 }
+                var unlisted = Plan(root, "zapit:\n  device: Dev1\n", viewPublished);
+                Check("a Camera-Zapit.Data with no camera: zapit: entry is not streamed", !unlisted.Streamed.Any(), string.Join(", ", unlisted.Streamed.Select(d => d.Stream)));
                 var withRig = Plan(root, "camera:\n  overhead:\n    serialNumber: '1'\n",
                     name => name == "Camera-Balance.Data" || name == "Camera-Overhead.Data" ? typeof(OpenCV.Net.IplImage) : null);
                 var both = string.Join(", ", withRig.Streamed.Select(d => d.Stream));

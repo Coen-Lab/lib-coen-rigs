@@ -815,7 +815,7 @@ namespace OpenRigs.Manifest.Tests
                 File.WriteAllText(rigYml, "behaviorBoard:\n  main:\n    portName: COM3\ncamera:\n  overhead:\n    serialNumber: '1'\n  face:\n    serialNumber: '2'\nrootPath: C:\\data\n");
                 var plan = ExpectedPlan.Create("auto;events.csv;Camera-*/", rigYml, n => n == "BehaviorBoard-Main.Data" || n == "Camera-Overhead" ? typeof(object) : null);
                 var paths = string.Join(", ", plan.Entries.Select(e => e.Path));
-                Check("auto expects each published device's folder, and a listed file", paths == "BehaviorBoard-Main/, Camera-Overhead/, events.csv", paths);
+                Check("auto expects each published device's folder, and a listed file", paths == "events.csv, BehaviorBoard-Main/, Camera-Overhead/", paths);
                 Check("a device in rig.yml the workflow does not publish is noted, not expected", plan.Notes.Any(n => n.StartsWith("Camera-Face")), string.Join(" | ", plan.Notes));
                 Check("a wildcard entry is noted, not expected", plan.Notes.Any(n => n.Contains("Camera-*/")) && !paths.Contains("*"), string.Join(" | ", plan.Notes));
                 var outside = ExpectedPlan.Create(@".\RigSchema\x.json;/abs.json;C:\data\x.json;../up.json;a/../b.json", null, n => null);
@@ -858,6 +858,7 @@ namespace OpenRigs.Manifest.Tests
                 // auto;harp, as every lab workflow sets, wrote the note twice.
                 var autoHarp = ExpectedPlan.Create("auto;harp", emptyYml, n => typeof(object));
                 Check("auto;harp writes each note once", autoHarp.Notes.Count(n => n.Contains("has no settings")) == 1 && autoHarp.Notes.Distinct().Count() == autoHarp.Notes.Count, string.Join(" | ", autoHarp.Notes));
+                ZapitCameraEntry();
                 // Since version 4: path?Subject is required only while the bool subject Subject is true.
                 var conditional = ExpectedPlan.Create("Settings/Settings_Rig_;Settings/Settings_Laser_?Optogenetics;WorkflowData/WorkflowData_Laser_?Optogenetics", null, n => null);
                 var laser = conditional.Entries[1];
@@ -921,6 +922,55 @@ namespace OpenRigs.Manifest.Tests
             }
             Console.WriteLine(failed == 0 ? "All checks passed." : failed + " check(s) failed.");
             return failed == 0 ? 0 : 1;
+        }
+
+        // A two-spout task's ExpectedFiles with Zapit, word for word: Camera-Zapit/ listed after auto with its condition.
+        const string ZapitTaskExpectedFiles = "auto;harp;Settings/Settings_Rig_;Settings/Settings_Task_;Settings/Settings_Combinations_;Settings/Settings_Experiment_;"
+            + "WorkflowData/WorkflowData_Trials_;WorkflowData/WorkflowData_Events_;Camera-Zapit/?Optogenetics;ZapitScanner/?OptogeneticsLaserEnabled;"
+            + "Settings/Settings_ZapitAccuracy_?OptogeneticsLaserEnabled;Settings/Settings_ZapitLaserCurve_?OptogeneticsLaserEnabled;Settings/Settings_ZapitBank_?Optogenetics;"
+            + "Settings/Settings_ZapitSample_?Optogenetics;Settings/Settings_ZapitScannerFit_?Optogenetics;Settings/Settings_ZapitConditions_?OptogeneticsExperiment";
+
+        // Each entry with whether it is required, every condition at this value, in path order.
+        static string RequiredSet(ExpectedPlan plan, bool value)
+        {
+            foreach (var condition in plan.Conditions) plan.SetCondition(condition, value);
+            return string.Join(", ", plan.Entries.Select(e => e.Path + "=" + (plan.Required(e) ? "1" : "0")).OrderBy(p => p, StringComparer.Ordinal));
+        }
+
+        // The Zapit camera as rig.yml's camera: zapit: entry (4 Dec 2026): auto lists it as any camera, and a listed
+        // Camera-Zapit/?Optogenetics takes its place, written before or after auto. Harp devices need Harp.Behavior loaded.
+        static void ZapitCameraEntry()
+        {
+            var repo = AppDomain.CurrentDomain.BaseDirectory;
+            while (repo != null && !File.Exists(Path.Combine(repo, "OpenRigs.sln"))) repo = Path.GetDirectoryName(repo.TrimEnd('\\'));
+            if (repo == null) { Check("the repository holding the rig.yml fixtures is found", false, "no OpenRigs.sln above " + AppDomain.CurrentDomain.BaseDirectory); return; }
+            var rigYml = Path.Combine(repo, "fixtures", "rig-yml", "B2-both.yml");
+            var harpMessage = typeof(Bonsai.Harp.HarpMessage);
+            Func<string, Type> published = n => !n.EndsWith(".Data", StringComparison.Ordinal) ? null : n.StartsWith("Camera-", StringComparison.Ordinal) ? typeof(object) : harpMessage;
+            foreach (var expected in new[] { "auto;harp;Camera-Zapit/?Optogenetics", "Camera-Zapit/?Optogenetics;auto;harp" })
+            {
+                var plan = ExpectedPlan.Create(expected, rigYml, published);
+                var zapit = plan.Entries.Where(e => e.Path == "Camera-Zapit/").ToList();
+                Check("B2-both, " + expected + ": one Camera-Zapit/ entry, its condition Optogenetics",
+                    zapit.Count == 1 && zapit[0].Condition == "Optogenetics", string.Join(" | ", zapit.Select(e => e.Path + "?" + e.Condition)) + " | " + string.Join(" | ", plan.Notes));
+            }
+            // Golden: the set of (path, required) today's packages gave over B2-both before the camera entry (its duplicate
+            // lickSpoutDefaultPosition dropped, which hid every device), for each condition value.
+            const string devices = "BehaviorBoard-Main/=1, BehaviorBoard-Main/BehaviorBoard-Main.yml=1, BehaviorBoard-Main/BehaviorBoard-Main_device.json=1, "
+                + "Camera-Body/=1, Camera-Face/=1, Camera-Pupil/=1, Camera-Zapit/={0}, LicketySplit-Left/=1, LicketySplit-Left/LicketySplit-Left_device.json=1, "
+                + "LicketySplit-Right/=1, LicketySplit-Right/LicketySplit-Right_device.json=1, Settings/Settings_Combinations_=1, Settings/Settings_Experiment_=1, "
+                + "Settings/Settings_Rig_=1, Settings/Settings_Task_=1, Settings/Settings_ZapitAccuracy_={0}, Settings/Settings_ZapitBank_={0}, "
+                + "Settings/Settings_ZapitConditions_={0}, Settings/Settings_ZapitLaserCurve_={0}, Settings/Settings_ZapitSample_={0}, "
+                + "Settings/Settings_ZapitScannerFit_={0}, StepperDriver-A/=1, StepperDriver-A/StepperDriver-A_device.json=1, StepperDriver-B/=1, "
+                + "StepperDriver-B/StepperDriver-B_device.json=1, TimestampGeneratorGen3-Main/=1, TimestampGeneratorGen3-Main/TimestampGeneratorGen3-Main_device.json=1, "
+                + "WorkflowData/WorkflowData_Events_=1, WorkflowData/WorkflowData_Trials_=1, ZapitScanner/={0}";
+            var task = ExpectedPlan.Create(ZapitTaskExpectedFiles, rigYml, published);
+            foreach (var value in new[] { true, false })
+            {
+                var set = RequiredSet(task, value);
+                Check("a Zapit task's ExpectedFiles over B2-both, optogenetics " + (value ? "on" : "off") + ": the same (path, required) as before the camera entry",
+                    set == string.Format(devices, value ? 1 : 0), set + " | " + string.Join(" | ", task.Notes));
+            }
         }
 
         // Loads Harp.Behavior only when called: in Main, the JIT could load it before the checks

@@ -158,7 +158,7 @@ namespace OpenRigs.LiveView
                 { "Interval", XmlConvert.ToString(TimeSpan.FromSeconds(1.0 / Rate)) },
                 { "Width", Width.ToString(CultureInfo.InvariantCulture) },
                 { "Height", Height.ToString(CultureInfo.InvariantCulture) },
-                { "Fit", Name == "Camera-" + LiveViewPlan.ZapitInstance ? "true" : "false" },   // the Zapit camera's whole frame, with black, never cut
+                { "Fit", Name == LiveViewPlan.ZapitCamera ? "true" : "false" },   // the Zapit camera's whole frame, with black, never cut
                 { "ImagePath", ImagePath ?? string.Empty },
                 { "Channels", ChannelsStream ?? string.Empty },
                 { "AnalogInterval", Recipe.AnalogRate > 0 ? XmlConvert.ToString(TimeSpan.FromSeconds(1.0 / Recipe.AnalogRate)) : string.Empty },
@@ -199,11 +199,14 @@ namespace OpenRigs.LiveView
         public const string BalanceInstance = "Balance";
 
         /// <summary>
-        /// The instance name of the Zapit camera, which OpenRigs.Opto.ZapitBonsai's ZapitCamera opens from rig.yml's zapit block, not
-        /// its camera list: published by the task, or by ZapitCameraView for the camera alone, as Camera-Zapit.Data (its brightened View of Camera-Zapit.Frames), it is streamed as the Balance camera is, but only when rig.yml's
-        /// zapit block names its NI device (zapit.device), the rule by which ConnectForTaskZapitDaq opens the camera at all.
+        /// The Zapit camera, rig.yml's camera: zapit: entry, streamed by the camera recipe as any camera is. Its Camera-Zapit.Data
+        /// (the brightened View of Camera-Zapit.Frames) is published by ConnectForTaskZapitDaq in a task, which opens the camera only
+        /// when rig.yml's zapit block names its NI device (zapit.device), and by ZapitCameraView in the preflight, which opens it without.
         /// </summary>
-        public const string ZapitInstance = "Zapit";
+        public const string ZapitCamera = "Camera-Zapit";
+
+        /// <summary>A task's Zapit block (ConnectForTaskZapitDaq) declares this; ZapitCameraView does not.</summary>
+        const string ZapitCommands = "Zapit.Commands";
 
         public static LiveViewPlan Create(string configRoot, Func<string, Type> publishedType)
         {
@@ -228,18 +231,18 @@ namespace OpenRigs.LiveView
             }
             // An empty entry hides its whole kind from RigDevices.Read.
             plan.Notes.AddRange(EmptyRigEntries.Find(RigDevices.PathFor(configRoot), DeviceRecipe.All.Select(r => r.Kind)).Select(e => e + " and none is streamed"));
-            if (RigNamesZapitDevice(RigDevices.PathFor(configRoot)))
-                plan.ConsiderUnlisted(ZapitInstance, publishedType);
-            else if (publishedType("Camera-" + ZapitInstance + ".Data") != null)
-                plan.Skipped.Add("Camera-" + ZapitInstance + ": rig.yml's zapit block names no NI device (zapit.device), so no Zapit camera is opened");
+            // A task's Zapit block declares Camera-Zapit.Data but opens the camera only on a rig with zapit.device.
+            var taskLeavesZapitCameraClosed = publishedType(ZapitCommands) != null && !RigNamesZapitDevice(RigDevices.PathFor(configRoot));
             foreach (var device in devices)
             {
-                plan.Consider(device, publishedType);
+                if (device.Name == ZapitCamera && taskLeavesZapitCameraClosed)
+                    plan.Skipped.Add(ZapitCamera + ": rig.yml's zapit block names no NI device (zapit.device), so this task does not open the Zapit camera (Preflight does)");
+                else plan.Consider(device, publishedType);
             }
             return plan;
         }
 
-        // A device no rig.yml lists (instance Balance or Zapit), of each kind the workflow publishes it for.
+        // A device no rig.yml lists (instance Balance), of each kind the workflow publishes it for.
         void ConsiderUnlisted(string instance, Func<string, Type> publishedType)
         {
             foreach (var recipe in DeviceRecipe.All.Where(r => !r.Harp))
