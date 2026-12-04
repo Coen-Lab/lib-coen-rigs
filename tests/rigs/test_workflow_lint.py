@@ -1263,6 +1263,9 @@ def test_a_zapit_daq_workflow_takes_its_own_blocks(tmp_path):
         "the workflow includes ZapitSetup itself (ConnectForTaskZapitDaq does)",
         "the workflow builds ozap:ZapitDaq itself (ConnectForTaskZapitDaq does)",
         "the workflow declares Zapit.Events, which ConnectForTaskZapitDaq declares"]
+    # The camera alone (decided 4 Dec 2026) is a preflight's: beside the task's include it would open the camera twice.
+    assert lint.zapit_include_problems(workflow(tmp_path / "c", daq + include(lint.ZAPIT_CAMERA_VIEW))) == [
+        "the workflow includes ZapitCameraView, the camera alone for a workflow without Zapit (ConnectForTaskZapitDaq opens it)"]
 
 
 def test_a_workflow_carrying_zapit_setup_publishes_the_zapit_view(tmp_path):

@@ -40,6 +40,7 @@ SPEAKER_MIXER_SOUNDS = ("StimulusSounds", "RewardToneSounds", "PenaltySounds", "
 ZAPIT_DAQ = "OpenRigs.Opto.ZapitBonsai:"
 ZAPIT_DAQ_FOR_TASK = ZAPIT_DAQ + "ConnectForTaskZapitDaq.bonsai"  # includes ZapitCamera and ZapitSetup
 ZAPIT_CAMERA = ZAPIT_DAQ + "ZapitCamera.bonsai"
+ZAPIT_CAMERA_VIEW = ZAPIT_DAQ + "ZapitCameraView.bonsai"  # the camera alone, for a workflow without ConnectForTaskZapitDaq (a preflight)
 ZAPIT_SETUP = ZAPIT_DAQ + "ZapitSetup.bonsai"
 ZAPIT_VIEW = "Camera-Zapit.Data"  # the task's: the camera's raw frames brightened, which ZapitSetup and StreamDevices read
 ZAPIT_DAQ_TRIALS = ZAPIT_DAQ + "ZapitDaqTrials.bonsai"  # includes SetZapitTriggerLine
@@ -190,7 +191,7 @@ BLOCK_SUBJECTS = {
 # Lab includes that include a BLOCK_SUBJECTS block, so a workflow including one has that block's subjects.
 # Each lab include that includes others, with those: a check counting an include counts it inside these too (includes).
 CARRIED_BLOCKS = {TRIAL_OUTCOME_EFFECTS: (PLAY_PENALTY_SOUND,),
-                  ZAPIT_DAQ_FOR_TASK: (ZAPIT_CAMERA, ZAPIT_SETUP), ZAPIT_DAQ_TRIALS: (SET_ZAPIT_TRIGGER_LINE,),
+                  ZAPIT_DAQ_FOR_TASK: (ZAPIT_CAMERA, ZAPIT_SETUP), ZAPIT_CAMERA_VIEW: (ZAPIT_CAMERA,), ZAPIT_DAQ_TRIALS: (SET_ZAPIT_TRIGGER_LINE,),
                   CONNECT_OPTO_FOR_TASK: (ZAPIT_DAQ_FOR_TASK,), OPTO_TRIALS: (ZAPIT_DAQ_TRIALS,),
                   CONDITIONED_TASK_LOGS_OPTO: (CONDITIONED_TASK_LOGS_ZAPIT_DAQ,),
                   CONDITIONED_TASK_LOGS_ZAPIT_DAQ: (TASK_LOGS_ZAPIT_DAQ,)}
@@ -752,6 +753,8 @@ def zapit_include_problems(wf: Workflow) -> list[str]:
         problems = ["the workflow includes neither ConnectOptoForTask nor ConnectForTaskZapitDaq"]
     if _order(wf.root, _declares("Optogenetics")) is not None:
         problems.append("the workflow declares Optogenetics itself (ConnectForTaskZapitDaq does)")
+    if f'Path="{ZAPIT_CAMERA_VIEW}"' in wf.text:
+        problems.append("the workflow includes ZapitCameraView, the camera alone for a workflow without Zapit (ConnectForTaskZapitDaq opens it)")
     if f'Path="{CONNECT_OPTO_FOR_TASK}"' in wf.text:
         problems += [f"the workflow declares {name} itself (ConnectOptoForTask does)" for name in OPTO_SWITCHES
                      if name not in ("Optogenetics", "OptogeneticsExperiment") and _order(wf.root, _declares(name)) is not None]
