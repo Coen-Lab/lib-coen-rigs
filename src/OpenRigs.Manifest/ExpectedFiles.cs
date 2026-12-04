@@ -96,6 +96,9 @@ namespace OpenRigs.Manifest
         public static ExpectedPlan Create(string expectedFiles, string rigConfig, Func<string, Type> publishedType)
         {
             var plan = new ExpectedPlan();
+            // auto and harp after every listed entry, so a listed path (Camera-Zapit/?Optogenetics) takes the place of
+            // the device's own entry wherever it is written.
+            var deviceWords = new List<bool>();
             foreach (var raw in (expectedFiles ?? "").Split(';'))
             {
                 var entry = raw.Trim().Replace('\\', '/');
@@ -116,14 +119,15 @@ namespace OpenRigs.Manifest
                         continue;
                     }
                 }
-                if (string.Equals(entry, Auto, StringComparison.OrdinalIgnoreCase)) plan.AddDevices(rigConfig, publishedType, false);
-                else if (string.Equals(entry, Harp, StringComparison.OrdinalIgnoreCase)) plan.AddDevices(rigConfig, publishedType, true);
+                if (string.Equals(entry, Auto, StringComparison.OrdinalIgnoreCase)) deviceWords.Add(false);
+                else if (string.Equals(entry, Harp, StringComparison.OrdinalIgnoreCase)) deviceWords.Add(true);
                 // The overnight copy matches a path or a folder, never a pattern: a wildcard would match nothing and hold the experiment back.
                 else if (entry.IndexOfAny(new[] { '*', '?' }) >= 0) plan.Note("ExpectedFiles entry " + entry + " is not expected: a wildcard is not a path. Name the folder (Camera-Overhead/) instead.");
                 else if (entry.StartsWith("/") || entry.Contains(":") || entry.Split('/').Contains(".."))
                     plan.Note("ExpectedFiles entry " + entry + " is not expected: it is not a path inside the experiment folder.");
                 else plan.Add(entry, "listed in ExpectedFiles", condition);
             }
+            foreach (var harp in deviceWords) plan.AddDevices(rigConfig, publishedType, harp);
             return plan;
         }
 

@@ -58,7 +58,7 @@ namespace OpenRigs.Zapit
     /// <summary>
     /// One Zapit camera frame, four ways: Frame, the whole frame as grabbed; View, the same raw frame cut to the crop
     /// (Zapit-Main.Crop, changed at any time), which the workflow brightens for the live view; Image, what the mp4 records,
-    /// 8-bit on a fixed scale (rig.yml zapit.camera.recordingWhiteCounts is 255) cut independently to the video crop
+    /// 8-bit on a fixed scale (rig.yml camera.zapit.recordingWhiteCounts is 255) cut independently to the video crop
     /// (Zapit-Main.VideoCrop, fixed from Go), whole until one comes; Still, what Zapit's setup saves (stills, a grid run's
     /// point and background frames) once the workflow has brightened it: the whole raw frame, except during a grid run,
     /// when it is 8-bit at Mono8's scale (counts / 16), which the spot detection's 90 %-of-peak threshold and 500 px size
@@ -118,13 +118,13 @@ namespace OpenRigs.Zapit
             frames.Catch<T, Exception>(error => Observable.Throw<T>(opened() ? error : Open(serialNumber, error)));
 
         /// <summary>Throws when the camera would open with no serial number (Pylon would take whichever camera it finds first):
-        /// rig.yml's zapit.camera.serialNumber is blank, or the workflow did not pass it.</summary>
+        /// rig.yml's camera.zapit.serialNumber is blank, or the workflow did not pass it.</summary>
         public static void CheckSerial(string? serialNumber)
         {
             if (string.IsNullOrWhiteSpace(serialNumber))
                 throw new InvalidOperationException(
-                    "The Zapit camera was started with no serial number. Check rig.yml's zapit.camera.serialNumber; if it is set, the workflow " +
-                    "did not pass it to the camera (ZapitPylonCapture's second input, the Zip of serialNumber, experimentPfsPath and recordingWhiteCounts).");
+                    "The Zapit camera was started with no serial number. Check rig.yml's camera.zapit.serialNumber; if it is set, the workflow " +
+                    "did not pass it to the camera (ZapitPylonCapture's second input, the Zip of serialNumber, pfsPath and recordingWhiteCounts).");
         }
 
         /// <summary>Throws, naming the file and where it should be, when <paramref name="parameterFile"/> is named but missing
@@ -135,7 +135,7 @@ namespace OpenRigs.Zapit
             var path = System.IO.Path.GetFullPath(parameterFile);
             if (!System.IO.File.Exists(path))
                 throw new InvalidOperationException(
-                    $"The settings file of the Zapit camera (serial {serialNumber}) is missing: it should be at {path} (rig.yml's zapit.camera.experimentPfsPath). " +
+                    $"The settings file of the Zapit camera (serial {serialNumber}) is missing: it should be at {path} (rig.yml's camera.zapit.pfsPath). " +
                     "Save the .pfs there from this camera, or untick Zapit-Bonsai for this experiment.");
             try { using (System.IO.File.OpenRead(path)) { } }
             catch (Exception error) when (error is System.IO.IOException || error is UnauthorizedAccessException)
@@ -291,7 +291,7 @@ namespace OpenRigs.Zapit
     /// frame, or during a grid run 8-bit at Mono8's scale (counts over 16) for the spot detection. Brightening for the eye is
     /// the workflow's. A Mono8 .pfs's frames pass through (View and Image cropped).
     /// </summary>
-    [Description("Grabs the Zapit camera as PylonCapture does, opening it only once its second input (rig.yml's zapit.camera serialNumber, resolved experimentPfsPath and recordingWhiteCounts, as one Zip) has come, each frame whole and raw as Frame, raw and cut to the crop as View (for the workflow's live view), 8-bit with RecordingWhiteCounts as 255 and cut to the video crop as Image (recorded; whole until one comes), and whole as Still (raw; a grid run's Mono12 frames at Mono8's scale, counts over 16). First input: ZapitCameraSettings from Zapit's setup, each applied at once (exposure, gain, auto off), the camera's own put back (Restore), or the shown frame's crop or the recorded frame's video crop (SetCrop, VideoCrop).")]
+    [Description("Grabs the Zapit camera as PylonCapture does, opening it only once its second input (rig.yml's camera: zapit: serialNumber, resolved pfsPath and recordingWhiteCounts, as one Zip) has come, each frame whole and raw as Frame, raw and cut to the crop as View (for the workflow's live view), 8-bit with RecordingWhiteCounts as 255 and cut to the video crop as Image (recorded; whole until one comes), and whole as Still (raw; a grid run's Mono12 frames at Mono8's scale, counts over 16). First input: ZapitCameraSettings from Zapit's setup, each applied at once (exposure, gain, auto off), the camera's own put back (Restore), or the shown frame's crop or the recorded frame's video crop (SetCrop, VideoCrop).")]
     public class ZapitPylonCapture : PylonCapture
     {
         readonly object cameraLock = new object();
@@ -304,8 +304,8 @@ namespace OpenRigs.Zapit
         public ZapitPylonCapture() => opening = new ZapitCameraOpening(() => SerialNumber, () => ParameterFile, file => ParameterFile = file);
 
         /// <summary>The Mono12 count the recorded frame (Image) shows as 255, the same for every frame: rig.yml's
-        /// zapit.camera.recordingWhiteCounts. 4095, the default, is the camera's whole range.</summary>
-        [Description("The Mono12 count the recorded frame shows as 255 (rig.yml zapit.camera.recordingWhiteCounts); 4095 is the camera's whole range.")]
+        /// camera.zapit.recordingWhiteCounts. 4095, the default, is the camera's whole range.</summary>
+        [Description("The Mono12 count the recorded frame shows as 255 (rig.yml camera.zapit.recordingWhiteCounts); 4095 is the camera's whole range.")]
         public double RecordingWhiteCounts { get; set; } = 4095;
 
         /// <summary>Loads the .pfs into the opened camera (the base was handed none: ZapitCameraOpening) and keeps the camera for the settings.</summary>
@@ -319,8 +319,8 @@ namespace OpenRigs.Zapit
             }
         }
 
-        /// <summary>The camera's frames, opened once the first of <paramref name="camera"/> (rig.yml's zapit.camera serialNumber,
-        /// resolved experimentPfsPath and recordingWhiteCounts, as one Zip) has set SerialNumber, ParameterFile and
+        /// <summary>The camera's frames, opened once the first of <paramref name="camera"/> (rig.yml's camera: zapit: serialNumber,
+        /// resolved pfsPath and recordingWhiteCounts, as one Zip) has set SerialNumber, ParameterFile and
         /// RecordingWhiteCounts, so it cannot open before them. Each of <paramref name="settings"/> is applied while it grabs:
         /// each frame whole (Frame), raw and cropped (View), recorded 8-bit and cut to the video crop (Image), and whole for
         /// Zapit's setup (Still). Both crops are reset when the camera closes, which ends the workflow: it is opened once

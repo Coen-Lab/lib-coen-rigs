@@ -16,10 +16,10 @@ namespace OpenRigs.Devices.Tests
         static CameraOnTrigger Find(string board, double exposure = 19000)
         {
             var rig = LabRigTests.Deserialize("behaviorBoard:\n  main:\n    portName: COM1\n" + board +
-                "camera:\n  face: { serialNumber: '1', exposureUs: " + exposure + ", gainDb: 0, binning: 1 }\n");
-            var camera = RigDevice.Find(rig.Camera, "Camera-Face");
+                "camera:\n  face: { discriminatorType: SpinnakerCamera, serialNumber: '1', exposureUs: " + exposure + ", gainDb: 0, binning: 1 }\n");
+            var camera = SpinnakerCameraEntry.Take(new NamedDevice<Rigs.RigCamera>("Camera-Face", RigDevice.Find(rig.Camera, "Camera-Face")));
             var entry = RigDevice.Find(rig.BehaviorBoard, "BehaviorBoard-Main");
-            return CameraTrigger.Find(new NamedDevice<Rigs.SpinnakerCamera>("Camera-Face", camera), new NamedDevice<Rigs.BehaviorBoard>("BehaviorBoard-Main", entry), 1000);
+            return CameraTrigger.Find(camera, new NamedDevice<Rigs.BehaviorBoard>("BehaviorBoard-Main", entry), 1000);
         }
 
         [TestMethod]

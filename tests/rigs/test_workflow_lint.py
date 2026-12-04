@@ -1263,20 +1263,51 @@ def test_a_zapit_daq_workflow_takes_its_own_blocks(tmp_path):
         "the workflow includes ZapitSetup itself (ConnectForTaskZapitDaq does)",
         "the workflow builds ozap:ZapitDaq itself (ConnectForTaskZapitDaq does)",
         "the workflow declares Zapit.Events, which ConnectForTaskZapitDaq declares"]
+    # The camera alone (decided 4 Dec 2026) is a preflight's: beside the task's include it would open the camera twice.
+    assert lint.zapit_include_problems(workflow(tmp_path / "c", daq + include(lint.ZAPIT_CAMERA_VIEW))) == [
+        "the workflow includes ZapitCameraView, the camera alone for a workflow without Zapit (ConnectForTaskZapitDaq opens it)"]
 
 
-def test_a_workflow_carrying_zapit_setup_publishes_the_zapit_view(tmp_path):
-    # Audit 1 Dec 2026: the camera hands its frames on raw, and the task brightens them into Camera-Zapit.Data, which
-    # ZapitSetup subscribes for its stills; a task without it does not build.
-    view = ('<Expression xsi:type="rx:PublishSubject"><rx:Name>Camera-Zapit.Data</rx:Name></Expression>'
-            '<Expression xsi:type="MulticastSubject"><Name>Camera-Zapit.Data</Name></Expression>')
-    for path in (lint.ZAPIT_DAQ_FOR_TASK, lint.CONNECT_OPTO_FOR_TASK, lint.ZAPIT_SETUP):
+def test_camera_zapit_data_has_one_writer_the_zapit_block(tmp_path):
+    # 4 Dec 2026: ConnectForTaskZapitDaq (itself or in ConnectOptoForTask) and ZapitCameraView publish Camera-Zapit.Data;
+    # a task's own copy (the brightening each task once kept) is a second writer.
+    declared = '<Expression xsi:type="rx:PublishSubject"><rx:Name>Camera-Zapit.Data</rx:Name></Expression>'
+    sent = '<Expression xsi:type="MulticastSubject"><Name>Camera-Zapit.Data</Name></Expression>'
+    for path, block in ((lint.ZAPIT_DAQ_FOR_TASK, "ConnectForTaskZapitDaq"), (lint.CONNECT_OPTO_FOR_TASK, "ConnectForTaskZapitDaq"),
+                        (lint.ZAPIT_CAMERA_VIEW, "ZapitCameraView")):
         name = path.split(":")[1]
-        assert lint.zapit_view_problems(workflow(tmp_path / name, include(path) + view)) == []
-        assert lint.zapit_view_problems(workflow(tmp_path / name / "none", include(path))) == [
-            "the workflow does not declare Camera-Zapit.Data (ZapitSetup and the live view read it)",
-            "the workflow does not publish Camera-Zapit.Data (Camera-Zapit.Frames brightened, into a MulticastSubject)"]
-    assert lint.zapit_view_problems(workflow(tmp_path / "none", include(lint.REWARDS))) == []
+        assert lint.zapit_view_problems(workflow(tmp_path / name, include(path))) == []
+        assert lint.zapit_view_problems(workflow(tmp_path / name / "own", include(path) + declared + sent)) == (
+            ["the workflow declares Camera-Zapit.Data, which ZapitCameraView declares"] if block == "ZapitCameraView" else []) + [
+            f"the workflow sends into Camera-Zapit.Data, which {block} publishes"]
+    assert lint.zapit_view_problems(workflow(tmp_path / "none", include(lint.REWARDS) + declared + sent)) == []
+    # L1: a task's declaration is the block's subject.
+    daq = include(lint.ZAPIT_DAQ_FOR_TASK) + include(lint.ZAPIT_DAQ_TRIALS)
+    assert lint.zapit_include_problems(workflow(tmp_path / "declared", daq + declared)) == [
+        "the workflow declares Camera-Zapit.Data, which ConnectForTaskZapitDaq declares"]
+
+
+def test_no_spinnaker_camera_piece_or_cameras_expected_names_camera_zapit(tmp_path):
+    # L2: the Zapit camera, a PylonCamera, is opened by ZapitCamera only.
+    l2 = "Camera-Zapit is named by a SpinnakerCamera piece or CamerasExpected: the Zapit camera is opened by ZapitCamera only"
+    assert l2 not in lint.hardware_problems(workflow(tmp_path, MIXED))
+    as_spinnaker = MIXED.replace("Camera-Overhead", "Camera-Zapit")
+    assert l2 in lint.hardware_problems(workflow(tmp_path / "piece", as_spinnaker))
+    expected = MIXED.replace("Camera-Overhead</CamerasExpected>", "Camera-Overhead, Camera-Zapit</CamerasExpected>")
+    assert l2 in lint.hardware_problems(workflow(tmp_path / "expected", expected))
+
+
+def test_a_preflight_with_the_two_spout_rig_list_includes_zapit_camera_view_once(tmp_path):
+    # L3: rig.yml's Zapit camera is a camera the preflight lists, tapped inside ZapitCameraView; not for the boxes.
+    l3 = "the hardware preflight does not include ZapitCameraView once: rig.yml's Zapit camera is a camera the preflight lists"
+    checks = include(lint.PREFLIGHT_CHECKS)
+    rig_list = include(lint.DEVICES + "DomeHardware.bonsai") + include(lint.DEVICES + "DomeHardwareTaps.bonsai")
+    view = include(lint.ZAPIT_CAMERA_VIEW)
+    assert lint.preflight_tap_problems(workflow(tmp_path, checks + rig_list + view)) == []
+    assert lint.preflight_tap_problems(workflow(tmp_path / "none", checks + rig_list)) == [l3]
+    assert lint.preflight_tap_problems(workflow(tmp_path / "twice", checks + rig_list + view + view)) == [l3]
+    box = include(lint.DEVICES + "BBoxHardware.bonsai") + include(lint.DEVICES + "BBoxHardwareTaps.bonsai")
+    assert lint.preflight_tap_problems(workflow(tmp_path / "box", checks + box)) == []
 
 
 def test_a_zapit_daq_workflow_expects_zapit_s_files_under_optogenetics(tmp_path):

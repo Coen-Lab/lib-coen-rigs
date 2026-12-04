@@ -20,6 +20,7 @@ import zipfile
 from collections.abc import Iterable
 from pathlib import Path, PurePath, PureWindowsPath
 
+from open_rigs.components import video
 from open_rigs.rigs.lab_rig import PREFLIGHT_DEVICE_KINDS
 
 W = "{https://bonsai-rx.org/2018/workflow}"
@@ -40,8 +41,10 @@ SPEAKER_MIXER_SOUNDS = ("StimulusSounds", "RewardToneSounds", "PenaltySounds", "
 ZAPIT_DAQ = "OpenRigs.Opto.ZapitBonsai:"
 ZAPIT_DAQ_FOR_TASK = ZAPIT_DAQ + "ConnectForTaskZapitDaq.bonsai"  # includes ZapitCamera and ZapitSetup
 ZAPIT_CAMERA = ZAPIT_DAQ + "ZapitCamera.bonsai"
+ZAPIT_CAMERA_VIEW = ZAPIT_DAQ + "ZapitCameraView.bonsai"  # the camera alone, for a workflow without ConnectForTaskZapitDaq (a preflight)
 ZAPIT_SETUP = ZAPIT_DAQ + "ZapitSetup.bonsai"
-ZAPIT_VIEW = "Camera-Zapit.Data"  # the task's: the camera's raw frames brightened, which ZapitSetup and StreamDevices read
+ZAPIT_CAMERA_NAME = video.ZAPIT_CAMERA  # rig.yml's camera: zapit:, a PylonCamera, opened by ZapitCamera only
+ZAPIT_VIEW = ZAPIT_CAMERA_NAME + ".Data"  # the camera's frames brightened, published by ConnectForTaskZapitDaq and ZapitCameraView only
 ZAPIT_DAQ_TRIALS = ZAPIT_DAQ + "ZapitDaqTrials.bonsai"  # includes SetZapitTriggerLine
 TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "TaskLogsZapitDaq.bonsai"
 CONDITIONED_TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "ConditionedTaskLogsZapitDaq.bonsai"
@@ -177,7 +180,8 @@ SIGNATURES = RIG_LISTS | {LICK_SPOUT_STAGE: "The two-driver lick spout stage", R
 # lib-open-rigs' own source, when this module runs from it (its tests); a workflow's lint reads its package instead.
 LIB_SRC = Path(__file__).parents[2]
 BLOCK_SUBJECTS = {
-    ZAPIT_DAQ_FOR_TASK: {"Zapit.Commands": "rx:BehaviorSubject", "Zapit.Events": "rx:PublishSubject", "Zapit.Bank": "rx:BehaviorSubject"},
+    ZAPIT_DAQ_FOR_TASK: {"Zapit.Commands": "rx:BehaviorSubject", "Zapit.Events": "rx:PublishSubject", "Zapit.Bank": "rx:BehaviorSubject",
+                         ZAPIT_VIEW: "rx:PublishSubject"},
     CONNECT_OPTO_FOR_TASK: {"OptogeneticsExperiment": "rx:AsyncSubject"},  # and those of the blocks it carries (CARRIED_BLOCKS)
     REWARDS: {"RewardRequests": "rx:BehaviorSubject", "RewardValves": "rx:ReplaySubject", "RewardDelivered": "rx:BehaviorSubject"},
     SPEAKER_MIXER: {name: "rx:BehaviorSubject" for name in (*SPEAKER_MIXER_SOUNDS, "LoopStimulusSounds", "StopStimulusSounds")},
@@ -190,7 +194,7 @@ BLOCK_SUBJECTS = {
 # Lab includes that include a BLOCK_SUBJECTS block, so a workflow including one has that block's subjects.
 # Each lab include that includes others, with those: a check counting an include counts it inside these too (includes).
 CARRIED_BLOCKS = {TRIAL_OUTCOME_EFFECTS: (PLAY_PENALTY_SOUND,),
-                  ZAPIT_DAQ_FOR_TASK: (ZAPIT_CAMERA, ZAPIT_SETUP), ZAPIT_DAQ_TRIALS: (SET_ZAPIT_TRIGGER_LINE,),
+                  ZAPIT_DAQ_FOR_TASK: (ZAPIT_CAMERA, ZAPIT_SETUP), ZAPIT_CAMERA_VIEW: (ZAPIT_CAMERA,), ZAPIT_DAQ_TRIALS: (SET_ZAPIT_TRIGGER_LINE,),
                   CONNECT_OPTO_FOR_TASK: (ZAPIT_DAQ_FOR_TASK,), OPTO_TRIALS: (ZAPIT_DAQ_TRIALS,),
                   CONDITIONED_TASK_LOGS_OPTO: (CONDITIONED_TASK_LOGS_ZAPIT_DAQ,),
                   CONDITIONED_TASK_LOGS_ZAPIT_DAQ: (TASK_LOGS_ZAPIT_DAQ,)}
@@ -543,7 +547,7 @@ def hardware_problems(wf: Workflow) -> list[str]:
     ExperimentLogs reads RigConfigs), ReadyGate before every piece (a board's log waits for HarpClockSet, which ReadyGate
     declares); exactly one clock; each piece's Name unique and its subject properties that Name's .Commands and .Data;
     every Board a Behavior board piece and every Camera a camera piece; one CameraTriggers exactly when there is a
-    camera, expecting every camera; with ClockFromTimestampGenerator, one HarpClockAgrees for each Behavior board, Lickety
+    camera, expecting every camera, and neither a camera piece nor CamerasExpected naming Camera-Zapit; with ClockFromTimestampGenerator, one HarpClockAgrees for each Behavior board, Lickety
     Split and lick spout stage driver, and none without; ReadyGate's PieceStages exactly the stages the pieces announce (HarpClockSet, or
     HarpClockRead for a ClockFromBoard with SetClock false, which only a NoExperimentFolder workflow may have,
     SpoutsHomed for the lick spout stage, each camera's and microphone's Name, each HarpClockAgrees' Device, MixerStarted
@@ -617,6 +621,8 @@ def hardware_problems(wf: Workflow) -> list[str]:
         problems.append(f"the workflow has {len(cameras)} camera(s) and {len(triggers)} CameraTriggers: one when there is a camera, else none")
     elif triggers and set(_stages(triggers[0].get("CamerasExpected"))) != set(cameras):
         problems.append(f"CameraTriggers' CamerasExpected is {triggers[0].get('CamerasExpected') or 'not set'}, not {', '.join(cameras)}")
+    if ZAPIT_CAMERA_NAME in cameras or any(ZAPIT_CAMERA_NAME in _stages(t.get("CamerasExpected")) for t in triggers):
+        problems.append(f"{ZAPIT_CAMERA_NAME} is named by a SpinnakerCamera piece or CamerasExpected: the Zapit camera is opened by ZapitCamera only")
     if len(triggers) == 1:
         problems += [f"SpinnakerCamera {name}'s Board {board} is not CameraTriggers' Board {triggers[0].get('Board') or '(not set)'}"
                      for name, board in camera_boards.items() if board != triggers[0].get("Board")]
@@ -752,6 +758,8 @@ def zapit_include_problems(wf: Workflow) -> list[str]:
         problems = ["the workflow includes neither ConnectOptoForTask nor ConnectForTaskZapitDaq"]
     if _order(wf.root, _declares("Optogenetics")) is not None:
         problems.append("the workflow declares Optogenetics itself (ConnectForTaskZapitDaq does)")
+    if f'Path="{ZAPIT_CAMERA_VIEW}"' in wf.text:
+        problems.append("the workflow includes ZapitCameraView, the camera alone for a workflow without Zapit (ConnectForTaskZapitDaq opens it)")
     if f'Path="{CONNECT_OPTO_FOR_TASK}"' in wf.text:
         problems += [f"the workflow declares {name} itself (ConnectOptoForTask does)" for name in OPTO_SWITCHES
                      if name not in ("Optogenetics", "OptogeneticsExperiment") and _order(wf.root, _declares(name)) is not None]
@@ -770,15 +778,21 @@ def zapit_include_problems(wf: Workflow) -> list[str]:
 
 
 def zapit_view_problems(wf: Workflow) -> list[str]:
-    """A workflow carrying ZapitSetup (in ConnectForTaskZapitDaq, or ConnectOptoForTask) publishes Camera-Zapit.Data, the
-    camera's raw Camera-Zapit.Frames brightened: ZapitSetup saves its stills from it and StreamDevices streams it, and the
-    workflow does not build without it."""
+    """Camera-Zapit.Data, the Zapit camera's frames brightened, has one writer: ConnectForTaskZapitDaq (itself or in
+    ConnectOptoForTask) or ZapitCameraView declares and publishes it. A workflow carrying either sends nothing into it, and
+    one carrying ZapitCameraView does not declare it (a task's declaration is zapit_daq_include_problems' and
+    opto_include_problems')."""
     paths = set(re.findall(r'Path="([^"]+)"', wf.text))
-    if not any(ZAPIT_SETUP == path or ZAPIT_SETUP in carried(path) for path in paths):
+    block = next((name for path in paths for block_path, name in ((ZAPIT_DAQ_FOR_TASK, "ConnectForTaskZapitDaq"), (ZAPIT_CAMERA_VIEW, "ZapitCameraView"))
+                  if block_path == path or block_path in carried(path)), None)
+    if block is None:
         return []
-    multicast = _order(wf.root, lambda n: n.get(XSI) == "MulticastSubject" and _name(n) == ZAPIT_VIEW)
-    return ([] if _order(wf.root, _declares(ZAPIT_VIEW)) is not None else [f"the workflow does not declare {ZAPIT_VIEW} (ZapitSetup and the live view read it)"]) + (
-        [] if multicast is not None else [f"the workflow does not publish {ZAPIT_VIEW} (Camera-Zapit.Frames brightened, into a MulticastSubject)"])
+    problems = []
+    if block == "ZapitCameraView" and _order(wf.root, _declares(ZAPIT_VIEW)) is not None:
+        problems.append(f"the workflow declares {ZAPIT_VIEW}, which ZapitCameraView declares")
+    if _order(wf.root, lambda n: n.get(XSI) == "MulticastSubject" and _name(n) == ZAPIT_VIEW) is not None:
+        problems.append(f"the workflow sends into {ZAPIT_VIEW}, which {block} publishes")
+    return problems
 
 
 def zapit_daq_include_problems(wf: Workflow, kinds: set[str]) -> list[str]:
@@ -1048,10 +1062,13 @@ def no_experiment_folder_problems(wf: Workflow) -> list[str]:
 
 def preflight_tap_problems(wf: Workflow) -> list[str]:
     """A preflight (it includes PreflightChecks) taps its devices through its rig list's taps include (RIG_LIST_TAPS),
-    as often as the rig list, and has no PreflightTap of its own (in its own included files too)."""
+    as often as the rig list, and has no PreflightTap of its own (in its own included files too). A preflight with
+    DomeHardware includes ZapitCameraView once, which taps the Zapit camera, a camera of rig.yml's the preflight lists."""
     if f'Path="{PREFLIGHT_CHECKS}"' not in wf.text:
         return []
     problems = []
+    if f'Path="{DEVICES}DomeHardware.bonsai"' in wf.text and wf.text.count(f'Path="{ZAPIT_CAMERA_VIEW}"') != 1:
+        problems.append("the hardware preflight does not include ZapitCameraView once: rig.yml's Zapit camera is a camera the preflight lists")
     for rig_list, taps in RIG_LIST_TAPS.items():
         lists, tapped = wf.text.count(f'Path="{rig_list}"'), wf.text.count(f'Path="{taps}"')
         if lists != tapped:

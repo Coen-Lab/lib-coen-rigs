@@ -1,12 +1,14 @@
 """The four rigs' rig.yml as they are on the share (fixtures/rig-yml, byte copies but for the ZapitTrigger line in pulse mode,
-DO3 in outputPulseEnable with a 10 s FixedPulse, which the lab rig model requires: no zapit block on any) load unchanged, and
-so does a blue rig carrying ZapitDaq's fields (B2-both); MATLAB Zapit's retired keys are refused."""
+DO3 in outputPulseEnable with a 10 s FixedPulse, which the lab rig model requires, and each camera's discriminatorType line:
+no zapit block on any) load unchanged, and so does a blue rig carrying ZapitDaq's fields and the Zapit camera (B2-both);
+MATLAB Zapit's retired keys are refused."""
 from pathlib import Path
 
 import pytest
 import yaml
 from pydantic import ValidationError
 
+from open_rigs.components.video import PylonCamera
 from open_rigs.rigs.lab_rig import LabRig
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "rig-yml"
@@ -22,9 +24,10 @@ def test_the_domes_rig_yml_load_unchanged(rig):
 
 
 def test_a_blue_rig_carries_zapit_daq_s_fields():
-    zapit = LabRig.model_validate(load("B2-both")).zapit
-    assert zapit is not None and zapit.has_daq
-    assert (zapit.device, zapit.trigger_channel, zapit.camera.experiment_pfs_path) == ("Dev1", "PFI0", "calibration/Zapit-Experiment.pfs")
+    rig = LabRig.model_validate(load("B2-both"))
+    zapit, camera = rig.zapit, rig.camera["zapit"].root
+    assert zapit is not None and zapit.has_daq and isinstance(camera, PylonCamera)
+    assert (zapit.device, zapit.trigger_channel, zapit.camera, camera.pfs_path) == ("Dev1", "PFI0", "Camera-Zapit", "calibration/Zapit-Experiment.pfs")
 
 
 @pytest.mark.parametrize("key, value", [("host", "127.0.0.1"), ("port", 1488), ("hardwareTriggered", True)])
@@ -37,8 +40,8 @@ def test_matlab_zapit_s_retired_keys_are_refused(key, value):
 
 def test_some_of_zapit_daq_s_fields_are_refused():
     rig = load("B2-both")
-    del rig["zapit"]["ceilingMw"], rig["zapit"]["camera"]
-    with pytest.raises(ValidationError, match="but not ceilingMw, camera"):
+    del rig["zapit"]["ceilingMw"], rig["zapit"]["voltsPerPixel"]
+    with pytest.raises(ValidationError, match="but not ceilingMw, voltsPerPixel"):
         LabRig.model_validate(rig)
 
 

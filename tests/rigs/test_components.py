@@ -10,23 +10,23 @@ RIG = {
     "rootPath": "C:\\Data\\B1",
     "rigId": "B1",
     "behaviorBoard": {"main": {"portName": "COM3", "usbSerial": "AB0M7PLB", "wiring": {"DO0": {"device": "CameraTrigger", "targets": ["Camera-Overhead"]}}}},
-    "camera": {"overhead": {"serialNumber": "12345"}},
+    "camera": {"overhead": {"discriminatorType": "SpinnakerCamera", "serialNumber": "12345"}},
 }
 
 
 def test_named_entries():
     rig = LabRig.model_validate(RIG)
     assert rig.behavior_board["main"].usb_serial == "AB0M7PLB"
-    assert rig.camera["overhead"].live_view is None
+    assert rig.camera["overhead"].root.live_view is None
 
 
 def test_pixel_format_kept_by_the_camera_unless_set():
-    assert LabRig.model_validate(RIG).camera["overhead"].pixel_format is None
-    rig = LabRig.model_validate({**RIG, "camera": {"overhead": {"serialNumber": "12345", "pixelFormat": "Mono8"}}})
-    assert rig.camera["overhead"].pixel_format == "Mono8"
+    assert LabRig.model_validate(RIG).camera["overhead"].root.pixel_format is None
+    rig = LabRig.model_validate({**RIG, "camera": {"overhead": {"discriminatorType": "SpinnakerCamera", "serialNumber": "12345", "pixelFormat": "Mono8"}}})
+    assert rig.camera["overhead"].root.pixel_format == "Mono8"
     # LogVideoFfmpeg writes 8-bit frames only.
     with pytest.raises(ValidationError):
-        LabRig.model_validate({**RIG, "camera": {"overhead": {"serialNumber": "12345", "pixelFormat": "Mono16"}}})
+        LabRig.model_validate({**RIG, "camera": {"overhead": {"discriminatorType": "SpinnakerCamera", "serialNumber": "12345", "pixelFormat": "Mono16"}}})
 
 
 

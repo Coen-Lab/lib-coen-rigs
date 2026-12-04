@@ -9,6 +9,7 @@ from open_rigs.rigs.lab_rig import LabRig
 
 HARP = {"portName": "COM1", "usbSerial": "X"}
 STAGE = {"baseTransverse": 0, "radialLeft": 0, "radialRight": 0, "elevationLeft": 0, "elevationRight": 0}
+SPINNAKER = {"discriminatorType": "SpinnakerCamera"}
 CAMERA_LINE = {"DO0": {"device": "CameraTrigger", "targets": ["Camera-Face", "Camera-Pupil", "Camera-Body"]}}
 
 RIG = {
@@ -30,7 +31,7 @@ RIG = {
     "timestampGeneratorGen3": {"main": HARP},
     "stepperDriver": {"a": HARP, "b": HARP},
     "licketySplit": {"left": HARP, "right": HARP},
-    "camera": {"face": {"serialNumber": "1"}, "pupil": {"serialNumber": "2"}, "body": {"serialNumber": "3"}},
+    "camera": {"face": {**SPINNAKER, "serialNumber": "1"}, "pupil": {**SPINNAKER, "serialNumber": "2"}, "body": {**SPINNAKER, "serialNumber": "3"}},
     "projector": {"meshPath": "calibration/Projector-Mesh.csv", "gammaPath": "calibration/Projector-Gamma.bmp"},
     "speakerArray": {
         "device": {"deviceName": "Speakers"},
@@ -189,7 +190,7 @@ def test_every_part_optional():
     rig = LabRig.model_validate({"rootPath": "C:/Data"})
     assert (rig.behavior_board, rig.camera, rig.speaker_array, rig.zapit, rig.projector) == ({}, {}, None, None, None)
     trigger = {"wiring": {"DO0": {"device": "CameraTrigger", "targets": ["Camera-Overhead"]}}}
-    box = LabRig.model_validate({"rootPath": "C:/Data", "behaviorBoard": {"main": {**HARP, **trigger}}, "camera": {"overhead": {"serialNumber": "1"}}})
+    box = LabRig.model_validate({"rootPath": "C:/Data", "behaviorBoard": {"main": {**HARP, **trigger}}, "camera": {"overhead": {**SPINNAKER, "serialNumber": "1"}}})
     assert list(box.camera) == ["overhead"] and list(box.behavior_board) == ["main"]
 
 
@@ -241,7 +242,7 @@ def test_reward_valves_on_two_boards():
 def test_camera_exposure_and_gain_carry_their_units():
     rig = copy.deepcopy(RIG)
     rig["camera"]["face"].update(exposureUs=19000, gainDb=0)
-    face = LabRig.model_validate(rig).camera["face"]
+    face = LabRig.model_validate(rig).camera["face"].root
     assert (face.exposure_us, face.gain_db) == (19000, 0)
 
 
@@ -258,12 +259,19 @@ def test_the_photodiode_is_a_board_s_digital_input():
         assert "`DIPort0: { device: Photodiode }`" in str(refused.value)
 
 
-def test_zapit_needs_its_trigger_line():
+def test_zapit_with_its_ni_device_needs_its_trigger_line():
     rig = copy.deepcopy(RIG)
+    b2 = yaml.safe_load((Path(__file__).parents[2] / "fixtures" / "rig-yml" / "B2-both.yml").read_text(encoding="utf-8"))
+    rig["zapit"], rig["camera"]["zapit"] = b2["zapit"], b2["camera"]["zapit"]
+    LabRig.model_validate(rig)
     rig["behaviorBoard"]["main"]["wiring"] = {**CAMERA_LINE, "DO1": {"device": "RewardValve", "name": "left"}}
     with pytest.raises(ValidationError, match="rig.yml has zapit, so a board's wiring needs its ZapitTrigger line") as refused:
         LabRig.model_validate(rig)
     assert "`DO3: { device: ZapitTrigger }`" in str(refused.value)
+    # Rule 9: the camera before the NI card needs no ZapitTrigger line.
+    rig["zapit"] = {"camera": "Camera-Zapit"}
+    zapit = LabRig.model_validate(rig).zapit
+    assert zapit is not None and not zapit.has_daq
 
 
 def test_one_zapit_trigger_per_rig():
@@ -433,6 +441,36 @@ def test_the_lab_rig_template_validates_and_fits_the_committed_schema():
     assert LabRig.model_validate(uncommented).projector.live_view.width == 480
     committed = json.loads((package / "schemas" / "lab_rig.json").read_text(encoding="utf-8"))
     assert committed == json.loads(json.dumps(build_schema()))
+
+
+def test_the_template_s_zapit_camera_lines_parse_uncommented():
+    # A Zapit rig uncomments the camera: zapit: entry and the zapit lines; the camera before the NI card is a valid rig.
+    from importlib import resources
+
+    from open_rigs.components.video import PylonCamera
+
+    text = (resources.files("open_rigs") / "rigs" / "rig-template.yml").read_text(encoding="utf-8")
+    lines = text.splitlines()
+    start = lines.index("  # zapit:")
+    for i in range(start, start + 5):
+        lines[i] = "  " + lines[i][4:]
+    start = lines.index("zapit:") + 1
+    for i in range(start, start + 3):
+        lines[i] = "  " + lines[i][4:]
+    rig = LabRig.model_validate(yaml.safe_load("\n".join(lines).replace("CHANGE-ME", "FILLED")))
+    camera = rig.camera["zapit"].root
+    assert isinstance(camera, PylonCamera) and camera.pfs_path == "calibration/Zapit-Experiment.pfs"
+    assert rig.zapit is not None and rig.zapit.camera == "Camera-Zapit" and not rig.zapit.has_daq
+
+
+def test_settings_rig_keeps_the_flir_entries_and_gives_the_zapit_camera_no_flir_fields():
+    # check-workflow writes Settings_Rig as the parsed model with its defaults: a FLIR entry as before this change.
+    b2 = yaml.safe_load((Path(__file__).parents[2] / "fixtures" / "rig-yml" / "B2-both.yml").read_text(encoding="utf-8"))
+    cameras = LabRig.model_validate(b2).model_dump(by_alias=True, mode="json")["camera"]
+    assert cameras["face"] == {"exposureUs": 19000.0, "serialNumber": "25366326", "gainDb": 0.0, "binning": 1,
+                               "discriminatorType": "SpinnakerCamera", "liveView": None, "pixelFormat": "Mono8"}
+    assert cameras["zapit"] == {"serialNumber": "24876055", "pfsPath": "calibration/Zapit-Experiment.pfs",
+                                "recordingWhiteCounts": 128.0, "discriminatorType": "PylonCamera"}
 
 
 def test_the_mixer_boot_delay_is_in_seconds():

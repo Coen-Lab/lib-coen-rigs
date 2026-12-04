@@ -821,9 +821,9 @@
         },
         "camera": {
           "additionalProperties": {
-            "$ref": "#/$defs/SpinnakerCamera"
+            "$ref": "#/$defs/RigCamera"
           },
-          "description": "Triggered Spinnaker cameras by name, such as face (Camera-Face), each on the board trigger whose wiring line (device CameraTrigger, DO0 or DO1) names it in targets, at that trigger's frequency.",
+          "description": "Cameras by name, such as face (Camera-Face), each of a kind (discriminatorType): a SpinnakerCamera on the board trigger whose wiring line (device CameraTrigger, DO0 or DO1) names it in targets, at that trigger's frequency; the PylonCamera zapit (Camera-Zapit), which zapit.camera names, on such a line or free running from its .pfs.",
           "title": "Camera",
           "type": "object"
         },
@@ -1364,6 +1364,65 @@
       "title": "PulseOutputs",
       "type": "object"
     },
+    "PylonCamera": {
+      "description": "The Zapit camera, a Basler opened with Bonsai.Pylon PylonCapture from its camera settings (.pfs) file: camera: zapit:,\nCamera-Zapit, which zapit.camera names. The .pfs says how it runs: with a TriggerMode On, at the board trigger whose\nwiring line names Camera-Zapit in targets; with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger\nline names it. Its video is recorded at that rate.",
+      "properties": {
+        "serialNumber": {
+          "description": "The Basler camera's serial number.",
+          "minLength": 1,
+          "title": "SerialNumber",
+          "type": "string"
+        },
+        "pfsPath": {
+          "description": "The camera settings the camera opens with (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
+          "examples": [
+            "calibration/Zapit-Experiment.pfs"
+          ],
+          "title": "PfsPath",
+          "type": "string",
+          "x-rig-artefact": true
+        },
+        "recordingWhiteCounts": {
+          "default": 4095,
+          "description": "The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).",
+          "exclusiveMinimum": 0,
+          "maximum": 65535,
+          "title": "RecordingWhiteCounts",
+          "type": "number"
+        },
+        "discriminatorType": {
+          "const": "PylonCamera",
+          "default": "PylonCamera",
+          "title": "DiscriminatorType",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serialNumber",
+        "pfsPath"
+      ],
+      "title": "PylonCamera",
+      "type": "object"
+    },
+    "RigCamera": {
+      "description": "A rig.yml camera entry, by its discriminatorType: a FLIR camera opened through Spinnaker, or the Zapit camera.",
+      "discriminator": {
+        "mapping": {
+          "PylonCamera": "#/$defs/PylonCamera",
+          "SpinnakerCamera": "#/$defs/SpinnakerCamera"
+        },
+        "propertyName": "discriminatorType"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SpinnakerCamera"
+        },
+        {
+          "$ref": "#/$defs/PylonCamera"
+        }
+      ],
+      "title": "RigCamera"
+    },
     "RunningWheel": {
       "description": "Represents configuration parameters of the RunningWheel module.\nExposes wheel geometry parameters used to compute speed and distance from encoder counts.",
       "properties": {
@@ -1829,7 +1888,7 @@
       "type": "object"
     },
     "Zapit": {
-      "description": "Zapit on this rig: ZapitDaq's NI DAQ wiring, laser limits and camera (the Zapit-Bonsai fields, all given once device\nis; the trigger line is the board's ZapitTrigger in wiring). A channel is named on its own (ao0, PFI0) beside the device;\nOpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0).",
+      "description": "Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the\ntrigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,\nPFI0) beside the device; OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The\ncamera may be given before the device: the camera is then listed and judged, and no task opens it.",
       "properties": {
         "device": {
           "anyOf": [
@@ -2093,82 +2152,34 @@
           "type": "boolean"
         },
         "camera": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/ZapitCamera"
-            },
-            {
-              "type": "null"
-            }
-          ],
           "default": null,
-          "description": "Zapit's Basler camera, Camera-Zapit in the data and live view.",
-          "title": "Camera"
-        }
-      },
-      "title": "Zapit",
-      "type": "object"
-    },
-    "ZapitCamera": {
-      "description": "Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. The experiment\n.pfs says how it runs: with a TriggerMode On, at the board trigger whose wiring line names Camera-Zapit in targets;\nwith every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger line may name it. Its video is\nrecorded at that rate.",
-      "properties": {
-        "serialNumber": {
-          "description": "The Basler camera's serial number.",
-          "minLength": 1,
-          "title": "SerialNumber",
-          "type": "string"
-        },
-        "experimentPfsPath": {
-          "default": "calibration/Zapit-Experiment.pfs",
-          "description": "The experiment's camera settings (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
-          "title": "ExperimentPfsPath",
-          "type": "string",
-          "x-rig-artefact": true
+          "description": "The camera entry Zapit uses, by its device name: Camera-Zapit, the PylonCamera at camera: zapit:.",
+          "examples": [
+            "Camera-Zapit"
+          ],
+          "title": "Camera",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "calibrationPfsPath": {
           "default": "calibration/Zapit-Calibration.pfs",
-          "description": "The calibration workflow's camera settings (fixed exposure, free running), relative to rig.yml's folder.",
+          "description": "The Zapit calibration workflow's camera settings (fixed exposure, free running), relative to rig.yml's folder.",
           "title": "CalibrationPfsPath",
           "type": "string",
           "x-rig-artefact": true
         },
-        "recordingWhiteCounts": {
-          "default": 4095,
-          "description": "The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).",
-          "exclusiveMinimum": 0,
-          "maximum": 65535,
-          "title": "RecordingWhiteCounts",
-          "type": "number"
-        },
-        "viewWhitePercentile": {
-          "default": 97.3,
-          "description": "The live view's and setup stills' white, before viewWhiteMargin: this percentile of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest 2.7 % (head bars, ring, glints) at white.",
-          "maximum": 100,
-          "minimum": 0,
-          "title": "ViewWhitePercentile",
-          "type": "number"
-        },
-        "viewMinWhiteCounts": {
-          "default": 16,
-          "description": "The least white the live view and setup stills take, in Mono12 counts, so a dark frame (lights off) is not stretched up to noise.",
-          "exclusiveMinimum": 0,
-          "maximum": 65535,
-          "title": "ViewMinWhiteCounts",
-          "type": "number"
-        },
         "viewWhiteMargin": {
           "default": 1.0,
-          "description": "The live view's and setup stills' white is the frame's viewWhitePercentile (at least viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as bright).",
+          "description": "Zapit's live view and setup stills show the camera's recordingWhiteCounts times this as white: 1, the default, shows exactly the recording; above 1 dims the picture (1.25: 80 % as bright).",
           "exclusiveMinimum": 0,
           "maximum": 100,
           "title": "ViewWhiteMargin",
           "type": "number"
         }
       },
-      "required": [
-        "serialNumber"
-      ],
-      "title": "ZapitCamera",
+      "title": "Zapit",
       "type": "object"
     }
   },
