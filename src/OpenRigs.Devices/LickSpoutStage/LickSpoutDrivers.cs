@@ -68,6 +68,45 @@ namespace OpenRigs.Devices
             return wiring.On(driver).Select(pair => Motor(pair.Value.Motor, typeof(Motor0MoveAbsolute), steps[pair.Key])).ToList();
         }
 
+        /// <summary>The driver's motors that drive the stage's axes.</summary>
+        public static StepperMotors Motors(LickSpoutDriver driver, LickSpoutWiring wiring)
+        {
+            return wiring.On(driver).Aggregate(default(StepperMotors), (all, pair) => all | (StepperMotors)(1 << pair.Value.Motor));
+        }
+
+        /// <summary>
+        /// One target's messages: the driver's motors powered, moved to <paramref name="target"/>, then, once a read of
+        /// MotorStopped shows them all stopped, unpowered. A holding motor whines at about 24.6 kHz; an unpowered one holds
+        /// its place. Reads go every 50 ms; only replies after the EnableDriver reply count, so a read from an earlier target
+        /// cannot end this one. After <see cref="MoveLimit"/> the motors are unpowered anyway.
+        /// </summary>
+        public static IObservable<HarpMessage> MoveThenRelease(LickSpoutDriver driver, LickSpoutWiring wiring, SpoutPositions target, IObservable<HarpMessage> events, IScheduler scheduler)
+        {
+            var motors = Motors(driver, wiring);
+            var start = new List<HarpMessage> { EnableDriver.FromPayload(MessageType.Write, motors) };
+            start.AddRange(Move(driver, wiring, target));
+            return events.Publish(shared =>
+            {
+                var stopped = shared
+                    .SkipWhile(message => message.Address != EnableDriver.Address || message.MessageType != MessageType.Write)
+                    .Where(message => message.Address == MotorStopped.Address && message.MessageType == MessageType.Read && !message.Error
+                        && (MotorStopped.GetPayload(message).State & motors) == motors)
+                    .Take(1);
+                var reads = Observable.Interval(PollInterval, scheduler)
+                    .Select(_ => MotorStopped.FromPayload(MessageType.Read, default(MotorStoppedPayload)))
+                    .TakeUntil(stopped)
+                    .TakeUntil(Observable.Timer(MoveLimit, scheduler));
+                return start.ToObservable(ImmediateScheduler.Instance)
+                    .Concat(reads)
+                    .Concat(Observable.Return(DisableDriver.FromPayload(MessageType.Write, motors)));
+            });
+        }
+
+        static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
+
+        /// <summary>The longest a move is waited for before its motors are unpowered: a full 15000-step travel takes about 5 s.</summary>
+        public static readonly TimeSpan MoveLimit = TimeSpan.FromSeconds(30);
+
         /// <summary>Sets one motor's limit: the driver moves it no further than <paramref name="maxSteps"/> from home.</summary>
         public static HarpMessage SetMaxSteps(int motor, int maxSteps)
         {
@@ -142,9 +181,9 @@ namespace OpenRigs.Devices
         }
     }
 
-    /// <summary>Turns each stage target into the absolute moves of one driver's motors.</summary>
+    /// <summary>Turns each stage target into the absolute moves of one driver's motors, powering them only while they move.</summary>
     [Combinator]
-    [Description("Turns each stage target into one driver's absolute moves, for the axes RigFile's wiring puts on it.")]
+    [Description("Turns each stage target into one driver's absolute moves, for the axes RigFile's wiring puts on it: powers the motors, moves them and, once the driver's events show them stopped, unpowers them, so they do not whine while holding. A new target before then drops the old one's unpowering.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class MoveLickSpoutDriver
     {
@@ -156,13 +195,13 @@ namespace OpenRigs.Devices
         [Description("The path of rig.yml, whose stepperDriver wiring names each axis's motor.")]
         public string RigFile { get; set; }
 
-        /// <summary>Outputs the moves for each target.</summary>
-        public IObservable<HarpMessage> Process(IObservable<SpoutPositions> source)
+        /// <summary>Outputs the messages for each target; the second input is the driver's events.</summary>
+        public IObservable<HarpMessage> Process(IObservable<SpoutPositions> source, IObservable<HarpMessage> events)
         {
             return Observable.Defer(() =>
             {
                 var wiring = LickSpoutWiring.FromRigFile(RigFile);
-                return source.SelectMany(target => LickSpoutDrivers.Move(Driver, wiring, target));
+                return source.Select(target => LickSpoutDrivers.MoveThenRelease(Driver, wiring, target, events, DefaultScheduler.Instance)).Switch();
             });
         }
     }
@@ -172,12 +211,12 @@ namespace OpenRigs.Devices
     /// once. The input is the driver's events; the output is the commands to send it. For each motor
     /// it reads the home switch; if the motor is on it, steps away 1000 at a time until it is off;
     /// then drives towards it (the driver stops the motor as the switch closes), sets the step count
-    /// to 0 and, where the wiring gives the motor a maxSteps, sets the driver's limit for it.
-    /// Completes once every motor is homed; stops the workflow if one takes longer than
+    /// to 0, where the wiring gives the motor a maxSteps sets the driver's limit for it, and
+    /// unpowers it. Completes once every motor is homed; stops the workflow if one takes longer than
     /// <see cref="TimeoutSeconds"/>.
     /// </summary>
     [Combinator]
-    [Description("Homes the driver's axis motors at once: the input is its events, the output the commands to send it. Each steps off its home switch if on it, drives back until the switch stops it, sets its step count to 0 and its limit to its wiring's maxSteps, if any. Completes once all are homed; stops the workflow if one takes longer than TimeoutSeconds.")]
+    [Description("Homes the driver's axis motors at once: the input is its events, the output the commands to send it. Each steps off its home switch if on it, drives back until the switch stops it, sets its step count to 0 and its limit to its wiring's maxSteps, if any, and is unpowered. Completes once all are homed; stops the workflow if one takes longer than TimeoutSeconds.")]
     [WorkflowElementCategory(ElementCategory.Combinator)]
     public class HomeLickSpoutDriver
     {
@@ -220,9 +259,10 @@ namespace OpenRigs.Devices
                     : Observable.Timer(TimeSpan.Zero, StepOffInterval, scheduler)
                         .Select(_ => LickSpoutDrivers.MoveRelative(motor, StepOff))
                         .TakeUntil(away.Where(isOff => isOff)));
+                var unpower = DisableDriver.FromPayload(MessageType.Write, (StepperMotors)(1 << motor));
                 var homed = maxSteps.HasValue
-                    ? new[] { LickSpoutDrivers.SetZero(motor), LickSpoutDrivers.SetMaxSteps(motor, maxSteps.Value) }
-                    : new[] { LickSpoutDrivers.SetZero(motor) };
+                    ? new[] { LickSpoutDrivers.SetZero(motor), LickSpoutDrivers.SetMaxSteps(motor, maxSteps.Value), unpower }
+                    : new[] { LickSpoutDrivers.SetZero(motor), unpower };
                 var driveHome = Observable.Merge(
                     Observable.Timer(SettleTime, scheduler).Select(_ => LickSpoutDrivers.MoveRelative(motor, DriveHome)),
                     away.Where(isOff => !isOff).Take(1).SelectMany(_ => homed));

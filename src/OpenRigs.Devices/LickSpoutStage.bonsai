@@ -704,6 +704,12 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>LickSpoutStage.StopOnceHomed</Name>
       </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>StepperDriver-A.Data</Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>StepperDriver-B.Data</Name>
+      </Expression>
     </Nodes>
     <Edges>
       <Edge From="2" To="3" Label="Source1" />
@@ -841,8 +847,8 @@
       <Edge From="133" To="22" Label="Source2" />
       <Edge From="135" To="29" Label="Source2" />
       <Edge From="137" To="35" Label="Source2" />
-      <Edge From="139" To="91" Label="Source2" />
-      <Edge From="141" To="94" Label="Source2" />
+      <Edge From="139" To="91" Label="Source3" />
+      <Edge From="141" To="94" Label="Source3" />
       <Edge From="144" To="145" Label="Source1" />
       <Edge From="145" To="146" Label="Source1" />
       <Edge From="146" To="147" Label="Source1" />
@@ -850,6 +856,8 @@
       <Edge From="149" To="150" Label="Source2" />
       <Edge From="150" To="151" Label="Source1" />
       <Edge From="152" To="88" Label="Source3" />
+      <Edge From="153" To="91" Label="Source2" />
+      <Edge From="154" To="94" Label="Source2" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>
