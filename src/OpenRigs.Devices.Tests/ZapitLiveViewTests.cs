@@ -155,9 +155,13 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual("Zip", kind(zip.Value));
             var parts = graph.Where(n => n.Successors.Any(s => s.Target == zip)).OrderBy(n => n.Successors.Single(s => s.Target == zip).Label.Index)
                 .Select(n => ExpressionBuilder.Unwrap(n.Value)).ToArray();
-            Assert.AreEqual("Camera.SerialNumber", ((MemberSelectorBuilder)parts[0]).Selector);
+            Assert.AreEqual("Settings.SerialNumber", ((MemberSelectorBuilder)parts[0]).Selector);
             Assert.AreEqual("ResolveRigFile", kind(parts[1]));
-            Assert.AreEqual("Camera.RecordingWhiteCounts", ((MemberSelectorBuilder)parts[2]).Selector);
+            Assert.AreEqual("Settings.RecordingWhiteCounts", ((MemberSelectorBuilder)parts[2]).Selector);
+            // Both from rig.yml's camera entry Camera-Zapit, a PylonCamera, never from the zapit block.
+            var entry = graph.Single(n => kind(n.Value) == nameof(PylonCameraEntry));
+            Assert.AreEqual(3, entry.Successors.Count, "the serial, the .pfs and the recording white");
+            Assert.AreEqual("Camera-Zapit", graph.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Core.RigDevice>().Single().Name);
             Assert.AreEqual(1, graph.Count(n => kind(n.Value) == "ResolveRigFile"), "ZapitFrameRate reads the camera's own resolved .pfs");
         }
 
@@ -346,30 +350,6 @@ namespace OpenRigs.Devices.Tests
 
         /// <summary>The camera's timestamp of the grab.</summary>
         public long Timestamp { get; set; }
-    }
-
-    /// <summary>A task's Camera-Zapit.Data as StreamDevices and ZapitSetup read it: View streamed, Still saved.</summary>
-    public class ShownZapitFrame
-    {
-        /// <summary>The frame the live view streams.</summary>
-        public OpenCV.Net.IplImage View { get; set; }
-
-        /// <summary>The whole frame Zapit's setup saves.</summary>
-        public OpenCV.Net.IplImage Still { get; set; }
-    }
-
-    /// <summary>A task's brightening of Camera-Zapit.Frames, stood in: the raw view and still as they come.</summary>
-    [Combinator]
-    [WorkflowElementCategory(ElementCategory.Transform)]
-    public class StandInViewWhite
-    {
-        /// <summary>Each frame's view and still, unchanged.</summary>
-        /// <param name="source">The camera's View and Still.</param>
-        /// <returns>The task's Camera-Zapit.Data.</returns>
-        public IObservable<ShownZapitFrame> Process(IObservable<Tuple<OpenCV.Net.IplImage, OpenCV.Net.IplImage>> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, frame => new ShownZapitFrame { View = frame.Item1, Still = frame.Item2 });
-        }
     }
 
     /// <summary>The task file's shape ConnectForTaskZapitDaq reads from TaskConfig.</summary>

@@ -1068,7 +1068,7 @@ def preflight_tap_problems(wf: Workflow) -> list[str]:
         return []
     problems = []
     if f'Path="{DEVICES}DomeHardware.bonsai"' in wf.text and wf.text.count(f'Path="{ZAPIT_CAMERA_VIEW}"') != 1:
-        problems.append("the dome preflight does not include ZapitCameraView once: rig.yml's Zapit camera is a camera the preflight lists")
+        problems.append("the hardware preflight does not include ZapitCameraView once: rig.yml's Zapit camera is a camera the preflight lists")
     for rig_list, taps in RIG_LIST_TAPS.items():
         lists, tapped = wf.text.count(f'Path="{rig_list}"'), wf.text.count(f'Path="{taps}"')
         if lists != tapped:

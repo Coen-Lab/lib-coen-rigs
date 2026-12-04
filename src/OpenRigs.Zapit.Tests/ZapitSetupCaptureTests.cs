@@ -785,7 +785,7 @@ namespace OpenRigs.Zapit.Tests
             {
                 var pfs = Path.Combine(folder, "Zapit-Experiment.pfs");
                 var missing = Assert.ThrowsException<InvalidOperationException>(() => ZapitCameraRefusal.CheckFile("40123456", pfs));
-                foreach (var part in new[] { "Zapit camera", "40123456", "missing", pfs, "experimentPfsPath" })
+                foreach (var part in new[] { "Zapit camera", "40123456", "missing", pfs, "camera.zapit.pfsPath" })
                     StringAssert.Contains(missing.Message, part);
                 Assert.IsFalse(missing.Message.Contains("power-cycle"), missing.Message);
                 File.WriteAllText(pfs, "# pfs");
@@ -882,7 +882,7 @@ namespace OpenRigs.Zapit.Tests
                 var unpassed = new PylonOrder(null, serial);
                 var said = unpassed.Run();
                 StringAssert.Contains(said!.Message, "no serial number");
-                StringAssert.Contains(said.Message, "zapit.camera.serialNumber");
+                StringAssert.Contains(said.Message, "camera.zapit.serialNumber");
                 StringAssert.Contains(said.Message, "the workflow did not pass it");
                 Assert.IsFalse(unpassed.Opened, "the camera is not touched");
                 Assert.AreEqual("unread", unpassed.FileTheBaseRead);

@@ -30,8 +30,8 @@ namespace OpenRigs.Zapit
     [Description("The Zapit camera's raw View and Still (Camera-Zapit.Frames) on the recording's scale, the same for every frame: a 16-bit Still goes to 8 bits with RecordingWhiteCounts at 255 (rounded, saturating), pixel for pixel what the mp4 records, never the margin; a 16-bit View with RecordingWhiteCounts times the latest white margin (second input) at 255, so at margin 1 it is the recording cut to the crop. An 8-bit image (Mono8, or a grid run's still at counts / 16) passes as it is.")]
     public class ZapitViewWhite
     {
-        /// <summary>The Mono12 count the recording shows as 255 (rig.yml zapit.camera.recordingWhiteCounts).</summary>
-        [Description("The Mono12 count the recording shows as 255 (rig.yml zapit.camera.recordingWhiteCounts); 4095 is the camera's whole range.")]
+        /// <summary>The Mono12 count the recording shows as 255 (rig.yml camera.zapit.recordingWhiteCounts).</summary>
+        [Description("The Mono12 count the recording shows as 255 (rig.yml camera.zapit.recordingWhiteCounts); 4095 is the camera's whole range.")]
         public double RecordingWhiteCounts { get; set; } = 4095;
 
         /// <summary>Each frame (View, Still) on the scale, the view with the latest of <paramref name="margins"/> (1 before
@@ -56,7 +56,7 @@ namespace OpenRigs.Zapit
         public static ZapitShownFrame Shown(IplImage view, IplImage still, double recordingWhiteCounts, double margin)
         {
             if (!(recordingWhiteCounts > 0))
-                throw new ArgumentOutOfRangeException(nameof(recordingWhiteCounts), recordingWhiteCounts, "The recording's white must be above 0 counts (rig.yml zapit.camera.recordingWhiteCounts).");
+                throw new ArgumentOutOfRangeException(nameof(recordingWhiteCounts), recordingWhiteCounts, "The recording's white must be above 0 counts (rig.yml camera.zapit.recordingWhiteCounts).");
             return new ZapitShownFrame { View = ToEightBit(view, recordingWhiteCounts * margin), Still = ToEightBit(still, recordingWhiteCounts) };
         }
 

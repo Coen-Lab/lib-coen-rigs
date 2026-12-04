@@ -81,6 +81,43 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(DigitalOutputs.DOPort0, WiredOutputs.Find(rig, "BehaviorBoard-Main", "RewardValve") & DigitalOutputs.DOPort0);
         }
 
+        const string Cameras = "camera:\n" +
+            "  face: { discriminatorType: SpinnakerCamera, serialNumber: '1', exposureUs: 19000, gainDb: 0, binning: 1 }\n" +
+            "  zapit: { discriminatorType: PylonCamera, serialNumber: '24876055', pfsPath: calibration/Zapit-Experiment.pfs, recordingWhiteCounts: 128 }\n";
+
+        static OpenRigs.Core.NamedDevice<RigCamera> Camera(LabRig rig, string name)
+        {
+            return new OpenRigs.Core.NamedDevice<RigCamera>(name, OpenRigs.Core.RigDevice.Find(rig.Camera, name));
+        }
+
+        // Each camera entry is of its kind (discriminatorType), and each piece's step takes only its own kind (M3, M8).
+        [TestMethod]
+        public void EachCameraEntryIsOfItsKindAndEachStepTakesOnlyItsOwn()
+        {
+            var rig = Deserialize(Cameras);
+            var zapit = PylonCameraEntry.Take(Camera(rig, "Camera-Zapit"));
+            Assert.AreEqual("24876055", zapit.Settings.SerialNumber);
+            Assert.AreEqual("calibration/Zapit-Experiment.pfs", zapit.Settings.PfsPath);
+            Assert.AreEqual(128, zapit.Settings.RecordingWhiteCounts);
+            Assert.AreEqual(19000, SpinnakerCameraEntry.Take(Camera(rig, "Camera-Face")).Settings.ExposureUs);
+            var m8 = Assert.ThrowsException<InvalidOperationException>(() => SpinnakerCameraEntry.Take(Camera(rig, "Camera-Zapit")));
+            Assert.AreEqual("Camera-Zapit is a PylonCamera: the SpinnakerCamera piece opens only SpinnakerCamera entries", m8.Message);
+            var m3 = Assert.ThrowsException<InvalidOperationException>(() => PylonCameraEntry.Take(new OpenRigs.Core.NamedDevice<RigCamera>("Camera-Zapit", rig.Camera["face"])));
+            Assert.AreEqual("camera: zapit: is a SpinnakerCamera: the Zapit camera is a Basler opened through Pylon (discriminatorType: PylonCamera)", m3.Message);
+            Assert.AreEqual(4095, ((PylonCamera)Deserialize("camera:\n  zapit: { discriminatorType: PylonCamera, serialNumber: '1', pfsPath: a.pfs }\n").Camera["zapit"]).RecordingWhiteCounts);
+        }
+
+        // A camera entry without discriminatorType, or a key of the other kind, stops the workflow at Start. The Python
+        // validators say M7 first; this pins what the C# reader says: an untyped entry is read as the bare RigCamera, which
+        // takes no keys, so its first key is refused.
+        [TestMethod]
+        public void ACameraWithoutItsKindOrWithTheOtherKindsKeyIsRefused()
+        {
+            var untyped = Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize("camera:\n  face: { serialNumber: '1', exposureUs: 19000 }\n"));
+            StringAssert.Contains(untyped.Message, "Property 'serialNumber' not found on type 'OpenRigs.Devices.Rigs.RigCamera'");
+            Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize("camera:\n  zapit: { discriminatorType: PylonCamera, serialNumber: '1', pfsPath: a.pfs, exposureUs: 19000 }\n"));
+        }
+
         [TestMethod]
         public void AKeyTheCSharpLacksIsRefused()
         {

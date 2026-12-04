@@ -1299,7 +1299,7 @@ def test_no_spinnaker_camera_piece_or_cameras_expected_names_camera_zapit(tmp_pa
 
 def test_a_preflight_with_the_two_spout_rig_list_includes_zapit_camera_view_once(tmp_path):
     # L3: rig.yml's Zapit camera is a camera the preflight lists, tapped inside ZapitCameraView; not for the boxes.
-    l3 = "the dome preflight does not include ZapitCameraView once: rig.yml's Zapit camera is a camera the preflight lists"
+    l3 = "the hardware preflight does not include ZapitCameraView once: rig.yml's Zapit camera is a camera the preflight lists"
     checks = include(lint.PREFLIGHT_CHECKS)
     rig_list = include(lint.DEVICES + "DomeHardware.bonsai") + include(lint.DEVICES + "DomeHardwareTaps.bonsai")
     view = include(lint.ZAPIT_CAMERA_VIEW)

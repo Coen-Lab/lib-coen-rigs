@@ -23,7 +23,9 @@ namespace OpenRigs.Devices.Tests
     {
         static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(ZapitCameraViewTests).Assembly.Location), "Pieces");
 
-        const string Zapit = "zapit:\n  device: Dev1\n  camera:\n    serialNumber: \"1\"\n    experimentPfsPath: Camera-Zapit.pfs\n    recordingWhiteCounts: 128\n    viewWhiteMargin: 2\n";
+        // rig.yml's Zapit camera entry and its zapit block.
+        const string Zapit = "camera:\n  zapit:\n    discriminatorType: PylonCamera\n    serialNumber: \"1\"\n    pfsPath: Camera-Zapit.pfs\n    recordingWhiteCounts: 128\n" +
+            "zapit:\n  device: Dev1\n  camera: Camera-Zapit\n  viewWhiteMargin: 2\n";
 
         // A free-running camera's .pfs, as ZapitFrameRate reads it: no board line names Camera-Zapit.
         const string Pfs = "ExposureAuto\tOff\r\nExposureTime\t10000.0\r\nAcquisitionFrameRateEnable\t1\r\nAcquisitionFrameRate\t20\r\n";
@@ -41,6 +43,7 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(128, run.Camera.Item3);
             Assert.IsFalse(run.Kept.OfType<string>().Any(), "no error said");
             Assert.AreEqual(0, run.DataEntries, "nothing written under rootPath");
+            Assert.IsTrue(run.Kept.OfType<DeviceTick>().Any(t => t.Device == "Camera-Zapit"), "the preflight counts the camera's frames");
         }
 
         [TestMethod]
@@ -56,18 +59,49 @@ namespace OpenRigs.Devices.Tests
         public void AMissingPfsIsSaidBeforeTheCameraIsAskedAndTheWorkflowGoesOn()
         {
             var run = Run(Zapit.Replace("Camera-Zapit.pfs", "Missing.pfs"), null, kept => kept.OfType<string>().Any());
-            StringAssert.Contains((string)run.Kept.Single(), "zapit.camera.experimentPfsPath");
+            StringAssert.Contains((string)run.Kept.Single(), "camera.zapit.pfsPath");
             Assert.IsNull(run.Camera, "the camera was not asked to open");
             Assert.IsNull(run.Error, run.Error?.ToString());
         }
 
+        // The camera before the NI card (rule 9): the preflight opens and counts it.
         [TestMethod]
-        public void NoZapitDeviceOpensNothing()
+        public void TheCameraOpensWithoutZapitDevice()
         {
-            var run = Run(Zapit.Replace("  device: Dev1\n", ""), null, kept => false);
+            var run = Run(Zapit.Replace("  device: Dev1\n", ""), null, kept => kept.OfType<DeviceTick>().Any());
+            Assert.IsNull(run.Error, run.Error?.ToString());
+            Assert.AreEqual("1", run.Camera.Item1);
+            Assert.IsTrue(run.Kept.OfType<OpenRigs.Zapit.ZapitShownFrame>().Any());
+        }
+
+        [TestMethod]
+        public void NoZapitCameraOpensNothing()
+        {
+            var run = Run("", null, kept => false);
             Assert.IsNull(run.Error, run.Error?.ToString());
             Assert.IsNull(run.Camera, "the camera was not asked to open");
             Assert.AreEqual(0, run.Kept.Count);
+        }
+
+        // zapit.camera with no camera: zapit: entry is said and the workflow goes on.
+        [TestMethod]
+        public void AMissingEntryIsSaidAndTheWorkflowGoesOn()
+        {
+            var run = Run(Zapit.Substring(Zapit.IndexOf("zapit:\n  device", StringComparison.Ordinal)), null, kept => kept.OfType<string>().Any());
+            StringAssert.Contains(run.Kept.OfType<string>().First(), "rig.yml has no camera named 'zapit', which this workflow records as Camera-Zapit");
+            Assert.IsNull(run.Camera, "the camera was not asked to open");
+            Assert.IsNull(run.Error, run.Error?.ToString());
+        }
+
+        // A camera entry of the other kind is said (M3) and the workflow goes on.
+        [TestMethod]
+        public void ASpinnakerEntryIsSaidAndTheWorkflowGoesOn()
+        {
+            var run = Run(Zapit.Replace("discriminatorType: PylonCamera", "discriminatorType: SpinnakerCamera").Replace("    pfsPath: Camera-Zapit.pfs\n    recordingWhiteCounts: 128\n", "    exposureUs: 10000\n"),
+                null, kept => kept.OfType<string>().Any());
+            StringAssert.Contains(run.Kept.OfType<string>().First(), "camera: zapit: is a SpinnakerCamera");
+            Assert.IsNull(run.Camera, "the camera was not asked to open");
+            Assert.IsNull(run.Error, run.Error?.ToString());
         }
 
         // Nothing records: the include's Optogenetics, which ZapitCamera's recording waits for, is false.
@@ -172,7 +206,7 @@ namespace OpenRigs.Devices.Tests
 
         /// <summary>The frame, or the failure, once the camera's settings have come.</summary>
         /// <param name="settings">Camera-Zapit.Settings.</param>
-        /// <param name="camera">rig.yml's zapit.camera serialNumber, resolved experimentPfsPath and recordingWhiteCounts.</param>
+        /// <param name="camera">rig.yml's camera: zapit: serialNumber, resolved pfsPath and recordingWhiteCounts.</param>
         /// <returns>The camera's frames.</returns>
         public IObservable<OpenRigs.Zapit.ZapitFrame> Generate(IObservable<OpenRigs.Zapit.ZapitCameraSettings> settings, IObservable<Tuple<string, string, double>> camera)
         {

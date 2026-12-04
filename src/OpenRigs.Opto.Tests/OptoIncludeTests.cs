@@ -23,7 +23,10 @@ namespace OpenRigs.Opto.Tests
     {
         static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(OptoIncludeTests).Assembly.Location), "Pieces");
 
-        const string ZapitBlock = "zapit:\n  device: Dev1\n  camera:\n    serialNumber: \"00000000\"\n";
+        const string ZapitBlock = "zapit:\n  device: Dev1\n  camera: Camera-Zapit\n";
+
+        // rig.yml's camera: zapit: entry, put first in Pieces\\rig.yml's camera list.
+        const string ZapitEntry = "  zapit:\n    discriminatorType: PylonCamera\n    serialNumber: \"00000000\"\n    pfsPath: calibration/Zapit-Experiment.pfs\n";
 
         [TestMethod]
         public void ConnectOptoForTaskGivesZapitItsDeviceAndTheWorkflowBuilds()
@@ -34,8 +37,8 @@ namespace OpenRigs.Opto.Tests
             CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.ZapitBonsai", "TaskParameters.Optogenetics.ZapitBonsai" }, Selectors(bonsai.Workflow, "Optogenetics.ZapitBonsai"));
             CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.On" }, Selectors(connect.Workflow, "Optogenetics.On"));
             // Each switch under its own name: OptogeneticsExperiment (any device: the conditions file's copy), ConnectForTaskZapitDaq's
-            // Optogenetics and OptogeneticsLaserEnabled (ZapitCamera and ExpectedFiles read them).
-            foreach (var name in new[] { "OptogeneticsExperiment", "Optogenetics", "OptogeneticsLaserEnabled" })
+            // Optogenetics and OptogeneticsLaserEnabled (ZapitCamera and ExpectedFiles read them), and its Camera-Zapit.Data, the task declaring none.
+            foreach (var name in new[] { "OptogeneticsExperiment", "Optogenetics", "OptogeneticsLaserEnabled", "Camera-Zapit.Data" })
                 Assert.AreEqual(1, Declared(builder.Workflow, name), name);
             var openedBy = Switch(bonsai.Workflow);
             Assert.AreEqual(OptoTaskFile.OpenedByZapitBonsai, openedBy.Path);
@@ -217,7 +220,7 @@ namespace OpenRigs.Opto.Tests
             return ZapitLiveViewTests.Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubjectExpressionBuilder>().Count(s => s.Name == name);
         }
 
-        // ConnectOpto.bonsai on a rig.yml whose zapit block is this one, built (the camera a stand-in).
+        // ConnectOpto.bonsai on a rig.yml whose zapit block is this one, with the Zapit camera entry, built (the camera a stand-in).
         static WorkflowBuilder Built(string zapit)
         {
             var root = Path.Combine(Path.GetTempPath(), "OptoIncludeTests", Guid.NewGuid().ToString("N"));
@@ -228,7 +231,9 @@ namespace OpenRigs.Opto.Tests
                 var at = rig.IndexOf("\nzapit:\n", StringComparison.Ordinal);
                 var end = rig.IndexOf("\n\n", at + 1, StringComparison.Ordinal);
                 Assert.IsTrue(at >= 0 && end > at, "Pieces\\rig.yml has no zapit block");
-                File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), rig.Substring(0, at + 1) + zapit + rig.Substring(end + 1));
+                rig = rig.Substring(0, at + 1) + zapit + rig.Substring(end + 1);
+                rig = rig.Insert(rig.IndexOf("\ncamera:\n", StringComparison.Ordinal) + "\ncamera:\n".Length, ZapitEntry);
+                File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), rig);
                 var xml = File.ReadAllText(Path.Combine(Folder, "ConnectOpto.bonsai")).Replace("CONFIG_ROOT", SecurityElement.Escape(root));
                 WorkflowBuilder builder;
                 using (var reader = XmlReader.Create(new StringReader(xml)))

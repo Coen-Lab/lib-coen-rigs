@@ -7,7 +7,7 @@ namespace OpenRigs.Zapit
     /// The Zapit camera's frame, handed on raw, with the recording's 8 bits on a fixed scale. Bonsai.Pylon gives a Mono12
     /// frame as a 16-bit image holding the camera's raw 0-4095 counts, unshifted (measured on an acA1920-40um: every pixel
     /// equal to the grab's own Mono12 buffer). Recording (FfmpegRecording) takes 8 bits: the count rig.yml's
-    /// zapit.camera.recordingWhiteCounts names is 255, the same for every frame, so the mp4's brightness is the camera's.
+    /// camera.zapit.recordingWhiteCounts names is 255, the same for every frame, so the mp4's brightness is the camera's.
     /// The viewed frame and the still go on raw (16-bit) for the workflow to brighten for the eye, except a grid run's
     /// still, scaled to Mono8's range (counts / 16), so the beam keeps the unsaturated peak the spot detection's 90 %-of-peak
     /// threshold and 500 px size limit were tuned on. A Mono8 frame passes through untouched everywhere.
@@ -25,7 +25,7 @@ namespace OpenRigs.Zapit
             if (image.Depth != IplDepth.U16 || image.Channels != 1)
                 throw new InvalidOperationException(
                     $"The Zapit camera gave a {image.Depth} image with {image.Channels} channels; it must be Mono8 or Mono12 (set PixelFormat in its .pfs).");
-            if (!(whiteCounts > 0)) throw new ArgumentOutOfRangeException(nameof(whiteCounts), whiteCounts, "The recording's white must be above 0 counts (rig.yml zapit.camera.recordingWhiteCounts).");
+            if (!(whiteCounts > 0)) throw new ArgumentOutOfRangeException(nameof(whiteCounts), whiteCounts, "The recording's white must be above 0 counts (rig.yml camera.zapit.recordingWhiteCounts).");
             var eight = new IplImage(image.Size, IplDepth.U8, 1);
             CV.ConvertScale(image, eight, 255.0 / whiteCounts, 0);   // saturates at 255
             return eight;
