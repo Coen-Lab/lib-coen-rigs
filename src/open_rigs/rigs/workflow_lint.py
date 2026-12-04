@@ -20,6 +20,7 @@ import zipfile
 from collections.abc import Iterable
 from pathlib import Path, PurePath, PureWindowsPath
 
+from open_rigs.components import video
 from open_rigs.rigs.lab_rig import PREFLIGHT_DEVICE_KINDS
 
 W = "{https://bonsai-rx.org/2018/workflow}"
@@ -42,8 +43,8 @@ ZAPIT_DAQ_FOR_TASK = ZAPIT_DAQ + "ConnectForTaskZapitDaq.bonsai"  # includes Zap
 ZAPIT_CAMERA = ZAPIT_DAQ + "ZapitCamera.bonsai"
 ZAPIT_CAMERA_VIEW = ZAPIT_DAQ + "ZapitCameraView.bonsai"  # the camera alone, for a workflow without ConnectForTaskZapitDaq (a preflight)
 ZAPIT_SETUP = ZAPIT_DAQ + "ZapitSetup.bonsai"
-ZAPIT_CAMERA_NAME = "Camera-Zapit"  # rig.yml's camera: zapit:, a PylonCamera, opened by ZapitCamera only
-ZAPIT_VIEW = "Camera-Zapit.Data"  # the camera's frames brightened, published by ConnectForTaskZapitDaq and ZapitCameraView only
+ZAPIT_CAMERA_NAME = video.ZAPIT_CAMERA  # rig.yml's camera: zapit:, a PylonCamera, opened by ZapitCamera only
+ZAPIT_VIEW = ZAPIT_CAMERA_NAME + ".Data"  # the camera's frames brightened, published by ConnectForTaskZapitDaq and ZapitCameraView only
 ZAPIT_DAQ_TRIALS = ZAPIT_DAQ + "ZapitDaqTrials.bonsai"  # includes SetZapitTriggerLine
 TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "TaskLogsZapitDaq.bonsai"
 CONDITIONED_TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "ConditionedTaskLogsZapitDaq.bonsai"
