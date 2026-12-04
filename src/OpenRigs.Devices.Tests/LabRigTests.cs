@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using Bonsai.Expressions;
 using System.Reactive.Linq;
 using System.Reflection;
 using Harp.Behavior;
@@ -116,6 +117,68 @@ namespace OpenRigs.Devices.Tests
             var untyped = Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize("camera:\n  face: { serialNumber: '1', exposureUs: 19000 }\n"));
             StringAssert.Contains(untyped.Message, "Property 'serialNumber' not found on type 'OpenRigs.Devices.Rigs.RigCamera'");
             Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize("camera:\n  zapit: { discriminatorType: PylonCamera, serialNumber: '1', pfsPath: a.pfs, exposureUs: 19000 }\n"));
+        }
+
+        // Pylon opens the first Basler it finds for a blank serial, so the entry step refuses a missing or blank one. The
+        // reader gives no default: missing and empty are null, quoted empty is "".
+        [TestMethod]
+        public void AZapitCameraWithNoSerialIsRefused()
+        {
+            const string blank = "camera: zapit: serialNumber is missing or blank in rig.yml: write the Zapit camera's serial number, as on its Basler label";
+            foreach (var serial in new[] { "", "serialNumber: '', ", "serialNumber: ' ', ", "serialNumber: , " })
+            {
+                var rig = Deserialize("camera:\n  zapit: { discriminatorType: PylonCamera, " + serial + "pfsPath: a.pfs }\n");
+                var read = ((PylonCamera)rig.Camera["zapit"]).SerialNumber;
+                Assert.IsTrue(string.IsNullOrWhiteSpace(read), "the reader made up a serial: " + read);
+                var error = Assert.ThrowsException<InvalidOperationException>(() => PylonCameraEntry.Take(Camera(rig, "Camera-Zapit")), serial);
+                Assert.AreEqual(blank, error.Message);
+            }
+        }
+
+        // zapit.camera is exactly Camera-Zapit (M2), checked in ReadLabRig, before any piece or workflow opens the camera.
+        [TestMethod]
+        public void ZapitCameraNamingAnythingButCameraZapitIsRefused()
+        {
+            var other = Deserialize(Cameras + "zapit:\n  camera: Camera-Face\n");
+            var m2 = Assert.ThrowsException<InvalidOperationException>(() => CheckZapitCamera.Check(other));
+            Assert.AreEqual("zapit.camera is Camera-Face: the Zapit camera is camera: zapit:, so zapit.camera is Camera-Zapit", m2.Message);
+            var named = Deserialize(Cameras + "zapit:\n  camera: Camera-Zapit\n");
+            Assert.AreSame(named, CheckZapitCamera.Check(named));
+            var none = Deserialize(Cameras);
+            Assert.AreSame(none, CheckZapitCamera.Check(none));
+        }
+
+        [TestMethod]
+        public void ReadLabRigStopsOnAZapitCameraNamingAnythingButCameraZapit()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "LabRigTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, Environment.MachineName));
+            try
+            {
+                File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), Cameras + "zapit:\n  camera: Camera-Face\n");
+                var xml = @"<?xml version=""1.0"" encoding=""utf-8""?>
+<WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instance"" xmlns=""https://bonsai-rx.org/2018/workflow"">
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type=""IncludeWorkflow"" Path=""OpenRigs.Devices:ReadLabRig.bonsai""><ConfigRoot>" + System.Security.SecurityElement.Escape(root) + @"</ConfigRoot></Expression>
+      <Expression xsi:type=""WorkflowOutput"" />
+    </Nodes>
+    <Edges><Edge From=""0"" To=""1"" Label=""Source1"" /></Edges>
+  </Workflow>
+</WorkflowBuilder>";
+                Bonsai.WorkflowBuilder builder;
+                using (var reader = System.Xml.XmlReader.Create(new StringReader(xml)))
+                {
+                    builder = (Bonsai.WorkflowBuilder)Bonsai.WorkflowBuilder.Serializer.Deserialize(reader);
+                }
+                var run = System.Linq.Expressions.Expression.Lambda<Func<IObservable<LabRig>>>(builder.Workflow.Build()).Compile()();
+                var error = Assert.ThrowsException<InvalidOperationException>(() => run.Wait());
+                Assert.AreEqual("zapit.camera is Camera-Face: the Zapit camera is camera: zapit:, so zapit.camera is Camera-Zapit", error.Message);
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch (IOException) { }
+            }
         }
 
         [TestMethod]
