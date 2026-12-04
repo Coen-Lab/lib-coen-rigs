@@ -113,6 +113,32 @@ def test_projector_files_are_relative_to_rig_yml(key, path):
     assert f"`calibration/{name}`" in str(refused.value)
 
 
+def test_the_projector_s_live_view_copy_is_on_at_2_a_second_and_480_wide_unless_set():
+    # ProjectorDisplay's copy of the display for a controller's window (OpenRigs.Vision CopyDisplay), decided 4 Dec 2026.
+    view = LabRig.model_validate(RIG).projector.live_view
+    assert (view.enabled, view.rate, view.width) == (True, 2, 480)
+    rig = copy.deepcopy(RIG)
+    rig["projector"]["liveView"] = {"rate": 1, "enabled": False}
+    view = LabRig.model_validate(rig).projector.live_view
+    assert (view.enabled, view.rate, view.width) == (False, 1, 480)
+
+
+@pytest.mark.parametrize("live_view, refused", [({"rate": 0}, "rate"), ({"rate": 61}, "rate"), ({"width": 0}, "width")])
+def test_a_projector_live_view_rate_or_width_out_of_range_is_refused(live_view, refused):
+    rig = copy.deepcopy(RIG)
+    rig["projector"]["liveView"] = live_view
+    with pytest.raises(ValidationError, match=f"projector.liveView.{refused}"):
+        LabRig.model_validate(rig)
+
+
+def test_a_projector_live_view_height_is_refused():
+    # The copy's height keeps the display's shape: rig.yml gives only its width.
+    rig = copy.deepcopy(RIG)
+    rig["projector"]["liveView"] = {"height": 270}
+    with pytest.raises(ValidationError, match="rig.yml has projector.liveView.height, which no lab workflow uses"):
+        LabRig.model_validate(rig)
+
+
 @pytest.mark.parametrize("edit", [
     lambda rig: rig["behaviorBoard"]["main"]["pulseController"]["outputs"]["DO1"].update(artefact="C:\\RigConfigs\\RIG\\calibration\\RewardValve-Left.json"),
     lambda rig: rig["speakerArray"]["speakers"]["centre"].update(filter="/calibration/Speaker-Centre.json"),

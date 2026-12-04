@@ -125,6 +125,9 @@ videoEncoder:
 projector:
   meshPath: calibration/Projector-Mesh.csv
   gammaPath: calibration/Projector-Gamma.bmp
+  # A small copy of what the projector shows, after both corrections, for a controller's window; view only, never
+  # recorded. Copies a second (at most 60) and width in pixels, the height keeping the display's shape; enabled: false for none.
+  liveView: { rate: 2, width: 480 }
 
 speakerArray:
   device:                   # the mixer and the stimulus loader read these

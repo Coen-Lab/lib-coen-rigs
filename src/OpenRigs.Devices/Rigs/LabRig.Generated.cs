@@ -2800,14 +2800,18 @@ namespace OpenRigs.Devices.Rigs
     
         private string _gammaPath;
     
+        private ProjectorLiveView _liveView;
+    
         public Projector()
         {
+            _liveView = new ProjectorLiveView();
         }
     
         protected Projector(Projector other)
         {
             _meshPath = other._meshPath;
             _gammaPath = other._gammaPath;
+            _liveView = other._liveView;
         }
     
         /// <summary>
@@ -2848,6 +2852,26 @@ namespace OpenRigs.Devices.Rigs
             }
         }
     
+        /// <summary>
+        /// The copy of the display a controller's window shows; left out, on at 2 a second and 480 pixels wide.
+        /// </summary>
+        [System.Xml.Serialization.XmlIgnoreAttribute()]
+        [Newtonsoft.Json.JsonPropertyAttribute("liveView")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="liveView")]
+        [System.ComponentModel.DescriptionAttribute("The copy of the display a controller\'s window shows; left out, on at 2 a second a" +
+            "nd 480 pixels wide.")]
+        public ProjectorLiveView LiveView
+        {
+            get
+            {
+                return _liveView;
+            }
+            set
+            {
+                _liveView = value;
+            }
+        }
+    
         public System.IObservable<Projector> Generate()
         {
             return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new Projector(this)));
@@ -2861,7 +2885,129 @@ namespace OpenRigs.Devices.Rigs
         protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
         {
             stringBuilder.Append("MeshPath = " + _meshPath + ", ");
-            stringBuilder.Append("GammaPath = " + _gammaPath);
+            stringBuilder.Append("GammaPath = " + _gammaPath + ", ");
+            stringBuilder.Append("LiveView = " + _liveView);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    /// <summary>
+    /// A small copy of what the projector shows, after mesh mapping and gamma correction, for a controller's live view
+    ///(OpenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video); view only, never recorded.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute("A small copy of what the projector shows, after mesh mapping and gamma correction" +
+        ", for a controller\'s live view\n(OpenRigs.Vision CopyDisplay in ProjectorDisplay," +
+        " streamed as Projector-Display.video); view only, never recorded.")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class ProjectorLiveView
+    {
+    
+        private bool _enabled;
+    
+        private double _rate;
+    
+        private int _width;
+    
+        public ProjectorLiveView()
+        {
+            _enabled = true;
+            _rate = 2D;
+            _width = 480;
+        }
+    
+        protected ProjectorLiveView(ProjectorLiveView other)
+        {
+            _enabled = other._enabled;
+            _rate = other._rate;
+            _width = other._width;
+        }
+    
+        /// <summary>
+        /// False: no copy is taken and the display is not streamed.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("enabled")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="enabled")]
+        [System.ComponentModel.DescriptionAttribute("False: no copy is taken and the display is not streamed.")]
+        public bool Enabled
+        {
+            get
+            {
+                return _enabled;
+            }
+            set
+            {
+                _enabled = value;
+            }
+        }
+    
+        /// <summary>
+        /// Copies per second, at most the display's 60 frames per second.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("rate")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="rate")]
+        [System.ComponentModel.DescriptionAttribute("Copies per second, at most the display\'s 60 frames per second.")]
+        public double Rate
+        {
+            get
+            {
+                return _rate;
+            }
+            set
+            {
+                _rate = value;
+            }
+        }
+    
+        /// <summary>
+        /// Width of the copy, in pixels, at most the display's; its height keeps the display's shape.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("width")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="width")]
+        [System.ComponentModel.DescriptionAttribute("Width of the copy, in pixels, at most the display\'s; its height keeps the display" +
+            "\'s shape.")]
+        public int Width
+        {
+            get
+            {
+                return _width;
+            }
+            set
+            {
+                _width = value;
+            }
+        }
+    
+        public System.IObservable<ProjectorLiveView> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new ProjectorLiveView(this)));
+        }
+    
+        public System.IObservable<ProjectorLiveView> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new ProjectorLiveView(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Enabled = " + _enabled + ", ");
+            stringBuilder.Append("Rate = " + _rate + ", ");
+            stringBuilder.Append("Width = " + _width);
             return true;
         }
     
@@ -5671,6 +5817,11 @@ namespace OpenRigs.Devices.Rigs
             return Process<Projector>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<ProjectorLiveView> source)
+        {
+            return Process<ProjectorLiveView>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<PulseController> source)
         {
             return Process<PulseController>(source);
@@ -5775,6 +5926,7 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Microphone>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MotorLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Projector>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ProjectorLiveView>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseController>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutput>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutputs>))]
@@ -6026,6 +6178,11 @@ namespace OpenRigs.Devices.Rigs
             return Process<Projector>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<ProjectorLiveView> source)
+        {
+            return Process<ProjectorLiveView>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<PulseController> source)
         {
             return Process<PulseController>(source);
@@ -6130,6 +6287,7 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Microphone>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MotorLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Projector>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ProjectorLiveView>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseController>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutput>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutputs>))]
