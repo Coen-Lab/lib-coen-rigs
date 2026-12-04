@@ -21,6 +21,7 @@ Open:
 - L4-L3: the trial loop's Stopping, and ZapitDaqTrials' zero at it, come only when a running piece declares a stop delay (`ControlServer` sends Stopping only for `StopDelaySeconds > 0`; only LickSpoutStage declares one). Fix: ZapitDaqTrials declares its own `StopDelaySeconds` (0.5 s), the Trials docs say Stopping needs one, and workflow_lint checks that a workflow using the stopping overload has a piece with a stop delay.
 - L1-I2: `ControlState.FinishedAt` (`ControlServer.cs`) is read by `ControlExperiment` across threads with no lock or volatile. Fix: a `Locked` read, or a volatile backing flag, as `StopReason` has.
 - S2-H1: an answered Stop after a workflow error was recorded `stopped`. Fixed in the rig's control agent alone: an answered stop wins only with the stopped mark in stderr or no error line. A `taken` field in OpenRigs.Control's stop reply is not needed for it; left as an option.
+- L4-H1 (return row): no Events row is written when a Harp device comes back onto the rig's clock, so a second `HarpClockOff` row is the only sign it came back and fell out again. A return row needs a name of its own beside `HarpClockOff` (`HarpClockAgrees.cs`); like that row it changes what a rig records and reaches rigs with the next Devices release (decided 4 Dec 2026, backlogged).
 
 Not changed, do not raise again without new information:
 - L4-L4: `open_rigs.zapit` reading rig.yml with a plain `safe_load`: the launch check reads the whole rig.yml through `rig_yaml.load` first, which refuses a duplicate key and a leading zero.
