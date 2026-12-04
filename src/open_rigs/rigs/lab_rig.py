@@ -18,9 +18,9 @@ from pydantic import Field, ModelWrapValidatorHandler, field_validator, model_va
 from open_rigs.components import Microphone, Projector
 from open_rigs.components.harp_boards import BehaviorBoard, HarpStepperDriver
 from open_rigs.components.speakers import EqualisedSpeakerArray
-from open_rigs.components.video import SpinnakerCamera, VideoEncoder
+from open_rigs.components.video import PYLON_CAMERA, SPINNAKER_CAMERA, ZAPIT_CAMERA_INSTANCE, RigCamera, VideoEncoder
 from open_rigs.components.wiring import BoardWiring
-from open_rigs.components.zapit import Zapit
+from open_rigs.components.zapit import M1, M3, M4, M7, Zapit
 from open_rigs.core.rig import Rig
 from open_rigs.devices import CalibratedPulse, HarpTimestampGeneratorGen3, TaskPulse, LicketySplit, SpoutPositions
 from open_rigs.devices.behavior_board import PulseOutputs
@@ -62,9 +62,9 @@ class LabRig(Rig):
         default_factory=dict,
         description="Lick detectors by name, such as left and right (LicketySplit-Left, LicketySplit-Right).",
     )
-    camera: Dict[str, SpinnakerCamera] = Field(
+    camera: Dict[str, RigCamera] = Field(
         default_factory=dict,
-        description="Triggered Spinnaker cameras by name, such as face (Camera-Face), each on the board trigger whose wiring line (device CameraTrigger, DO0 or DO1) names it in targets, at that trigger's frequency.",
+        description="Cameras by name, such as face (Camera-Face), each of a kind (discriminatorType): a SpinnakerCamera on the board trigger whose wiring line (device CameraTrigger, DO0 or DO1) names it in targets, at that trigger's frequency; the PylonCamera zapit (Camera-Zapit), which zapit.camera names, on such a line or free running from its .pfs.",
     )
     projector: Optional[Projector] = Field(
         default=None, description="Mesh-map and gamma-LUT files for the projector's display, each relative to rig.yml's folder."
@@ -101,6 +101,16 @@ class LabRig(Rig):
             given = {aliases.get(str(key), key): value for key, value in data.items()}
             _refuse_unknown(list(_unknown_keys(given, rig.model_dump(by_alias=True, exclude_unset=True))))
         return rig
+
+    @field_validator("camera", mode="before")
+    @classmethod
+    def _cameras_state_their_kind(cls, value: Any) -> Any:
+        # Without it pydantic's tag error names no fix; the generated C# refuses the entry at Start.
+        if isinstance(value, dict):
+            for entry, camera in value.items():
+                if isinstance(camera, dict) and "discriminatorType" not in camera and "discriminator_type" not in camera:
+                    raise ValueError(M7.format(entry))
+        return value
 
     @field_validator("microphone", mode="before")
     @classmethod
@@ -209,27 +219,47 @@ class LabRig(Rig):
                 f"rig.yml's wiring has more than one RewardValve named {', '.join(twice)}, and each valve's name is its own {WHERE}. "
                 "Give each valve its own name, as in `name: left` and `name: right`."
             )
-        if self.zapit is not None and not zapit_boards:
+        if self.zapit is not None and self.zapit.has_daq and not zapit_boards:
             board = next(iter(self.behavior_board), "main")
             raise ValueError(
                 f"rig.yml has zapit, so a board's wiring needs its ZapitTrigger line, and none has one {WHERE}. "
                 f"Add it to behaviorBoard.{board}.wiring, as in `DO3: {{ device: ZapitTrigger }}`."
             )
-        # Each camera runs on the trigger whose wiring line names it (OpenRigs.Devices CameraTrigger, at Start).
+        self._zapit_camera()
+        # A SpinnakerCamera runs on the trigger whose wiring line names it (OpenRigs.Devices CameraTrigger, at Start); a
+        # PylonCamera on one such line, or none when its .pfs runs it free.
         triggers = Counter(
             target for board in self.behavior_board.values() if board.wiring
             for field, alias in _ALIASES.items()
             if (line := getattr(board.wiring, field)) is not None and line.device == CAMERA_TRIGGER and alias in ("DO0", "DO1")
             for target in (line.targets or []))
-        for entry in self.camera:
-            name = "Camera-" + entry[:1].upper() + entry[1:]
-            if triggers[name] != 1:
+        for entry, camera in self.camera.items():
+            name = "Camera-" + _title(entry)
+            if camera.root.discriminator_type == SPINNAKER_CAMERA and triggers[name] != 1:
                 raise ValueError(
                     f"camera {entry} is on {triggers[name]} CameraTrigger lines, and a camera needs exactly one {WHERE}. "
                     f"Name {name} in the targets of the DO0 or DO1 line its trigger cable is on, as in "
                     f"`DO0: {{ device: CameraTrigger, targets: [{name}] }}`."
                 )
+            if camera.root.discriminator_type == PYLON_CAMERA and triggers[name] > 1:
+                raise ValueError(
+                    f"camera {entry} is on {triggers[name]} CameraTrigger lines, and the Zapit camera is on one or none {WHERE}. "
+                    f"Keep {name} in the targets of the line its trigger cable is on, or of none when its .pfs runs it free."
+                )
         return self
+
+
+    def _zapit_camera(self) -> None:
+        """The Zapit camera's rules: camera: zapit: is a PylonCamera named by zapit.camera, and no other entry is one."""
+        named = self.zapit is not None and self.zapit.camera is not None
+        entry = self.camera.get(ZAPIT_CAMERA_INSTANCE)
+        if named and entry is None:
+            raise ValueError(M1)
+        if entry is not None and entry.root.discriminator_type != PYLON_CAMERA:
+            raise ValueError(M3.format(entry.root.discriminator_type))
+        for name, camera in self.camera.items():
+            if camera.root.discriminator_type == PYLON_CAMERA and (name != ZAPIT_CAMERA_INSTANCE or not named):
+                raise ValueError(M4.format(name))
 
 
 _ALIASES = {field: info.alias for field, info in BoardWiring.model_fields.items()}

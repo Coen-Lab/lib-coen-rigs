@@ -34,7 +34,7 @@ namespace OpenRigs.Devices.Rigs
     
         private System.Collections.Generic.Dictionary<string, LicketySplit> _licketySplit;
     
-        private System.Collections.Generic.Dictionary<string, SpinnakerCamera> _camera;
+        private System.Collections.Generic.Dictionary<string, RigCamera> _camera;
     
         private Projector _projector;
     
@@ -188,15 +188,13 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// Triggered Spinnaker cameras by name, such as face (Camera-Face), each on the board trigger whose wiring line (device CameraTrigger, DO0 or DO1) names it in targets, at that trigger's frequency.
+        /// Cameras by name, such as face (Camera-Face), each of a kind (discriminatorType): a SpinnakerCamera on the board trigger whose wiring line (device CameraTrigger, DO0 or DO1) names it in targets, at that trigger's frequency; the PylonCamera zapit (Camera-Zapit), which zapit.camera names, on such a line or free running from its .pfs.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
         [Newtonsoft.Json.JsonPropertyAttribute("camera")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="camera")]
-        [System.ComponentModel.DescriptionAttribute("Triggered Spinnaker cameras by name, such as face (Camera-Face), each on the boar" +
-            "d trigger whose wiring line (device CameraTrigger, DO0 or DO1) names it in targe" +
-            "ts, at that trigger\'s frequency.")]
-        public System.Collections.Generic.Dictionary<string, SpinnakerCamera> Camera
+        [System.ComponentModel.DescriptionAttribute(@"Cameras by name, such as face (Camera-Face), each of a kind (discriminatorType): a SpinnakerCamera on the board trigger whose wiring line (device CameraTrigger, DO0 or DO1) names it in targets, at that trigger's frequency; the PylonCamera zapit (Camera-Zapit), which zapit.camera names, on such a line or free running from its .pfs.")]
+        public System.Collections.Generic.Dictionary<string, RigCamera> Camera
         {
             get
             {
@@ -3243,6 +3241,170 @@ namespace OpenRigs.Devices.Rigs
 
 
     /// <summary>
+    /// The Zapit camera, a Basler opened with Bonsai.Pylon PylonCapture from its camera settings (.pfs) file: camera: zapit:,
+    ///Camera-Zapit, which zapit.camera names. The .pfs says how it runs: with a TriggerMode On, at the board trigger whose
+    ///wiring line names Camera-Zapit in targets; with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger
+    ///line names it. Its video is recorded at that rate.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute(@"The Zapit camera, a Basler opened with Bonsai.Pylon PylonCapture from its camera settings (.pfs) file: camera: zapit:,
+    Camera-Zapit, which zapit.camera names. The .pfs says how it runs: with a TriggerMode On, at the board trigger whose
+    wiring line names Camera-Zapit in targets; with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger
+    line names it. Its video is recorded at that rate.")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class PylonCamera : RigCamera
+    {
+    
+        private string _serialNumber;
+    
+        private string _pfsPath;
+    
+        private double _recordingWhiteCounts;
+    
+        public PylonCamera()
+        {
+            _recordingWhiteCounts = 4095D;
+        }
+    
+        protected PylonCamera(PylonCamera other) : 
+                base(other)
+        {
+            _serialNumber = other._serialNumber;
+            _pfsPath = other._pfsPath;
+            _recordingWhiteCounts = other._recordingWhiteCounts;
+        }
+    
+        /// <summary>
+        /// The Basler camera's serial number.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("serialNumber", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="serialNumber")]
+        [System.ComponentModel.DescriptionAttribute("The Basler camera\'s serial number.")]
+        public string SerialNumber
+        {
+            get
+            {
+                return _serialNumber;
+            }
+            set
+            {
+                _serialNumber = value;
+            }
+        }
+    
+        /// <summary>
+        /// The camera settings the camera opens with (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("pfsPath", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="pfsPath")]
+        [System.ComponentModel.DescriptionAttribute("The camera settings the camera opens with (trigger mode, AcquisitionFrameRate, RO" +
+            "I, ExposureAuto), relative to rig.yml\'s folder, from the camera set-up calibrati" +
+            "on.")]
+        public string PfsPath
+        {
+            get
+            {
+                return _pfsPath;
+            }
+            set
+            {
+                _pfsPath = value;
+            }
+        }
+    
+        /// <summary>
+        /// The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("recordingWhiteCounts")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="recordingWhiteCounts")]
+        [System.ComponentModel.DescriptionAttribute("The Mono12 count the recorded video shows as 255, the same for every frame: 4095," +
+            " the default, is the camera\'s whole range (counts x 255 / 4095).")]
+        public double RecordingWhiteCounts
+        {
+            get
+            {
+                return _recordingWhiteCounts;
+            }
+            set
+            {
+                _recordingWhiteCounts = value;
+            }
+        }
+    
+        public System.IObservable<PylonCamera> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new PylonCamera(this)));
+        }
+    
+        public System.IObservable<PylonCamera> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new PylonCamera(this));
+        }
+    
+        protected override bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            if (base.PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(", ");
+            }
+            stringBuilder.Append("SerialNumber = " + _serialNumber + ", ");
+            stringBuilder.Append("PfsPath = " + _pfsPath + ", ");
+            stringBuilder.Append("RecordingWhiteCounts = " + _recordingWhiteCounts);
+            return true;
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [Newtonsoft.Json.JsonConverter(typeof(JsonInheritanceConverter), "discriminatorType")]
+    [YamlDiscriminator("discriminatorType")]
+    [JsonInheritanceAttribute("SpinnakerCamera", typeof(SpinnakerCamera))]
+    [JsonInheritanceAttribute("PylonCamera", typeof(PylonCamera))]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class RigCamera
+    {
+    
+        public RigCamera()
+        {
+        }
+    
+        protected RigCamera(RigCamera other)
+        {
+        }
+    
+        public System.IObservable<RigCamera> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new RigCamera(this)));
+        }
+    
+        public System.IObservable<RigCamera> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new RigCamera(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            return false;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    /// <summary>
     /// Represents configuration parameters of the RunningWheel module.
     ///Exposes wheel geometry parameters used to compute speed and distance from encoder counts.
     /// </summary>
@@ -3590,7 +3752,7 @@ namespace OpenRigs.Devices.Rigs
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class SpinnakerCamera
+    public partial class SpinnakerCamera : RigCamera
     {
     
         private double _exposureUs;
@@ -3600,8 +3762,6 @@ namespace OpenRigs.Devices.Rigs
         private double _gainDb;
     
         private int _binning;
-    
-        private string _discriminatorType;
     
         private LiveView _liveView;
     
@@ -3613,16 +3773,15 @@ namespace OpenRigs.Devices.Rigs
             _serialNumber = "00000";
             _gainDb = 1D;
             _binning = 1;
-            _discriminatorType = "SpinnakerCamera";
         }
     
-        protected SpinnakerCamera(SpinnakerCamera other)
+        protected SpinnakerCamera(SpinnakerCamera other) : 
+                base(other)
         {
             _exposureUs = other._exposureUs;
             _serialNumber = other._serialNumber;
             _gainDb = other._gainDb;
             _binning = other._binning;
-            _discriminatorType = other._discriminatorType;
             _liveView = other._liveView;
             _pixelFormat = other._pixelFormat;
         }
@@ -3699,20 +3858,6 @@ namespace OpenRigs.Devices.Rigs
             }
         }
     
-        [Newtonsoft.Json.JsonPropertyAttribute("discriminatorType")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="discriminatorType")]
-        public string DiscriminatorType
-        {
-            get
-            {
-                return _discriminatorType;
-            }
-            set
-            {
-                _discriminatorType = value;
-            }
-        }
-    
         /// <summary>
         /// Live view settings for this camera (OpenRigs.LiveView).
         /// </summary>
@@ -3763,29 +3908,19 @@ namespace OpenRigs.Devices.Rigs
             return System.Reactive.Linq.Observable.Select(source, _ => new SpinnakerCamera(this));
         }
     
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        protected override bool PrintMembers(System.Text.StringBuilder stringBuilder)
         {
+            if (base.PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(", ");
+            }
             stringBuilder.Append("ExposureUs = " + _exposureUs + ", ");
             stringBuilder.Append("SerialNumber = " + _serialNumber + ", ");
             stringBuilder.Append("GainDb = " + _gainDb + ", ");
             stringBuilder.Append("Binning = " + _binning + ", ");
-            stringBuilder.Append("DiscriminatorType = " + _discriminatorType + ", ");
             stringBuilder.Append("LiveView = " + _liveView + ", ");
             stringBuilder.Append("PixelFormat = " + _pixelFormat);
             return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
         }
     }
 
@@ -4519,14 +4654,16 @@ namespace OpenRigs.Devices.Rigs
 
 
     /// <summary>
-    /// Zapit on this rig: ZapitDaq's NI DAQ wiring, laser limits and camera (the Zapit-Bonsai fields, all given once device
-    ///is; the trigger line is the board's ZapitTrigger in wiring). A channel is named on its own (ao0, PFI0) beside the device;
-    ///OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0).
+    /// Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the
+    ///trigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,
+    ///PFI0) beside the device; OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
+    ///camera may be given before the device: the camera is then listed and judged, and no task opens it.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
-    [System.ComponentModel.DescriptionAttribute(@"Zapit on this rig: ZapitDaq's NI DAQ wiring, laser limits and camera (the Zapit-Bonsai fields, all given once device
-    is; the trigger line is the board's ZapitTrigger in wiring). A channel is named on its own (ao0, PFI0) beside the device;
-    OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0).")]
+    [System.ComponentModel.DescriptionAttribute(@"Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the
+    trigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,
+    PFI0) beside the device; OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
+    camera may be given before the device: the camera is then listed and judged, and no task opens it.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class Zapit
@@ -4566,12 +4703,18 @@ namespace OpenRigs.Devices.Rigs
     
         private bool _invertYScanner;
     
-        private ZapitCamera _camera;
+        private string _camera;
+    
+        private string _calibrationPfsPath;
+    
+        private double _viewWhiteMargin;
     
         public Zapit()
         {
             _invertXScanner = false;
             _invertYScanner = false;
+            _calibrationPfsPath = "calibration/Zapit-Calibration.pfs";
+            _viewWhiteMargin = 1D;
         }
     
         protected Zapit(Zapit other)
@@ -4594,6 +4737,8 @@ namespace OpenRigs.Devices.Rigs
             _invertXScanner = other._invertXScanner;
             _invertYScanner = other._invertYScanner;
             _camera = other._camera;
+            _calibrationPfsPath = other._calibrationPfsPath;
+            _viewWhiteMargin = other._viewWhiteMargin;
         }
     
         /// <summary>
@@ -4910,13 +5055,13 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// Zapit's Basler camera, Camera-Zapit in the data and live view.
+        /// The camera entry Zapit uses, by its device name: Camera-Zapit, the PylonCamera at camera: zapit:.
         /// </summary>
-        [System.Xml.Serialization.XmlIgnoreAttribute()]
         [Newtonsoft.Json.JsonPropertyAttribute("camera")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="camera")]
-        [System.ComponentModel.DescriptionAttribute("Zapit\'s Basler camera, Camera-Zapit in the data and live view.")]
-        public ZapitCamera Camera
+        [System.ComponentModel.DescriptionAttribute("The camera entry Zapit uses, by its device name: Camera-Zapit, the PylonCamera at" +
+            " camera: zapit:.")]
+        public string Camera
         {
             get
             {
@@ -4925,6 +5070,45 @@ namespace OpenRigs.Devices.Rigs
             set
             {
                 _camera = value;
+            }
+        }
+    
+        /// <summary>
+        /// The Zapit calibration workflow's camera settings (fixed exposure, free running), relative to rig.yml's folder.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("calibrationPfsPath")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="calibrationPfsPath")]
+        [System.ComponentModel.DescriptionAttribute("The Zapit calibration workflow\'s camera settings (fixed exposure, free running), " +
+            "relative to rig.yml\'s folder.")]
+        public string CalibrationPfsPath
+        {
+            get
+            {
+                return _calibrationPfsPath;
+            }
+            set
+            {
+                _calibrationPfsPath = value;
+            }
+        }
+    
+        /// <summary>
+        /// Zapit's live view and setup stills show the camera's recordingWhiteCounts times this as white: 1, the default, shows exactly the recording; above 1 dims the picture (1.25: 80 % as bright).
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("viewWhiteMargin")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewWhiteMargin")]
+        [System.ComponentModel.DescriptionAttribute("Zapit\'s live view and setup stills show the camera\'s recordingWhiteCounts times t" +
+            "his as white: 1, the default, shows exactly the recording; above 1 dims the pict" +
+            "ure (1.25: 80 % as bright).")]
+        public double ViewWhiteMargin
+        {
+            get
+            {
+                return _viewWhiteMargin;
+            }
+            set
+            {
+                _viewWhiteMargin = value;
             }
         }
     
@@ -4957,228 +5141,8 @@ namespace OpenRigs.Devices.Rigs
             stringBuilder.Append("VoltsPerPixel = " + _voltsPerPixel + ", ");
             stringBuilder.Append("InvertXScanner = " + _invertXScanner + ", ");
             stringBuilder.Append("InvertYScanner = " + _invertYScanner + ", ");
-            stringBuilder.Append("Camera = " + _camera);
-            return true;
-        }
-    
-        public override string ToString()
-        {
-            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
-            stringBuilder.Append(GetType().Name);
-            stringBuilder.Append(" { ");
-            if (PrintMembers(stringBuilder))
-            {
-                stringBuilder.Append(" ");
-            }
-            stringBuilder.Append("}");
-            return stringBuilder.ToString();
-        }
-    }
-
-
-    /// <summary>
-    /// Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. The experiment
-    ///.pfs says how it runs: with a TriggerMode On, at the board trigger whose wiring line names Camera-Zapit in targets;
-    ///with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger line may name it. Its video is
-    ///recorded at that rate.
-    /// </summary>
-    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
-    [System.ComponentModel.DescriptionAttribute(@"Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. The experiment
-    .pfs says how it runs: with a TriggerMode On, at the board trigger whose wiring line names Camera-Zapit in targets;
-    with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger line may name it. Its video is
-    recorded at that rate.")]
-    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
-    [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class ZapitCamera
-    {
-    
-        private string _serialNumber;
-    
-        private string _experimentPfsPath;
-    
-        private string _calibrationPfsPath;
-    
-        private double _recordingWhiteCounts;
-    
-        private double _viewWhitePercentile;
-    
-        private double _viewMinWhiteCounts;
-    
-        private double _viewWhiteMargin;
-    
-        public ZapitCamera()
-        {
-            _experimentPfsPath = "calibration/Zapit-Experiment.pfs";
-            _calibrationPfsPath = "calibration/Zapit-Calibration.pfs";
-            _recordingWhiteCounts = 4095D;
-            _viewWhitePercentile = 97.3D;
-            _viewMinWhiteCounts = 16D;
-            _viewWhiteMargin = 1D;
-        }
-    
-        protected ZapitCamera(ZapitCamera other)
-        {
-            _serialNumber = other._serialNumber;
-            _experimentPfsPath = other._experimentPfsPath;
-            _calibrationPfsPath = other._calibrationPfsPath;
-            _recordingWhiteCounts = other._recordingWhiteCounts;
-            _viewWhitePercentile = other._viewWhitePercentile;
-            _viewMinWhiteCounts = other._viewMinWhiteCounts;
-            _viewWhiteMargin = other._viewWhiteMargin;
-        }
-    
-        /// <summary>
-        /// The Basler camera's serial number.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("serialNumber", Required=Newtonsoft.Json.Required.Always)]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="serialNumber")]
-        [System.ComponentModel.DescriptionAttribute("The Basler camera\'s serial number.")]
-        public string SerialNumber
-        {
-            get
-            {
-                return _serialNumber;
-            }
-            set
-            {
-                _serialNumber = value;
-            }
-        }
-    
-        /// <summary>
-        /// The experiment's camera settings (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("experimentPfsPath")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="experimentPfsPath")]
-        [System.ComponentModel.DescriptionAttribute("The experiment\'s camera settings (trigger mode, AcquisitionFrameRate, ROI, Exposu" +
-            "reAuto), relative to rig.yml\'s folder, from the camera set-up calibration.")]
-        public string ExperimentPfsPath
-        {
-            get
-            {
-                return _experimentPfsPath;
-            }
-            set
-            {
-                _experimentPfsPath = value;
-            }
-        }
-    
-        /// <summary>
-        /// The calibration workflow's camera settings (fixed exposure, free running), relative to rig.yml's folder.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("calibrationPfsPath")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="calibrationPfsPath")]
-        [System.ComponentModel.DescriptionAttribute("The calibration workflow\'s camera settings (fixed exposure, free running), relati" +
-            "ve to rig.yml\'s folder.")]
-        public string CalibrationPfsPath
-        {
-            get
-            {
-                return _calibrationPfsPath;
-            }
-            set
-            {
-                _calibrationPfsPath = value;
-            }
-        }
-    
-        /// <summary>
-        /// The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("recordingWhiteCounts")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="recordingWhiteCounts")]
-        [System.ComponentModel.DescriptionAttribute("The Mono12 count the recorded video shows as 255, the same for every frame: 4095," +
-            " the default, is the camera\'s whole range (counts x 255 / 4095).")]
-        public double RecordingWhiteCounts
-        {
-            get
-            {
-                return _recordingWhiteCounts;
-            }
-            set
-            {
-                _recordingWhiteCounts = value;
-            }
-        }
-    
-        /// <summary>
-        /// The live view's and setup stills' white, before viewWhiteMargin: this percentile of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest 2.7 % (head bars, ring, glints) at white.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("viewWhitePercentile")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewWhitePercentile")]
-        [System.ComponentModel.DescriptionAttribute("The live view\'s and setup stills\' white, before viewWhiteMargin: this percentile " +
-            "of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest " +
-            "2.7 % (head bars, ring, glints) at white.")]
-        public double ViewWhitePercentile
-        {
-            get
-            {
-                return _viewWhitePercentile;
-            }
-            set
-            {
-                _viewWhitePercentile = value;
-            }
-        }
-    
-        /// <summary>
-        /// The least white the live view and setup stills take, in Mono12 counts, so a dark frame (lights off) is not stretched up to noise.
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("viewMinWhiteCounts")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewMinWhiteCounts")]
-        [System.ComponentModel.DescriptionAttribute("The least white the live view and setup stills take, in Mono12 counts, so a dark " +
-            "frame (lights off) is not stretched up to noise.")]
-        public double ViewMinWhiteCounts
-        {
-            get
-            {
-                return _viewMinWhiteCounts;
-            }
-            set
-            {
-                _viewMinWhiteCounts = value;
-            }
-        }
-    
-        /// <summary>
-        /// The live view's and setup stills' white is the frame's viewWhitePercentile (at least viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as bright).
-        /// </summary>
-        [Newtonsoft.Json.JsonPropertyAttribute("viewWhiteMargin")]
-        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="viewWhiteMargin")]
-        [System.ComponentModel.DescriptionAttribute("The live view\'s and setup stills\' white is the frame\'s viewWhitePercentile (at le" +
-            "ast viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as brig" +
-            "ht).")]
-        public double ViewWhiteMargin
-        {
-            get
-            {
-                return _viewWhiteMargin;
-            }
-            set
-            {
-                _viewWhiteMargin = value;
-            }
-        }
-    
-        public System.IObservable<ZapitCamera> Generate()
-        {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new ZapitCamera(this)));
-        }
-    
-        public System.IObservable<ZapitCamera> Generate<TSource>(System.IObservable<TSource> source)
-        {
-            return System.Reactive.Linq.Observable.Select(source, _ => new ZapitCamera(this));
-        }
-    
-        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
-        {
-            stringBuilder.Append("SerialNumber = " + _serialNumber + ", ");
-            stringBuilder.Append("ExperimentPfsPath = " + _experimentPfsPath + ", ");
+            stringBuilder.Append("Camera = " + _camera + ", ");
             stringBuilder.Append("CalibrationPfsPath = " + _calibrationPfsPath + ", ");
-            stringBuilder.Append("RecordingWhiteCounts = " + _recordingWhiteCounts + ", ");
-            stringBuilder.Append("ViewWhitePercentile = " + _viewWhitePercentile + ", ");
-            stringBuilder.Append("ViewMinWhiteCounts = " + _viewMinWhiteCounts + ", ");
             stringBuilder.Append("ViewWhiteMargin = " + _viewWhiteMargin);
             return true;
         }
@@ -5196,6 +5160,7 @@ namespace OpenRigs.Devices.Rigs
             return stringBuilder.ToString();
         }
     }
+
 
 
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
@@ -5503,6 +5468,47 @@ namespace OpenRigs.Devices.Rigs
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
     [System.ComponentModel.DefaultPropertyAttribute("Type")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Combinator)]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SpinnakerCamera>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PylonCamera>))]
+    public partial class MatchRigCamera : Bonsai.Expressions.SingleArgumentExpressionBuilder
+    {
+    
+        public Bonsai.Expressions.TypeMapping Type { get; set; }
+
+        public override System.Linq.Expressions.Expression Build(System.Collections.Generic.IEnumerable<System.Linq.Expressions.Expression> arguments)
+        {
+            var typeMapping = Type;
+            var returnType = typeMapping != null ? typeMapping.GetType().GetGenericArguments()[0] : typeof(RigCamera);
+            return System.Linq.Expressions.Expression.Call(
+                typeof(MatchRigCamera),
+                "Process",
+                new System.Type[] { returnType },
+                System.Linq.Enumerable.Single(arguments));
+        }
+
+    
+        private static System.IObservable<TResult> Process<TResult>(System.IObservable<RigCamera> source)
+            where TResult : RigCamera
+        {
+            return System.Reactive.Linq.Observable.Create<TResult>(observer =>
+            {
+                var sourceObserver = System.Reactive.Observer.Create<RigCamera>(
+                    value =>
+                    {
+                        var match = value as TResult;
+                        if (match != null) observer.OnNext(match);
+                    },
+                    observer.OnError,
+                    observer.OnCompleted);
+                return System.ObservableExtensions.SubscribeSafe(source, sourceObserver);
+            });
+        }
+    }
+
+
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DefaultPropertyAttribute("Type")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Combinator)]
     public partial class MatchDO2 : Bonsai.Expressions.SingleArgumentExpressionBuilder
     {
     
@@ -5686,6 +5692,16 @@ namespace OpenRigs.Devices.Rigs
             return Process<PulseOutputs>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<PylonCamera> source)
+        {
+            return Process<PylonCamera>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<RigCamera> source)
+        {
+            return Process<RigCamera>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<RunningWheel> source)
         {
             return Process<RunningWheel>(source);
@@ -5736,11 +5752,6 @@ namespace OpenRigs.Devices.Rigs
             return Process<Zapit>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<ZapitCamera> source)
-        {
-            return Process<ZapitCamera>(source);
-        }
-
         public System.IObservable<string> Process(System.IObservable<DO2> source)
         {
             return Process<DO2>(source);
@@ -5778,6 +5789,8 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseController>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutput>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutputs>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PylonCamera>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<RigCamera>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<RunningWheel>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Speaker>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SphericalPosition>))]
@@ -5788,7 +5801,6 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<VideoEncoder>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<WiredLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Zapit>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ZapitCamera>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DO2>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DO3>))]
     public partial class DeserializeFromJson : Bonsai.Expressions.SingleArgumentExpressionBuilder
@@ -6041,6 +6053,16 @@ namespace OpenRigs.Devices.Rigs
             return Process<PulseOutputs>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<PylonCamera> source)
+        {
+            return Process<PylonCamera>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<RigCamera> source)
+        {
+            return Process<RigCamera>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<RunningWheel> source)
         {
             return Process<RunningWheel>(source);
@@ -6091,11 +6113,6 @@ namespace OpenRigs.Devices.Rigs
             return Process<Zapit>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<ZapitCamera> source)
-        {
-            return Process<ZapitCamera>(source);
-        }
-
         public System.IObservable<string> Process(System.IObservable<DO2> source)
         {
             return Process<DO2>(source);
@@ -6133,6 +6150,8 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseController>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutput>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutputs>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PylonCamera>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<RigCamera>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<RunningWheel>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Speaker>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<SphericalPosition>))]
@@ -6143,7 +6162,6 @@ namespace OpenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<VideoEncoder>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<WiredLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Zapit>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ZapitCamera>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DO2>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DO3>))]
     public partial class DeserializeFromYaml : Bonsai.Expressions.SingleArgumentExpressionBuilder
@@ -6187,6 +6205,7 @@ namespace OpenRigs.Devices.Rigs
                     .WithTypeDiscriminatingNodeDeserializer(o =>
                     {
                         AddTypeDiscriminator<PulseOutput>(o);
+                        AddTypeDiscriminator<RigCamera>(o);
                         AddTypeDiscriminator<DO2>(o);
                         AddTypeDiscriminator<DO3>(o);
                     })
