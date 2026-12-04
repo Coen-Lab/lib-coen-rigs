@@ -150,9 +150,10 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual("Gamma", (string)nodes[copy].Element(Bonsai + "Combinator").Element(Vision + "ShaderName"), "the copy follows another shader than the gamma correction's");
             var mappings = display.Descendants(Bonsai + "Property").Where(p => p.Parent.Name == Bonsai + "PropertyMappings")
                 .ToDictionary(p => (string)p.Attribute("Name"), p => (string)p.Attribute("Selector"));
-            Assert.AreEqual("LiveView.Enabled", mappings["LiveViewEnabled"]);
-            Assert.AreEqual("LiveView.Rate", mappings["LiveViewRate"]);
-            Assert.AreEqual("LiveView.Width", mappings["LiveViewWidth"]);
+            Assert.AreEqual("Enabled", mappings["LiveViewEnabled"]);
+            Assert.AreEqual("Rate", mappings["LiveViewRate"]);
+            Assert.AreEqual("Width", mappings["LiveViewWidth"]);
+            Assert.IsTrue(display.Descendants(Bonsai + "Selector").Any(s => s.Value == "LiveView"),"the mapping does not read rig.yml's projector.liveView");
             Assert.AreEqual("0", (string)nodes[copy].Element(Bonsai + "Combinator").Element(Vision + "Rate"), "a lost mapping must stop the workflow (Rate 0), not stream at a rate of its own");
         }
 

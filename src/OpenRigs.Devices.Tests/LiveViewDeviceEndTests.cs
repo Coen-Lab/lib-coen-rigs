@@ -107,7 +107,8 @@ namespace OpenRigs.Devices.Tests
                         NetMQMessage message = null;
                         if (!subscriber.TryReceiveMultipartMessage(TimeSpan.FromMilliseconds(200), ref message)) continue;
                         last = string.Join(" ", message.Select(frame => Encoding.UTF8.GetString(frame.ToByteArray())));
-                        if (last.Contains(stream)) return message;
+                        // The live view's report names every stream too, so it is not the stream's message.
+                        if (last.Contains(stream) && !last.Contains("\"LiveViewReport\"")) return message;
                     }
                 }
                 if (attempt < 3 && TestPorts.Taken(stopped)) continue;

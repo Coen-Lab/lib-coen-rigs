@@ -193,11 +193,14 @@
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="rx:Zip" />
       </Expression>
+      <Expression xsi:type="MemberSelector">
+        <Selector>LiveView</Selector>
+      </Expression>
       <Expression xsi:type="PropertyMapping">
         <PropertyMappings>
-          <Property Name="LiveViewEnabled" Selector="LiveView.Enabled" />
-          <Property Name="LiveViewRate" Selector="LiveView.Rate" />
-          <Property Name="LiveViewWidth" Selector="LiveView.Width" />
+          <Property Name="LiveViewEnabled" Selector="Enabled" />
+          <Property Name="LiveViewRate" Selector="Rate" />
+          <Property Name="LiveViewWidth" Selector="Width" />
         </PropertyMappings>
       </Expression>
     </Nodes>
@@ -218,7 +221,8 @@
       <Edge From="2" To="3" Label="Source2" />
       <Edge From="7" To="3" Label="Source3" />
       <Edge From="6" To="18" Label="Source1" />
-      <Edge From="18" To="3" Label="Source4" />
+      <Edge From="18" To="19" Label="Source1" />
+      <Edge From="19" To="3" Label="Source4" />
       <Edge From="3" To="8" Label="Source1" />
       <Edge From="2" To="8" Label="Source2" />
       <Edge From="8" To="4" Label="Source1" />
