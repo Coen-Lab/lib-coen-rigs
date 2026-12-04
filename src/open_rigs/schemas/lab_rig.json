@@ -1231,7 +1231,7 @@
         },
         "width": {
           "default": 480,
-          "description": "Width of the copy, in pixels, at most the display's; its height keeps the display's shape.",
+          "description": "Width of the copy, in pixels, shrunk to the display's if wider (never enlarged); its height keeps the display's shape.",
           "maximum": 4096,
           "minimum": 1,
           "title": "Width",

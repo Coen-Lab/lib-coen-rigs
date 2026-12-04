@@ -158,8 +158,9 @@ namespace OpenRigs.Devices.Tests
         }
 
         // A projector with a mesh and a gamma file, as a projector rig's rig.yml has it: the window opens and renders frames on
-        // DrawStimuli (64 px and windowed on the first display). With the corrections fed from ProjectorWindow's
-        // output across an include, no window was created and no frame came, with no error.
+        // DrawStimuli (64 px and windowed on the first display), with the live view's copy left at its default 480 px, which
+        // is shrunk to the window's 64. With the corrections fed from ProjectorWindow's output across an include, no window
+        // was created and no frame came, with no error.
         [TestMethod]
         public void ProjectorDisplayRendersFrames_WithMeshAndGamma()
         {

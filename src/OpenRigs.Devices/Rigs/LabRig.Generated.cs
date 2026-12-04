@@ -2975,12 +2975,12 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// Width of the copy, in pixels, at most the display's; its height keeps the display's shape.
+        /// Width of the copy, in pixels, shrunk to the display's if wider (never enlarged); its height keeps the display's shape.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("width")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="width")]
-        [System.ComponentModel.DescriptionAttribute("Width of the copy, in pixels, at most the display\'s; its height keeps the display" +
-            "\'s shape.")]
+        [System.ComponentModel.DescriptionAttribute("Width of the copy, in pixels, shrunk to the display\'s if wider (never enlarged); " +
+            "its height keeps the display\'s shape.")]
         public int Width
         {
             get

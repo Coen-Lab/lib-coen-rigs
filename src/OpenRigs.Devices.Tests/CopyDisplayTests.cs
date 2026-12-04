@@ -36,6 +36,7 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual("640x400 480x300", Steps(1280, 800, 480));
             Assert.AreEqual("480x270", Steps(480, 270, 480), "a copy as wide as the display is one same-size step");
             Assert.AreEqual("960x540 480x270 240x135 200x112", Steps(1920, 1080, 200), "112.5 rounds to even");
+            Assert.AreEqual("64x64", Steps(64, 64, 480), "a copy wider than the window is the window's, never enlarged");
         }
 
         [DataTestMethod]
@@ -43,6 +44,7 @@ namespace OpenRigs.Devices.Tests
         [DataRow(61.0, 480, "projector.liveView.rate")]
         [DataRow(double.NaN, 480, "projector.liveView.rate")]
         [DataRow(2.0, 0, "projector.liveView.width")]
+        [DataRow(2.0, 4097, "projector.liveView.width")]
         public void ARateOrWidthOutOfRangeIsRefused_NamingTheKey(double rate, int width, string key)
         {
             var error = Assert.ThrowsException<ArgumentOutOfRangeException>(() => new DisplayCopies(rate, width));
@@ -127,6 +129,36 @@ namespace OpenRigs.Devices.Tests
             }
         }
 
+        // A copy that fails (here OpenGL refusing a framebuffer wider than any it allows) is said once on stderr, frees what it
+        // made and takes no more; it never throws, and the window's bindings are put back, so the display and the workflow go on.
+        [TestMethod]
+        public void AFailedCopyIsSaidOnceOnStderr_AndEndsTheCopiesNotTheDisplay()
+        {
+            using (var window = HiddenWindow())
+            {
+                var written = new StringWriter();
+                var console = Console.Error;
+                Console.SetError(written);
+                try
+                {
+                    var copies = new DisplayCopies(2, 480);
+                    copies.Take(0, 1 << 20, 1);   // its first halving is 524288 pixels wide
+                    while (GL.GetError() != ErrorCode.NoError) { }
+                    Assert.IsNull(copies.Collect());
+                    copies.Take(0, 64, 64);
+                    Assert.IsNull(copies.Collect(), "a copy was taken after the failure");
+                    copies.Dispose();
+                }
+                finally { Console.SetError(console); }
+                var lines = written.ToString().Split(new[] { Environment.NewLine }, StringSplitOptions.RemoveEmptyEntries);
+                Assert.AreEqual(1, lines.Length, written.ToString());
+                StringAssert.StartsWith(lines[0], "CopyDisplay: the live view's copy of the display failed and is off for the rest of the run; the display goes on: OpenGL refused the copy's framebuffer");
+                Assert.AreEqual(0, GL.GetInteger(GetPName.ReadFramebufferBinding));
+                Assert.AreEqual(0, GL.GetInteger(GetPName.DrawFramebufferBinding));
+                Assert.AreEqual(ErrorCode.NoError, GL.GetError());
+            }
+        }
+
         // ProjectorDisplay takes the copy after its gamma correction, the window's last draw, and publishes it on
         // Projector-Display.Data, which OpenRigs.LiveView streams; its settings are rig.yml's projector.liveView.
         [TestMethod]
@@ -174,10 +206,12 @@ namespace OpenRigs.Devices.Tests
             }
         }
 
-        // The whole display on a 64 px window, as ProjectorDisplayTests' rendering test: a copy 32 px wide arrives on
-        // Projector-Display.Data, 32 x 32. Opens a small window on the first display.
-        [TestMethod]
-        public void ProjectorDisplayPublishesACopy_OfRigYmlsWidth()
+        // The whole display on a 64 px window, as ProjectorDisplayTests' rendering test: rig.yml's width 32 arrives on
+        // Projector-Display.Data 32 x 32, and the 480 left out is shrunk to the window's 64. Opens a small window on the first display.
+        [DataTestMethod]
+        [DataRow("  liveView:\n    rate: 10\n    width: 32\n", 32)]
+        [DataRow("", 64)]
+        public void ProjectorDisplayPublishesACopy_OfRigYmlsWidth_NoWiderThanTheWindow(string liveView, int side)
         {
             if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) Assert.Inconclusive("No display here, so no window can open.");
             ProjectorDisplayTests.RequireHardwareGL();
@@ -187,7 +221,7 @@ namespace OpenRigs.Devices.Tests
             ProjectorDisplayTests.WriteIdentityMesh(Path.Combine(rig, "calibration", "Projector-Mesh.csv"));
             ProjectorDisplayTests.WriteGammaRamp(Path.Combine(rig, "calibration", "Projector-Gamma.bmp"));
             File.WriteAllText(Path.Combine(rig, "rig.yml"), "rootPath: " + root + "\nprojector:\n  meshPath: calibration/Projector-Mesh.csv\n"
-                + "  gammaPath: calibration/Projector-Gamma.bmp\n  liveView:\n    rate: 10\n    width: 32\n");
+                + "  gammaPath: calibration/Projector-Gamma.bmp\n" + liveView);
             var xml = $@"<WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""{Xsi}"" xmlns:t=""clr-namespace:OpenRigs.Devices.Tests;assembly=OpenRigs.Devices.Tests"" xmlns=""{Bonsai}"">
   <Workflow>
     <Nodes>
@@ -240,7 +274,7 @@ namespace OpenRigs.Devices.Tests
 
             Assert.IsNull(error, "ProjectorDisplay stopped: " + error);
             Assert.IsTrue(copied, "no copy of the display came in 20 s");
-            Assert.AreEqual(new OpenCV.Net.Size(32, 32), CopySeen.Size);
+            Assert.AreEqual(new OpenCV.Net.Size(side, side), CopySeen.Size);
         }
 
         static GameWindow HiddenWindow()

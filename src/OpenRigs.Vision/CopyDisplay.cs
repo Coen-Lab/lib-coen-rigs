@@ -18,7 +18,7 @@ namespace OpenRigs.Vision
     /// to Width and read into a pixel buffer that is collected on a later frame, so the render loop never waits on it.
     /// </summary>
     [Combinator]
-    [Description("A small copy of what the window shows, for a live view: at Rate copies per second, taken after ShaderName's draws (the window's last), shrunk on the GPU to Width pixels wide, its height keeping the window's shape, and read back on a later frame, so the render loop never waits. 8-bit BGR, right way up, sent off the render thread. Passes nothing when Enabled is false. Stops the workflow on a Rate not above 0 and at most 60, or a Width not from 1 to the window's.")]
+    [Description("A small copy of what the window shows, for a live view: at Rate copies per second, taken after ShaderName's draws (the window's last), shrunk on the GPU to Width pixels wide, its height keeping the window's shape, and read back on a later frame, so the render loop never waits. 8-bit BGR, right way up, sent off the render thread. Passes nothing when Enabled is false. A Width wider than the window is shrunk to the window's. Stops the workflow at start on a Rate not above 0 and at most 60, or a Width not from 1 to 4096; a failure while copying is written once on stderr and ends the copies, never the display.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class CopyDisplay
     {
@@ -31,7 +31,7 @@ namespace OpenRigs.Vision
         public double Rate { get; set; }
 
         /// <summary>Gets or sets the copy's width, in pixels.</summary>
-        [Description("The copy's width, in pixels, from 1 to the window's; its height keeps the window's shape.")]
+        [Description("The copy's width, in pixels, from 1 to 4096, shrunk to the window's if wider (never enlarged); its height keeps the window's shape.")]
         public int Width { get; set; }
 
         /// <summary>Gets or sets the shader whose draws come last in each frame.</summary>
@@ -59,17 +59,18 @@ namespace OpenRigs.Vision
     /// <summary>
     /// The OpenGL side of CopyDisplay, all on the render thread: the framebuffers of each halving down to the copy's
     /// size (a linear blit at exactly half averages each 2 by 2, so fine stripes become grey, not aliased), the pixel
-    /// buffer it is read into and the fence that says when the read has landed.
+    /// buffer it is read into and the fence that says when the read has landed. A failure ends the copies, never the
+    /// display: it is written once on stderr and the objects are freed (Stop).
     /// </summary>
     sealed class DisplayCopies : IDisposable
     {
         public const double MaxRate = 60;
+        public const int MaxWidth = 4096;
         readonly TimeSpan interval;
         readonly int width;
         readonly Stopwatch clock = Stopwatch.StartNew();
         TimeSpan due;
         bool queued, disposed;
-        Exception error;
         Thread renderThread;
         Size[] sizes;
         int[] framebuffers, renderbuffers;
@@ -80,8 +81,8 @@ namespace OpenRigs.Vision
         {
             if (!(rate > 0 && rate <= MaxRate))
                 throw new ArgumentOutOfRangeException("rate", rate, "CopyDisplay's Rate (rig.yml's projector.liveView.rate) must be above 0 and at most 60 copies per second.");
-            if (width < 1)
-                throw new ArgumentOutOfRangeException("width", width, "CopyDisplay's Width (rig.yml's projector.liveView.width) must be at least 1 pixel.");
+            if (width < 1 || width > MaxWidth)
+                throw new ArgumentOutOfRangeException("width", width, "CopyDisplay's Width (rig.yml's projector.liveView.width) must be from 1 to 4096 pixels.");
             interval = TimeSpan.FromSeconds(1 / rate);
             this.width = width;
         }
@@ -91,17 +92,17 @@ namespace OpenRigs.Vision
         // A frame of the window: hands on the copy that has landed, if any, and queues the next if it is due.
         public IplImage Next(Shader shader)
         {
-            if (error != null) throw error;
-            var image = Collect();
-            var window = shader.Window;
-            if (Due())
+            try
             {
-                if (width > window.Width)
-                    throw new InvalidOperationException(string.Format("CopyDisplay's Width {0} (rig.yml's projector.liveView.width) is wider than the window's {1} pixels.", width, window.Width));
-                int sourceWidth = window.Width, sourceHeight = window.Height;
-                shader.Update(() => Take(0, sourceWidth, sourceHeight));
+                var image = Collect();
+                if (!disposed && Due())
+                {
+                    int sourceWidth = shader.Window.Width, sourceHeight = shader.Window.Height;
+                    shader.Update(() => Take(0, sourceWidth, sourceHeight));
+                }
+                return image;
             }
-            return image;
+            catch (Exception error) { Stop(error); return null; }
         }
 
         // Whether a copy is due: none queued or in flight, and Rate's interval since the last.
@@ -114,15 +115,17 @@ namespace OpenRigs.Vision
             return true;
         }
 
-        // Shrinks the source framebuffer (0, the window's) to the copy and starts reading it into the pixel buffer.
+        // Shrinks the source framebuffer (0, the window's) to the copy and starts reading it into the pixel buffer; the
+        // window's bindings and scissor are put back whether or not it fails.
         internal void Take(int source, int sourceWidth, int sourceHeight)
         {
+            queued = false;
             if (disposed) return;
+            int read = GL.GetInteger(GetPName.ReadFramebufferBinding), draw = GL.GetInteger(GetPName.DrawFramebufferBinding);
+            var scissor = GL.IsEnabled(EnableCap.ScissorTest);
             try
             {
                 if (sizes == null) Create(sourceWidth, sourceHeight);
-                int read = GL.GetInteger(GetPName.ReadFramebufferBinding), draw = GL.GetInteger(GetPName.DrawFramebufferBinding);
-                var scissor = GL.IsEnabled(EnableCap.ScissorTest);
                 if (scissor) GL.Disable(EnableCap.ScissorTest);
                 int from = source, fromWidth = sourceWidth, fromHeight = sourceHeight;
                 for (var i = 0; i < framebuffers.Length; i++)
@@ -137,47 +140,64 @@ namespace OpenRigs.Vision
                 GL.PixelStore(PixelStoreParameter.PackAlignment, 4);  // rows padded to 4 bytes, as an IplImage's are
                 GL.PixelStore(PixelStoreParameter.PackRowLength, 0);
                 GL.ReadPixels(0, 0, CopySize.Width, CopySize.Height, PixelFormat.Bgr, PixelType.UnsignedByte, IntPtr.Zero);
+                fence = GL.FenceSync(SyncCondition.SyncGpuCommandsComplete, WaitSyncFlags.None);
+            }
+            catch (Exception error) { Stop(error); }
+            finally
+            {
                 GL.BindBuffer(BufferTarget.PixelPackBuffer, 0);
                 GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, read);
                 GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, draw);
                 if (scissor) GL.Enable(EnableCap.ScissorTest);
-                fence = GL.FenceSync(SyncCondition.SyncGpuCommandsComplete, WaitSyncFlags.None);
             }
-            catch (Exception ex) { error = ex; }  // thrown on the next frame, into the workflow, not out of the render loop
-            finally { queued = false; }
         }
 
-        // The copy, right way up, once its read has landed; null before.
+        // The copy, right way up, once its read has landed; null before, and after a failure (Stop).
         internal IplImage Collect()
         {
             if (fence == IntPtr.Zero) return null;
-            var state = GL.ClientWaitSync(fence, ClientWaitSyncFlags.None, 0);
-            if (state == WaitSyncStatus.TimeoutExpired) return null;
-            if (state == WaitSyncStatus.WaitFailed) throw new InvalidOperationException("CopyDisplay: OpenGL could not say whether the copy had been read.");
-            GL.DeleteSync(fence);
-            fence = IntPtr.Zero;
-            GL.BindBuffer(BufferTarget.PixelPackBuffer, pixels);
             try
             {
-                var data = GL.MapBufferRange(BufferTarget.PixelPackBuffer, IntPtr.Zero, bytes, BufferAccessMask.MapReadBit);
-                if (data == IntPtr.Zero) throw new InvalidOperationException("CopyDisplay: OpenGL could not map the copy's pixel buffer.");
-                var image = new IplImage(CopySize, IplDepth.U8, 3);
-                using (var read = new IplImage(CopySize, IplDepth.U8, 3, data))
+                var state = GL.ClientWaitSync(fence, ClientWaitSyncFlags.None, 0);
+                if (state == WaitSyncStatus.TimeoutExpired) return null;
+                if (state == WaitSyncStatus.WaitFailed) throw new InvalidOperationException("OpenGL could not say whether the copy had been read.");
+                GL.DeleteSync(fence);
+                fence = IntPtr.Zero;
+                GL.BindBuffer(BufferTarget.PixelPackBuffer, pixels);
+                try
                 {
-                    CV.Flip(read, image, FlipMode.Vertical);  // OpenGL's rows run bottom up
+                    var data = GL.MapBufferRange(BufferTarget.PixelPackBuffer, IntPtr.Zero, bytes, BufferAccessMask.MapReadBit);
+                    if (data == IntPtr.Zero) throw new InvalidOperationException("OpenGL could not map the copy's pixel buffer.");
+                    var image = new IplImage(CopySize, IplDepth.U8, 3);
+                    using (var read = new IplImage(CopySize, IplDepth.U8, 3, data))
+                    {
+                        CV.Flip(read, image, FlipMode.Vertical);  // OpenGL's rows run bottom up
+                    }
+                    return image;
                 }
-                return image;
+                finally
+                {
+                    GL.UnmapBuffer(BufferTarget.PixelPackBuffer);
+                    GL.BindBuffer(BufferTarget.PixelPackBuffer, 0);
+                }
             }
-            finally
-            {
-                GL.UnmapBuffer(BufferTarget.PixelPackBuffer);
-                GL.BindBuffer(BufferTarget.PixelPackBuffer, 0);
-            }
+            catch (Exception error) { Stop(error); return null; }
         }
 
-        // Each halving of the source while it stays at least the copy's width, then the copy's own size if the last is not it (or there was none).
+        // A failure while copying, on the render thread: said once on stderr, the objects freed and no more copies this
+        // run. The display goes on; only a bad Rate or Width (the constructor's, at start) stops the workflow.
+        void Stop(Exception error)
+        {
+            if (disposed) return;
+            Console.Error.WriteLine("CopyDisplay: the live view's copy of the display failed and is off for the rest of the run; the display goes on: " + error.Message);
+            Dispose();
+        }
+
+        // Each halving of the source while it stays at least the copy's width, then the copy's own size if the last is not it
+        // (or there was none). A width wider than the source is the source's: never enlarged.
         internal static Size[] Steps(int sourceWidth, int sourceHeight, int width)
         {
+            width = Math.Min(width, sourceWidth);
             var target = new Size(width, Math.Max(1, (int)Math.Round((double)width * sourceHeight / sourceWidth)));
             var steps = new List<Size>();
             var size = new Size(sourceWidth, sourceHeight);
@@ -198,7 +218,6 @@ namespace OpenRigs.Vision
             renderbuffers = new int[sizes.Length];
             GL.GenFramebuffers(sizes.Length, framebuffers);
             GL.GenRenderbuffers(sizes.Length, renderbuffers);
-            var draw = GL.GetInteger(GetPName.DrawFramebufferBinding);
             for (var i = 0; i < sizes.Length; i++)
             {
                 GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, renderbuffers[i]);
@@ -207,10 +226,9 @@ namespace OpenRigs.Vision
                 GL.FramebufferRenderbuffer(FramebufferTarget.DrawFramebuffer, FramebufferAttachment.ColorAttachment0, RenderbufferTarget.Renderbuffer, renderbuffers[i]);
                 var status = GL.CheckFramebufferStatus(FramebufferTarget.DrawFramebuffer);
                 if (status != FramebufferErrorCode.FramebufferComplete)
-                    throw new InvalidOperationException("CopyDisplay: OpenGL refused the copy's framebuffer " + sizes[i].Width + " x " + sizes[i].Height + ": " + status + ".");
+                    throw new InvalidOperationException("OpenGL refused the copy's framebuffer " + sizes[i].Width + " x " + sizes[i].Height + ": " + status + ".");
             }
             GL.BindRenderbuffer(RenderbufferTarget.Renderbuffer, 0);
-            GL.BindFramebuffer(FramebufferTarget.DrawFramebuffer, draw);
             bytes = ((CopySize.Width * 3 + 3) & ~3) * CopySize.Height;  // an IplImage's rows, padded to 4 bytes
             pixels = GL.GenBuffer();
             GL.BindBuffer(BufferTarget.PixelPackBuffer, pixels);
@@ -224,12 +242,12 @@ namespace OpenRigs.Vision
         {
             disposed = true;
             if (renderThread != Thread.CurrentThread) return;
+            renderThread = null;
             if (fence != IntPtr.Zero) GL.DeleteSync(fence);
             fence = IntPtr.Zero;
-            GL.DeleteFramebuffers(framebuffers.Length, framebuffers);
-            GL.DeleteRenderbuffers(renderbuffers.Length, renderbuffers);
-            GL.DeleteBuffer(pixels);
-            renderThread = null;
+            if (framebuffers != null) GL.DeleteFramebuffers(framebuffers.Length, framebuffers);
+            if (renderbuffers != null) GL.DeleteRenderbuffers(renderbuffers.Length, renderbuffers);
+            if (pixels != 0) GL.DeleteBuffer(pixels);
         }
     }
 }
