@@ -200,6 +200,36 @@ namespace OpenRigs.LiveView.Tests
                 var tag = new TagRegister { RepeatXml = "PT2S" };
                 Check("Repeat is read from the workflow file's duration", tag.Repeat == TimeSpan.FromSeconds(2), tag.Repeat.ToString());
 
+                Console.WriteLine("The projector's display, in no rig.yml device entry:");
+                Func<string, Type> displayPublished = name => name == "Projector-Display.Data" ? typeof(OpenCV.Net.IplImage) : null;
+                var projector = "projector:\n  meshPath: calibration/Projector-Mesh.csv\n  gammaPath: calibration/Projector-Gamma.bmp\n";
+                var display = Plan(root, projector, displayPublished);
+                var shown = display.Streamed.SingleOrDefault();
+                Check("a published Projector-Display.Data streams as Projector-Display.video, with no liveView block",
+                    shown != null && shown.Stream == "Projector-Display.video" && shown.Recipe.Template == "Display" && display.Notes.Count == 0,
+                    shown == null ? string.Join(" | ", display.Skipped) : shown.ToString());
+                Check("its template gets its subject and stream, and no sampling interval: the copies come at their rate",
+                    shown != null && shown.TemplateValues()["Subject"] == "Projector-Display.Data" && shown.TemplateValues()["Interval"] == "",
+                    shown == null ? "not streamed" : shown.TemplateValues()["Interval"]);
+                Check("its summary says the copy's rate and width are rig.yml's projector.liveView", shown != null && shown.Summary.Contains("projector.liveView"), shown == null ? "" : shown.Summary);
+                var tuned = Plan(root, projector + "  liveView:\n    rate: 1\n    width: 320\n    enabled: true\n", displayPublished);
+                Check("a liveView block with enabled true streams it, unnoted", tuned.Streamed.Count == 1 && tuned.Notes.Count == 0, string.Join(" | ", tuned.Notes));
+                foreach (var word in new[] { "false", "no", "Off" })
+                {
+                    var off = Plan(root, projector + "  liveView:\n    enabled: " + word + "\n", displayPublished);
+                    Check("projector.liveView enabled " + word + " is not streamed, saying so", !off.Streamed.Any()
+                        && off.Skipped.Contains("Projector-Display: projector.liveView enabled is false in rig.yml"), string.Join(" | ", off.Skipped));
+                }
+                var noProjector = Plan(root, "camera:\n  overhead:\n    serialNumber: '1'\n", displayPublished);
+                Check("a published display with no projector block in rig.yml is skipped, saying so",
+                    !noProjector.Streamed.Any() && noProjector.Skipped.Contains("Projector-Display: rig.yml has no projector block"), string.Join(" | ", noProjector.Skipped));
+                var notImage = Plan(root, projector, name => name == "Projector-Display.Data" ? typeof(string) : null);
+                Check("a display whose data is not an IplImage is skipped, saying why",
+                    notImage.Skipped.Contains("Projector-Display: its data (String) is not an IplImage"), string.Join(" | ", notImage.Skipped));
+                var unpublished = Plan(root, projector, name => null);
+                Check("a projector the workflow shows nothing of is not mentioned", !unpublished.Skipped.Any() && !unpublished.Streamed.Any(), string.Join(" | ", unpublished.Skipped));
+                Check("the display's projector block is not taken for device entries", !display.Skipped.Any(s => s.StartsWith("Projector-MeshPath")), string.Join(" | ", display.Skipped));
+
                 Console.WriteLine("Experiment key:");
                 Check("the experiment folder's last two names", ExperimentKey.FromPathPrefix(@"C:\data\sub-TC002\ses-003B1_2026-10-30T19-57-12\") == "sub-TC002/ses-003B1_2026-10-30T19-57-12", ExperimentKey.FromPathPrefix(@"C:\data\sub-TC002\ses-003B1_2026-10-30T19-57-12\"));
                 var refused = false;

@@ -158,8 +158,9 @@ namespace OpenRigs.Devices.Tests
         }
 
         // A projector with a mesh and a gamma file, as a projector rig's rig.yml has it: the window opens and renders frames on
-        // DrawStimuli (64 px and windowed on the first display). With the corrections fed from ProjectorWindow's
-        // output across an include, no window was created and no frame came, with no error.
+        // DrawStimuli (64 px and windowed on the first display), with the live view's copy left at its default 480 px, which
+        // is shrunk to the window's 64. With the corrections fed from ProjectorWindow's output across an include, no window
+        // was created and no frame came, with no error.
         [TestMethod]
         public void ProjectorDisplayRendersFrames_WithMeshAndGamma()
         {
@@ -249,7 +250,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // BonVision's mesh: 30 by 30 rows of x, y, u, v, intensity, u fastest; here the identity map.
-        static void WriteIdentityMesh(string path)
+        internal static void WriteIdentityMesh(string path)
         {
             const int n = 30;
             var rows = from v in Enumerable.Range(0, n) from u in Enumerable.Range(0, n)
@@ -259,7 +260,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // A 256 by 1, 24-bit gamma lookup: the identity ramp.
-        static void WriteGammaRamp(string path)
+        internal static void WriteGammaRamp(string path)
         {
             const int width = 256, header = 54, size = header + width * 3;
             var bmp = new byte[size];
