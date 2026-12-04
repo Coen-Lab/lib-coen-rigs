@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- CopyDisplayTests: the copy's OpenGL steps, in a hidden window -->
+    <InternalsVisibleTo Include="OpenRigs.Devices.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Core\OpenRigs.Core.csproj" />
     <!-- PlayPenaltyFlash.bonsai checks the flashes (OpenRigs.Trials CheckPenaltyFlashes) against the penalty sound (OpenRigs.Audio PenaltySoundSeconds). -->
     <ProjectReference Include="..\OpenRigs.Trials\OpenRigs.Trials.csproj" />

@@ -249,7 +249,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // BonVision's mesh: 30 by 30 rows of x, y, u, v, intensity, u fastest; here the identity map.
-        static void WriteIdentityMesh(string path)
+        internal static void WriteIdentityMesh(string path)
         {
             const int n = 30;
             var rows = from v in Enumerable.Range(0, n) from u in Enumerable.Range(0, n)
@@ -259,7 +259,7 @@ namespace OpenRigs.Devices.Tests
         }
 
         // A 256 by 1, 24-bit gamma lookup: the identity ramp.
-        static void WriteGammaRamp(string path)
+        internal static void WriteGammaRamp(string path)
         {
             const int width = 256, header = 54, size = header + width * 3;
             var bmp = new byte[size];
