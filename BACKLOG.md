@@ -2,6 +2,32 @@
 
 Changes considered and not made, with the reason, so they are not proposed again without a new one.
 
+## Audit 2026-12-04 (/audit-rigs, full)
+
+Changed (tests, `src\open_rigs` and docs only; no package source, so no package is changed since built):
+- L1-M1: `AnnouncedStages_AllReachTheWatchdog` asserts that READY came after one of A, B or C and that nothing was named missing, not that C came last: headless Bonsai subscribes the three Timers' branches one at a time, so the order is not the workflow's to promise.
+- L1-M2: Trials' piece tests that assert what arrives (`RunEffects`, `RunZapitDaq` with a `count`) wait for that many outputs up to 10 s, so a slow runner waits and a fast one returns at once; the two that assert something never comes (`ZapitDaqTrialsBackstopAfterStoppingSendsOnlyAHarmlessEarlyStop`, `ZapitDaqTrialsWithoutALaserSendsNoCommand`) keep the fixed 1.6 s.
+- L2-M1: `AnEncoderFfmpegLacks_TheErrorQuotesFfmpeg` gives ffmpeg the product's deadline, `FfmpegVideoWriter.DefaultStopTimeout` (20 s), not 5 s, which ran out on a loaded runner before ffmpeg had started.
+- L3-L1: `regenerate-lab-rig` marks `discriminatorType` required on both camera kinds in `schemas\lab_rig.json`, so an editor or a jsonschema reader refuses a kindless camera entry as every workflow does at Start (M7); the generated C# is unchanged (regenerated and compared). The schema is not in any .nupkg. `test_the_committed_schema_refuses_a_camera_entry_that_does_not_state_its_kind` holds it.
+- L4-L1: the Python LabRig says M3 for a `camera: zapit:` entry of another kind and M4 for a PylonCamera under another name before pydantic picks a kind, so changing only the entry's word no longer gives "delete pfsPath"; two RULES rows hold it.
+- L4-L3: a blank `serialNumber` on the Zapit camera is refused by LabRig as by ZapitRig and the C#, and an unquoted one is told to be quoted (`SERIAL_IS_A_NUMBER`) by both Python validators.
+- L4-L2 (M1 only): M1 ends with its step, "add camera: zapit: { discriminatorType: PylonCamera, serialNumber, pfsPath }, or take zapit.camera out".
+- L4-L4: building-blocks' Operators table has a row for `SpinnakerCameraEntry`, `PylonCameraEntry` and `CheckZapitCamera`.
+- S5-L9: patches README's Devices row names `SpinnakerCameraEntry`, `PylonCameraEntry` and `PreflightTap`, the Zapit row `ZapitViewWhite`, `ZapitShownFrame`, `ZapitCameraErrors` and `ZapitFrameDepth`.
+- S5-L5: the PackVideoMessage decline gives its true reason: the Zapit camera is Mono12, and ZapitViewWhite sends the live view 8-bit frames (checked in `ZapitViewWhite.cs`).
+
+Open, each with its package's next build (a package source edit makes its .nupkg changed since built, which blocks the next release until it is rebuilt):
+- L2-L2 (Vision): CopyDisplay's Description (`CopyDisplay.cs:21`) and Stop comment (`:198`) say a bad Rate or Width stops the workflow "at start"; since 527472a it is at the window's first frame. Fix: "Stops the workflow at the window's first frame on a Rate ..." in both. No data change.
+- T2 (Opto.ZapitBonsai, Opto): `ConnectForTaskZapitDaq.bonsai:265` and `ConnectOptoForTask.bonsai:20` name the retired `lib_zapit` in LaserCeilingVolts' description. Fix: `open_rigs.zapit`; the workflow repos take it at their next repin. Docs only.
+- T3 (Opto.ZapitBonsai): `ConnectForTaskZapitDaq.bonsai:23`, `:170` default `OptogeneticsSwitch` to the retired `TaskParameters.Optogenetics.Enabled`, and the descriptions at `:11` and `:301` say so. Fix: default `TaskParameters.Optogenetics.ZapitBonsai`, the two descriptions to match, held by the Opto include test. No data change.
+- L4-L2's M8 (Devices): `SpinnakerCameraEntry.cs:31-32` names the fault but not the fix. Fix: add ": write discriminatorType: SpinnakerCamera for a FLIR camera; only camera: zapit: is a PylonCamera".
+- L2-L1 (Devices tests, with the next Devices build): the HarpClockOff Events row's wiring in `HarpClockAgrees.bonsai` is never run by a test. Fix: an `InProcessWorkflow` piece test that includes it with a stand-in device, drifts after Go, and asserts one `HarpClockOff,BehaviorBoard-Main,<s>` row in Events and no `BehaviorBoard-Main` in ReadyStages after it.
+- S5-I2 (Streaming): `src\OpenRigs.Streaming\README.md` repeats nine sentences of `docs\bonsai-operators\OpenRigs.Streaming\streaming.md`, but it is packed into the Streaming .nupkg. Fix: cut it to a pointer to streaming.md plus anything only it says.
+- L2-M2's harness (tests): the projector window tests crash the test host at exit about one run in four (0xC000041D, after every assert passed). Fix: run the window tests in a child process, as `BonsaiWorkflowRunner` does for headless runs, and report its exit code in the assert. Whether Bonsai on a projector rig ever exits with that code needs a rig (deferred).
+
+Awaiting Pip:
+- Q10 (S5-M6, with claude-tools): claude-tools records.md:919 retires this file, live again since 24 Nov. (a, recommended) this BACKLOG takes claude-tools' `lib-open-rigs-backlog.md`, that file is deleted, the retired row reversed and app-rig-control BACKLOG.md:124 moved; (b) the reverse.
+
 ## Audit 2026-12-03 (/audit-rigs, full)
 
 Changed:
@@ -39,7 +65,7 @@ Not changed, do not raise again without new information:
 - Replacing IgnoreCompletion with stock operators, or moving it into LiveViewPlan generation or the sink side: not done, as Bonsai.Reactive has no Never source and one node per template at the source is the minimum.
 - Gating IgnoreCompletion to Camera-Zapit only, or wrapping Report, LoggedRows and StreamController: not done, as wrapping every device is the general rule and those sources never complete.
 - Reporting ended devices in `liveview`: not done, as a frozen tile is enough for a rare case and a report adds surface.
-- Changing PackVideoMessage for Mono16 frames: not done, as every Zapit camera in use is Mono8 and Zapit converts to 8 bit itself; revisit if a lab camera goes Mono12.
+- Changing PackVideoMessage for Mono16 frames: not done, as the Zapit camera's Mono12 frames reach the live view as 8 bit (ZapitViewWhite scales them to the recording's fixed white); revisit if a camera piece streams Mono12 itself.
 - Changing the live view's resize from Area to Linear: not done, as it saves 1.4 ms at 5 frames/s and loses the anti-aliasing.
 - Stretching the Zapit frame again in the rig app: not done, as the rig app's video code documents the flicker that caused.
 - Gen2 garbage collection every two frames from the per-frame 8-bit and crop images: left, as it is the normal Bonsai pattern and memory stays bounded.
