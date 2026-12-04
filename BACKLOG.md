@@ -79,10 +79,12 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 ## Projector display in the live view, 4 Dec 2026 (open)
 
-`ProjectorDisplay` publishes a small copy of what the projector shows on `Projector-Display.Data` (OpenRigs.Vision `CopyDisplay`, `rig.yml`'s `projector.liveView`), streamed as `Projector-Display.video`. Its OpenGL steps are tested in a hidden window on a known picture; nothing has run on a projector.
+`ProjectorDisplay` publishes a small copy of what the projector shows on `Projector-Display.Data` (OpenRigs.Vision `CopyDisplay`, `rig.yml`'s `projector.liveView`), streamed as `Projector-Display.video`. Its OpenGL steps are tested in a hidden window on a known picture; nothing has run on a projector. A failure while copying is written once on stderr and ends the copies for the run, never the display; a `width` wider than the window is shrunk to it. `rig-template.yml` carries `liveView` commented out, as an older OpenRigs.Devices stops at Start on the key; the defaults apply without it.
+- Run `ProjectorDisplayTests` and `CopyDisplayTests` on a desk with a display before the release.
+- Uncomment `liveView` in `rig-template.yml` once every workflow runs an OpenRigs.Devices that knows it.
 - Measure frame timing on one projector rig with the copy on and off before it goes to all rigs: the photodiode on the sync square, or the render loop's frame intervals, over a few minutes of a task each way, looking for frames dropped or late when a copy is taken (2 a second).
 - Not measured either: whether the read into the pixel buffer returns at once on the projector rigs' NVIDIA drivers (some drivers wait on a read into a buffer object), and how long the halving blits take on the GPU at 1920 x 1080.
-- `CopyDisplayTests.ProjectorDisplayPublishesACopy_OfRigYmlsWidth` (the whole display on a 64 px window, a 32 px copy arriving) opens a window, so it has not been run here; run it on a desk with a display.
+- `CopyDisplayTests.ProjectorDisplayPublishesACopy_OfRigYmlsWidth_NoWiderThanTheWindow` (the whole display on a 64 px window: a 32 px copy arriving for `width: 32`, a 64 px one for the 480 left out) and `ProjectorDisplayTests.ProjectorDisplayRendersFrames_WithMeshAndGamma` open a window, so they have not been run here.
 - The copy is taken after BonVision's `Gamma` shader's queued draws (`CopyDisplay.ShaderName`), which relies on Bonsai.Shaders 2.9 dispatching each shader's queue in order once the frame's chain has run; a Bonsai.Shaders or BonVision upgrade must rerun the test above.
 
 ## Spouts out at the stop, 30 Nov 2026 (open)
