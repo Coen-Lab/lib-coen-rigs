@@ -6,7 +6,9 @@ workflow reads its rig.yml with these classes, so no workflow generates or keeps
 """
 
 import json
+import re
 import subprocess
+import tempfile
 from pathlib import Path
 
 import pydantic
@@ -17,6 +19,7 @@ SCHEMA_FILE = Path("src/open_rigs/schemas/lab_rig.json")
 OUTPUT_DIR = Path("src/OpenRigs.Devices/Rigs")
 OUTPUT_NAME = "LabRig.Generated.cs"
 CSHARP_NAMESPACE = "OpenRigs.Devices.Rigs"
+HOLDER = "SgenRigCameraHolder"
 
 
 def build_schema() -> dict:
@@ -26,21 +29,46 @@ def build_schema() -> dict:
     )
 
 
+def without_class(code: str, name: str) -> str:
+    """The generated C# with class `name`, and every Process overload and TypeMapping naming it, cut out."""
+    code = re.sub(r"\n\n    \[System\.CodeDom\.Compiler\.GeneratedCodeAttribute[^\n]*\n(?:    \[[^\n]*\n)*"
+                  rf"    public partial class {name}\n    \{{\n.*?\n    \}}\n", "\n", code, count=1, flags=re.S)
+    code = re.sub(rf"        public System\.IObservable<string> Process\(System\.IObservable<{name}> source\)\n"
+                  rf"        \{{\n            return Process<{name}>\(source\);\n        \}}\n\n", "", code)
+    code = re.sub(rf"    \[System\.Xml\.Serialization\.XmlIncludeAttribute\(typeof\(Bonsai\.Expressions\.TypeMapping<{name}>\)\)\]\n",
+                  "", code)
+    if name in code:
+        raise SystemExit(f"{OUTPUT_NAME} still names {name}: Bonsai.Sgen's output changed shape; update without_class")
+    return code
+
+
 def main() -> None:
     """Writes the schema and generates the C# classes. Run from the repository root."""
-    SCHEMA_FILE.write_text(json.dumps(build_schema(), indent=2))
+    schema = build_schema()
+    SCHEMA_FILE.write_text(json.dumps(schema, indent=2))
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    subprocess.run(
-        [
-            "dotnet", "bonsai.sgen", str(SCHEMA_FILE),
-            "--namespace", CSHARP_NAMESPACE,
-            "--output", str(OUTPUT_DIR),
-            "--name", OUTPUT_NAME,
-            "--serializer", "json",
-            "--serializer", "yaml",
-        ],
-        check=True,
-    )
+    # Bonsai.Sgen 0.9 makes a discriminated union a base class only where a property refers to it, and LabRig.camera
+    # refers to RigCamera through a dictionary's values: a holder class's property refers to it for Sgen, then is cut out.
+    holder = {"type": "object", "properties": {"camera": {"$ref": "#/$defs/RigCamera"}}}
+    with tempfile.TemporaryDirectory() as tmp:
+        given = Path(tmp) / SCHEMA_FILE.name
+        given.write_text(json.dumps({**schema, "$defs": {**schema["$defs"], HOLDER: holder}}, indent=2))
+        subprocess.run(
+            [
+                "dotnet", "bonsai.sgen", str(given),
+                "--namespace", CSHARP_NAMESPACE,
+                "--output", str(OUTPUT_DIR),
+                "--name", OUTPUT_NAME,
+                "--serializer", "json",
+                "--serializer", "yaml",
+            ],
+            check=True,
+        )
+    output = OUTPUT_DIR / OUTPUT_NAME
+    with open(output, encoding="utf-8", newline="") as f:
+        code = f.read()
+    with open(output, "w", encoding="utf-8", newline="") as f:
+        f.write(without_class(code, HOLDER))
 
 
 if __name__ == "__main__":

@@ -4,12 +4,13 @@ import json
 import math
 import re
 from pathlib import Path
-from typing import Annotated, List, Optional
+from typing import Annotated, Any, List, Optional
 
 import yaml
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from swc.aeon.schema import BaseSchema
 
+from open_rigs.components.video import ZAPIT_CAMERA, ZAPIT_CAMERA_INSTANCE
 from open_rigs.core.artefacts import ArtefactPath
 
 # The most ZapitDaq's Arm may take, in seconds: building the trial's buffer, writing it and starting the task (its Armed
@@ -75,49 +76,30 @@ def bank_ramp_down_seconds(bank: str | Path) -> float:
     return max(ramps)
 
 
-class ZapitCamera(BaseSchema):
-    """Zapit's Basler camera, opened with stock Bonsai.Pylon PylonCapture from a camera settings (.pfs) file. The experiment
-    .pfs says how it runs: with a TriggerMode On, at the board trigger whose wiring line names Camera-Zapit in targets;
-    with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger line may name it. Its video is
-    recorded at that rate."""
-
-    serial_number: str = Field(min_length=1, description="The Basler camera's serial number.")
-    experiment_pfs_path: ArtefactPath = Field(
-        default="calibration/Zapit-Experiment.pfs",
-        description="The experiment's camera settings (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
-    )
-    calibration_pfs_path: ArtefactPath = Field(
-        default="calibration/Zapit-Calibration.pfs",
-        description="The calibration workflow's camera settings (fixed exposure, free running), relative to rig.yml's folder.",
-    )
-    recording_white_counts: float = Field(
-        default=4095, allow_inf_nan=False, gt=0, le=65535,
-        description="The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).",
-    )
-    view_white_percentile: float = Field(
-        default=97.3, allow_inf_nan=False, ge=0, le=100,
-        description="The live view's and setup stills' white, before viewWhiteMargin: this percentile of each frame averaged over 8 x 8 pixels. 97.3, the default, puts the brightest 2.7 % (head bars, ring, glints) at white.",
-    )
-    view_min_white_counts: float = Field(
-        default=16, allow_inf_nan=False, gt=0, le=65535,
-        description="The least white the live view and setup stills take, in Mono12 counts, so a dark frame (lights off) is not stretched up to noise.",
-    )
-    view_white_margin: float = Field(
-        default=1.0, allow_inf_nan=False, gt=0, le=100,
-        description="The live view's and setup stills' white is the frame's viewWhitePercentile (at least viewMinWhiteCounts) times this: above 1 dims the picture (1.25: 80 % as bright).",
-    )
-
-
 # The Zapit-Bonsai fields a block naming its NI device (zapit.device) must all give.
 ZAPIT_DAQ_REQUIRED = ("device", "galvo_x_channel", "galvo_y_channel", "laser_channel", "led_channel", "photodiode_channel",
                       "trigger_channel", "sample_rate", "laser_min_max_mw", "laser_min_max_control_volts", "ceiling_mw",
-                      "microns_per_pixel", "volts_per_pixel", "camera")
+                      "microns_per_pixel", "volts_per_pixel")
+
+# The rule messages zapit's camera keys are refused with, the same in open_rigs.zapit.rig_config.
+M1 = f"zapit.camera names {ZAPIT_CAMERA}, but rig.yml has no camera: {ZAPIT_CAMERA_INSTANCE}: entry"
+M2 = "zapit.camera is {}: the Zapit camera is camera: zapit:, so zapit.camera is Camera-Zapit"
+M3 = "camera: zapit: is a {}: the Zapit camera is a Basler opened through Pylon (discriminatorType: PylonCamera)"
+M4 = ("camera: {}: is a PylonCamera that zapit.camera does not name: only the Zapit camera, camera: zapit: named by "
+      "zapit.camera: Camera-Zapit, is a PylonCamera")
+M5 = ("zapit.camera is a mapping, the shape before 4 Dec 2026: the Zapit camera is now camera: zapit: (discriminatorType: "
+      "PylonCamera, serialNumber, pfsPath, recordingWhiteCounts) and zapit.camera: Camera-Zapit; calibrationPfsPath and "
+      "viewWhiteMargin are zapit's own keys")
+M6 = "zapit names its NI device (zapit.device) but no camera: add zapit.camera: Camera-Zapit"
+M7 = ("camera: {}: has no discriminatorType: write discriminatorType: SpinnakerCamera for a FLIR camera, PylonCamera for "
+      "the Zapit camera")
 
 
 class Zapit(BaseSchema):
-    """Zapit on this rig: ZapitDaq's NI DAQ wiring, laser limits and camera (the Zapit-Bonsai fields, all given once device
-    is; the trigger line is the board's ZapitTrigger in wiring). A channel is named on its own (ao0, PFI0) beside the device;
-    OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0)."""
+    """Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the
+    trigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,
+    PFI0) beside the device; OpenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
+    camera may be given before the device: the camera is then listed and judged, and no task opens it."""
 
     device: Optional[str] = Field(default=None, pattern=r"^\S+$", examples=["Dev1"], description="ZapitDaq's NI device, as NI MAX names it; with it, every Zapit-Bonsai field below is given.")
     galvo_x_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao0"], description="The AO line driving the X galvo.")
@@ -136,15 +118,34 @@ class Zapit(BaseSchema):
     volts_per_pixel: Optional[float] = Field(default=None, allow_inf_nan=False, gt=0, description="The galvos' volts a camera pixel, the scanner calibration's starting guess.")
     invert_x_scanner: bool = Field(default=False, description="Whether the X galvo moves against the camera's X.")
     invert_y_scanner: bool = Field(default=False, description="Whether the Y galvo moves against the camera's Y.")
-    camera: Optional[ZapitCamera] = Field(default=None, description="Zapit's Basler camera, Camera-Zapit in the data and live view.")
+    camera: Optional[str] = Field(default=None, examples=[ZAPIT_CAMERA], description="The camera entry Zapit uses, by its device name: Camera-Zapit, the PylonCamera at camera: zapit:.")
+    calibration_pfs_path: ArtefactPath = Field(
+        default="calibration/Zapit-Calibration.pfs",
+        description="The Zapit calibration workflow's camera settings (fixed exposure, free running), relative to rig.yml's folder.",
+    )
+    view_white_margin: float = Field(
+        default=1.0, allow_inf_nan=False, gt=0, le=100,
+        description="Zapit's live view and setup stills show the camera's recordingWhiteCounts times this as white: 1, the default, shows exactly the recording; above 1 dims the picture (1.25: 80 % as bright).",
+    )
 
     @property
     def has_daq(self) -> bool:
         """Whether the block gives ZapitDaq's fields (zapit.device)."""
         return self.device is not None
 
+    @field_validator("camera", mode="before")
+    @classmethod
+    def _camera_is_named(cls, value: Any) -> Any:
+        if isinstance(value, dict):
+            raise ValueError(M5)
+        if isinstance(value, str) and value != ZAPIT_CAMERA:
+            raise ValueError(M2.format(value))
+        return value
+
     @model_validator(mode="after")
     def _zapit_bonsai_fields_together(self) -> "Zapit":
+        if self.has_daq and self.camera is None:
+            raise ValueError(M6)
         given = [name for name in ZAPIT_DAQ_REQUIRED if getattr(self, name) is not None]
         if given and len(given) < len(ZAPIT_DAQ_REQUIRED):
             fields = type(self).model_fields

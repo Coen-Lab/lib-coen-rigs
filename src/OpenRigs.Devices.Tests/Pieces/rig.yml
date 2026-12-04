@@ -98,21 +98,25 @@ licketySplit:
     portName: COM97
     usbSerial: SERIAL3
 
-# The cameras, each on the board trigger whose wiring line names it in targets (DO0 above).
+# The cameras, each of a kind (discriminatorType): a SpinnakerCamera on the board trigger whose wiring line names it in
+# targets (DO0 above). A rig with Zapit uncomments the zapit entry, the PylonCamera that zapit.camera below names.
 camera:
   face:
+    discriminatorType: SpinnakerCamera
     serialNumber: '1'
     exposureUs: 19000
     gainDb: 0
     binning: 1
     pixelFormat: Mono8
   pupil:
+    discriminatorType: SpinnakerCamera
     serialNumber: '1'
     exposureUs: 19000
     gainDb: 0
     binning: 1
     pixelFormat: Mono8
   body:
+    discriminatorType: SpinnakerCamera
     serialNumber: '1'
     exposureUs: 19000
     gainDb: 0
@@ -171,9 +175,13 @@ speakerArray:
 #     sampleRate: 192000        # Hz
 #     bufferLengthMs: 100       # ms; one row of the buffers' CSV each
 
-# Zapit-Bonsai (ZapitDaq): the NI device and its lines, the laser limits and the camera; empty on a rig without Zapit.
-# The trigger is the board's ZapitTrigger line in wiring.
+# Zapit-Bonsai (ZapitDaq): the NI device and its lines, the laser limits and the camera entry it uses; empty on a rig
+# without Zapit. The trigger is the board's ZapitTrigger line in wiring. The camera may be written before device: the
+# camera is then listed and judged in Preflight, and no task opens it.
 zapit:
+#   camera: Camera-Zapit          # the camera entry Zapit uses (camera: zapit:)
+#   calibrationPfsPath: calibration/Zapit-Calibration.pfs   # the calibration workflow's camera settings
+#   viewWhiteMargin: 1.0          # the live view at 1.0 is exactly the recording; above 1 dims it
 
 # The stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside this file
 lickSpoutDefaultPosition:
