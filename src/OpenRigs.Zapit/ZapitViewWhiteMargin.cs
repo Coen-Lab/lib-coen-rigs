@@ -23,7 +23,7 @@ namespace OpenRigs.Zapit
     }
 
     /// <summary>
-    /// The Zapit camera view's white margin (rig.yml zapit.camera.viewWhiteMargin): the live view's white is rig.yml's
+    /// The Zapit camera view's white margin (rig.yml zapit.viewWhiteMargin): the live view's white is rig.yml's
     /// recordingWhiteCounts times it (ZapitViewWhite), so above 1 dims the picture; the stills never take it. Starts at rig.yml's value (Set #0 m), then
     /// takes each Zapit-Main.ViewWhiteMargin request, "#n m", before and after Go: m a number above 0 and at most
     /// <see cref="Largest"/>, n a whole number from 1 (no valid number is #0).

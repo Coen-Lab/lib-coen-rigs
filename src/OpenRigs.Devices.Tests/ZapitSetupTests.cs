@@ -133,7 +133,7 @@ namespace OpenRigs.Devices.Tests
             }
         }
 
-        // Zapit-Main.ViewWhiteMargin: rig.yml's zapit.camera.viewWhiteMargin at start, then each request's, answered on its metric.
+        // Zapit-Main.ViewWhiteMargin: rig.yml's zapit.viewWhiteMargin at start, then each request's, answered on its metric.
         [TestMethod]
         [Timeout(60000)]
         public void TheViewWhiteMarginStartsAtRigYmlsAndTakesARequest()
@@ -143,7 +143,7 @@ namespace OpenRigs.Devices.Tests
                 Assert.AreEqual("Set #0 1.25", Command(socket, "Zapit-Main.ViewWhiteMargin", null, "Zapit-Main.ViewWhiteMargin", "Set #0"));
                 Assert.AreEqual("Set #1 1.5", Command(socket, "Zapit-Main.ViewWhiteMargin", "#1 1.5", "Zapit-Main.ViewWhiteMargin", "Set #1"));
                 StringAssert.StartsWith(Command(socket, "Zapit-Main.ViewWhiteMargin", "#2 -1", "Zapit-Main.ViewWhiteMargin", "Refused #2"), "Refused #2 the margin must be above 0");
-            }, "  camera:\n    serialNumber: \"1\"\n    viewWhiteMargin: 1.25\n");
+            }, "  viewWhiteMargin: 1.25\n");
         }
 
         // Play Condition's lines as ZapitSetup routes them (open_rigs.zapit.play relies on it): Trigger on raises the
@@ -216,11 +216,11 @@ namespace OpenRigs.Devices.Tests
 
         // The piece with CONFIG_ROOT and its controller on a free port, the bank loaded (BankLoaded the Setup metric), then
         // drive. A port found free can be taken before the controller binds it: then a new one, 3 tries.
-        static void RunPiece(Action<RequestSocket, string> drive, string camera = "")
+        static void RunPiece(Action<RequestSocket, string> drive, string zapitLines = "")
         {
             for (var attempt = 1; ; attempt++)
             {
-                var error = RunPiece(TestPorts.Free(), drive, camera);
+                var error = RunPiece(TestPorts.Free(), drive, zapitLines);
                 if (attempt < 3 && TestPorts.Taken(error)) continue;
                 Assert.IsNull(error, error == null ? "" : error.ToString());
                 return;
@@ -228,13 +228,13 @@ namespace OpenRigs.Devices.Tests
         }
 
         // The workflow's error, or null.
-        static Exception RunPiece(int port, Action<RequestSocket, string> drive, string camera)
+        static Exception RunPiece(int port, Action<RequestSocket, string> drive, string zapitLines)
         {
             var root = Path.Combine(Path.GetTempPath(), "ZapitSetupTests", Guid.NewGuid().ToString("N"));
             var pending = Path.Combine(root, Environment.MachineName, "pending");
             Directory.CreateDirectory(pending);
             File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), "rootPath: C:\\nowhere\nrigId: D1\nbehaviorBoard:\n  main:\n    portName: COM97\n" +
-                "zapit:\n  device: Dev1\n  ceilingMw: 30\n  laserMinMaxControlVolts: [0.0, 5.0]\n" + camera);
+                "zapit:\n  device: Dev1\n  ceilingMw: 30\n  laserMinMaxControlVolts: [0.0, 5.0]\n" + zapitLines);
             var bank = Path.Combine(pending, "Settings_ZapitBank_T.json");
             File.Copy(Path.Combine(Folder, "Settings_ZapitBank_T.json"), bank);
             using (var input = new GZipStream(File.OpenRead(Path.Combine(Folder, "Settings_ZapitBank_T.bin.gz")), CompressionMode.Decompress))

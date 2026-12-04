@@ -148,8 +148,8 @@ def test_accuracy_plan_needs_an_accepted_fit(plan):
 
 def test_settings_from_the_rig_block():
     from open_rigs.zapit.rig_config import ZapitRig
-    from test_zapit_rig_config import BLOCK
-    s = sc.ScannerSettings.from_rig(ZapitRig.from_dict(BLOCK), (900, 700), calibration_power_mw=5.0)
+    from test_zapit_rig_config import DOC
+    s = sc.ScannerSettings.from_rig(ZapitRig.from_rig(DOC), (900, 700), calibration_power_mw=5.0)
     assert s.invert_x and not s.invert_y and s.microns_per_pixel == 11.7 and s.calibration_power_mw == 5.0
 
 

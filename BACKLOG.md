@@ -43,11 +43,10 @@ Not changed, do not raise again without new information:
 - Changing the live view's resize from Area to Linear: not done, as it saves 1.4 ms at 5 frames/s and loses the anti-aliasing.
 - Stretching the Zapit frame again in the rig app: not done, as the rig app's video code documents the flicker that caused.
 - Gen2 garbage collection every two frames from the per-frame 8-bit and crop images: left, as it is the normal Bonsai pattern and memory stays bounded.
-- A smoothed top for the percentile stretch, and a fixed floor for dark frames: left, as real skull scenes show no flicker (0.2% swing on the rig) and MinTop keeps a dim skull visible. The stretch moved out of the camera into the tasks' own code on 1 Dec 2026 (rig.yml zapit.camera.view*): each task using the Zapit camera keeps a copy, to move into a package here once the method is settled. The tasks' copies became fixed-scale (recordingWhiteCounts times viewWhiteMargin, no percentile), and that operator is OpenRigs.Zapit's ZapitViewWhite since 4 Dec 2026, for ZapitCameraView, the camera alone a preflight shows; the tasks keep their copies until they move to it.
+- A smoothed top for the percentile stretch, and a fixed floor for dark frames: left, as real skull scenes show no flicker (0.2% swing on the rig) and MinTop keeps a dim skull visible. The percentile stretch was replaced by a fixed scale on 1 Dec 2026 (recordingWhiteCounts times viewWhiteMargin), OpenRigs.Zapit's ZapitViewWhite, which ConnectForTaskZapitDaq and ZapitCameraView run since 4 Dec 2026: no task keeps a copy.
 
 ## The Zapit camera alone, 4 Dec 2026 (open)
 
-- rig.yml's zapit.camera.viewWhitePercentile and viewMinWhiteCounts, and the descriptions of viewWhiteMargin (the schema's and ZapitSetup's Zapit-Main.ViewWhiteMargin), still describe the percentile stretch the fixed scale replaced on 1 Dec 2026: nothing reads the two fields. Dropping them changes the rig model, so every rig takes a new Devices.
 - ZapitCameraView catches the camera's error twice by design: on ZapitCamera's own branch (ZapitCameraErrors, the message) and on Camera-Zapit.Frames' readers (OnErrorResumeNext), as Bonsai 2.9's PublishSubject passes its source's error to them. A second reader of Camera-Zapit.Frames in a workflow with ZapitCameraView must catch it too.
 - Matching Mono8 truncation in the /16 grid scale: not done, as the offset is under half a count.
 - Queuing crop requests so superseded ones are answered: not done, as the protocol has the agent send one at a time and resend on a timeout.
@@ -105,6 +104,16 @@ Not changed, do not raise again without new information:
 - After Bonsai dies mid-trial the Zapit trigger line (DO3, with the masking light) stays high up to its rig.yml FixedPulse width (10 s in one rig's rig.yml, 29 Nov 2026); the laser and galvo lines are zeroed within a second by the agent. Dropping it sooner needs the agent to clear DO3 over the Behavior board's port once Bonsai has exited (in the rig app), or a per-trial pulse width written before each trigger in place of the fixed width.
 - `ZapitDaq.Open()`'s guard (a Point past Handle's check writes nothing after the exit's zeros) is held by `APointPastHandlesCheckWritesNothingAfterTheExitsZeros`; the older test of that name is now `APointInFlightPastTheExitsWaitLeavesTheLinesAtZero`, which holds the end state after `ZeroIfExiting`.
 - The shared laser-limit vectors grew from 205 to 261 (sample rates other than 100 kHz, per-condition laserToStimulus and response windows, a lead of 0 or below, a weight-0 laser over its own limit, every tail 0 at 50 kHz): Python and C# agreed on every one.
+
+## Projector display in the live view, 4 Dec 2026 (open)
+
+`ProjectorDisplay` publishes a small copy of what the projector shows on `Projector-Display.Data` (OpenRigs.Vision `CopyDisplay`, `rig.yml`'s `projector.liveView`), streamed as `Projector-Display.video`. Its OpenGL steps are tested in a hidden window on a known picture; nothing has run on a projector. A failure while copying is written once on stderr and ends the copies for the run, never the display; a `width` wider than the window is shrunk to it. `rig-template.yml` carries `liveView` commented out, as an older OpenRigs.Devices stops at Start on the key; the defaults apply without it.
+- Run `ProjectorDisplayTests` and `CopyDisplayTests` on a desk with a display before the release.
+- Uncomment `liveView` in `rig-template.yml` once every workflow runs an OpenRigs.Devices that knows it.
+- Measure frame timing on one projector rig with the copy on and off before it goes to all rigs: the photodiode on the sync square, or the render loop's frame intervals, over a few minutes of a task each way, looking for frames dropped or late when a copy is taken, at 10 a second.
+- Not measured either: whether the read into the pixel buffer returns at once on the projector rigs' NVIDIA drivers (some drivers wait on a read into a buffer object), and how long the halving blits take on the GPU at 1920 x 1080.
+- `CopyDisplayTests.ProjectorDisplayPublishesACopy_OfRigYmlsWidth_NoWiderThanTheWindow` (the whole display on a 64 px window: a 32 px copy arriving for `width: 32`, a 64 px one for the 480 left out) and `ProjectorDisplayTests.ProjectorDisplayRendersFrames_WithMeshAndGamma` open a window, so they have not been run here.
+- The copy is taken after BonVision's `Gamma` shader's queued draws (`CopyDisplay.ShaderName`), which relies on Bonsai.Shaders 2.9 dispatching each shader's queue in order once the frame's chain has run; a Bonsai.Shaders or BonVision upgrade must rerun the test above.
 
 ## Spouts out at the stop, 30 Nov 2026 (open)
 

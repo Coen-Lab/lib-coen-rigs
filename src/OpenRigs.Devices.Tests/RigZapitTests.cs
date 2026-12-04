@@ -40,7 +40,9 @@ namespace OpenRigs.Devices.Tests
             CollectionAssert.AreEqual(new[] { 0.3, -0.12, 0.25 }, zapit.BlankingTimesMs.ToArray());
             Assert.AreEqual("/Dev1/PFI0", zapit.TriggerTerminal);
             Assert.AreEqual(100000.0, zapit.SampleRate);
-            Assert.AreEqual("calibration/Zapit-Experiment.pfs", zapit.Camera.ExperimentPfsPath);
+            Assert.AreEqual("Camera-Zapit", zapit.Camera);
+            Assert.AreEqual("calibration/Zapit-Calibration.pfs", zapit.CalibrationPfsPath);
+            Assert.AreEqual(1.0, zapit.ViewWhiteMargin);
             Assert.AreEqual(5.0, zapit.LaserMaxControlVolts);
             Assert.AreEqual("", zapit.LaserEnableChannelPath, "no laserEnableChannel: no line");
             zapit.LaserEnableChannel = "port0/line0";

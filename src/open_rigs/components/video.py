@@ -1,11 +1,19 @@
 """The lab's cameras and the machine's video encoder."""
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional, Union
 
-from pydantic import Field, field_validator
+from pydantic import Field, RootModel, field_validator
 from swc.aeon.schema import BaseSchema
 
 from open_rigs.components.live_view import LiveView
+from open_rigs.core.artefacts import ArtefactPath
+from open_rigs.core.base import DiscriminatorTypeMixin
 from open_rigs.video import SpinnakerCamera as _SpinnakerCamera
+
+# A camera entry's kinds (its discriminatorType), and the Zapit camera's entry and device name.
+SPINNAKER_CAMERA = "SpinnakerCamera"
+PYLON_CAMERA = "PylonCamera"
+ZAPIT_CAMERA_INSTANCE = "zapit"
+ZAPIT_CAMERA = "Camera-Zapit"
 
 
 class SpinnakerCamera(_SpinnakerCamera):
@@ -16,6 +24,31 @@ class SpinnakerCamera(_SpinnakerCamera):
         default=None,
         description="The pixel format the camera sends, a Spinnaker PixelFormat name the video logger can write: Mono8. Set each time the camera opens; left out, the camera keeps the format stored on it, as upstream's operator does. The lab's rig.yml files state it.",
     )
+
+
+class PylonCamera(DiscriminatorTypeMixin, BaseSchema):
+    """The Zapit camera, a Basler opened with Bonsai.Pylon PylonCapture from its camera settings (.pfs) file: camera: zapit:,
+    Camera-Zapit, which zapit.camera names. The .pfs says how it runs: with a TriggerMode On, at the board trigger whose
+    wiring line names Camera-Zapit in targets; with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger
+    line names it. Its video is recorded at that rate."""
+
+    serial_number: str = Field(min_length=1, description="The Basler camera's serial number.")
+    pfs_path: ArtefactPath = Field(
+        examples=["calibration/Zapit-Experiment.pfs"],
+        description="The camera settings the camera opens with (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
+    )
+    recording_white_counts: float = Field(
+        default=4095, allow_inf_nan=False, gt=0, le=65535,
+        description="The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).",
+    )
+
+
+class RigCamera(
+    RootModel[Annotated[Union[SpinnakerCamera, PylonCamera], Field(discriminator="discriminator_type")]]
+):
+    """A rig.yml camera entry, by its discriminatorType: a FLIR camera opened through Spinnaker, or the Zapit camera."""
+
+    pass
 
 
 class VideoEncoder(BaseSchema):

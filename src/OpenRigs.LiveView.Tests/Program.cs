@@ -163,18 +163,27 @@ namespace OpenRigs.LiveView.Tests
                 Check("a published Camera-Balance.Data is streamed by the camera recipe, with no rig.yml",
                     extra != null && extra.Name == "Camera-Balance" && extra.Rate == 5 && extra.ImagePath == "it", extra == null ? string.Join(" | ", also.Skipped) : extra.ToString());
                 Check("a balance device not published is not mentioned", !none.Skipped.Any(s => s.Contains("Balance")), string.Join(" | ", none.Skipped));
-                Func<string, Type> zapitPublished = name => name == "Camera-Zapit.Data" ? typeof(OpenCV.Net.IplImage) : null;
-                var zapit = Plan(root, "zapit:\n  host: 127.0.0.1\n  device: Dev1\n", zapitPublished).Streamed.SingleOrDefault();
-                Check("a published Camera-Zapit.Data (rig.yml's zapit camera) is streamed by the camera recipe when zapit.device is set",
-                    zapit != null && zapit.Name == "Camera-Zapit", zapit == null ? "none" : zapit.ToString());
+                // The Zapit camera, rig.yml's camera: zapit: entry.
+                const string zapitEntry = "camera:\n  zapit:\n    discriminatorType: PylonCamera\n    serialNumber: '1'\n    pfsPath: calibration/Zapit-Experiment.pfs\n";
+                const string n1 = "Camera-Zapit: rig.yml's zapit block names no NI device (zapit.device), so this task does not open the Zapit camera (Preflight does)";
+                Func<string, Type> taskPublished = name => name == "Camera-Zapit.Data" ? typeof(OpenCV.Net.IplImage) : name == "Zapit.Commands" ? typeof(object) : null;
+                Func<string, Type> viewPublished = name => name == "Camera-Zapit.Data" ? typeof(OpenCV.Net.IplImage) : null;
+                var task = Plan(root, zapitEntry + "zapit:\n  device: Dev1\n  camera: Camera-Zapit\n", taskPublished);
+                var zapit = task.Streamed.SingleOrDefault();
+                Check("a task on a rig with zapit.device streams the entry as one Camera-Zapit.video",
+                    zapit != null && zapit.Stream == "Camera-Zapit.video" && zapit.ImagePath == "it", zapit == null ? string.Join(" | ", task.Skipped) : zapit.ToString());
                 Check("the Zapit camera is fitted whole with black, every other camera cut", zapit != null && zapit.TemplateValues()["Fit"] == "true" && cameraValues["Fit"] == "false", zapit == null ? "none" : zapit.TemplateValues()["Fit"] + " / " + cameraValues["Fit"]);
-                foreach (var zapitRig in new[] { "zapit:\n  host: 127.0.0.1\n  port: 1488\n", "zapit:\n  device: null\n", "camera:\n  overhead:\n    serialNumber: '1'\n" })
+                foreach (var cameraOnly in new[] { "zapit:\n  camera: Camera-Zapit\n", "zapit:\n  device: null\n  camera: Camera-Zapit\n" })
                 {
-                    var noDevice = Plan(root, zapitRig, zapitPublished);
-                    Check("... and not when rig.yml's zapit block names no NI device (no camera is opened), saying so: " + zapitRig.Replace("\n", " "),
-                        noDevice.Streamed.All(d => d.Name != "Camera-Zapit") && noDevice.Skipped.Any(s => s.StartsWith("Camera-Zapit: rig.yml's zapit block names no NI device")),
-                        string.Join(" | ", noDevice.Skipped));
+                    var skipped = Plan(root, zapitEntry + cameraOnly, taskPublished);
+                    Check("a task on a camera-only rig skips Camera-Zapit with N1: " + cameraOnly.Replace("\n", " "),
+                        !skipped.Streamed.Any() && skipped.Skipped.SequenceEqual(new[] { n1 }), string.Join(" | ", skipped.Skipped));
+                    var view = Plan(root, zapitEntry + cameraOnly, viewPublished);
+                    Check("ZapitCameraView on a camera-only rig streams Camera-Zapit, without N1: " + cameraOnly.Replace("\n", " "),
+                        view.Streamed.Select(d => d.Stream).SequenceEqual(new[] { "Camera-Zapit.video" }) && !view.Skipped.Any(), string.Join(" | ", view.Skipped));
                 }
+                var unlisted = Plan(root, "zapit:\n  device: Dev1\n", viewPublished);
+                Check("a Camera-Zapit.Data with no camera: zapit: entry is not streamed", !unlisted.Streamed.Any(), string.Join(", ", unlisted.Streamed.Select(d => d.Stream)));
                 var withRig = Plan(root, "camera:\n  overhead:\n    serialNumber: '1'\n",
                     name => name == "Camera-Balance.Data" || name == "Camera-Overhead.Data" ? typeof(OpenCV.Net.IplImage) : null);
                 var both = string.Join(", ", withRig.Streamed.Select(d => d.Stream));
@@ -190,6 +199,36 @@ namespace OpenRigs.LiveView.Tests
                     held.Count == 4 && held.All(m => m.Register == "OutputState" && (int)m.Value == 7), held.Count.ToString());
                 var tag = new TagRegister { RepeatXml = "PT2S" };
                 Check("Repeat is read from the workflow file's duration", tag.Repeat == TimeSpan.FromSeconds(2), tag.Repeat.ToString());
+
+                Console.WriteLine("The projector's display, in no rig.yml device entry:");
+                Func<string, Type> displayPublished = name => name == "Projector-Display.Data" ? typeof(OpenCV.Net.IplImage) : null;
+                var projector = "projector:\n  meshPath: calibration/Projector-Mesh.csv\n  gammaPath: calibration/Projector-Gamma.bmp\n";
+                var display = Plan(root, projector, displayPublished);
+                var shown = display.Streamed.SingleOrDefault();
+                Check("a published Projector-Display.Data streams as Projector-Display.video, with no liveView block",
+                    shown != null && shown.Stream == "Projector-Display.video" && shown.Recipe.Template == "Display" && display.Notes.Count == 0,
+                    shown == null ? string.Join(" | ", display.Skipped) : shown.ToString());
+                Check("its template gets its subject and stream, and no sampling interval: the copies come at their rate",
+                    shown != null && shown.TemplateValues()["Subject"] == "Projector-Display.Data" && shown.TemplateValues()["Interval"] == "",
+                    shown == null ? "not streamed" : shown.TemplateValues()["Interval"]);
+                Check("its summary says the copy's rate and width are rig.yml's projector.liveView", shown != null && shown.Summary.Contains("projector.liveView"), shown == null ? "" : shown.Summary);
+                var tuned = Plan(root, projector + "  liveView:\n    rate: 1\n    width: 320\n    enabled: true\n", displayPublished);
+                Check("a liveView block with enabled true streams it, unnoted", tuned.Streamed.Count == 1 && tuned.Notes.Count == 0, string.Join(" | ", tuned.Notes));
+                foreach (var word in new[] { "false", "no", "Off" })
+                {
+                    var off = Plan(root, projector + "  liveView:\n    enabled: " + word + "\n", displayPublished);
+                    Check("projector.liveView enabled " + word + " is not streamed, saying so", !off.Streamed.Any()
+                        && off.Skipped.Contains("Projector-Display: projector.liveView enabled is false in rig.yml"), string.Join(" | ", off.Skipped));
+                }
+                var noProjector = Plan(root, "camera:\n  overhead:\n    serialNumber: '1'\n", displayPublished);
+                Check("a published display with no projector block in rig.yml is skipped, saying so",
+                    !noProjector.Streamed.Any() && noProjector.Skipped.Contains("Projector-Display: rig.yml has no projector block"), string.Join(" | ", noProjector.Skipped));
+                var notImage = Plan(root, projector, name => name == "Projector-Display.Data" ? typeof(string) : null);
+                Check("a display whose data is not an IplImage is skipped, saying why",
+                    notImage.Skipped.Contains("Projector-Display: its data (String) is not an IplImage"), string.Join(" | ", notImage.Skipped));
+                var unpublished = Plan(root, projector, name => null);
+                Check("a projector the workflow shows nothing of is not mentioned", !unpublished.Skipped.Any() && !unpublished.Streamed.Any(), string.Join(" | ", unpublished.Skipped));
+                Check("the display's projector block is not taken for device entries", !display.Skipped.Any(s => s.StartsWith("Projector-MeshPath")), string.Join(" | ", display.Skipped));
 
                 Console.WriteLine("Experiment key:");
                 Check("the experiment folder's last two names", ExperimentKey.FromPathPrefix(@"C:\data\sub-TC002\ses-003B1_2026-10-30T19-57-12\") == "sub-TC002/ses-003B1_2026-10-30T19-57-12", ExperimentKey.FromPathPrefix(@"C:\data\sub-TC002\ses-003B1_2026-10-30T19-57-12\"));

@@ -64,6 +64,15 @@ namespace OpenRigs.LiveView
             },
         };
 
+        // The projector's display (ProjectorDisplay's copy, OpenRigs.Vision CopyDisplay), in no rig.yml device entry: its
+        // rate and size are set where the copy is taken (projector.liveView), so every copy is sent as it comes, at its own size.
+        public static readonly DeviceRecipe Display = new DeviceRecipe
+        {
+            Kind = "projector", Template = "Display", Stream = "video", EveryElement = true,
+            Accepts = t => IsImage(t) ? null : "its data (" + t.Name + ") is not an IplImage",
+            Sends = "every copy of what the projector shows that ProjectorDisplay takes (rig.yml's projector.liveView: rate a second, width in pixels, the height keeping the display's shape), JPEG at its own size",
+        };
+
         const string MicrophoneBufferType = "OpenRigs.Devices.MicrophoneBuffer";
         const string MicrophoneSpectrumType = "OpenRigs.Devices.MicrophoneSpectrum";
 
@@ -155,10 +164,10 @@ namespace OpenRigs.LiveView
             {
                 { "Subject", Name + ".Data" },
                 { "Stream", Stream },
-                { "Interval", XmlConvert.ToString(TimeSpan.FromSeconds(1.0 / Rate)) },
+                { "Interval", Rate > 0 ? XmlConvert.ToString(TimeSpan.FromSeconds(1.0 / Rate)) : string.Empty },   // the display has none: its copies come at their rate
                 { "Width", Width.ToString(CultureInfo.InvariantCulture) },
                 { "Height", Height.ToString(CultureInfo.InvariantCulture) },
-                { "Fit", Name == "Camera-" + LiveViewPlan.ZapitInstance ? "true" : "false" },   // the Zapit camera's whole frame, with black, never cut
+                { "Fit", Name == LiveViewPlan.ZapitCamera ? "true" : "false" },   // the Zapit camera's whole frame, with black, never cut
                 { "ImagePath", ImagePath ?? string.Empty },
                 { "Channels", ChannelsStream ?? string.Empty },
                 { "AnalogInterval", Recipe.AnalogRate > 0 ? XmlConvert.ToString(TimeSpan.FromSeconds(1.0 / Recipe.AnalogRate)) : string.Empty },
@@ -199,11 +208,14 @@ namespace OpenRigs.LiveView
         public const string BalanceInstance = "Balance";
 
         /// <summary>
-        /// The instance name of the Zapit camera, which OpenRigs.Opto.ZapitBonsai's ZapitCamera opens from rig.yml's zapit block, not
-        /// its camera list: published by the task, or by ZapitCameraView for the camera alone, as Camera-Zapit.Data (its brightened View of Camera-Zapit.Frames), it is streamed as the Balance camera is, but only when rig.yml's
-        /// zapit block names its NI device (zapit.device), the rule by which ConnectForTaskZapitDaq opens the camera at all.
+        /// The Zapit camera, rig.yml's camera: zapit: entry, streamed by the camera recipe as any camera is. Its Camera-Zapit.Data
+        /// (the brightened View of Camera-Zapit.Frames) is published by ConnectForTaskZapitDaq in a task, which opens the camera only
+        /// when rig.yml's zapit block names its NI device (zapit.device), and by ZapitCameraView in the preflight, which opens it without.
         /// </summary>
-        public const string ZapitInstance = "Zapit";
+        public const string ZapitCamera = "Camera-Zapit";
+
+        /// <summary>A task's Zapit block (ConnectForTaskZapitDaq) declares this; ZapitCameraView does not.</summary>
+        const string ZapitCommands = "Zapit.Commands";
 
         public static LiveViewPlan Create(string configRoot, Func<string, Type> publishedType)
         {
@@ -228,18 +240,70 @@ namespace OpenRigs.LiveView
             }
             // An empty entry hides its whole kind from RigDevices.Read.
             plan.Notes.AddRange(EmptyRigEntries.Find(RigDevices.PathFor(configRoot), DeviceRecipe.All.Select(r => r.Kind)).Select(e => e + " and none is streamed"));
-            if (RigNamesZapitDevice(RigDevices.PathFor(configRoot)))
-                plan.ConsiderUnlisted(ZapitInstance, publishedType);
-            else if (publishedType("Camera-" + ZapitInstance + ".Data") != null)
-                plan.Skipped.Add("Camera-" + ZapitInstance + ": rig.yml's zapit block names no NI device (zapit.device), so no Zapit camera is opened");
+            // A task's Zapit block declares Camera-Zapit.Data but opens the camera only on a rig with zapit.device.
+            var taskLeavesZapitCameraClosed = publishedType(ZapitCommands) != null && !RigNamesZapitDevice(RigDevices.PathFor(configRoot));
             foreach (var device in devices)
             {
-                plan.Consider(device, publishedType);
+                if (device.Name == ZapitCamera && taskLeavesZapitCameraClosed)
+                    plan.Skipped.Add(ZapitCamera + ": rig.yml's zapit block names no NI device (zapit.device), so this task does not open the Zapit camera (Preflight does)");
+                else plan.Consider(device, publishedType);
             }
+            plan.ConsiderDisplay(RigDevices.PathFor(configRoot), publishedType);
             return plan;
         }
 
-        // A device no rig.yml lists (instance Balance or Zapit), of each kind the workflow publishes it for.
+        /// <summary>
+        /// The instance name of the projector's display, a device no rig.yml lists (its projector block is one section, not device entries): published by
+        /// OpenRigs.Vision's ProjectorDisplay as Projector-Display.Data (a small copy of what it shows, after its corrections), it
+        /// is streamed by the Display recipe unless rig.yml's projector.liveView has enabled: false.
+        /// </summary>
+        public const string DisplayInstance = "Display";
+
+        void ConsiderDisplay(string path, Func<string, Type> publishedType)
+        {
+            var name = "Projector-" + DisplayInstance;
+            var data = publishedType(name + ".Data");
+            if (data == null) return;  // no ProjectorDisplay: nothing to say
+            YamlMappingNode projector, liveView;
+            YamlNode enabled;
+            bool flag;
+            string refusal;
+            if (!RigSection(path, "projector", out projector))
+                Skipped.Add(name + ": rig.yml has no projector block");
+            else if (RigSection(projector, "liveView", out liveView) && liveView.Children.TryGetValue(new YamlScalarNode("enabled"), out enabled)
+                     && RigDevices.Value(enabled) != null && TryYamlBool(RigDevices.Value(enabled), out flag) && !flag)
+                Skipped.Add(name + ": projector.liveView enabled is false in rig.yml");
+            else if ((refusal = DeviceRecipe.Display.Accepts(data)) != null)
+                Skipped.Add(name + ": " + refusal);
+            else
+                Streamed.Add(new PlannedDevice { Name = name, Recipe = DeviceRecipe.Display });
+        }
+
+        // rig.yml's top-level block of that name, if it is a set of settings; false if not, or rig.yml cannot be read
+        // (read already by RigDevices.Read, which said why).
+        static bool RigSection(string path, string key, out YamlMappingNode section)
+        {
+            section = null;
+            try
+            {
+                var yaml = new YamlStream();
+                using (var reader = new StreamReader(path)) yaml.Load(reader);
+                return yaml.Documents.Count > 0 && RigSection(yaml.Documents[0].RootNode as YamlMappingNode, key, out section);
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
+        static bool RigSection(YamlMappingNode parent, string key, out YamlMappingNode section)
+        {
+            YamlNode node;
+            section = parent != null && parent.Children.TryGetValue(new YamlScalarNode(key), out node) ? node as YamlMappingNode : null;
+            return section != null;
+        }
+
+        // A device no rig.yml lists (instance Balance), of each kind the workflow publishes it for.
         void ConsiderUnlisted(string instance, Func<string, Type> publishedType)
         {
             foreach (var recipe in DeviceRecipe.All.Where(r => !r.Harp))

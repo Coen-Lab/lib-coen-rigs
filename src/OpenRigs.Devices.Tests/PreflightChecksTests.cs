@@ -24,11 +24,12 @@ namespace OpenRigs.Devices.Tests
         public void TheRowsAreRigYmlsDevicesInKindOrder()
         {
             var rig = LabRigTests.Deserialize(
-                "camera:\n  overhead: { serialNumber: '1' }\nbehaviorBoard:\n  main: { portName: COM1 }\n" +
+                "camera:\n  overhead: { discriminatorType: SpinnakerCamera, serialNumber: '1' }\n" +
+                "  zapit: { discriminatorType: PylonCamera, serialNumber: '2', pfsPath: calibration/Zapit-Experiment.pfs }\nbehaviorBoard:\n  main: { portName: COM1 }\n" +
                 "stepperDriver:\n  a: { portName: COM2 }\nmicrophone:\n  ultraMic: { deviceName: Mic }\n");
             var rows = PreflightDevices.List(rig, string.Join(",", PreflightDevices.AllKinds));
-            CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main", "StepperDriver-A", "Camera-Overhead", "Microphone-UltraMic" }, rows.Select(d => d.Name).ToArray());
-            CollectionAssert.AreEqual(new[] { "messages", "messages", "frames", "buffers" }, rows.Select(d => d.Measure).ToArray());
+            CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main", "StepperDriver-A", "Camera-Overhead", "Camera-Zapit", "Microphone-UltraMic" }, rows.Select(d => d.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "messages", "messages", "frames", "frames", "buffers" }, rows.Select(d => d.Measure).ToArray());
         }
 
         [TestMethod]
