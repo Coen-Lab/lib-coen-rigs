@@ -47,10 +47,21 @@ namespace OpenRigs.Vision
             {
                 // Still subscribed when off: the frames it is fed from are the window's corrections.
                 if (!Enabled) return source.IgnoreElements().Select(_ => default(IplImage));
-                var copies = new DisplayCopies(Rate, Width);
-                return source.CombineLatest(ShaderManager.ReserveShader(ShaderName), (_, shader) => copies.Next(shader))
+                // Made on the first frame, not here: rig.yml's Rate and Width are mapped in after the workflow subscribes,
+                // so at subscription they are still the include's own values (4 Dec 2026: every start stopped on Rate 0).
+                DisplayCopies copies = null;
+                var off = false;
+                return source.CombineLatest(ShaderManager.ReserveShader(ShaderName), (_, shader) =>
+                    {
+                        if (copies == null && !off)
+                        {
+                            if (Enabled) copies = new DisplayCopies(Rate, Width);
+                            else off = true;
+                        }
+                        return copies == null ? null : copies.Next(shader);
+                    })
                     .Where(image => image != null)
-                    .Finally(copies.Dispose)
+                    .Finally(() => { if (copies != null) copies.Dispose(); })
                     .ObserveOn(Scheduler.Default);
             });
         }
