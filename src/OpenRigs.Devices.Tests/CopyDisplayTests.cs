@@ -275,7 +275,10 @@ namespace OpenRigs.Devices.Tests
 
             Assert.IsNull(error, "ProjectorDisplay stopped: " + error);
             Assert.IsTrue(copied, "no copy of the display came in 20 s");
-            Assert.AreEqual(new OpenCV.Net.Size(side, side), CopySeen.Size);
+            // Windows may open the window larger than the 64 px asked for (its smallest window on some desktops), and
+            // then the copy keeps that window's shape: rig.yml's width is exact, the default is the window's at most 480.
+            if (liveView.Length > 0) Assert.AreEqual(side, CopySeen.Size.Width);
+            else Assert.IsTrue(CopySeen.Size.Width >= side && CopySeen.Size.Width <= 480, "the copy is " + CopySeen.Size.Width + " px wide");
         }
 
         static GameWindow HiddenWindow()
