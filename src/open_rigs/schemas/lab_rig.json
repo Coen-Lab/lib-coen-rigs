@@ -1193,6 +1193,16 @@
           "title": "GammaPath",
           "type": "string",
           "x-rig-artefact": true
+        },
+        "liveView": {
+          "$ref": "#/$defs/ProjectorLiveView",
+          "default": {
+            "enabled": true,
+            "rate": 10.0,
+            "width": 480
+          },
+          "description": "The copy of the display a controller's window shows; left out, on at 10 a second and 480 pixels wide.",
+          "title": "LiveView"
         }
       },
       "required": [
@@ -1200,6 +1210,35 @@
         "gammaPath"
       ],
       "title": "Projector",
+      "type": "object"
+    },
+    "ProjectorLiveView": {
+      "description": "A small copy of what the projector shows, after mesh mapping and gamma correction, for a controller's live view\n(OpenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video); view only, never recorded.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "False: no copy is taken and the display is not streamed.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "rate": {
+          "default": 10,
+          "description": "Copies per second, at most the display's 60 frames per second.",
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Rate",
+          "type": "number"
+        },
+        "width": {
+          "default": 480,
+          "description": "Width of the copy, in pixels, shrunk to the display's if wider (never enlarged); its height keeps the display's shape.",
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Width",
+          "type": "integer"
+        }
+      },
+      "title": "ProjectorLiveView",
       "type": "object"
     },
     "PulseController": {
