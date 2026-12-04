@@ -113,10 +113,10 @@ def test_projector_files_are_relative_to_rig_yml(key, path):
     assert f"`calibration/{name}`" in str(refused.value)
 
 
-def test_the_projector_s_live_view_copy_is_on_at_2_a_second_and_480_wide_unless_set():
+def test_the_projector_s_live_view_copy_is_on_at_10_a_second_and_480_wide_unless_set():
     # ProjectorDisplay's copy of the display for a controller's window (OpenRigs.Vision CopyDisplay), decided 4 Dec 2026.
     view = LabRig.model_validate(RIG).projector.live_view
-    assert (view.enabled, view.rate, view.width) == (True, 2, 480)
+    assert (view.enabled, view.rate, view.width) == (True, 10, 480)
     rig = copy.deepcopy(RIG)
     rig["projector"]["liveView"] = {"rate": 1, "enabled": False}
     view = LabRig.model_validate(rig).projector.live_view
@@ -428,7 +428,7 @@ def test_the_lab_rig_template_validates_and_fits_the_committed_schema():
     rig = LabRig.model_validate(yaml.safe_load(text.replace("CHANGE-ME", "FILLED")))
     assert rig.behavior_board["main"].wiring.do3.device == "ZapitTrigger"
     # projector.liveView stays commented out until every workflow's OpenRigs.Devices knows it; uncommented, it validates.
-    assert "\n  # liveView: { rate: 2, width: 480 }\n" in text.replace("\r\n", "\n")
+    assert "\n  # liveView: { rate: 10, width: 480 }\n" in text.replace("\r\n", "\n")
     uncommented = yaml.safe_load(text.replace("CHANGE-ME", "FILLED").replace("  # liveView:", "  liveView:"))
     assert LabRig.model_validate(uncommented).projector.live_view.width == 480
     committed = json.loads((package / "schemas" / "lab_rig.json").read_text(encoding="utf-8"))

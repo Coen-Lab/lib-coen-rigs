@@ -1198,10 +1198,10 @@
           "$ref": "#/$defs/ProjectorLiveView",
           "default": {
             "enabled": true,
-            "rate": 2.0,
+            "rate": 10.0,
             "width": 480
           },
-          "description": "The copy of the display a controller's window shows; left out, on at 2 a second and 480 pixels wide.",
+          "description": "The copy of the display a controller's window shows; left out, on at 10 a second and 480 pixels wide.",
           "title": "LiveView"
         }
       },
@@ -1222,7 +1222,7 @@
           "type": "boolean"
         },
         "rate": {
-          "default": 2,
+          "default": 10,
           "description": "Copies per second, at most the display's 60 frames per second.",
           "exclusiveMinimum": 0,
           "maximum": 60,

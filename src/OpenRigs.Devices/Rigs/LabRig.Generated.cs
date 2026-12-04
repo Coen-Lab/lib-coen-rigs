@@ -2853,13 +2853,13 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// The copy of the display a controller's window shows; left out, on at 2 a second and 480 pixels wide.
+        /// The copy of the display a controller's window shows; left out, on at 10 a second and 480 pixels wide.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
         [Newtonsoft.Json.JsonPropertyAttribute("liveView")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="liveView")]
-        [System.ComponentModel.DescriptionAttribute("The copy of the display a controller\'s window shows; left out, on at 2 a second a" +
-            "nd 480 pixels wide.")]
+        [System.ComponentModel.DescriptionAttribute("The copy of the display a controller\'s window shows; left out, on at 10 a second " +
+            "and 480 pixels wide.")]
         public ProjectorLiveView LiveView
         {
             get
@@ -2927,7 +2927,7 @@ namespace OpenRigs.Devices.Rigs
         public ProjectorLiveView()
         {
             _enabled = true;
-            _rate = 2D;
+            _rate = 10D;
             _width = 480;
         }
     

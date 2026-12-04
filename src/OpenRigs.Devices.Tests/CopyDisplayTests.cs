@@ -17,7 +17,7 @@ namespace OpenRigs.Devices.Tests
 {
     /// <summary>
     /// CopyDisplay: ProjectorDisplay's small copy of what the projector shows, for the live view (decided 4 Dec 2026: after
-    /// the corrections, 2 a second at 480 pixels wide by default, view only). Its OpenGL steps run here in a hidden window
+    /// the corrections, 10 a second at 480 pixels wide by default, view only). Its OpenGL steps run here in a hidden window
     /// on a framebuffer of a known picture, the window's own framebuffer standing in for the projector's.
     /// </summary>
     [TestClass]

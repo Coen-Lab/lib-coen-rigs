@@ -9,7 +9,7 @@ class ProjectorLiveView(BaseSchema):
     (OpenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video); view only, never recorded."""
 
     enabled: bool = Field(default=True, description="False: no copy is taken and the display is not streamed.")
-    rate: float = Field(default=2, gt=0, le=60, description="Copies per second, at most the display's 60 frames per second.")
+    rate: float = Field(default=10, gt=0, le=60, description="Copies per second, at most the display's 60 frames per second.")
     width: int = Field(default=480, ge=1, le=4096, description="Width of the copy, in pixels, shrunk to the display's if wider (never enlarged); its height keeps the display's shape.")
 
 
@@ -26,5 +26,5 @@ class Projector(BaseSchema):
     )
     live_view: ProjectorLiveView = Field(
         default=ProjectorLiveView(),
-        description="The copy of the display a controller's window shows; left out, on at 2 a second and 480 pixels wide.",
+        description="The copy of the display a controller's window shows; left out, on at 10 a second and 480 pixels wide.",
     )
