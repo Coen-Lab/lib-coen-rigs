@@ -95,11 +95,10 @@ namespace OpenRigs.Vision
             try
             {
                 var image = Collect();
-                if (!disposed && Due())
-                {
-                    int sourceWidth = shader.Window.Width, sourceHeight = shader.Window.Height;
+                // A window with no area (minimised) has nothing to copy, and Steps would never end on a width of 0.
+                int sourceWidth = shader.Window.Width, sourceHeight = shader.Window.Height;
+                if (!disposed && sourceWidth >= 1 && sourceHeight >= 1 && Due())
                     shader.Update(() => Take(0, sourceWidth, sourceHeight));
-                }
                 return image;
             }
             catch (Exception error) { Stop(error); return null; }
@@ -197,6 +196,8 @@ namespace OpenRigs.Vision
         // (or there was none). A width wider than the source is the source's: never enlarged.
         internal static Size[] Steps(int sourceWidth, int sourceHeight, int width)
         {
+            if (sourceWidth < 1 || sourceHeight < 1)  // the halving below never ends on a width of 0
+                throw new ArgumentOutOfRangeException("sourceWidth", sourceWidth + " x " + sourceHeight, "CopyDisplay cannot copy a window with no area.");
             width = Math.Min(width, sourceWidth);
             var target = new Size(width, Math.Max(1, (int)Math.Round((double)width * sourceHeight / sourceWidth)));
             var steps = new List<Size>();

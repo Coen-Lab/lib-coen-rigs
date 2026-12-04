@@ -37,6 +37,7 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual("480x270", Steps(480, 270, 480), "a copy as wide as the display is one same-size step");
             Assert.AreEqual("960x540 480x270 240x135 200x112", Steps(1920, 1080, 200), "112.5 rounds to even");
             Assert.AreEqual("64x64", Steps(64, 64, 480), "a copy wider than the window is the window's, never enlarged");
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() => Steps(0, 1080, 480), "a window with no area is refused, not halved for ever");
         }
 
         [DataTestMethod]
