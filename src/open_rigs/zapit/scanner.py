@@ -18,6 +18,7 @@ from pathlib import Path
 import numpy as np
 
 from open_rigs.zapit import calibration as calib
+from open_rigs.zapit.bank import scanner_fit_hash
 from open_rigs.zapit.laser import LaserCalibration
 from open_rigs.zapit.safety import laser_volts
 from open_rigs.zapit.transforms import (Affine, FitInfo, Polynomial, ScannerMapping, select_scanner_transform)
@@ -267,7 +268,6 @@ class ScannerFit:
     def to_dict(self) -> dict:
         """The record saved with the experiment: JSON-safe, with the mapping the bank was aimed through and its
         bank.scanner_fit_hash, so ``mapping_from_record`` rebuilds it from this record alone."""
-        from open_rigs.zapit.bank import scanner_fit_hash
         t, m = self.transform, self.mapping
         fit = None if t is None else ({"order": t.order, "forward": t.forward_coef.tolist(),
                                        "inverse": t.inverse_coef.tolist(), "linear": t.linear.matrix.tolist()}

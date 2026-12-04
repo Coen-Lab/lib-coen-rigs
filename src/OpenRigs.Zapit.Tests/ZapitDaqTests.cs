@@ -63,7 +63,9 @@ namespace OpenRigs.Zapit.Tests
             readonly IDisposable subscription;
             public readonly SimulatedZapitDevice Device = new SimulatedZapitDevice { AutoTrigger = false, WriteAheadLimitSamples = 8000 };
             public readonly ZapitDaq Node;
-            public Exception Error;
+            // Set on whichever thread delivers it: the monitor's Deliver can win the race to send a command's refusal (L2-M2).
+            volatile Exception error;
+            public Exception Error => error;
 
             // laserCeilingVolts: null is LaserMaxVolts; DefaultCeiling leaves LaserCeilingVolts unset, its default (0) as a launch without it.
             public const double DefaultCeiling = double.NaN;
@@ -81,7 +83,7 @@ namespace OpenRigs.Zapit.Tests
                 };
                 if (laserCeilingVolts == null) node.LaserCeilingVolts = laserMaxVolts;
                 else if (!double.IsNaN(laserCeilingVolts.Value)) node.LaserCeilingVolts = laserCeilingVolts.Value;
-                subscription = node.Process(commands).Subscribe(events.Add, e => Error = e);
+                subscription = node.Process(commands).Subscribe(events.Add, e => error = e);
             }
 
             public double Now
@@ -115,7 +117,7 @@ namespace OpenRigs.Zapit.Tests
             public string ErrorMessage(ZapitDaqCommand command)
             {
                 Send(command);
-                Assert.IsNotNull(Error, $"{command} was not refused.");
+                Assert.IsTrue(SpinWait.SpinUntil(() => error != null, 5000), $"{command} was not refused.");
                 return Error.Message;
             }
 
