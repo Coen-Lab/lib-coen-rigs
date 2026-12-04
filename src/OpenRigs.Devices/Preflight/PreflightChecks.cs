@@ -229,7 +229,9 @@ namespace OpenRigs.Devices
             return Observable.Defer(() =>
             {
                 var tick = new DeviceTick { Device = Device };
-                return source.Select(_ => tick);
+                // Never completes: Bonsai 2.9 passes a multicast source's completion on to DeviceTicks, so one device's
+                // data ending (ZapitCameraView on a rig with no Zapit camera, 4 Dec 2026) closed every device's ticks.
+                return source.Select(_ => tick).Concat(Observable.Never<DeviceTick>());
             });
         }
     }
