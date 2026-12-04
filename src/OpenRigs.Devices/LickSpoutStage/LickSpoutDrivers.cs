@@ -6,7 +6,10 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using System.Reactive.Concurrency;
+using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using System.Reactive.Subjects;
+using System.Threading;
 
 namespace OpenRigs.Devices
 {
@@ -75,30 +78,44 @@ namespace OpenRigs.Devices
         }
 
         /// <summary>
-        /// One target's messages: the driver's motors powered, moved to <paramref name="target"/>, then, once a read of
-        /// MotorStopped shows them all stopped, unpowered. A holding motor whines at about 24.6 kHz; an unpowered one holds
-        /// its place. Reads go every 50 ms; only replies after the EnableDriver reply count, so a read from an earlier target
-        /// cannot end this one. After <see cref="MoveLimit"/> the motors are unpowered anyway.
+        /// Each target's messages: the driver's motors powered, moved to the target, then, once a read of MotorStopped
+        /// shows them all stopped, unpowered. A holding motor whines at about 24.6 kHz; an unpowered one holds its place.
+        /// Reads go every 50 ms. The driver answers in command order, so the n-th EnableDriver reply since the first target
+        /// is the n-th target's, and only reads answered after it count: a reply to an earlier target's read, however late,
+        /// cannot end a later move. A new target drops the old one's reads and unpowering; after <see cref="MoveLimit"/>
+        /// the motors are unpowered anyway. The events are listened to before anything is sent.
         /// </summary>
-        public static IObservable<HarpMessage> MoveThenRelease(LickSpoutDriver driver, LickSpoutWiring wiring, SpoutPositions target, IObservable<HarpMessage> events, IScheduler scheduler)
+        public static IObservable<HarpMessage> MoveThenRelease(LickSpoutDriver driver, LickSpoutWiring wiring, IObservable<SpoutPositions> targets, IObservable<HarpMessage> events, IScheduler scheduler)
         {
             var motors = Motors(driver, wiring);
-            var start = new List<HarpMessage> { EnableDriver.FromPayload(MessageType.Write, motors) };
-            start.AddRange(Move(driver, wiring, target));
-            return events.Publish(shared =>
+            return Observable.Create<HarpMessage>(observer =>
             {
-                var stopped = shared
-                    .SkipWhile(message => message.Address != EnableDriver.Address || message.MessageType != MessageType.Write)
-                    .Where(message => message.Address == MotorStopped.Address && message.MessageType == MessageType.Read && !message.Error
-                        && (MotorStopped.GetPayload(message).State & motors) == motors)
-                    .Take(1);
-                var reads = Observable.Interval(PollInterval, scheduler)
-                    .Select(_ => MotorStopped.FromPayload(MessageType.Read, default(MotorStoppedPayload)))
-                    .TakeUntil(stopped)
-                    .TakeUntil(Observable.Timer(MoveLimit, scheduler));
-                return start.ToObservable(ImmediateScheduler.Instance)
-                    .Concat(reads)
-                    .Concat(Observable.Return(DisableDriver.FromPayload(MessageType.Write, motors)));
+                var sent = 0;      // targets sent, each with one EnableDriver
+                var answered = 0;  // EnableDriver replies since the first target; touched only on the events' thread
+                var replies = new Subject<HarpMessage>();
+                var listening = events.Subscribe(message =>
+                {
+                    if (Volatile.Read(ref sent) > 0 && message.Address == EnableDriver.Address && message.MessageType == MessageType.Write) answered++;
+                    replies.OnNext(message);
+                }, observer.OnError);
+                var moving = targets.Select(target =>
+                {
+                    var mine = Interlocked.Increment(ref sent);
+                    var start = new List<HarpMessage> { EnableDriver.FromPayload(MessageType.Write, motors) };
+                    start.AddRange(Move(driver, wiring, target));
+                    var stopped = replies
+                        .Where(message => answered >= mine && message.Address == MotorStopped.Address && message.MessageType == MessageType.Read
+                            && !message.Error && (MotorStopped.GetPayload(message).State & motors) == motors)
+                        .Take(1);
+                    var reads = Observable.Interval(PollInterval, scheduler)
+                        .Select(_ => MotorStopped.FromPayload(MessageType.Read, default(MotorStoppedPayload)))
+                        .TakeUntil(stopped)
+                        .TakeUntil(Observable.Timer(MoveLimit, scheduler));
+                    return start.ToObservable(ImmediateScheduler.Instance)
+                        .Concat(reads)
+                        .Concat(Observable.Return(DisableDriver.FromPayload(MessageType.Write, motors)));
+                }).Switch().Subscribe(observer);
+                return new CompositeDisposable(moving, listening, replies);
             });
         }
 
@@ -201,7 +218,7 @@ namespace OpenRigs.Devices
             return Observable.Defer(() =>
             {
                 var wiring = LickSpoutWiring.FromRigFile(RigFile);
-                return source.Select(target => LickSpoutDrivers.MoveThenRelease(Driver, wiring, target, events, DefaultScheduler.Instance)).Switch();
+                return LickSpoutDrivers.MoveThenRelease(Driver, wiring, source, events, DefaultScheduler.Instance);
             });
         }
     }

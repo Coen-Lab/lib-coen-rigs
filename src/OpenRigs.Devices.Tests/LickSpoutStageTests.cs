@@ -464,63 +464,101 @@ namespace OpenRigs.Devices.Tests
 
         const StepperMotors DriverA = StepperMotors.Motor0 | StepperMotors.Motor1 | StepperMotors.Motor2;
 
+        // A driver's moves as sent, with the scheduler and its events in the test's hands.
+        sealed class Mover
+        {
+            public readonly HistoricalScheduler Scheduler = new HistoricalScheduler();
+            public readonly Subject<SpoutPositions> Targets = new Subject<SpoutPositions>();
+            public readonly Subject<HarpMessage> Events = new Subject<HarpMessage>();
+            public readonly List<HarpMessage> Sent = new List<HarpMessage>();
+            public bool Completed;
+
+            public Mover(LickSpoutDriver driver, string rigFile)
+            {
+                LickSpoutDrivers.MoveThenRelease(driver, LickSpoutWiring.FromRigFile(rigFile), Targets, Events, Scheduler)
+                    .Subscribe(Sent.Add, () => Completed = true);
+            }
+
+            public int Count(int address, MessageType type) { return Sent.Count(m => m.Address == address && m.MessageType == type); }
+        }
+
+        static SpoutPositions Target(int a, int b) { return SpoutPositions.FromArray(new[] { a, a, a, b, b }); }
+
         [TestMethod]
         public void AMoveIsPoweredThenUnpoweredOnceAReadShowsEveryMotorStopped()
         {
-            var wiring = LickSpoutWiring.FromRigFile(RigFile(TempFolder()));
-            Assert.AreEqual(DriverA, LickSpoutDrivers.Motors(LickSpoutDriver.A, wiring));
-            var scheduler = new HistoricalScheduler();
-            var events = new Subject<HarpMessage>();
-            var sent = new List<HarpMessage>();
-            var completed = false;
-            LickSpoutDrivers.MoveThenRelease(LickSpoutDriver.A, wiring, SpoutPositions.FromArray(new[] { 1, 2, 3, 4, 5 }), events, scheduler)
-                .Subscribe(sent.Add, () => completed = true);
+            var rig = RigFile(TempFolder());
+            Assert.AreEqual(DriverA, LickSpoutDrivers.Motors(LickSpoutDriver.A, LickSpoutWiring.FromRigFile(rig)));
+            var mover = new Mover(LickSpoutDriver.A, rig);
+            mover.Events.OnNext(Powered(DriverA));               // Setup's reply, before any target: not counted
+            mover.Targets.OnNext(SpoutPositions.FromArray(new[] { 1, 2, 3, 4, 5 }));
 
-            CollectionAssert.AreEqual(new[] { EnableDriver.Address, Motor0MoveAbsolute.Address, Motor1MoveAbsolute.Address, Motor2MoveAbsolute.Address }, sent.Select(m => m.Address).ToArray());
-            Assert.AreEqual(DriverA, EnableDriver.GetPayload(sent[0]));
-            events.OnNext(Stopped(DriverA));                 // a reply from before this move: not counted
-            events.OnNext(Powered(DriverA));                 // the driver took this move's EnableDriver
-            scheduler.AdvanceBy(TimeSpan.FromMilliseconds(120));
-            Assert.AreEqual(2, sent.Count(m => m.Address == MotorStopped.Address && m.MessageType == MessageType.Read), "it reads MotorStopped every 50 ms");
-            events.OnNext(Stopped(StepperMotors.Motor0 | StepperMotors.Motor3)); // two of its motors still moving
-            Assert.IsFalse(sent.Any(m => m.Address == DisableDriver.Address));
-            events.OnNext(Stopped(DriverA));
-            Assert.AreEqual(DriverA, DisableDriver.GetPayload(sent.Last()));
-            Assert.IsTrue(completed);
+            CollectionAssert.AreEqual(new[] { EnableDriver.Address, Motor0MoveAbsolute.Address, Motor1MoveAbsolute.Address, Motor2MoveAbsolute.Address }, mover.Sent.Select(m => m.Address).ToArray());
+            Assert.AreEqual(DriverA, EnableDriver.GetPayload(mover.Sent[0]));
+            mover.Events.OnNext(Stopped(DriverA));               // a reply from before this move: not counted
+            mover.Events.OnNext(Powered(DriverA));               // this move's EnableDriver reply
+            mover.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(120));
+            Assert.AreEqual(2, mover.Count(MotorStopped.Address, MessageType.Read), "it reads MotorStopped every 50 ms");
+            mover.Events.OnNext(Stopped(StepperMotors.Motor0 | StepperMotors.Motor3)); // two of its motors still moving
+            Assert.AreEqual(0, mover.Count(DisableDriver.Address, MessageType.Write));
+            mover.Events.OnNext(Stopped(DriverA));
+            Assert.AreEqual(DriverA, DisableDriver.GetPayload(mover.Sent.Last()));
+            mover.Scheduler.AdvanceBy(TimeSpan.FromSeconds(1));
+            Assert.AreEqual(1, mover.Count(DisableDriver.Address, MessageType.Write), "no reads or unpowering after it");
+            Assert.AreEqual(2, mover.Count(MotorStopped.Address, MessageType.Read));
+            mover.Targets.OnCompleted();
+            Assert.IsTrue(mover.Completed);
         }
 
         [TestMethod]
-        public void ANewTargetBeforeTheStopDropsTheOldOnesUnpowering()
+        public void ALateReplyToTheLastTargetsReadCannotEndTheNextMove()
         {
-            var folder = TempFolder();
-            var mover = new MoveLickSpoutDriver { Driver = LickSpoutDriver.B, RigFile = RigFile(folder) };
-            var targets = new Subject<SpoutPositions>();
-            var events = new Subject<HarpMessage>();
-            var sent = new List<HarpMessage>();
-            mover.Process(targets, events).Subscribe(sent.Add);
             const StepperMotors driverB = StepperMotors.Motor0 | StepperMotors.Motor1;
+            var mover = new Mover(LickSpoutDriver.B, RigFile(TempFolder()));
+            mover.Targets.OnNext(Target(0, 5));
+            mover.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(60)); // its first read goes out, no reply yet
+            mover.Targets.OnNext(Target(0, 40));                       // a nudge before the driver answers
+            mover.Events.OnNext(Powered(driverB));                     // the first target's EnableDriver reply
+            mover.Events.OnNext(Stopped(driverB));                     // the reply to the first target's read
+            Assert.AreEqual(0, mover.Count(DisableDriver.Address, MessageType.Write), "the second move is not cut short");
+            CollectionAssert.AreEqual(new[] { 40, 40 }, new[] { Motor0MoveAbsolute.GetPayload(mover.Sent[mover.Sent.Count - 2]), Motor1MoveAbsolute.GetPayload(mover.Sent.Last()) });
 
-            targets.OnNext(SpoutPositions.FromArray(new[] { 1, 2, 3, 4, 5 }));
-            events.OnNext(Powered(driverB));
-            targets.OnNext(SpoutPositions.FromArray(new[] { 1, 2, 3, 40, 50 }));
-            events.OnNext(Stopped(driverB));                 // the first move's reply, before the second's EnableDriver reply
-            Assert.IsFalse(sent.Any(m => m.Address == DisableDriver.Address), "the first move's unpowering is dropped and the old reply ignored");
-            CollectionAssert.AreEqual(new[] { 40, 50 }, new[] { Motor0MoveAbsolute.GetPayload(sent[sent.Count - 2]), Motor1MoveAbsolute.GetPayload(sent.Last()) });
+            mover.Events.OnNext(Powered(driverB));                     // the second target's
+            mover.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(60));
+            mover.Events.OnNext(Stopped(driverB));
+            Assert.AreEqual(driverB, DisableDriver.GetPayload(mover.Sent.Last()));
+            mover.Scheduler.AdvanceBy(LickSpoutDrivers.MoveLimit);
+            Assert.AreEqual(1, mover.Count(DisableDriver.Address, MessageType.Write), "the first target's unpowering never comes");
         }
 
         [TestMethod]
-        public void AMoveThatNeverStopsIsUnpoweredAfterTheLimit()
+        public void AMoveThatNeverStopsIsUnpoweredAfterTheLimitFromItsOwnTarget()
         {
-            var wiring = LickSpoutWiring.FromRigFile(RigFile(TempFolder()));
-            var scheduler = new HistoricalScheduler();
+            var mover = new Mover(LickSpoutDriver.A, RigFile(TempFolder()));
+            mover.Targets.OnNext(Target(1, 0));
+            mover.Events.OnNext(Powered(DriverA));
+            mover.Scheduler.AdvanceBy(LickSpoutDrivers.MoveLimit - TimeSpan.FromSeconds(1));
+            mover.Targets.OnNext(Target(2, 0));
+            mover.Scheduler.AdvanceBy(TimeSpan.FromSeconds(2));
+            Assert.AreEqual(0, mover.Count(DisableDriver.Address, MessageType.Write), "the first target's limit is dropped with it");
+            mover.Scheduler.AdvanceBy(LickSpoutDrivers.MoveLimit - TimeSpan.FromSeconds(2));
+            Assert.AreEqual(DriverA, DisableDriver.GetPayload(mover.Sent.Last()));
+            Assert.AreEqual(1, mover.Count(DisableDriver.Address, MessageType.Write));
+        }
+
+        [TestMethod]
+        public void TheOperatorUnpowersAfterAMove()
+        {
             var events = new Subject<HarpMessage>();
+            var targets = new Subject<SpoutPositions>();
             var sent = new List<HarpMessage>();
-            LickSpoutDrivers.MoveThenRelease(LickSpoutDriver.A, wiring, SpoutPositions.FromArray(new[] { 1, 2, 3, 4, 5 }), events, scheduler).Subscribe(sent.Add);
-            events.OnNext(Powered(DriverA));
-            scheduler.AdvanceBy(LickSpoutDrivers.MoveLimit - TimeSpan.FromSeconds(1));
-            Assert.IsFalse(sent.Any(m => m.Address == DisableDriver.Address));
-            scheduler.AdvanceBy(TimeSpan.FromSeconds(2));
-            Assert.AreEqual(DriverA, DisableDriver.GetPayload(sent.Last()));
+            new MoveLickSpoutDriver { Driver = LickSpoutDriver.B, RigFile = RigFile(TempFolder()) }.Process(targets, events).Subscribe(sent.Add);
+            targets.OnNext(Target(0, 7));
+            events.OnNext(Powered(StepperMotors.Motor0 | StepperMotors.Motor1));
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while (!sent.Any(m => m.Address == MotorStopped.Address) && DateTime.UtcNow < deadline) System.Threading.Thread.Sleep(10);
+            events.OnNext(Stopped(StepperMotors.Motor0 | StepperMotors.Motor1));
+            Assert.AreEqual(StepperMotors.Motor0 | StepperMotors.Motor1, DisableDriver.GetPayload(sent.Last()));
         }
 
         [TestMethod]
