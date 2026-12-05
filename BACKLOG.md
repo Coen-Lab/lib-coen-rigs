@@ -25,8 +25,8 @@ Open, each with its package's next build (a package source edit makes its .nupkg
 - S5-I2 (Streaming): `src\OpenRigs.Streaming\README.md` repeats nine sentences of `docs\bonsai-operators\OpenRigs.Streaming\streaming.md`, but it is packed into the Streaming .nupkg. Fix: cut it to a pointer to streaming.md plus anything only it says.
 - L2-M2's harness (tests): the projector window tests crash the test host at exit about one run in four (0xC000041D, after every assert passed). Fix: run the window tests in a child process, as `BonsaiWorkflowRunner` does for headless runs, and report its exit code in the assert. Whether Bonsai on a projector rig ever exits with that code needs a rig (deferred).
 
-Awaiting a decision:
-- Q10 (S5-M6, with claude-tools): claude-tools records.md:919 retires this file, live again since 24 Nov. (a, recommended) this BACKLOG takes claude-tools' `lib-open-rigs-backlog.md`, that file is deleted, and the retired row reversed; (b) the reverse.
+Decided:
+- Q10 (S5-M6, with claude-tools): decided 5 Dec 2026, "lib-open-rigs' BACKLOG": this BACKLOG takes the lines of claude-tools' `lib-open-rigs-backlog.md` that are still true (the last three sections, one block, "Audit rounds 1 to 3" to "Deferred leads"), and the open item that sat in the rig app's BACKLOG (removing `ApplyBalancePort` and `BalancePort`); claude-tools deletes that file and reverses the retired row.
 
 ## Audit 2026-12-03 (/audit-rigs, full)
 
@@ -157,3 +157,29 @@ OpenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, an
 - **Logging still forks by system** (`TaskLogs` vs the adapter's `TaskLogsZapitDaq`): a per-system log include passed to `TaskLogs` would end the fork.
 - **Hidden dependencies older than the check** (`tests/test_package_dependencies.py` `KNOWN_HIDDEN`): Devices -> Audio, Vision, Control, Video; Logging -> Devices, Control, HarpDevices, Manifest, Video. Devices -> Vision and Logging -> Devices would be cycles if declared, so they need the include moved, not a reference. `PlayPenaltyFlash` (Vision) now declares Trials and Audio rather than taking plain values, which would change its include's inputs.
 - **The lab task kit** (spouts, penalties, sounds, `ConditionedTrial`, `TrialOutcome`) is still in Trials, so Trials still depends on Devices and Audio; split it out when a second task family adopts the loop.
+
+## Audit rounds 1 to 3, 16 Nov 2026 (not recommended)
+
+- A held lick holding the trial start: not changed, decided 16 Nov 2026.
+- Deleting the upstream includes and types no lab workflow uses (LogVideo, LogRawVideo, ScreenConfiguration, FrameFlip, Hobgoblin, WriteCalibrationArtefact, RandomInterval, SyncQuad, CreateRepository, CreateSoftwareEvent, ConvertByteArrayToString, CreateStepperMessage): not done, as they are kept for upstream merges; the lint refuses LogVideo and LogRawVideo in lab workflows instead (`RETIRED_LOGS`).
+- Stopping the camera triggers (sending `StopCameras`): not done, as it needs firmware evidence first; no piece sends it.
+- Renaming the PulseController and CameraTriggerController subjects: not done, as they are upstream files, unpatched.
+- A runtime Kind check in RigDevice: not done, as the lint covers it.
+- PulseCommands refusals on stderr: not changed, as they are adequate as they are.
+- A build-time RigClock: not done, as it would blind the lint and the checks.
+- Copier `template\`: kept, as it is upstream's and the tutorials depend on it.
+- A share layout for `../shared/sounds`: not done, as nothing resolves rig-relative paths from the share's machines folder.
+
+## Audit round 5, 17 Nov 2026 (not recommended)
+
+- Wiring `side:` vs `name:`, the word Radial, SpoutsDefault and lickSpoutDefaultPosition, ul vs µl: settled or declined twice.
+- LickStateLeft: not renamed, as tasks read the spout and it is the most-used subject.
+- Upstream and SDK names (TriggeredSpinnaker ExposureTime and Gain, VideoDataFrame exposureTime, LicketySplit channel0, DIPort0 beside DI3, BehaviorBoard, hostnames): not changed, as they are not lab names.
+- The hourly file suffix outside WorkflowData: not changed, as it is upstream's.
+
+## Deferred leads, 16 Nov 2026 (open)
+
+- A shared `SpeakerSet.AtLevel`: not urgent; when an arena needs it.
+- The speaker check and test pattern moved into lib includes: arena work, and it needs hardware tests.
+- Preflight taps generated from rig.yml (a `TapDevices` builder) instead of a hand list per rig kind (`DomeHardwareTaps`, `BBoxHardwareTaps`).
+- Removing `ApplyBalancePort` and `BalancePort` (OpenRigs.Core `Calibration\ManualBalance.cs`, their tests, and the mentions in `ManualBalance.bonsai` and `docs\articles\calibration.md`), unused since the lab's valve calibration went manual-only (decided 6 Nov 2026).
