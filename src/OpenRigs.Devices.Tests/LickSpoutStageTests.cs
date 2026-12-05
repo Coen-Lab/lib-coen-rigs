@@ -532,6 +532,22 @@ namespace OpenRigs.Devices.Tests
         }
 
         [TestMethod]
+        public void ATargetThatLeavesTheDriversMotorsWhereTheyAreSendsNothing()
+        {
+            var mover = new Mover(LickSpoutDriver.A, RigFile(TempFolder()));
+            mover.Targets.OnNext(Target(1, 5));
+            mover.Events.OnNext(Powered(DriverA));
+            var sent = mover.Sent.Count;
+            mover.Targets.OnNext(Target(1, 7));                        // only driver B's axes change
+            Assert.AreEqual(sent, mover.Sent.Count, "driver A is neither powered nor moved");
+            mover.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(60));
+            mover.Events.OnNext(Stopped(DriverA));
+            Assert.AreEqual(DriverA, DisableDriver.GetPayload(mover.Sent.Last()), "the first move is still unpowered");
+            mover.Targets.OnNext(Target(2, 7));
+            Assert.AreEqual(EnableDriver.Address, mover.Sent[mover.Sent.Count - 4].Address, "a changed target moves again");
+        }
+
+        [TestMethod]
         public void AMoveThatNeverStopsIsUnpoweredAfterTheLimitFromItsOwnTarget()
         {
             var mover = new Mover(LickSpoutDriver.A, RigFile(TempFolder()));

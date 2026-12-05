@@ -71,6 +71,13 @@ namespace OpenRigs.Devices
             return wiring.On(driver).Select(pair => Motor(pair.Value.Motor, typeof(Motor0MoveAbsolute), steps[pair.Key])).ToList();
         }
 
+        /// <summary>The steps <paramref name="target"/> puts each of the driver's axes at, in wiring order.</summary>
+        static IEnumerable<int> Steps(LickSpoutDriver driver, LickSpoutWiring wiring, SpoutPositions target)
+        {
+            var steps = target.ToArray();
+            return wiring.On(driver).Select(pair => steps[pair.Key]);
+        }
+
         /// <summary>The driver's motors that drive the stage's axes.</summary>
         public static StepperMotors Motors(LickSpoutDriver driver, LickSpoutWiring wiring)
         {
@@ -83,7 +90,8 @@ namespace OpenRigs.Devices
         /// Reads go every 50 ms. The driver answers in command order, so the n-th EnableDriver reply since the first target
         /// is the n-th target's, and only reads answered after it count: a reply to an earlier target's read, however late,
         /// cannot end a later move. A new target drops the old one's reads and unpowering; after <see cref="MoveLimit"/>
-        /// the motors are unpowered anyway. The events are listened to before anything is sent.
+        /// the motors are unpowered anyway. A target that leaves this driver's motors where the last one put them sends
+        /// nothing, so a trial that keeps the spouts in does not power them. The events are listened to before anything is sent.
         /// </summary>
         public static IObservable<HarpMessage> MoveThenRelease(LickSpoutDriver driver, LickSpoutWiring wiring, IObservable<SpoutPositions> targets, IObservable<HarpMessage> events, IScheduler scheduler)
         {
@@ -98,7 +106,7 @@ namespace OpenRigs.Devices
                     if (Volatile.Read(ref sent) > 0 && message.Address == EnableDriver.Address && message.MessageType == MessageType.Write) answered++;
                     replies.OnNext(message);
                 }, observer.OnError);
-                var moving = targets.Select(target =>
+                var moving = targets.DistinctUntilChanged(target => string.Join(",", Steps(driver, wiring, target))).Select(target =>
                 {
                     var mine = Interlocked.Increment(ref sent);
                     var start = new List<HarpMessage> { EnableDriver.FromPayload(MessageType.Write, motors) };
