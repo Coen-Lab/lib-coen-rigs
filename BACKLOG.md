@@ -182,4 +182,6 @@ OpenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, an
 - A shared `SpeakerSet.AtLevel`: not urgent; when an arena needs it.
 - The speaker check and test pattern moved into lib includes: arena work, and it needs hardware tests.
 - Preflight taps generated from rig.yml (a `TapDevices` builder) instead of a hand list per rig kind (`DomeHardwareTaps`, `BBoxHardwareTaps`).
-- Removing `ApplyBalancePort` and `BalancePort` (OpenRigs.Core `Calibration\ManualBalance.cs`, their tests, and the mentions in `ManualBalance.bonsai` and `docs\articles\calibration.md`), unused since the lab's valve calibration went manual-only (decided 6 Nov 2026).
+- Lint rules: the run-trials shape; every property a rig list externalises is carried on its target node (the Binning trap).
+- A review of `harp_delays_off_the_clock` (`workflow_lint`); ClockFromBoard's SVG is stale (`docs\export-images.ps1` may launch Bonsai).
+- Removing `ApplyBalancePort` and `BalancePort` (OpenRigs.Core `Calibration\ManualBalance.cs`, their tests, and the mentions in `ManualBalance.bonsai`, `docs\articles\calibration.md` and `patches\README.md`), unused since the lab's valve calibration went manual-only (decided 6 Nov 2026).
