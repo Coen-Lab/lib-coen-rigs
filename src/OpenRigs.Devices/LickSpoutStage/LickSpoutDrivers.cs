@@ -9,7 +9,6 @@ using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
-using System.Threading;
 
 namespace OpenRigs.Devices
 {
@@ -85,49 +84,87 @@ namespace OpenRigs.Devices
         }
 
         /// <summary>
-        /// Each target's messages: the driver's motors powered, moved to the target, then, once a read of MotorStopped
-        /// shows them all stopped, unpowered. A holding motor whines at about 24.6 kHz; an unpowered one holds its place.
-        /// Reads go every 50 ms. The driver answers in command order, so the n-th EnableDriver reply since the first target
-        /// is the n-th target's, and only reads answered after it count: a reply to an earlier target's read, however late,
-        /// cannot end a later move. A new target drops the old one's reads and unpowering; after <see cref="MoveLimit"/>
-        /// the motors are unpowered anyway. A target that leaves this driver's motors where the last one put them sends
+        /// Each target's messages: the driver's motors powered, then, once the driver confirms, moved to the target, then,
+        /// once a read of MotorStopped shows them all stopped, unpowered. A holding motor whines at about 24.6 kHz; an
+        /// unpowered one holds its place. A driver refuses an absolute move of an unpowered motor and the workflow stops,
+        /// and on 7 Dec 2026 a driver sometimes neither answered nor acted on an EnableDriver, so EnableDriver, each
+        /// absolute move and DisableDriver are sent one after another, each again every <see cref="ConfirmInterval"/> until
+        /// the driver replies; an unanswered move would leave a spout where it was, its next read showing it stopped. An
+        /// EnableDriver or move with no reply within <see cref="ConfirmLimit"/> fails with a message naming the driver; an
+        /// unanswered DisableDriver is given up after it, the motors left powered. The driver answers in command order and
+        /// only a target whose moves it confirmed reads, so every reply after a confirmation is this target's or later: a
+        /// reply to an earlier target's read, however late, cannot end a later move, and a late EnableDriver reply of a
+        /// target dropped before its confirmation confirms the next, the driver powered by it.
+        /// Reads go every 50 ms. A new target drops the old one's reads and unpowering; after <see cref="MoveLimit"/> the
+        /// motors are unpowered anyway. A target that leaves this driver's motors where the last one put them sends
         /// nothing, so a trial that keeps the spouts in does not power them. The events are listened to before anything is sent.
         /// </summary>
         public static IObservable<HarpMessage> MoveThenRelease(LickSpoutDriver driver, LickSpoutWiring wiring, IObservable<SpoutPositions> targets, IObservable<HarpMessage> events, IScheduler scheduler)
         {
             var motors = Motors(driver, wiring);
+            var enable = EnableDriver.FromPayload(MessageType.Write, motors);
+            var disable = DisableDriver.FromPayload(MessageType.Write, motors);
             return Observable.Create<HarpMessage>(observer =>
             {
-                var sent = 0;      // targets sent, each with one EnableDriver
-                var answered = 0;  // EnableDriver replies since the first target; touched only on the events' thread
                 var replies = new Subject<HarpMessage>();
-                var listening = events.Subscribe(message =>
-                {
-                    if (Volatile.Read(ref sent) > 0 && message.Address == EnableDriver.Address && message.MessageType == MessageType.Write) answered++;
-                    replies.OnNext(message);
-                }, observer.OnError);
+                var listening = events.Subscribe(replies.OnNext, observer.OnError);
+                var stopped = replies
+                    .Where(message => message.Address == MotorStopped.Address && message.MessageType == MessageType.Read
+                        && !message.Error && (MotorStopped.GetPayload(message).State & motors) == motors)
+                    .Take(1);
+                var reads = Observable.Interval(PollInterval, scheduler)
+                    .Select(_ => MotorStopped.FromPayload(MessageType.Read, default(MotorStoppedPayload)))
+                    .TakeUntil(stopped)
+                    .TakeUntil(Observable.Timer(MoveLimit, scheduler));
+                Func<string, Func<Exception>> unanswered = name => () => new TimeoutException(string.Format(
+                    "StepperDriver-{0} did not confirm {1} within {2} s, so its spout motors may not be where the task put them: check its USB cable and power.",
+                    driver, name, ConfirmLimit.TotalSeconds));
                 var moving = targets.DistinctUntilChanged(target => string.Join(",", Steps(driver, wiring, target))).Select(target =>
-                {
-                    var mine = Interlocked.Increment(ref sent);
-                    var start = new List<HarpMessage> { EnableDriver.FromPayload(MessageType.Write, motors) };
-                    start.AddRange(Move(driver, wiring, target));
-                    var stopped = replies
-                        .Where(message => answered >= mine && message.Address == MotorStopped.Address && message.MessageType == MessageType.Read
-                            && !message.Error && (MotorStopped.GetPayload(message).State & motors) == motors)
-                        .Take(1);
-                    var reads = Observable.Interval(PollInterval, scheduler)
-                        .Select(_ => MotorStopped.FromPayload(MessageType.Read, default(MotorStoppedPayload)))
-                        .TakeUntil(stopped)
-                        .TakeUntil(Observable.Timer(MoveLimit, scheduler));
-                    return start.ToObservable(ImmediateScheduler.Instance)
-                        .Concat(reads)
-                        .Concat(Observable.Return(DisableDriver.FromPayload(MessageType.Write, motors)));
-                }).Switch().Subscribe(observer);
+                    SendUntilAnswered(enable, replies, scheduler, unanswered("EnableDriver"))
+                    .Concat(Move(driver, wiring, target).ToObservable(ImmediateScheduler.Instance)
+                        .Select(move => SendUntilAnswered(move, replies, scheduler, unanswered(string.Format("Motor{0}MoveAbsolute", move.Address - Motor0MoveAbsolute.Address))))
+                        .Concat())
+                    .Concat(reads)
+                    .Concat(SendUntilAnswered(disable, replies, scheduler, null)))
+                    .Switch().Subscribe(observer);
                 return new CompositeDisposable(moving, listening, replies);
             });
         }
 
+        /// <summary>
+        /// Sends <paramref name="command"/>, again every <see cref="ConfirmInterval"/>, until a reply to it comes, then
+        /// completes. With no reply within <see cref="ConfirmLimit"/> it fails with <paramref name="unanswered"/>'s
+        /// exception, or, if that is null, completes. The replies are listened to before the command is sent.
+        /// </summary>
+        static IObservable<HarpMessage> SendUntilAnswered(HarpMessage command, IObservable<HarpMessage> replies, IScheduler scheduler, Func<Exception> unanswered)
+        {
+            return Observable.Create<HarpMessage>(observer =>
+            {
+                var answered = new AsyncSubject<HarpMessage>();
+                var listening = replies
+                    .Where(message => message.Address == command.Address && message.MessageType == command.MessageType && !message.Error)
+                    .Take(1)
+                    .Timeout(ConfirmLimit, unanswered == null
+                        ? Observable.Empty<HarpMessage>()
+                        : Observable.Defer(() => Observable.Throw<HarpMessage>(unanswered())), scheduler)
+                    .Subscribe(answered);
+                var sending = Observable.Return(command)
+                    .Concat(Observable.Interval(ConfirmInterval, scheduler).Select(_ => command))
+                    .TakeUntil(answered.Materialize())
+                    .Concat(answered.IgnoreElements())
+                    .Subscribe(observer);
+                return new CompositeDisposable(listening, sending);
+            });
+        }
+
         static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
+
+        /// <summary>How long a power or move command waits for the driver's reply before it is sent again: above the 16 ms
+        /// USB latency timer of the rigs' FTDI ports, so a reply that is only held there does not get its command sent twice.</summary>
+        public static readonly TimeSpan ConfirmInterval = TimeSpan.FromMilliseconds(25);
+
+        /// <summary>The longest a power or move command waits for the driver's reply: a reply normally takes a few ms.</summary>
+        public static readonly TimeSpan ConfirmLimit = TimeSpan.FromSeconds(2);
 
         /// <summary>The longest a move is waited for before its motors are unpowered: a full 15000-step travel takes about 5 s.</summary>
         public static readonly TimeSpan MoveLimit = TimeSpan.FromSeconds(30);
