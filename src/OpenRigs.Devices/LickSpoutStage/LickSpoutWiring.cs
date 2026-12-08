@@ -35,6 +35,14 @@ namespace OpenRigs.Devices
         /// <summary>Gets each axis's motor, in <see cref="SpoutPositions.AxisNames"/> order.</summary>
         public AxisMotor[] Axes { get; private set; }
 
+        readonly HashSet<LickSpoutDriver> keptPowered = new HashSet<LickSpoutDriver>();
+
+        /// <summary>Whether rig.yml's <c>stepperDriver</c> entry for <paramref name="driver"/> has <c>keepPowered: true</c>: its motors stay powered once moved, never unpowered.</summary>
+        public bool KeepPowered(LickSpoutDriver driver)
+        {
+            return keptPowered.Contains(driver);
+        }
+
         /// <summary>The axes' motors on <paramref name="driver"/>, with each axis's index.</summary>
         public IEnumerable<KeyValuePair<int, AxisMotor>> On(LickSpoutDriver driver)
         {
@@ -48,9 +56,16 @@ namespace OpenRigs.Devices
             using (var reader = new StreamReader(rigFile)) yaml.Load(reader);
             var root = yaml.Documents.Count > 0 ? yaml.Documents[0].RootNode as YamlMappingNode : null;
             var axes = new AxisMotor[Devices.Length];
+            var result = new LickSpoutWiring();
             foreach (var driver in new[] { LickSpoutDriver.A, LickSpoutDriver.B })
             {
                 var entry = driver.ToString().ToLowerInvariant();
+                var keep = Text(Child(Child(root, "stepperDriver"), entry), "keepPowered");
+                if (keep != null && keep != "true" && keep != "false")
+                {
+                    throw Wrong(rigFile, string.Format("stepperDriver.{0}.keepPowered must be true or false", entry));
+                }
+                if (keep == "true") result.keptPowered.Add(driver);
                 var wiring = Child(Child(Child(root, "stepperDriver"), entry), "wiring");
                 if (wiring == null) throw Wrong(rigFile, string.Format("stepperDriver.{0} has no wiring: which motor drives which spout axis", entry));
                 for (var motor = 0; motor < 4; motor++)
@@ -90,7 +105,8 @@ namespace OpenRigs.Devices
                 throw Wrong(rigFile, "no stepperDriver motor is wired to " + string.Join(", ", missing.Select(i =>
                     string.Format("{0} ({{ device: {1}{2} }})", SpoutPositions.AxisNames[i], Devices[i], Sides[i] == null ? "" : ", side: " + Sides[i]))));
             }
-            return new LickSpoutWiring { Axes = axes };
+            result.Axes = axes;
+            return result;
         }
 
         /// <summary>Each value held to its axis's limit.</summary>

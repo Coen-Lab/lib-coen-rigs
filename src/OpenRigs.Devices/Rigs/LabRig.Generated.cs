@@ -1873,6 +1873,8 @@ namespace OpenRigs.Devices.Rigs
     
         private StepperWiring _wiring;
     
+        private bool? _keepPowered;
+    
         public HarpStepperDriver()
         {
             _stepInterval = 250;
@@ -1888,6 +1890,7 @@ namespace OpenRigs.Devices.Rigs
             _microstepResolution = other._microstepResolution;
             _maximumRunCurrent = other._maximumRunCurrent;
             _wiring = other._wiring;
+            _keepPowered = other._keepPowered;
         }
     
         /// <summary>
@@ -2000,6 +2003,26 @@ namespace OpenRigs.Devices.Rigs
             }
         }
     
+        /// <summary>
+        /// A lick spout stage driver's motors kept powered once moved, never unpowered between moves (OpenRigs.Devices MoveLickSpoutDriver). A powered motor holds with a 24.6 kHz whine. Left out, they are powered only while they move.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("keepPowered")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="keepPowered")]
+        [System.ComponentModel.DescriptionAttribute("A lick spout stage driver\'s motors kept powered once moved, never unpowered betwe" +
+            "en moves (OpenRigs.Devices MoveLickSpoutDriver). A powered motor holds with a 24" +
+            ".6 kHz whine. Left out, they are powered only while they move.")]
+        public bool? KeepPowered
+        {
+            get
+            {
+                return _keepPowered;
+            }
+            set
+            {
+                _keepPowered = value;
+            }
+        }
+    
         public System.IObservable<HarpStepperDriver> Generate()
         {
             return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new HarpStepperDriver(this)));
@@ -2017,7 +2040,8 @@ namespace OpenRigs.Devices.Rigs
             stringBuilder.Append("StepInterval = " + _stepInterval + ", ");
             stringBuilder.Append("MicrostepResolution = " + _microstepResolution + ", ");
             stringBuilder.Append("MaximumRunCurrent = " + _maximumRunCurrent + ", ");
-            stringBuilder.Append("Wiring = " + _wiring);
+            stringBuilder.Append("Wiring = " + _wiring + ", ");
+            stringBuilder.Append("KeepPowered = " + _keepPowered);
             return true;
         }
     

@@ -100,11 +100,14 @@ namespace OpenRigs.Devices
         /// EnableDriver confirmed, no DisableDriver sent since) it sends no EnableDriver, only its moves: on 8 Dec 2026 a
         /// driver answered nothing from such a second EnableDriver on, sent as the retract came during the move in. After <see cref="MoveLimit"/> the
         /// motors are unpowered anyway. A target that leaves this driver's motors where the last one put them sends
-        /// nothing, so a trial that keeps the spouts in does not power them. The events are listened to before anything is sent.
+        /// nothing, so a trial that keeps the spouts in does not power them. With rig.yml's <c>keepPowered: true</c> on the
+        /// driver's entry its motors are powered once, at the first move, and never read for stopping or unpowered.
+        /// The events are listened to before anything is sent.
         /// </summary>
         public static IObservable<HarpMessage> MoveThenRelease(LickSpoutDriver driver, LickSpoutWiring wiring, IObservable<SpoutPositions> targets, IObservable<HarpMessage> events, IScheduler scheduler)
         {
             var motors = Motors(driver, wiring);
+            var keepPowered = wiring.KeepPowered(driver);
             var enable = EnableDriver.FromPayload(MessageType.Write, motors);
             var disable = DisableDriver.FromPayload(MessageType.Write, motors);
             return Observable.Create<HarpMessage>(observer =>
@@ -136,8 +139,7 @@ namespace OpenRigs.Devices
                     .Concat(Move(driver, wiring, target).ToObservable(ImmediateScheduler.Instance)
                         .Select(move => SendUntilAnswered(move, replies, scheduler, unanswered(string.Format("Motor{0}MoveAbsolute", move.Address - Motor0MoveAbsolute.Address))))
                         .Concat())
-                    .Concat(reads)
-                    .Concat(unpower))
+                    .Concat(keepPowered ? Observable.Empty<HarpMessage>() : reads.Concat(unpower)))
                     .Switch().Subscribe(observer);
                 return new CompositeDisposable(moving, listening, replies);
             });

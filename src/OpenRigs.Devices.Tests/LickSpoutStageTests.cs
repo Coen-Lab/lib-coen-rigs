@@ -636,6 +636,29 @@ namespace OpenRigs.Devices.Tests
         }
 
         [TestMethod]
+        public void KeepPoweredPowersOnceAndNeverUnpowers()
+        {
+            var rig = RigFile(TempFolder(), Wiring.Replace("{0}", "").Replace("  a:\n", "  a:\n    keepPowered: true\n"));
+            Assert.IsTrue(LickSpoutWiring.FromRigFile(rig).KeepPowered(LickSpoutDriver.A));
+            Assert.IsFalse(LickSpoutWiring.FromRigFile(rig).KeepPowered(LickSpoutDriver.B));
+            var mover = new Mover(LickSpoutDriver.A, rig);
+            mover.Targets.OnNext(Target(1, 0));
+            mover.Events.OnNext(Powered(DriverA));
+            mover.AnswerMoves();
+            mover.Targets.OnNext(Target(2, 0));
+            mover.AnswerMoves();
+            mover.Scheduler.AdvanceBy(LickSpoutDrivers.MoveLimit + TimeSpan.FromSeconds(1));
+            Assert.AreEqual(1, mover.Count(EnableDriver.Address, MessageType.Write));
+            Assert.AreEqual(2, mover.Count(Motor0MoveAbsolute.Address, MessageType.Write));
+            Assert.AreEqual(0, mover.Count(MotorStopped.Address, MessageType.Read) + mover.Count(DisableDriver.Address, MessageType.Write), "no reads, never unpowered");
+            Assert.IsNull(mover.Error);
+
+            var wrong = Wiring.Replace("{0}", "").Replace("  b:\n", "  b:\n    keepPowered: yes please\n");
+            StringAssert.Contains(Assert.ThrowsException<InvalidDataException>(() => LickSpoutWiring.FromRigFile(RigFile(TempFolder(), wrong))).Message,
+                "stepperDriver.b.keepPowered must be true or false");
+        }
+
+        [TestMethod]
         public void ATargetThatLeavesTheDriversMotorsWhereTheyAreSendsNothing()
         {
             var mover = new Mover(LickSpoutDriver.A, RigFile(TempFolder()));
