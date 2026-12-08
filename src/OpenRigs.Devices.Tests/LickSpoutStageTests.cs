@@ -553,6 +553,9 @@ namespace OpenRigs.Devices.Tests
             mover.AnswerMoves();
             Assert.AreEqual(Motor2MoveAbsolute.Address, mover.Sent.Last().Address);
             Assert.IsNull(mover.Error);
+            mover.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(60));
+            mover.Events.OnNext(Stopped(DriverA));
+            mover.Events.OnNext(Unpowered(DriverA));
 
             mover.Targets.OnNext(Target(2, 0));
             mover.Scheduler.AdvanceBy(LickSpoutDrivers.ConfirmLimit);   // a driver that never answers
@@ -597,7 +600,7 @@ namespace OpenRigs.Devices.Tests
             mover.Events.OnNext(Stopped(driverB));                     // the reply to the first target's read
             Assert.AreEqual(0, mover.Count(DisableDriver.Address, MessageType.Write), "the second move is not cut short");
 
-            mover.Events.OnNext(Powered(driverB));                     // the second target's
+            Assert.AreEqual(1, mover.Count(EnableDriver.Address, MessageType.Write), "the motors are still powered");
             mover.AnswerMoves();
             CollectionAssert.AreEqual(new[] { 40, 40 }, new[] { Motor0MoveAbsolute.GetPayload(mover.Sent[mover.Sent.Count - 2]), Motor1MoveAbsolute.GetPayload(mover.Sent.Last()) });
             mover.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(60));
@@ -606,6 +609,30 @@ namespace OpenRigs.Devices.Tests
             mover.Events.OnNext(Unpowered(driverB));
             mover.Scheduler.AdvanceBy(LickSpoutDrivers.MoveLimit);
             Assert.AreEqual(1, mover.Count(DisableDriver.Address, MessageType.Write), "the first target's unpowering never comes");
+        }
+
+        [TestMethod]
+        public void ATargetWhileTheMotorsArePoweredSendsOnlyItsMoves()
+        {
+            var mover = new Mover(LickSpoutDriver.A, RigFile(TempFolder()));
+            mover.Targets.OnNext(Target(1, 0));
+            mover.Targets.OnNext(Target(2, 0));                        // before the first EnableDriver is answered
+            Assert.AreEqual(2, mover.Count(EnableDriver.Address, MessageType.Write), "unconfirmed power is sent again");
+            mover.Events.OnNext(Powered(DriverA));
+            mover.AnswerMoves();
+            mover.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(60));  // moving in, reads going out
+            var sent = mover.Sent.Count;
+            mover.Targets.OnNext(Target(3, 0));                        // the retract during the move in
+            Assert.AreEqual(Motor0MoveAbsolute.Address, mover.Sent[sent].Address, "straight to its moves");
+            mover.AnswerMoves();
+            Assert.AreEqual(2, mover.Count(EnableDriver.Address, MessageType.Write));
+            mover.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(60));
+            mover.Events.OnNext(Stopped(DriverA));
+            Assert.AreEqual(DisableDriver.Address, mover.Sent.Last().Address);
+            mover.Events.OnNext(Unpowered(DriverA));
+            mover.Targets.OnNext(Target(4, 0));
+            Assert.AreEqual(EnableDriver.Address, mover.Sent.Last().Address, "powered again after the DisableDriver");
+            Assert.IsNull(mover.Error);
         }
 
         [TestMethod]
@@ -635,7 +662,6 @@ namespace OpenRigs.Devices.Tests
             mover.AnswerMoves();
             mover.Scheduler.AdvanceBy(LickSpoutDrivers.MoveLimit - TimeSpan.FromSeconds(1));
             mover.Targets.OnNext(Target(2, 0));
-            mover.Events.OnNext(Powered(DriverA));
             mover.AnswerMoves();
             mover.Scheduler.AdvanceBy(TimeSpan.FromSeconds(2));
             Assert.AreEqual(0, mover.Count(DisableDriver.Address, MessageType.Write), "the first target's limit is dropped with it");

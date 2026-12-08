@@ -9,6 +9,7 @@ using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
+using System.Threading;
 
 namespace OpenRigs.Devices
 {
@@ -95,7 +96,9 @@ namespace OpenRigs.Devices
         /// only a target whose moves it confirmed reads, so every reply after a confirmation is this target's or later: a
         /// reply to an earlier target's read, however late, cannot end a later move, and a late EnableDriver reply of a
         /// target dropped before its confirmation confirms the next, the driver powered by it.
-        /// Reads go every 50 ms. A new target drops the old one's reads and unpowering; after <see cref="MoveLimit"/> the
+        /// Reads go every 50 ms. A new target drops the old one's reads and unpowering, and while the motors are powered (an
+        /// EnableDriver confirmed, no DisableDriver sent since) it sends no EnableDriver, only its moves: on 8 Dec 2026 a
+        /// driver answered nothing from such a second EnableDriver on, sent as the retract came during the move in. After <see cref="MoveLimit"/> the
         /// motors are unpowered anyway. A target that leaves this driver's motors where the last one put them sends
         /// nothing, so a trial that keeps the spouts in does not power them. The events are listened to before anything is sent.
         /// </summary>
@@ -119,13 +122,22 @@ namespace OpenRigs.Devices
                 Func<string, Func<Exception>> unanswered = name => () => new TimeoutException(string.Format(
                     "StepperDriver-{0} did not confirm {1} within {2} s, so its spout motors may not be where the task put them: check its USB cable and power.",
                     driver, name, ConfirmLimit.TotalSeconds));
+                var powered = false;  // a confirmed EnableDriver and no DisableDriver sent since
+                var power = Observable.Defer(() => Volatile.Read(ref powered)
+                    ? Observable.Empty<HarpMessage>()
+                    : SendUntilAnswered(enable, replies, scheduler, unanswered("EnableDriver")).Do(_ => { }, () => Volatile.Write(ref powered, true)));
+                var unpower = Observable.Defer(() =>
+                {
+                    Volatile.Write(ref powered, false);
+                    return SendUntilAnswered(disable, replies, scheduler, null);
+                });
                 var moving = targets.DistinctUntilChanged(target => string.Join(",", Steps(driver, wiring, target))).Select(target =>
-                    SendUntilAnswered(enable, replies, scheduler, unanswered("EnableDriver"))
+                    power
                     .Concat(Move(driver, wiring, target).ToObservable(ImmediateScheduler.Instance)
                         .Select(move => SendUntilAnswered(move, replies, scheduler, unanswered(string.Format("Motor{0}MoveAbsolute", move.Address - Motor0MoveAbsolute.Address))))
                         .Concat())
                     .Concat(reads)
-                    .Concat(SendUntilAnswered(disable, replies, scheduler, null)))
+                    .Concat(unpower))
                     .Switch().Subscribe(observer);
                 return new CompositeDisposable(moving, listening, replies);
             });
