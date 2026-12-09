@@ -1,7 +1,7 @@
 """lib-open-rigs holds nothing lab-only: no lab app, path or person in its files.
 
 The files listed below name the lab on purpose, each with the number of its lines that do: the fork's own notice,
-each package's lab version (0.1.1-coen-lab.N) and the build rule that keeps it, and the version 3 manifest fixtures,
+each package's lab version (0.1.1-coen-lab.N, also on each row of the built list) and the build rule that keeps it, and the version 3 manifest fixtures,
 real records that readers still test on. A listed
 file may not gain a line. Every other tracked text file names the lab on none.
 """
@@ -14,6 +14,7 @@ import pytest
 
 ROOT = Path(__file__).parents[1]
 THIS_FILE = "tests/test_lab_free.py"
+BUILT_LIST = "local_packages/built.tsv"
 
 LAB_ONLY = re.compile(
     r"(?i:coen|jacuzzi|app-rig-control|app-rig-setup|rig[- ]control\b|rig[- ]setup\b|K:\\|C:\\Github)"
@@ -77,8 +78,10 @@ def test_no_file_names_the_lab_on_more_lines_than_listed():
         data = (ROOT / name).read_bytes()
         if b"\0" in data:
             continue  # binary
-        hits = lab_text(data.decode("utf-8", errors="replace"))
-        allowed = NAMES_THE_LAB.get(name, 0)
+        text = data.decode("utf-8", errors="replace")
+        hits = lab_text(text)
+        # The built list has one row per package in local_packages, each naming its 0.1.1-coen-lab.N .nupkg.
+        allowed = len(text.splitlines()) - 1 if name == BUILT_LIST else NAMES_THE_LAB.get(name, 0)
         if len(hits) != allowed:
             found.append(f"{name}: {len(hits)} lab line(s), {allowed} listed:\n  " + "\n  ".join(hits))
     assert not found, "lab-only text in lib-open-rigs (a lower count is cleaning: lower the listed number):\n" + "\n".join(found)

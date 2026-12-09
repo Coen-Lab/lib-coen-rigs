@@ -174,7 +174,7 @@ class ZapitRig:
                     raise ZapitConfigError(f"{where}.{k} is missing")
             serial = entry["serialNumber"]
             if isinstance(serial, (int, float)) and not isinstance(serial, bool):
-                raise ZapitConfigError(f"{where}." + SERIAL_IS_A_NUMBER.format(serial))
+                raise ZapitConfigError(f"{where}." + SERIAL_IS_A_NUMBER)
             if not isinstance(serial, str) or not serial.strip():
                 raise ZapitConfigError(f"{where}.serialNumber must be non-empty text")
             white = num("recordingWhiteCounts", top=65535, where=where, source=entry) if "recordingWhiteCounts" in entry else 4095.0
