@@ -170,7 +170,12 @@ namespace OpenRigs.Zapit
         readonly Action<string?> setParameterFile;
         string? parameterFile;   // the .pfs this opening loads in Configure
         volatile bool opened;   // Configure reached: the camera was found and opened
-        volatile System.Threading.Thread? grabThread;   // the thread Configure ran on: PylonCapture's own, which closes the camera
+        readonly object closeGate = new object();   // grabThread and closing, so one of KeepUntilClosed and Configure starts the wait
+        System.Threading.Thread? grabThread;   // the thread Configure ran on: PylonCapture's own, which closes the camera
+        bool closing;   // the subscription has ended: a Configure after it starts the wait itself
+
+        /// <summary>How long the process is kept for the camera's close at most.</summary>
+        internal static TimeSpan CloseLimit = TimeSpan.FromSeconds(5);
 
         /// <summary>The last thread started to keep the process until the camera has closed, for the tests.</summary>
         public System.Threading.Thread? CloseWait { get; private set; }
@@ -191,7 +196,7 @@ namespace OpenRigs.Zapit
             ZapitCameraRefusal.CheckFile(serialNumber(), file);
             parameterFile = file;
             opened = false;
-            grabThread = null;
+            lock (closeGate) { grabThread = null; closing = false; }
             setParameterFile(null);
             return Observable.Using(
                 () => Disposable.Create(KeepUntilClosed),
@@ -201,13 +206,28 @@ namespace OpenRigs.Zapit
         /// <summary>
         /// PylonCapture's Generate stops, closes and disposes the camera on its own background thread once the subscription
         /// ends, and nothing waits for it: headless Bonsai exiting mid-close crashed in Basler.Pylon's ScopedObjectStateLock
-        /// finalizer (SynchronizationLockException). A foreground thread keeps the process until that thread ends, at most 5 s.
+        /// finalizer (SynchronizationLockException). A foreground thread keeps the process until that thread ends, at most
+        /// CloseLimit, and says so on stderr if it has not. A subscription that ends before Configure leaves the wait to it.
         /// </summary>
         void KeepUntilClosed()
         {
-            var thread = grabThread;
-            if (thread == null) return;
-            var wait = new System.Threading.Thread(() => thread.Join(TimeSpan.FromSeconds(5)));
+            lock (closeGate)
+            {
+                closing = true;
+                if (grabThread != null) KeepFor(grabThread);
+            }
+        }
+
+        void KeepFor(System.Threading.Thread thread)
+        {
+            var limit = CloseLimit;
+            var serial = serialNumber();
+            var wait = new System.Threading.Thread(() =>
+            {
+                if (!thread.Join(limit))
+                    Console.Error.WriteLine($"WARNING ZapitPylonCapture: the Zapit camera (serial {serial}) had not closed {limit.TotalSeconds:0.#} s " +
+                        "after the workflow ended; Bonsai exits without it. If this repeats, power-cycle the camera.");
+            });
             wait.IsBackground = false;
             wait.Name = "Zapit camera close";
             wait.Start();
@@ -224,7 +244,11 @@ namespace OpenRigs.Zapit
         public void Configure(Action<string> load)
         {
             opened = true;
-            grabThread = System.Threading.Thread.CurrentThread;
+            lock (closeGate)
+            {
+                grabThread = System.Threading.Thread.CurrentThread;
+                if (closing) KeepFor(grabThread);
+            }
             PutBack();
             var file = parameterFile;
             if (string.IsNullOrEmpty(file)) return;

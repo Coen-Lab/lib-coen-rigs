@@ -877,6 +877,65 @@ namespace OpenRigs.Zapit.Tests
             Assert.IsTrue(closed.IsSet, "the wait ended before the camera had closed");
         }
 
+        // A close that outlasts the limit is said on stderr as a WARNING line, which the agent counts (audit L2-H1, 9 Dec 2026).
+        [TestMethod]
+        public void TheWaitSaysSoWhenTheCameraDoesNotCloseInTime()
+        {
+            var limit = ZapitCameraOpening.CloseLimit;
+            var stderr = Console.Error;
+            var log = new StringWriter();
+            ZapitCameraOpening.CloseLimit = TimeSpan.FromSeconds(0.2);
+            Console.SetError(log);
+            try
+            {
+                var opening = new ZapitCameraOpening(() => "24876055", () => null, _ => { });
+                var configured = new System.Threading.ManualResetEventSlim();
+                var grab = System.Reactive.Linq.Observable.Create<int>((observer, cancellation) => System.Threading.Tasks.Task.Factory.StartNew(() =>
+                {
+                    opening.Configure(_ => { });
+                    configured.Set();
+                    cancellation.WaitHandle.WaitOne();
+                    System.Threading.Thread.Sleep(1000);   // a close past the limit
+                }, cancellation, System.Threading.Tasks.TaskCreationOptions.LongRunning, System.Threading.Tasks.TaskScheduler.Default));
+                var subscription = opening.Open(() => grab).Subscribe(_ => { });
+                Assert.IsTrue(configured.Wait(TimeSpan.FromSeconds(10)), "the camera never opened");
+                subscription.Dispose();
+                Assert.IsTrue(opening.CloseWait!.Join(TimeSpan.FromSeconds(10)), "the wait outlived its limit");
+            }
+            finally
+            {
+                Console.SetError(stderr);
+                ZapitCameraOpening.CloseLimit = limit;
+            }
+            Assert.AreEqual("WARNING ZapitPylonCapture: the Zapit camera (serial 24876055) had not closed 0.2 s after the workflow ended; " +
+                "Bonsai exits without it. If this repeats, power-cycle the camera." + Environment.NewLine, log.ToString());
+        }
+
+        // A stop while the camera opens, before Configure, leaves the wait to Configure (audit L2-L1, 9 Dec 2026).
+        [TestMethod]
+        public void AStopBeforeTheCameraIsConfiguredStillKeepsTheProcessForItsClose()
+        {
+            var opening = new ZapitCameraOpening(() => "24876055", () => null, _ => { });
+            var stopped = new System.Threading.ManualResetEventSlim();
+            var closed = new System.Threading.ManualResetEventSlim();
+            var grab = System.Reactive.Linq.Observable.Create<int>((observer, cancellation) => System.Threading.Tasks.Task.Factory.StartNew(() =>
+            {
+                stopped.Wait();   // Camera.Open() still running at the stop
+                opening.Configure(_ => { });
+                System.Threading.Thread.Sleep(300);   // Stop, Close and Dispose
+                closed.Set();
+            }, System.Threading.CancellationToken.None, System.Threading.Tasks.TaskCreationOptions.LongRunning, System.Threading.Tasks.TaskScheduler.Default));
+            opening.Open(() => grab).Subscribe(_ => { }).Dispose();
+            Assert.IsNull(opening.CloseWait, "a wait started before the camera's thread was known");
+            stopped.Set();
+            for (var i = 0; i < 1000 && opening.CloseWait == null; i++) System.Threading.Thread.Sleep(10);
+            var wait = opening.CloseWait;
+            Assert.IsNotNull(wait, "nothing keeps the process while the camera closes");
+            Assert.IsFalse(wait!.IsBackground, "a background thread does not keep the process");
+            Assert.IsTrue(wait.Join(TimeSpan.FromSeconds(10)), "the wait outlived the camera's close");
+            Assert.IsTrue(closed.IsSet, "the wait ended before the camera had closed");
+        }
+
         // #31: the camera is opened only once its settings (rig.yml's serial, .pfs, recording white) have come and been
         // applied, however late they come after the camera is subscribed; only the first is used.
         [TestMethod]
