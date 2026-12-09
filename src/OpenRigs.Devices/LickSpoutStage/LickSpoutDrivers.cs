@@ -91,26 +91,28 @@ namespace OpenRigs.Devices
         /// and on 7 Dec 2026 a driver sometimes neither answered nor acted on an EnableDriver, so EnableDriver, each
         /// absolute move and DisableDriver are sent one after another, each again every <see cref="ConfirmInterval"/> until
         /// the driver replies; an unanswered move would leave a spout where it was, its next read showing it stopped. An
-        /// EnableDriver or move with no reply within <see cref="ConfirmLimit"/> fails with a message naming the driver; an
-        /// unanswered DisableDriver is given up after it, the motors left powered. The driver answers in command order and
+        /// EnableDriver or move with no reply within <see cref="ConfirmLimit"/> fails with a message naming the driver, the
+        /// command and the state it leaves (the stop's retract does not run); an unanswered DisableDriver is given up after
+        /// it, the motors left powered, with a warning and a <see cref="LickSpoutDriverOutput.MotorsLeftPowered"/> event. The driver answers in command order and
         /// only a target whose moves it confirmed reads, so every reply after a confirmation is this target's or later: a
         /// reply to an earlier target's read, however late, cannot end a later move, and a late EnableDriver reply of a
         /// target dropped before its confirmation confirms the next, the driver powered by it.
         /// Reads go every 50 ms. A new target drops the old one's reads and unpowering, and while the motors are powered (an
         /// EnableDriver confirmed, no DisableDriver sent since) it sends no EnableDriver, only its moves: on 8 Dec 2026 a
         /// driver answered nothing from such a second EnableDriver on, sent as the retract came during the move in. After <see cref="MoveLimit"/> the
-        /// motors are unpowered anyway. A target that leaves this driver's motors where the last one put them sends
+        /// motors are unpowered anyway, with a warning and a <see cref="LickSpoutDriverOutput.MoveNotStopped"/> event. A target that leaves this driver's motors where the last one put them sends
         /// nothing, so a trial that keeps the spouts in does not power them. With rig.yml's <c>keepPowered: true</c> on the
         /// driver's entry its motors are powered once, at the first move, and never read for stopping or unpowered.
         /// The events are listened to before anything is sent.
         /// </summary>
-        public static IObservable<HarpMessage> MoveThenRelease(LickSpoutDriver driver, LickSpoutWiring wiring, IObservable<SpoutPositions> targets, IObservable<HarpMessage> events, IScheduler scheduler)
+        public static IObservable<LickSpoutDriverOutput> MoveThenRelease(LickSpoutDriver driver, LickSpoutWiring wiring, IObservable<SpoutPositions> targets, IObservable<HarpMessage> events, IScheduler scheduler)
         {
             var motors = Motors(driver, wiring);
             var keepPowered = wiring.KeepPowered(driver);
             var enable = EnableDriver.FromPayload(MessageType.Write, motors);
             var disable = DisableDriver.FromPayload(MessageType.Write, motors);
-            return Observable.Create<HarpMessage>(observer =>
+            var name = "StepperDriver-" + driver;
+            return Observable.Create<LickSpoutDriverOutput>(observer =>
             {
                 var replies = new Subject<HarpMessage>();
                 var listening = events.Subscribe(replies.OnNext, observer.OnError);
@@ -118,13 +120,23 @@ namespace OpenRigs.Devices
                     .Where(message => message.Address == MotorStopped.Address && message.MessageType == MessageType.Read
                         && !message.Error && (MotorStopped.GetPayload(message).State & motors) == motors)
                     .Take(1);
-                var reads = Observable.Interval(PollInterval, scheduler)
-                    .Select(_ => MotorStopped.FromPayload(MessageType.Read, default(MotorStoppedPayload)))
-                    .TakeUntil(stopped)
-                    .TakeUntil(Observable.Timer(MoveLimit, scheduler));
-                Func<string, Func<Exception>> unanswered = name => () => new TimeoutException(string.Format(
-                    "StepperDriver-{0} did not confirm {1} within {2} s, so its spout motors may not be where the task put them: check its USB cable and power.",
-                    driver, name, ConfirmLimit.TotalSeconds));
+                Func<SpoutPositions, IObservable<LickSpoutDriverOutput>> reads = target => Observable.Defer(() =>
+                {
+                    var limitPassed = false;
+                    return Observable.Interval(PollInterval, scheduler)
+                        .Select(_ => MotorStopped.FromPayload(MessageType.Read, default(MotorStoppedPayload)))
+                        .TakeUntil(stopped)
+                        .TakeUntil(Observable.Timer(MoveLimit, scheduler).Do(_ => limitPassed = true))
+                        .Select(Send)
+                        .Concat(Observable.Defer(() => limitPassed
+                            ? Warn(LickSpoutDriverOutput.MoveNotStopped, name + " " + Positions(driver, wiring, target), string.Format(
+                                "{0}'s motors did not read stopped within {1} s of the move to {2}, so the spouts may not be where the task put them; they are unpowered and the experiment goes on.",
+                                name, MoveLimit.TotalSeconds, Positions(driver, wiring, target)))
+                            : Observable.Empty<LickSpoutDriverOutput>()));
+                });
+                Func<string, Func<Exception>> unanswered = command => () => new TimeoutException(string.Format(
+                    "{0} did not confirm {1} within {2} s, so the workflow stops without drawing the spouts back: they may be within the mouse's reach and the motors powered. Take the mouse out, then power-cycle {0} (a driver can stop answering while its events keep coming) and check its USB cable.",
+                    name, command, ConfirmLimit.TotalSeconds));
                 var powered = false;  // a confirmed EnableDriver and no DisableDriver sent since
                 var power = Observable.Defer(() => Volatile.Read(ref powered)
                     ? Observable.Empty<HarpMessage>()
@@ -132,14 +144,22 @@ namespace OpenRigs.Devices
                 var unpower = Observable.Defer(() =>
                 {
                     Volatile.Write(ref powered, false);
-                    return SendUntilAnswered(disable, replies, scheduler, null);
+                    var givenUp = false;
+                    return SendUntilAnswered(disable, replies, scheduler, () => { givenUp = true; return null; })
+                        .Select(Send)
+                        .Concat(Observable.Defer(() => givenUp
+                            ? Warn(LickSpoutDriverOutput.MotorsLeftPowered, name, string.Format(
+                                "{0} did not confirm DisableDriver within {1} s, so its spout motors may still be powered, whining at about 24.6 kHz into the microphone's recording until its next move; the experiment goes on.",
+                                name, ConfirmLimit.TotalSeconds))
+                            : Observable.Empty<LickSpoutDriverOutput>()));
                 });
                 var moving = targets.DistinctUntilChanged(target => string.Join(",", Steps(driver, wiring, target))).Select(target =>
                     power
                     .Concat(Move(driver, wiring, target).ToObservable(ImmediateScheduler.Instance)
                         .Select(move => SendUntilAnswered(move, replies, scheduler, unanswered(string.Format("Motor{0}MoveAbsolute", move.Address - Motor0MoveAbsolute.Address))))
                         .Concat())
-                    .Concat(keepPowered ? Observable.Empty<HarpMessage>() : reads.Concat(unpower)))
+                    .Select(Send)
+                    .Concat(keepPowered ? Observable.Empty<LickSpoutDriverOutput>() : reads(target).Concat(unpower)))
                     .Switch().Subscribe(observer);
                 return new CompositeDisposable(moving, listening, replies);
             });
@@ -148,7 +168,7 @@ namespace OpenRigs.Devices
         /// <summary>
         /// Sends <paramref name="command"/>, again every <see cref="ConfirmInterval"/>, until a reply to it comes, then
         /// completes. With no reply within <see cref="ConfirmLimit"/> it fails with <paramref name="unanswered"/>'s
-        /// exception, or, if that is null, completes. The replies are listened to before the command is sent.
+        /// exception, or, if it gives null, completes. The replies are listened to before the command is sent.
         /// </summary>
         static IObservable<HarpMessage> SendUntilAnswered(HarpMessage command, IObservable<HarpMessage> replies, IScheduler scheduler, Func<Exception> unanswered)
         {
@@ -158,9 +178,11 @@ namespace OpenRigs.Devices
                 var listening = replies
                     .Where(message => message.Address == command.Address && message.MessageType == command.MessageType && !message.Error)
                     .Take(1)
-                    .Timeout(ConfirmLimit, unanswered == null
-                        ? Observable.Empty<HarpMessage>()
-                        : Observable.Defer(() => Observable.Throw<HarpMessage>(unanswered())), scheduler)
+                    .Timeout(ConfirmLimit, Observable.Defer(() =>
+                    {
+                        var error = unanswered();
+                        return error == null ? Observable.Empty<HarpMessage>() : Observable.Throw<HarpMessage>(error);
+                    }), scheduler)
                     .Subscribe(answered);
                 var sending = Observable.Return(command)
                     .Concat(Observable.Interval(ConfirmInterval, scheduler).Select(_ => command))
@@ -169,6 +191,28 @@ namespace OpenRigs.Devices
                     .Subscribe(observer);
                 return new CompositeDisposable(listening, sending);
             });
+        }
+
+        static LickSpoutDriverOutput Send(HarpMessage command)
+        {
+            return new LickSpoutDriverOutput { Command = command };
+        }
+
+        // A warning on stderr, as the package's others are written, and its event for the experiment's Events.
+        static IObservable<LickSpoutDriverOutput> Warn(string eventName, string detail, string message)
+        {
+            return Observable.Defer(() =>
+            {
+                Console.Error.WriteLine("MoveLickSpoutDriver: warning: " + message);
+                return Observable.Return(new LickSpoutDriverOutput { Event = eventName, Detail = detail });
+            });
+        }
+
+        /// <summary>The driver's axes at <paramref name="target"/>, as baseTransverse=1200 radialLeft=300.</summary>
+        static string Positions(LickSpoutDriver driver, LickSpoutWiring wiring, SpoutPositions target)
+        {
+            var steps = target.ToArray();
+            return string.Join(" ", wiring.On(driver).Select(pair => SpoutPositions.AxisNames[pair.Key] + "=" + steps[pair.Key].ToString(System.Globalization.CultureInfo.InvariantCulture)));
         }
 
         static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
@@ -257,9 +301,28 @@ namespace OpenRigs.Devices
         }
     }
 
+    /// <summary>One output of <see cref="MoveLickSpoutDriver"/>: a command for the driver, or an event for the experiment's Events.</summary>
+    public class LickSpoutDriverOutput
+    {
+        /// <summary>The event of a DisableDriver the driver did not confirm: its motors may still be powered, whining. Detail the driver.</summary>
+        public const string MotorsLeftPowered = "SpoutMotorsLeftPowered";
+
+        /// <summary>The event of a move whose motors did not read stopped within <see cref="LickSpoutDrivers.MoveLimit"/>, then unpowered. Detail the driver and its axes' target steps.</summary>
+        public const string MoveNotStopped = "SpoutMoveNotStopped";
+
+        /// <summary>Gets or sets the command to send the driver, or null when the output is an event.</summary>
+        public HarpMessage Command { get; set; }
+
+        /// <summary>Gets or sets <see cref="MotorsLeftPowered"/> or <see cref="MoveNotStopped"/>, or null when the output is a command.</summary>
+        public string Event { get; set; }
+
+        /// <summary>Gets or sets the event's detail, or null when the output is a command.</summary>
+        public string Detail { get; set; }
+    }
+
     /// <summary>Turns each stage target into the absolute moves of one driver's motors, powering them only while they move.</summary>
     [Combinator]
-    [Description("Turns each stage target into one driver's absolute moves, for the axes RigFile's wiring puts on it: powers the motors, moves them and, once the driver's events show them stopped, unpowers them, so they do not whine while holding. A new target before then drops the old one's unpowering.")]
+    [Description("Turns each stage target into one driver's absolute moves, for the axes RigFile's wiring puts on it: powers the motors, moves them and, once the driver's events show them stopped, unpowers them, so they do not whine while holding. A new target before then drops the old one's unpowering. Each output is a Command for the driver, or an Event for the experiment's Events: SpoutMotorsLeftPowered when the driver does not confirm the unpowering, SpoutMoveNotStopped when the motors do not read stopped within 30 s, each with a warning.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class MoveLickSpoutDriver
     {
@@ -271,8 +334,8 @@ namespace OpenRigs.Devices
         [Description("The path of rig.yml, whose stepperDriver wiring names each axis's motor.")]
         public string RigFile { get; set; }
 
-        /// <summary>Outputs the messages for each target; the second input is the driver's events.</summary>
-        public IObservable<HarpMessage> Process(IObservable<SpoutPositions> source, IObservable<HarpMessage> events)
+        /// <summary>Outputs the messages for each target, and the events; the second input is the driver's events.</summary>
+        public IObservable<LickSpoutDriverOutput> Process(IObservable<SpoutPositions> source, IObservable<HarpMessage> events)
         {
             return Observable.Defer(() =>
             {

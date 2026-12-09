@@ -10,7 +10,7 @@
                  xmlns:dev="clr-namespace:OpenRigs.Devices;assembly=OpenRigs.Devices"
                  xmlns:orl="clr-namespace:OpenRigs.Logging;assembly=OpenRigs.Logging"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>The two-driver lick spout stage, a device piece: StepperDriver-A and StepperDriver-B from their entries a and b under stepperDriver in rig.yml (RigConfigs), each opened behind its .Data and .Commands subjects and logged under its name once the experiment folder exists and the Harp clock is set. Each axis's motor is the one rig.yml's stepperDriver wiring names (BaseTransverse, Radial and Elevation with their side; its home switch on the input of the same number), and a motor wired to anything else is left alone. Sets the drivers up, homes the five axis motors and gives each wired maxSteps to its driver as the motor's limit, holding every target to it too (LickSpoutStage.Homed once done, announced into ReadyStages as SpoutsHomed, then the spouts go in), and moves the stage for the controller's spout commands and for LickSpoutCommand values sent to LickSpoutStage.Commands. A task's relative moves (SpoutMove: an axis and signed steps, + the way BaseLeft, LeftUp, LeftIn, RightUp and RightIn move, flipped like them on a motor wired reversed: true) sent to LickSpoutStage.Moves shift the mouse's in position on that axis, held to the axis's maxSteps, and the stage moves at once to the current placement's target; each is a SpoutPositionsMoved row of Events (Detail the mouse, the axis and steps, and the new in position), kept for the mouse only by SaveSpoutPositions. A named nudge is the same move by SpoutStepSize, and logs nothing. Each target is published on LickSpoutStage.Target. The mouse's in positions come from its row (SubjectId) of LickSpoutPositions.csv beside rig.yml (RigFile), else rig.yml's lickSpoutDefaultPosition; SaveSpoutPositions writes its row. The positions it started from and each save are rows of the experiment's events (Events: SpoutPositionsLoaded, SpoutPositionsDefault or SpoutPositionsSaved, Detail the mouse and each axis's steps). Stops the workflow at start, naming the entries rig.yml has, if it lacks a or b, and naming what is wrong if their wiring does not give each axis one motor. A nudge moves the stage by the experiment parameter SpoutStepSize, in motor steps, taken live as the controller sets it (OnParameterSet) and 150 until then; one second after Start, once the controller's server is up, the controller is shown 150 as its value (ParameterDefault). The piece declares its own parameter SpoutStepSize and commands to the controller (DeclareControls), so the workflow declares none of them: SpoutsHome, SpoutsIn, SpoutsOut, SpoutsDefault, SaveSpoutPositions, LeftUp, LeftDown, RightUp, RightDown, LeftIn, LeftOut, RightIn, RightOut, BaseLeft, BaseRight. At the controller's stop (OnStopping, kept in LickSpoutStage.Stopping and, once the stage has homed, in LickSpoutStage.StopOnceHomed, whose gate is its own branch so it takes Homed before the commands do: a stop during homing finds the spouts home and drops the SpoutsIn) both spouts are drawn back and down from their in positions, unless home, and every command and move after it is dropped; the piece declares a 2 s stop delay (StopDelaySeconds), so the workflow ends after the spouts are out.</Description>
+  <Description>The two-driver lick spout stage, a device piece: StepperDriver-A and StepperDriver-B from their entries a and b under stepperDriver in rig.yml (RigConfigs), each opened behind its .Data and .Commands subjects and logged under its name once the experiment folder exists and the Harp clock is set. Each axis's motor is the one rig.yml's stepperDriver wiring names (BaseTransverse, Radial and Elevation with their side; its home switch on the input of the same number), and a motor wired to anything else is left alone. Sets the drivers up, homes the five axis motors and gives each wired maxSteps to its driver as the motor's limit, holding every target to it too (LickSpoutStage.Homed once done, announced into ReadyStages as SpoutsHomed, then the spouts go in), and moves the stage for the controller's spout commands and for LickSpoutCommand values sent to LickSpoutStage.Commands. A task's relative moves (SpoutMove: an axis and signed steps, + the way BaseLeft, LeftUp, LeftIn, RightUp and RightIn move, flipped like them on a motor wired reversed: true) sent to LickSpoutStage.Moves shift the mouse's in position on that axis, held to the axis's maxSteps, and the stage moves at once to the current placement's target; each is a SpoutPositionsMoved row of Events (Detail the mouse, the axis and steps, and the new in position), kept for the mouse only by SaveSpoutPositions. A named nudge is the same move by SpoutStepSize, and logs nothing. Each target is published on LickSpoutStage.Target. The mouse's in positions come from its row (SubjectId) of LickSpoutPositions.csv beside rig.yml (RigFile), else rig.yml's lickSpoutDefaultPosition; SaveSpoutPositions writes its row. The positions it started from and each save are rows of the experiment's events (Events: SpoutPositionsLoaded, SpoutPositionsDefault or SpoutPositionsSaved, Detail the mouse and each axis's steps). A driver that does not confirm a DisableDriver within 2 s writes a SpoutMotorsLeftPowered row (Detail the driver: its motors may still be powered, whining), and a move whose motors do not read stopped within 30 s a SpoutMoveNotStopped row (Detail the driver and its axes' target steps), each with a warning. Stops the workflow at start, naming the entries rig.yml has, if it lacks a or b, and naming what is wrong if their wiring does not give each axis one motor. A nudge moves the stage by the experiment parameter SpoutStepSize, in motor steps, taken live as the controller sets it (OnParameterSet) and 150 until then; one second after Start, once the controller's server is up, the controller is shown 150 as its value (ParameterDefault). The piece declares its own parameter SpoutStepSize and commands to the controller (DeclareControls), so the workflow declares none of them: SpoutsHome, SpoutsIn, SpoutsOut, SpoutsDefault, SaveSpoutPositions, LeftUp, LeftDown, RightUp, RightDown, LeftIn, LeftOut, RightIn, RightOut, BaseLeft, BaseRight. At the controller's stop (OnStopping, kept in LickSpoutStage.Stopping and, once the stage has homed, in LickSpoutStage.StopOnceHomed, whose gate is its own branch so it takes Homed before the commands do: a stop during homing finds the spouts home and drops the SpoutsIn) both spouts are drawn back and down from their in positions, unless home, and every command and move after it is dropped; the piece declares a 2 s stop delay (StopDelaySeconds), so the workflow ends after the spouts are out.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="rx:BehaviorSubject" TypeArguments="harp:HarpMessage">
@@ -710,6 +710,36 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>StepperDriver-B.Data</Name>
       </Expression>
+      <Expression xsi:type="scr:ExpressionCondition">
+        <scr:Expression>Command != null</scr:Expression>
+      </Expression>
+      <Expression xsi:type="MemberSelector">
+        <Selector>Command</Selector>
+      </Expression>
+      <Expression xsi:type="scr:ExpressionCondition">
+        <scr:Expression>Command != null</scr:Expression>
+      </Expression>
+      <Expression xsi:type="MemberSelector">
+        <Selector>Command</Selector>
+      </Expression>
+      <Expression xsi:type="scr:ExpressionCondition">
+        <scr:Expression>Event != null</scr:Expression>
+      </Expression>
+      <Expression xsi:type="scr:ExpressionCondition">
+        <scr:Expression>Event != null</scr:Expression>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Merge" />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="orl:CreateEvent" />
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="Bonsai.Harp:WithLatestTimestamp.bonsai">
+        <Name>Timestamp</Name>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>Events</Name>
+      </Expression>
     </Nodes>
     <Edges>
       <Edge From="2" To="3" Label="Source1" />
@@ -802,9 +832,7 @@
       <Edge From="127" To="128" Label="Source1" />
       <Edge From="128" To="129" Label="Source1" />
       <Edge From="90" To="91" Label="Source1" />
-      <Edge From="91" To="92" Label="Source1" />
       <Edge From="93" To="94" Label="Source1" />
-      <Edge From="94" To="95" Label="Source1" />
       <Edge From="96" To="97" Label="Source1" />
       <Edge From="97" To="98" Label="Source1" />
       <Edge From="98" To="99" Label="Source1" />
@@ -858,6 +886,19 @@
       <Edge From="152" To="88" Label="Source3" />
       <Edge From="153" To="91" Label="Source2" />
       <Edge From="154" To="94" Label="Source2" />
+      <Edge From="91" To="155" Label="Source1" />
+      <Edge From="155" To="156" Label="Source1" />
+      <Edge From="156" To="92" Label="Source1" />
+      <Edge From="94" To="157" Label="Source1" />
+      <Edge From="157" To="158" Label="Source1" />
+      <Edge From="158" To="95" Label="Source1" />
+      <Edge From="91" To="159" Label="Source1" />
+      <Edge From="94" To="160" Label="Source1" />
+      <Edge From="159" To="161" Label="Source1" />
+      <Edge From="160" To="161" Label="Source2" />
+      <Edge From="161" To="162" Label="Source1" />
+      <Edge From="162" To="163" Label="Source1" />
+      <Edge From="163" To="164" Label="Source1" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>
