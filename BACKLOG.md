@@ -10,6 +10,7 @@ Changed:
 - L4-M1: `test_lab_free` allows `local_packages/built.tsv` one lab line per data row (each names its .nupkg, whose version is the lab's), so a build no longer reddens it; lick-spout-stage.md names no rig ("one rig").
 - L4-L1: an unquoted `serialNumber` is told to be quoted "as written on the camera, as serialNumber: \"40123456\"", not as the number YAML read (`0123` reads as 83), in LabRig and ZapitRig; the test runs `24876055` and `0123`.
 - L2-L2 (Video tests): `FfmpegVideoWriterTests`' wait for 140 written frames fails after 30 s naming the count, not hanging the run; the two speed asserts (Finish under a busy thread pool, 50 frames added) allow 6 s, the stop timeout and 5 s, and keep their "was killed" and Dropped asserts.
+- L2-M1 (Control .27 and Zapit .33, built, not released; option a, decided 9 Dec): EndAfterStop joins every close wait registered in the AppDomain slot `OpenRigs.CloseWaits` (thread and UTC deadline), each up to its own deadline, once its grace has passed, then gives Bonsai 1 s to exit by itself before it ends it, saying which waits it gave time to; `ZapitCameraOpening` registers its close wait there (deadline 5 s and 0.5 s for its warning), so the 2 s grace of the two-camera rig preflight and the Zapit calibration no longer ends Bonsai mid-close. Held by Faults cases `stop-close-wait` (a 3 s close outlasts the 2 s grace, no EndAfterStop line, exit 0) and `stop-close-overrun` (a close that never ends holds the end only to its 3 s deadline) and `TheWaitIsRegisteredForEndAfterStop`. The workflows need no edit; reaches rigs with the next release.
 
 Open:
 - L2-M2 (carried, tests): the projector window tests' crash is inside `DisposeOnRenderThread_GivesUpOnABusyRenderThread_SayingSo` (21 of 22 results on a crashed run), an unhandled managed exception (e0434352) on Bonsai.Shaders' render thread as OpenTK destroys the window, not at exit after every assert. Fix: a small net472 console host (`OpenRigs.Devices.WindowHost`) that references OpenRigs.Vision and the test operators, runs the test body with an `AppDomain.UnhandledException` handler printing the type and stack, and exits 0 only when every check passed; the MSTest method starts it, waits at most 60 s and asserts its exit code, quoting stderr. Whether a projector rig crashes there needs a rig.
@@ -18,7 +19,6 @@ Open:
 
 Awaiting a decision:
 - Q3 (L4-H2, L4-M2): build on #48's branch now, or in a follow-up after it merges (recommended: the follow-up, with Devices' next build).
-- Q12 (L2-M1): EndAfterStop's 2 s grace in the two-camera rig preflight and the Zapit calibration workflow ends Bonsai while the Zapit camera may still be closing, saying the teardown held up. (a, recommended) EndAfterStop joins close waits registered in an AppDomain slot (`OpenRigs.CloseWaits`, beside `BeforeExitSlot`) before End, ZapitCameraOpening registering its own; (b) the two workflows set `GraceSeconds` above 6.
 
 For #48's owner: L4-H1 (Devices .98 sends EnableDriver to powered motors), with the notes in the audit's L3-L4 report.
 

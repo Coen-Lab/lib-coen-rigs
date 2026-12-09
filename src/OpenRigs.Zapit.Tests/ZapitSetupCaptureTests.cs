@@ -911,6 +911,35 @@ namespace OpenRigs.Zapit.Tests
                 "Bonsai exits without it. If this repeats, power-cycle the camera." + Environment.NewLine, log.ToString());
         }
 
+        // The wait is registered where OpenRigs.Control's EndAfterStop joins it before it ends Bonsai, its deadline the limit
+        // and half a second to say so (audit L2-M1, 9 Dec 2026).
+        [TestMethod]
+        public void TheWaitIsRegisteredForEndAfterStop()
+        {
+            var opening = new ZapitCameraOpening(() => "24876055", () => null, _ => { });
+            var configured = new System.Threading.ManualResetEventSlim();
+            var close = new System.Threading.ManualResetEventSlim();
+            var grab = System.Reactive.Linq.Observable.Create<int>((observer, cancellation) => System.Threading.Tasks.Task.Factory.StartNew(() =>
+            {
+                opening.Configure(_ => { });
+                configured.Set();
+                cancellation.WaitHandle.WaitOne();
+                close.Wait();
+            }, cancellation, System.Threading.Tasks.TaskCreationOptions.LongRunning, System.Threading.Tasks.TaskScheduler.Default));
+            var subscription = opening.Open(() => grab).Subscribe(_ => { });
+            Assert.IsTrue(configured.Wait(TimeSpan.FromSeconds(10)), "the camera never opened");
+            var before = DateTime.UtcNow;
+            subscription.Dispose();
+            close.Set();
+            var waits = AppDomain.CurrentDomain.GetData("OpenRigs.CloseWaits") as System.Collections.Concurrent.ConcurrentQueue<Tuple<System.Threading.Thread, DateTime>>;
+            Assert.IsNotNull(waits, "no close waits registered");
+            var registered = System.Linq.Enumerable.LastOrDefault(waits!, wait => wait.Item1 == opening.CloseWait);
+            Assert.IsNotNull(registered, "the camera's wait is not registered");
+            var deadline = (registered!.Item2 - before).TotalSeconds;
+            Assert.IsTrue(deadline >= 5.5 && deadline < 6.5, "deadline " + deadline + " s after the close began, not the 5 s limit and 0.5 s");
+            Assert.IsTrue(opening.CloseWait!.Join(TimeSpan.FromSeconds(10)), "the wait outlived the camera's close");
+        }
+
         // A stop while the camera opens, before Configure, leaves the wait to Configure (audit L2-L1, 9 Dec 2026).
         [TestMethod]
         public void AStopBeforeTheCameraIsConfiguredStillKeepsTheProcessForItsClose()
