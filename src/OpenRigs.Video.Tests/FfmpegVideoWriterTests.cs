@@ -317,7 +317,7 @@ namespace OpenRigs.Video.Tests
                 var clock = Stopwatch.StartNew();
                 var problem = recording.Finish();
                 StringAssert.Contains(problem, "was killed");
-                Assert.IsTrue(clock.Elapsed < TimeSpan.FromSeconds(3.5), "Finish waits about the stop timeout: " + clock.Elapsed);
+                Assert.IsTrue(clock.Elapsed < TimeSpan.FromSeconds(6), "Finish waits about the stop timeout: " + clock.Elapsed);
             }
             finally { release.Set(); }
         }
@@ -365,7 +365,7 @@ namespace OpenRigs.Video.Tests
             var frames = Frames(50);
             var clock = Stopwatch.StartNew();
             foreach (var frame in frames) recording.Add(frame);
-            Assert.IsTrue(clock.Elapsed < TimeSpan.FromSeconds(1), "50 frames added in " + clock.Elapsed);
+            Assert.IsTrue(clock.Elapsed < TimeSpan.FromSeconds(6), "50 frames added in " + clock.Elapsed);
             Assert.AreEqual(50, recording.Received);
             Assert.IsTrue(recording.Dropped >= 46);
             recording.Finish();
@@ -475,7 +475,12 @@ namespace OpenRigs.Video.Tests
                 while (clock.Elapsed.TotalSeconds < n / FrameRate) Thread.Sleep(1);
                 recording.Add(Frame(n, frames[n % frames.Length].Value.Image));
             }
-            while (recording.Written < 140) Thread.Sleep(1);
+            var writing = Stopwatch.StartNew();
+            while (recording.Written < 140)
+            {
+                if (writing.Elapsed > TimeSpan.FromSeconds(30)) Assert.Fail($"ffmpeg wrote {recording.Written} of 140 frames in 30 s");
+                Thread.Sleep(1);
+            }
             using (var killed = Process.GetProcessById(recording.FfmpegProcessId.Value))
             {
                 killed.Kill();

@@ -2,6 +2,26 @@
 
 Changes considered and not made, with the reason, so they are not proposed again without a new one.
 
+## Audit 2026-12-09 (/audit-rigs, full)
+
+Changed:
+- L2-H1 (Zapit .32, built, not released): when the Zapit camera has not closed within the close wait's limit (5 s, `ZapitCameraOpening.CloseLimit`, internal so a test can shorten it), the wait writes `WARNING ZapitPylonCapture: the Zapit camera (serial <s>) had not closed 5 s after the workflow ended; Bonsai exits without it. If this repeats, power-cycle the camera.` on stderr. `TheWaitSaysSoWhenTheCameraDoesNotCloseInTime` holds it. Reaches rigs with the next release.
+- L2-L1 (Zapit .32): a stop before the camera's Configure leaves the close wait to Configure, which starts it, so a launch stopped while the camera opens also keeps the process for its close. `AStopBeforeTheCameraIsConfiguredStillKeepsTheProcessForItsClose` holds it.
+- L4-M1: `test_lab_free` allows `local_packages/built.tsv` one lab line per data row (each names its .nupkg, whose version is the lab's), so a build no longer reddens it; lick-spout-stage.md names no rig ("one rig").
+- L4-L1: an unquoted `serialNumber` is told to be quoted "as written on the camera, as serialNumber: \"40123456\"", not as the number YAML read (`0123` reads as 83), in LabRig and ZapitRig; the test runs `24876055` and `0123`.
+- L2-L2 (Video tests): `FfmpegVideoWriterTests`' wait for 140 written frames fails after 30 s naming the count, not hanging the run; the two speed asserts (Finish under a busy thread pool, 50 frames added) allow 6 s, the stop timeout and 5 s, and keep their "was killed" and Dropped asserts.
+
+Open:
+- L2-M2 (carried, tests): the projector window tests' crash is inside `DisposeOnRenderThread_GivesUpOnABusyRenderThread_SayingSo` (21 of 22 results on a crashed run), an unhandled managed exception (e0434352) on Bonsai.Shaders' render thread as OpenTK destroys the window, not at exit after every assert. Fix: a small net472 console host (`OpenRigs.Devices.WindowHost`) that references OpenRigs.Vision and the test operators, runs the test body with an `AppDomain.UnhandledException` handler printing the type and stack, and exits 0 only when every check passed; the MSTest method starts it, waits at most 60 s and asserts its exit code, quoting stderr. Whether a projector rig crashes there needs a rig.
+- L4-H2 + L4-M2 (Devices, held until #48 merges, its file `LickSpoutDrivers.cs`; Q3 awaiting a decision): an unanswered DisableDriver (`:128`) or a move past the 30 s MoveLimit (`:118`) leaves the spout motors powered with nothing said, and a 2 s confirm timeout's message (`:119-121`) sends the person to the cable. Fix: Events rows `SpoutMotorsLeftPowered` (Detail the driver, "DisableDriver unanswered") and `SpoutMoveNotStopped` (the driver and target), multicast into `Events` by LickSpoutStage.bonsai, held by `AnUnansweredDisableDriverIsSentAgainThenGivenUp` and `AMoveThatNeverStopsIsUnpoweredAfterTheLimitFromItsOwnTarget`; the timeout message says the state and the step ("StepperDriver-A did not confirm EnableDriver within 2 s: the spouts may be in reach and its motors powered. Take the mouse out, then power-cycle StepperDriver-A (its USB events may still be coming)."), held in `AnUnansweredEnableDriverOrMoveIsSentAgainAndNothingFollowsUntilItIsAnswered`. Adds Events rows: check the ingest reads unknown Events names through.
+- L2-L2 (rest, tests, with each package's next build): `ZapitSetupCaptureTests.ARenewedAimStaysOnAndAnEndedAimIsNotTimedOutLater` renews every 100 ms against a 400 ms aim timeout and `ZapitDaqTests.cs:1008` asserts `second < 0.35`: a 300 ms stall of the test thread fails them. Fix: an aim timeout of 2 s with renewals over more than 2 s and sleeps past it; a looser bound with the reason. `StopStimulusSoundsTests.cs:212` snapshots after a fixed 1.2 s with a timer tick due then. Fix: `Take(4)` on the test workflow's timers and a wait for the count up to 10 s.
+
+Awaiting a decision:
+- Q3 (L4-H2, L4-M2): build on #48's branch now, or in a follow-up after it merges (recommended: the follow-up, with Devices' next build).
+- Q12 (L2-M1): EndAfterStop's 2 s grace in the two-camera rig preflight and the Zapit calibration workflow ends Bonsai while the Zapit camera may still be closing, saying the teardown held up. (a, recommended) EndAfterStop joins close waits registered in an AppDomain slot (`OpenRigs.CloseWaits`, beside `BeforeExitSlot`) before End, ZapitCameraOpening registering its own; (b) the two workflows set `GraceSeconds` above 6.
+
+For #48's owner: L4-H1 (Devices .98 sends EnableDriver to powered motors), with the notes in the audit's L3-L4 report.
+
 ## Audit 2026-12-04 (/audit-rigs, full)
 
 Changed (tests, `src\open_rigs` and docs only; no package source, so no package is changed since built):
@@ -23,7 +43,7 @@ Open, each with its package's next build (a package source edit makes its .nupkg
 - L4-L2's M8 (Devices): `SpinnakerCameraEntry.cs:31-32` names the fault but not the fix. Fix: add ": write discriminatorType: SpinnakerCamera for a FLIR camera; only camera: zapit: is a PylonCamera".
 - L2-L1 (Devices tests, with the next Devices build): the HarpClockOff Events row's wiring in `HarpClockAgrees.bonsai` is never run by a test. Fix: an `InProcessWorkflow` piece test that includes it with a stand-in device, drifts after Go, and asserts one `HarpClockOff,BehaviorBoard-Main,<s>` row in Events and no `BehaviorBoard-Main` in ReadyStages after it.
 - S5-I2 (Streaming): `src\OpenRigs.Streaming\README.md` repeats nine sentences of `docs\bonsai-operators\OpenRigs.Streaming\streaming.md`, but it is packed into the Streaming .nupkg. Fix: cut it to a pointer to streaming.md plus anything only it says.
-- L2-M2's harness (tests): the projector window tests crash the test host at exit about one run in four (0xC000041D, after every assert passed). Fix: run the window tests in a child process, as `BonsaiWorkflowRunner` does for headless runs, and report its exit code in the assert. Whether Bonsai on a projector rig ever exits with that code needs a rig (deferred).
+- L2-M2's harness (tests; restated by 9 Dec's L2-M2 above, which found the crash inside one test): the projector window tests crash the test host at exit about one run in four (0xC000041D, after every assert passed). Fix: run the window tests in a child process, as `BonsaiWorkflowRunner` does for headless runs, and report its exit code in the assert. Whether Bonsai on a projector rig ever exits with that code needs a rig (deferred).
 
 Decided:
 - Q10 (S5-M6, with claude-tools): decided 5 Dec 2026, "lib-open-rigs' BACKLOG": this BACKLOG takes the lines of claude-tools' `lib-open-rigs-backlog.md` that are still true (the last three sections, one block, "Audit rounds 1 to 3" to "Deferred leads"), and the open item that sat in the rig app's BACKLOG (removing `ApplyBalancePort` and `BalancePort`); claude-tools deletes that file and reverses the retired row.
