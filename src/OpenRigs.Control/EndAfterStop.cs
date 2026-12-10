@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
@@ -16,7 +18,10 @@ namespace OpenRigs.Control
     /// running until the controller kills it, and headless Bonsai exits 0 after an error. It also keeps headless Bonsai
     /// running HoldSeconds once the workflow begins to end, so devices finish closing their serial ports first: a workflow
     /// that logs nothing has no writer thread to do that, and Bonsai exiting mid-close crashed it in SerialStream.Finalize
-    /// (ObjectDisposedException) on every preflight stop. Nothing in the editor.
+    /// (ObjectDisposedException) on every preflight stop. A close that must not be cut short (the Zapit camera's) registers
+    /// its wait in <see cref="CloseWaitsSlot"/>: once the grace has passed, each wait still running is joined up to its own
+    /// deadline, again for any registered meanwhile, and Bonsai, if still running 1 s after them, is ended then. Nothing in
+    /// the editor.
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Source)]
@@ -44,6 +49,40 @@ namespace OpenRigs.Control
                     "EndAfterStop: HoldSeconds ({0}) must be below GraceSeconds ({1}), or the grace ends every clean exit", hold, grace)));
             return Observable.Create<string>(observer =>
                 Environment.GetCommandLineArgs().Contains("--no-editor") ? Start(grace, hold) : Disposable.Empty);
+        }
+
+        /// <summary>The AppDomain data slot holding a ConcurrentQueue of (thread, UTC deadline): close waits registered by a
+        /// package that does not reference this one (OpenRigs.Zapit's camera), so the end waits for each, up to its deadline.</summary>
+        internal const string CloseWaitsSlot = "OpenRigs.CloseWaits";
+
+        /// <summary>The seconds Bonsai is given to exit by itself once the close waits it was still running for have ended.</summary>
+        internal const double AfterCloseWaitsSeconds = 1;
+
+        /// <summary>The close waits registered in <see cref="CloseWaitsSlot"/>, or null for none.</summary>
+        internal static ConcurrentQueue<Tuple<Thread, DateTime>> CloseWaits()
+        {
+            return AppDomain.CurrentDomain.GetData(CloseWaitsSlot) as ConcurrentQueue<Tuple<Thread, DateTime>>;
+        }
+
+        /// <summary>Joins each registered close wait still running, up to its deadline, looking again after each pass for
+        /// waits registered meanwhile (a camera opened late, after the stop), so each is joined once and the whole stays
+        /// bounded by the latest deadline; the names of those it joined, or null for none.</summary>
+        internal static string JoinCloseWaits()
+        {
+            var joined = new List<Thread>();
+            while (true)
+            {
+                var waits = CloseWaits();
+                var running = waits == null ? new List<Tuple<Thread, DateTime>>() : waits.Where(wait => wait.Item1.IsAlive && !joined.Contains(wait.Item1)).ToList();
+                if (running.Count == 0) break;
+                foreach (var wait in running)
+                {
+                    joined.Add(wait.Item1);
+                    var left = wait.Item2 - DateTime.UtcNow;
+                    if (left > TimeSpan.Zero) wait.Item1.Join(left);
+                }
+            }
+            return joined.Count == 0 ? null : string.Join(", ", joined.Select(thread => thread.Name));
         }
 
         static double armedHold;
@@ -109,10 +148,12 @@ namespace OpenRigs.Control
             return ended ? "the workflow began to end with no stop, after an error" : null;
         }
 
-        /// <summary>What EndAfterStop writes to stderr as it ends Bonsai.</summary>
-        public static string Message(double graceSeconds, string why, int exitCode)
+        /// <summary>What EndAfterStop writes to stderr as it ends Bonsai; <paramref name="closeWaits"/> names the close waits it
+        /// was still running for after the grace, or is null.</summary>
+        public static string Message(double graceSeconds, string why, int exitCode, string closeWaits = null)
         {
             return "EndAfterStop: Bonsai was still running " + graceSeconds.ToString(CultureInfo.InvariantCulture) + " s after " + why +
+                   (closeWaits == null ? "" : " and " + AfterCloseWaitsSeconds.ToString(CultureInfo.InvariantCulture) + " s after the close waits it was given (" + closeWaits + ")") +
                    ", its teardown held up, so EndAfterStop ends it with exit code " + exitCode.ToString(CultureInfo.InvariantCulture);
         }
 
@@ -130,8 +171,11 @@ namespace OpenRigs.Control
                 why = Why(control == null || !control.EndedOnStop ? null : control.StopReason, ended, out code);
             }
             Thread.Sleep(grace);
+            // A close still under way (the Zapit camera's) is not cut short: Bonsai exits by itself once it ends.
+            var closeWaits = JoinCloseWaits();
+            if (closeWaits != null) Thread.Sleep(TimeSpan.FromSeconds(AfterCloseWaitsSeconds));
             // The kill first, then the message, then the NI lines zeroed, then the exit, as ControlServer's watchdog ends it.
-            TeardownWatchdog.End(Message(grace.TotalSeconds, why, code), code);
+            TeardownWatchdog.End(Message(grace.TotalSeconds, why, code, closeWaits), code);
         }
     }
 }
