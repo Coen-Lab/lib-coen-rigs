@@ -866,6 +866,10 @@ def test_the_background_noise_plays_from_ready_at_the_lab_s_level_reading_no_tas
     assert rules.background_noise_include_problems(lint.ET.fromstring(early.encode("utf-8"))) == ["the noise sent does not wait for Ready"]
     louder = text.replace("<aud:LevelDbfs>-60</aud:LevelDbfs>", "<aud:LevelDbfs>-50</aud:LevelDbfs>")
     assert rules.background_noise_include_problems(lint.ET.fromstring(louder.encode("utf-8"))) == ["the noise's level is not the lab's -60 dBFS"]
+    # Equalised like the stimuli, so a tone's level over the noise per Hz at the mouse is the files' own.
+    flat = text.replace("<aud:Equalise>true</aud:Equalise>", "<aud:Equalise>false</aud:Equalise>")
+    assert flat != text
+    assert rules.background_noise_include_problems(lint.ET.fromstring(flat.encode("utf-8"))) == ["the noise is not one SpeakerBuffer, equalised"]
     read = text.replace("<Name>Ready</Name>", "<Name>TaskConfig</Name>", 1)
     assert "the noise reads the task file, which has no background setting" in rules.background_noise_include_problems(lint.ET.fromstring(read.encode("utf-8")))
     a_file = text.replace('<Combinator xsi:type="aud:ReadBackgroundNoise" />', '<Combinator xsi:type="aud:CheckWaveRate" />')

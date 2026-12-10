@@ -40,7 +40,7 @@ namespace OpenRigs.Audio
         public double LevelDbfs { get; set; } = SoundLevel.StimulusDbfs;
 
         /// <summary>Whether each channel's copy is equalised for its speaker.</summary>
-        [Description("Whether each channel's copy is equalised for its speaker with its filter (a stimulus); false plays the sound as it is on each (a background noise).")]
+        [Description("Whether each channel's copy is equalised for its speaker with its filter (a stimulus, the background noise); false plays the sound as it is on each.")]
         public bool Equalise { get; set; } = true;
 
         /// <summary>Gets or sets whether each buffer carries the sound's sync copy on rig.yml's syncChannel.</summary>
