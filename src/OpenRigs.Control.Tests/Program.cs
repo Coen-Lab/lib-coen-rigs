@@ -487,6 +487,48 @@ namespace OpenRigs.Control.Tests
                 stopped.Dispose();
                 Check("after a stop, disposal adds no second hold that could outlast the grace", EndAfterStop.LastHold == onStop, "a second hold");
                 Check("the holds end by themselves", onStop != null && onStop.Join(2000) && onDispose.Join(2000), "still running");
+
+                // A camera that opens late (Configure more than the grace after the stop) registers its close wait while the
+                // first is being joined: it is joined too, to its own deadline, and the whole stays bounded (review of #49).
+                var domain = AppDomain.CurrentDomain;
+                var waits = new System.Collections.Concurrent.ConcurrentQueue<Tuple<Thread, DateTime>>();
+                domain.SetData(EndAfterStop.CloseWaitsSlot, waits);
+                Thread late = null, never = null;
+                var first = new Thread(() =>
+                {
+                    Thread.Sleep(300);
+                    late = new Thread(() => Thread.Sleep(1500)) { Name = "late close" };
+                    late.Start();
+                    waits.Enqueue(Tuple.Create(late, DateTime.UtcNow.AddSeconds(5)));
+                    never = new Thread(() => Thread.Sleep(Timeout.Infinite)) { Name = "never closes", IsBackground = true };
+                    never.Start();
+                    waits.Enqueue(Tuple.Create(never, DateTime.UtcNow.AddSeconds(2)));
+                    Thread.Sleep(300);
+                }) { Name = "first close" };
+                first.Start();
+                waits.Enqueue(Tuple.Create(first, DateTime.UtcNow.AddSeconds(5)));
+                var joining = Stopwatch.StartNew();
+                var names = EndAfterStop.JoinCloseWaits();
+                var took = joining.Elapsed.TotalSeconds;
+                Check("a close wait registered while the first is joined is joined too", names == "first close, late close, never closes" && !late.IsAlive, names + (late != null && late.IsAlive ? "; the late close still running" : ""));
+                // never's deadline is 2.3 s from the start; 1 s of margin for a loaded machine.
+                Check("... and a wait that never ends holds the join only to its own deadline", never.IsAlive && took >= 2.2 && took < 3.3, took.ToString("0.00") + " s");
+                domain.SetData(EndAfterStop.CloseWaitsSlot, null);
+
+                // The slot is a contract with OpenRigs.Zapit, which does not reference this package: its name and element type
+                // there must be these, or the camera's wait is silently never joined.
+                var root = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+                while (root != null && !File.Exists(Path.Combine(root.FullName, "OpenRigs.sln"))) root = root.Parent;
+                var zapit = File.ReadAllText(Path.Combine(root.FullName, "src", "OpenRigs.Zapit", "ZapitCameraSettings.cs"));
+                var slot = System.Text.RegularExpressions.Regex.Match(zapit, "const string CloseWaitsSlot = \"([^\"]*)\";").Groups[1].Value;
+                Check("OpenRigs.Zapit's close-wait slot has EndAfterStop's name", slot == EndAfterStop.CloseWaitsSlot, "Zapit '" + slot + "'");
+                var types = System.Text.RegularExpressions.Regex.Matches(zapit, @"ConcurrentQueue<(Tuple<[^>]*>)>").Cast<System.Text.RegularExpressions.Match>()
+                    .Select(m => m.Groups[1].Value.Replace("System.Threading.", "").Replace(" ", "")).Distinct().ToList();
+                var queue = typeof(EndAfterStop).GetMethod("CloseWaits", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).ReturnType;
+                var element = queue.GetGenericArguments()[0];
+                var oursText = element.Name.Split('`')[0] + "<" + string.Join(",", element.GetGenericArguments().Select(t => t.Name)) + ">";
+                Check("... and its element type", queue.GetGenericTypeDefinition() == typeof(System.Collections.Concurrent.ConcurrentQueue<>) && types.Count > 0 && types.All(t => t == oursText),
+                    "Zapit " + string.Join("; ", types) + ", EndAfterStop " + oursText);
             }
 
             Faults.Checks();

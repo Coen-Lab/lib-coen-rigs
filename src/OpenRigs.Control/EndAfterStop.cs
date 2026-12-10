@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
@@ -19,7 +20,8 @@ namespace OpenRigs.Control
     /// that logs nothing has no writer thread to do that, and Bonsai exiting mid-close crashed it in SerialStream.Finalize
     /// (ObjectDisposedException) on every preflight stop. A close that must not be cut short (the Zapit camera's) registers
     /// its wait in <see cref="CloseWaitsSlot"/>: once the grace has passed, each wait still running is joined up to its own
-    /// deadline, and Bonsai, if still running 1 s after them, is ended then. Nothing in the editor.
+    /// deadline, again for any registered meanwhile, and Bonsai, if still running 1 s after them, is ended then. Nothing in
+    /// the editor.
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Source)]
@@ -56,19 +58,31 @@ namespace OpenRigs.Control
         /// <summary>The seconds Bonsai is given to exit by itself once the close waits it was still running for have ended.</summary>
         internal const double AfterCloseWaitsSeconds = 1;
 
-        /// <summary>Joins each registered close wait still running, up to its deadline; the names of those it joined, or null
-        /// for none.</summary>
+        /// <summary>The close waits registered in <see cref="CloseWaitsSlot"/>, or null for none.</summary>
+        internal static ConcurrentQueue<Tuple<Thread, DateTime>> CloseWaits()
+        {
+            return AppDomain.CurrentDomain.GetData(CloseWaitsSlot) as ConcurrentQueue<Tuple<Thread, DateTime>>;
+        }
+
+        /// <summary>Joins each registered close wait still running, up to its deadline, looking again after each pass for
+        /// waits registered meanwhile (a camera opened late, after the stop), so each is joined once and the whole stays
+        /// bounded by the latest deadline; the names of those it joined, or null for none.</summary>
         internal static string JoinCloseWaits()
         {
-            var waits = AppDomain.CurrentDomain.GetData(CloseWaitsSlot) as ConcurrentQueue<Tuple<Thread, DateTime>>;
-            if (waits == null) return null;
-            var running = waits.Where(wait => wait.Item1.IsAlive).ToList();
-            foreach (var wait in running)
+            var joined = new List<Thread>();
+            while (true)
             {
-                var left = wait.Item2 - DateTime.UtcNow;
-                if (left > TimeSpan.Zero) wait.Item1.Join(left);
+                var waits = CloseWaits();
+                var running = waits == null ? new List<Tuple<Thread, DateTime>>() : waits.Where(wait => wait.Item1.IsAlive && !joined.Contains(wait.Item1)).ToList();
+                if (running.Count == 0) break;
+                foreach (var wait in running)
+                {
+                    joined.Add(wait.Item1);
+                    var left = wait.Item2 - DateTime.UtcNow;
+                    if (left > TimeSpan.Zero) wait.Item1.Join(left);
+                }
             }
-            return running.Count == 0 ? null : string.Join(", ", running.Select(wait => wait.Item1.Name));
+            return joined.Count == 0 ? null : string.Join(", ", joined.Select(thread => thread.Name));
         }
 
         static double armedHold;
