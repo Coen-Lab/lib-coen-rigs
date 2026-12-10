@@ -302,14 +302,16 @@ namespace OpenRigs.Video.Tests
         // On a loaded CI runner the kill came seconds late. The deadline and the
         // read of ffmpeg's output must not wait for a thread-pool thread. "was killed" is the proof:
         // a kill later than Finish's own limit (the stop timeout and a second) returns "did not
-        // finish" instead. The clock's bound is looser than that limit, as the test above's is: at
-        // the limit itself, a runner's stall of the test's own thread failed it (CI, 4.25 s).
+        // finish" instead. The clock's bound is that limit and 2.5 s, which allows a loaded machine's
+        // stall of the test's own thread (CI, 15 Nov 2026: 4.25 s against a 2 s limit) and still fails
+        // Finish's longer wait for a late kill (the limit and 5 s more).
         [TestMethod]
         public void AnFfmpegThatNeverFinishes_IsKilledOnTimeWhenTheThreadPoolIsBusy()
         {
             ThreadPool.GetMinThreads(out var workers, out _);
             var release = new ManualResetEventSlim();  // not disposed: queued items may still wait on it
-            var recording = Stuck(capacity: 5, stopTimeout: TimeSpan.FromSeconds(1));
+            var stopTimeout = TimeSpan.FromSeconds(1);
+            var recording = Stuck(capacity: 5, stopTimeout: stopTimeout);
             foreach (var frame in Frames(20)) recording.Add(frame);
             try
             {
@@ -317,7 +319,8 @@ namespace OpenRigs.Video.Tests
                 var clock = Stopwatch.StartNew();
                 var problem = recording.Finish();
                 StringAssert.Contains(problem, "was killed");
-                Assert.IsTrue(clock.Elapsed < TimeSpan.FromSeconds(6), "Finish waits about the stop timeout: " + clock.Elapsed);
+                var bound = stopTimeout + TimeSpan.FromSeconds(1) + TimeSpan.FromSeconds(2.5);
+                Assert.IsTrue(clock.Elapsed < bound, "Finish waits about the stop timeout, under " + bound.TotalSeconds + " s: " + clock.Elapsed);
             }
             finally { release.Set(); }
         }
@@ -361,11 +364,16 @@ namespace OpenRigs.Video.Tests
         [TestMethod]
         public void AFullQueue_NeverBlocksTheCamerasThread()
         {
-            var recording = Stuck(capacity: 3, stopTimeout: TimeSpan.FromSeconds(1));
+            // An Add that waited for room would wait for the stuck ffmpeg (2 min of ping): 50 Adds that never block take
+            // milliseconds, so their bound, the stop timeout of 1 s, leaves nearly a second for a loaded machine's stall
+            // of the test's thread. On a thread of its own, so a blocking Add fails the test rather than hanging it.
+            var stopTimeout = TimeSpan.FromSeconds(1);
+            var recording = Stuck(capacity: 3, stopTimeout: stopTimeout);
             var frames = Frames(50);
             var clock = Stopwatch.StartNew();
-            foreach (var frame in frames) recording.Add(frame);
-            Assert.IsTrue(clock.Elapsed < TimeSpan.FromSeconds(6), "50 frames added in " + clock.Elapsed);
+            var adding = new Thread(() => { foreach (var frame in frames) recording.Add(frame); }) { IsBackground = true };
+            adding.Start();
+            Assert.IsTrue(adding.Join(stopTimeout), "50 frames not added within " + stopTimeout.TotalSeconds + " s: " + recording.Received + " in " + clock.Elapsed);
             Assert.AreEqual(50, recording.Received);
             Assert.IsTrue(recording.Dropped >= 46);
             recording.Finish();
