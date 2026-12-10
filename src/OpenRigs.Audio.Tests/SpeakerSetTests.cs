@@ -163,7 +163,7 @@ namespace OpenRigs.Audio.Tests
         }
 
         [TestMethod]
-        public void ABackgroundIsPlayedAsItIsOnEverySpeaker()
+        public void AnUnequalisedSoundIsPlayedAsItIsOnEverySpeaker()
         {
             var buffer = SpeakerSet.Load(Rig(), "TEST-RIG").Layout(Row(0, 4, 0), null, 0.5, equalise: false);
             foreach (var channel in new[] { 0, 1, 2 }) CollectionAssert.AreEqual(new float[] { 0, 2, 0 }, Values(buffer, channel));
