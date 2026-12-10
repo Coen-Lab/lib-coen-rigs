@@ -93,12 +93,12 @@ namespace OpenRigs.Devices
         /// the driver replies; an unanswered move would leave a spout where it was, its next read showing it stopped. An
         /// EnableDriver or move with no reply within <see cref="ConfirmLimit"/> fails with a message naming the driver, the
         /// command and the state it leaves (the stop's retract does not run); an unanswered DisableDriver is given up after
-        /// it, the motors left powered, with a warning and a <see cref="LickSpoutDriverOutput.MotorsLeftPowered"/> event. The driver answers in command order and
+        /// it, the motors counted as still powered, with a warning and a <see cref="LickSpoutDriverOutput.MotorsLeftPowered"/> event. The driver answers in command order and
         /// only a target whose moves it confirmed reads, so every reply after a confirmation is this target's or later: a
         /// reply to an earlier target's read, however late, cannot end a later move, and a late EnableDriver reply of a
         /// target dropped before its confirmation confirms the next, the driver powered by it.
         /// Reads go every 50 ms. A new target drops the old one's reads and unpowering, and while the motors are powered (an
-        /// EnableDriver confirmed, no DisableDriver sent since) it sends no EnableDriver, only its moves: on 8 Dec 2026 a
+        /// EnableDriver confirmed, and no DisableDriver since that was confirmed or dropped unanswered by a new target) it sends no EnableDriver, only its moves: on 8 Dec 2026 a
         /// driver answered nothing from such a second EnableDriver on, sent as the retract came during the move in. After <see cref="MoveLimit"/> the
         /// motors are unpowered anyway, with a warning and a <see cref="LickSpoutDriverOutput.MoveNotStopped"/> event. A target that leaves this driver's motors where the last one put them sends
         /// nothing, so a trial that keeps the spouts in does not power them. With rig.yml's <c>keepPowered: true</c> on the
@@ -137,15 +137,17 @@ namespace OpenRigs.Devices
                 Func<string, Func<Exception>> unanswered = command => () => new TimeoutException(string.Format(
                     "{0} did not confirm {1} within {2} s, so the workflow stops without drawing the spouts back: they may be within the mouse's reach and the motors powered. Take the mouse out, then power-cycle {0} (a driver can stop answering while its events keep coming) and check its USB cable.",
                     name, command, ConfirmLimit.TotalSeconds));
-                var powered = false;  // a confirmed EnableDriver and no DisableDriver sent since
+                // A confirmed EnableDriver and no DisableDriver confirmed or dropped since: a DisableDriver given up leaves
+                // the motors counted as powered, a dropped one (a new target before its reply) as unpowered.
+                var powered = false;
                 var power = Observable.Defer(() => Volatile.Read(ref powered)
                     ? Observable.Empty<HarpMessage>()
                     : SendUntilAnswered(enable, replies, scheduler, unanswered("EnableDriver")).Do(_ => { }, () => Volatile.Write(ref powered, true)));
                 var unpower = Observable.Defer(() =>
                 {
-                    Volatile.Write(ref powered, false);
                     var givenUp = false;
                     return SendUntilAnswered(disable, replies, scheduler, () => { givenUp = true; return null; })
+                        .Finally(() => { if (!givenUp) Volatile.Write(ref powered, false); })
                         .Select(Send)
                         .Concat(Observable.Defer(() => givenUp
                             ? Warn(LickSpoutDriverOutput.MotorsLeftPowered, name, string.Format(

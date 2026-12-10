@@ -388,7 +388,7 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(1850, state.Apply(LickSpoutCommand.LeftIn, 150, 1500).RadialLeft, "In takes steps off a reversed axis");
             Assert.AreEqual(2000, state.Apply(LickSpoutCommand.LeftOut, 150, 1500).RadialLeft);
             Assert.AreEqual(2250, state.Apply(LickSpoutCommand.RightIn, 150, 1500).RadialRight, "the others are as wired");
-            var wrong = RigFile(TempFolder(), Wiring.Replace("{0}", ", reversed: yes"));
+            var wrong = RigFile(TempFolder(), Wiring.Replace("{0}", ", reversed: y"));
             StringAssert.Contains(Assert.ThrowsException<InvalidDataException>(() => LickSpoutWiring.FromRigFile(wrong)).Message, "Motor1.reversed must be true or false");
         }
 
@@ -594,6 +594,21 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(given, mover.Count(DisableDriver.Address, MessageType.Write), "given up after the limit");
             Assert.IsNull(mover.Error, "motors left powered do not stop the workflow");
             CollectionAssert.AreEqual(new[] { "SpoutMotorsLeftPowered,StepperDriver-A" }, mover.Rows, "an Events row says the motors may be powered");
+            var sent = mover.Sent.Count;
+            mover.Targets.OnNext(Target(2, 0));
+            Assert.AreEqual(Motor0MoveAbsolute.Address, mover.Sent[sent].Address, "counted as still powered: no second EnableDriver");
+            Assert.AreEqual(1, mover.Count(EnableDriver.Address, MessageType.Write));
+
+            var dropped = new Mover(LickSpoutDriver.A, RigFile(TempFolder()));
+            dropped.Targets.OnNext(Target(1, 0));
+            dropped.Events.OnNext(Powered(DriverA));
+            dropped.AnswerMoves();
+            dropped.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(60));
+            dropped.Events.OnNext(Stopped(DriverA));
+            Assert.AreEqual(DisableDriver.Address, dropped.Sent.Last().Address);
+            dropped.Targets.OnNext(Target(2, 0));                       // before the DisableDriver is answered: the driver may act on it
+            Assert.AreEqual(EnableDriver.Address, dropped.Sent.Last().Address, "a dropped DisableDriver counts as unpowered");
+            Assert.AreEqual(0, dropped.Rows.Count);
         }
 
         [TestMethod]
@@ -662,9 +677,21 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual(0, mover.Count(MotorStopped.Address, MessageType.Read) + mover.Count(DisableDriver.Address, MessageType.Write), "no reads, never unpowered");
             Assert.IsNull(mover.Error);
 
-            var wrong = Wiring.Replace("{0}", "").Replace("  b:\n", "  b:\n    keepPowered: yes please\n");
-            StringAssert.Contains(Assert.ThrowsException<InvalidDataException>(() => LickSpoutWiring.FromRigFile(RigFile(TempFolder(), wrong))).Message,
-                "stepperDriver.b.keepPowered must be true or false");
+            // As the rig check (PyYAML's safe_load against the schema's boolean): an unquoted YAML 1.1 boolean, or null for left out.
+            foreach (var text in new[] { "yes", "On", "TRUE" })
+            {
+                Assert.IsTrue(LickSpoutWiring.FromRigFile(RigFile(TempFolder(), Wiring.Replace("{0}", "").Replace("  b:\n", "  b:\n    keepPowered: " + text + "\n"))).KeepPowered(LickSpoutDriver.B), text);
+            }
+            foreach (var text in new[] { "no", "OFF", "", "~" })
+            {
+                Assert.IsFalse(LickSpoutWiring.FromRigFile(RigFile(TempFolder(), Wiring.Replace("{0}", "").Replace("  b:\n", "  b:\n    keepPowered: " + text + "\n"))).KeepPowered(LickSpoutDriver.B), text);
+            }
+            foreach (var text in new[] { "yes please", "y", "yEs", "\"true\"", "1" })
+            {
+                var wrong = Wiring.Replace("{0}", "").Replace("  b:\n", "  b:\n    keepPowered: " + text + "\n");
+                StringAssert.Contains(Assert.ThrowsException<InvalidDataException>(() => LickSpoutWiring.FromRigFile(RigFile(TempFolder(), wrong))).Message,
+                    "stepperDriver.b.keepPowered must be true or false");
+            }
         }
 
         [TestMethod]
