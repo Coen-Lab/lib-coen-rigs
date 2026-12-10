@@ -172,7 +172,7 @@ def manual_rewards_drop_problems(root: ET.Element) -> list[str]:
 
 def background_noise_include_problems(root: ET.Element) -> list[str]:
     """BackgroundNoise sends into BackgroundNoise only at Ready, rig.yml's noise read with the speakers (ReadBackgroundNoise), laid out
-    unequalised at the lab's BACKGROUND_LEVEL_DBFS, reading no task file. `root` is OpenRigs.Audio's BackgroundNoise.bonsai."""
+    equalised for each speaker, as the stimuli are, at the lab's BACKGROUND_LEVEL_DBFS, reading no task file. `root` is OpenRigs.Audio's BackgroundNoise.bonsai."""
     nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
     sends = [i for i, n in enumerate(nodes) if n.get(XSI) == "MulticastSubject" and _name(n) == "BackgroundNoise"]
     if len(sends) != 1:
@@ -181,8 +181,8 @@ def background_noise_include_problems(root: ET.Element) -> list[str]:
     subjects = {_name(n) for n in up if n.get(XSI) == "SubscribeSubject"}
     problems = [f"the noise sent does not wait for {s}" for s in ("Ready", "Speakers") if s not in subjects]
     buffers = [n for n in up if kind(n) == "aud:SpeakerBuffer"]
-    if len(buffers) != 1 or child(buffers[0], W + "Combinator").findtext(AUDIO + "Equalise") != "false":
-        problems.append("the noise is not one SpeakerBuffer, unequalised")
+    if len(buffers) != 1 or child(buffers[0], W + "Combinator").findtext(AUDIO + "Equalise") != "true":
+        problems.append("the noise is not one SpeakerBuffer, equalised")
     elif float(child(buffers[0], W + "Combinator").findtext(AUDIO + "LevelDbfs") or "nan") != BACKGROUND_LEVEL_DBFS:
         problems.append(f"the noise's level is not the lab's {BACKGROUND_LEVEL_DBFS:g} dBFS")
     if subjects & {"TaskConfig", "LaunchTaskConfig"}:
