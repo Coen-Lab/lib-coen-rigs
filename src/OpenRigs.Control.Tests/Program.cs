@@ -500,7 +500,7 @@ namespace OpenRigs.Control.Tests
                     Thread.Sleep(300);
                     late = new Thread(() => Thread.Sleep(1500)) { Name = "late close" };
                     late.Start();
-                    waits.Enqueue(Tuple.Create(late, DateTime.UtcNow.AddSeconds(5)));
+                    waits.Enqueue(Tuple.Create(late, DateTime.UtcNow.AddSeconds(10)));
                     never = new Thread(() => Thread.Sleep(Timeout.Infinite)) { Name = "never closes", IsBackground = true };
                     never.Start();
                     neverDeadline = DateTime.UtcNow.AddSeconds(2);
@@ -508,14 +508,14 @@ namespace OpenRigs.Control.Tests
                     Thread.Sleep(300);
                 }) { Name = "first close" };
                 first.Start();
-                waits.Enqueue(Tuple.Create(first, DateTime.UtcNow.AddSeconds(5)));
+                waits.Enqueue(Tuple.Create(first, DateTime.UtcNow.AddSeconds(10)));
                 var joining = Stopwatch.StartNew();
                 var names = EndAfterStop.JoinCloseWaits();
                 var took = joining.Elapsed.TotalSeconds;
                 var over = (DateTime.UtcNow - neverDeadline).TotalSeconds;
                 Check("a close wait registered while the first is joined is joined too", names == "first close, late close, never closes" && !late.IsAlive, names + (late != null && late.IsAlive ? "; the late close still running" : ""));
                 // never's deadline is 2.3 s from the start. The join ends within 2.5 s of never's own registered deadline (the
-                // Video tests' margin for a loaded machine's stall); first's and late's 5 s deadlines are later still.
+                // Video tests' margin for a loaded machine's stall); first's and late's 10 s deadlines are far later, so a join to the wrong one misses by seconds.
                 Check("... and a wait that never ends holds the join only to its own deadline", never.IsAlive && took >= 2.2 && over < 2.5,
                     took.ToString("0.00") + " s, " + over.ToString("0.00") + " s past never's deadline");
                 domain.SetData(EndAfterStop.CloseWaitsSlot, null);
