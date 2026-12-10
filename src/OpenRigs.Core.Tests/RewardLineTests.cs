@@ -161,8 +161,8 @@ namespace OpenRigs.Core.Tests
             Assert.IsFalse(plan.Clamped);
         }
 
-        // app-rig-control writes acceptedChange into a curve the person chose past its change check; a rig ignores it
-        // (Pip, 9 Dec 2026), and the run's logged copy keeps it (audit C3-L3, 10 Dec 2026).
+        // The calibration writer adds acceptedChange to a curve the person chose past its change check; a rig ignores it
+        // (decided 9 Dec 2026), and the run's logged copy keeps it (audit C3-L3, 10 Dec 2026).
         [TestMethod]
         public void ACurveCarryingAcceptedChangeLoadsAndPlansAsTheFixtureDoes()
         {
