@@ -596,8 +596,8 @@ namespace OpenRigs.Devices.Tests
             CollectionAssert.AreEqual(new[] { "SpoutMotorsLeftPowered,StepperDriver-A" }, mover.Rows, "an Events row says the motors may be powered");
             var sent = mover.Sent.Count;
             mover.Targets.OnNext(Target(2, 0));
-            Assert.AreEqual(Motor0MoveAbsolute.Address, mover.Sent[sent].Address, "counted as still powered: no second EnableDriver");
-            Assert.AreEqual(1, mover.Count(EnableDriver.Address, MessageType.Write));
+            Assert.AreEqual(EnableDriver.Address, mover.Sent[sent].Address, "counted as unpowered: EnableDriver first");
+            Assert.AreEqual(sent + 1, mover.Sent.Count, "no move before it is confirmed");
 
             var dropped = new Mover(LickSpoutDriver.A, RigFile(TempFolder()));
             dropped.Targets.OnNext(Target(1, 0));

@@ -102,7 +102,7 @@ def test_rig_check_and_start_take_the_same_switches():
     # The rig check reads rig.yml with PyYAML's safe_load against the schema's boolean; Start (LickSpoutWiring.Switch,
     # test KeepPoweredPowersOnceAndNeverUnpowers) takes the unquoted words in its lists and refuses the rest.
     source = (Path(__file__).parents[2] / "src/OpenRigs.Devices/LickSpoutStage/LickSpoutWiring.cs").read_text(encoding="utf-8")
-    words = {name: re.findall(r'"([^"]*)"', re.search(rf"Yaml{name} = \{{([^}}]*)\}}", source)[1]) for name in ("True", "False", "Null")}
+    words = {name: re.findall(r'"([^"]*)"', re.findall(rf"Yaml{name} = \{{([^}}]*)\}}", source)[0]) for name in ("True", "False", "Null")}
     def read(text):
         return yaml.safe_load(f"keepPowered: {text}")["keepPowered"]
     assert [read(w) for w in words["True"]] == [True] * 9 and [read(w) for w in words["False"]] == [False] * 9
