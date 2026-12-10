@@ -930,13 +930,17 @@ namespace OpenRigs.Zapit.Tests
             Assert.IsTrue(configured.Wait(TimeSpan.FromSeconds(10)), "the camera never opened");
             var before = DateTime.UtcNow;
             subscription.Dispose();
+            var after = DateTime.UtcNow;
             close.Set();
             var waits = AppDomain.CurrentDomain.GetData("OpenRigs.CloseWaits") as System.Collections.Concurrent.ConcurrentQueue<Tuple<System.Threading.Thread, DateTime>>;
             Assert.IsNotNull(waits, "no close waits registered");
             var registered = System.Linq.Enumerable.LastOrDefault(waits!, wait => wait.Item1 == opening.CloseWait);
             Assert.IsNotNull(registered, "the camera's wait is not registered");
-            var deadline = (registered!.Item2 - before).TotalSeconds;
-            Assert.IsTrue(deadline >= 5.5 && deadline < 6.5, "deadline " + deadline + " s after the close began, not the 5 s limit and 0.5 s");
+            // Registered inside Dispose, so its deadline is 5.5 s after a moment between the two reads either side of it, on any machine.
+            var limit = TimeSpan.FromSeconds(5.5);
+            Assert.IsTrue(registered!.Item2 >= before + limit && registered.Item2 <= after + limit,
+                "deadline " + (registered.Item2 - before).TotalSeconds + " s after the close began (Dispose took " + (after - before).TotalSeconds +
+                " s), not the 5 s limit and 0.5 s");
             Assert.IsTrue(opening.CloseWait!.Join(TimeSpan.FromSeconds(10)), "the wait outlived the camera's close");
         }
 
