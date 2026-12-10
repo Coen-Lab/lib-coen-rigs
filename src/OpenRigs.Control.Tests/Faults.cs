@@ -97,6 +97,30 @@ namespace OpenRigs.Control.Tests
                 branches.Add(Observable.Create<Unit>(_ => EndAfterStop.Start(2.0, 1.0)));
                 branches.Add(Observable.Create<Unit>(_ => Disposable.Create(() => Thread.Sleep(1000))));
             }
+            // EndAfterStop as a two-camera preflight has it (grace 2 s, hold 1 s) and a camera whose close takes 3 s, its wait
+            // registered as OpenRigs.Zapit's camera registers it (deadline 5 s): the grace does not cut the close short
+            // (audit L2-M1, 9 Dec 2026). Overrun: a close that never ends, its wait registered with a 3 s deadline.
+            if (fault == "stop-close-wait" || fault == "stop-close-overrun")
+            {
+                branches.Add(Observable.Create<Unit>(_ => EndAfterStop.Start(2.0, 1.0)));
+                branches.Add(Observable.Create<Unit>(_ => Disposable.Create(() =>
+                {
+                    var overrun = fault == "stop-close-overrun";
+                    var wait = new Thread(() =>
+                    {
+                        Thread.Sleep(overrun ? Timeout.Infinite : 3000);
+                        Console.WriteLine("camera closed");
+                    }) { IsBackground = false, Name = "Zapit camera close" };
+                    wait.Start();
+                    var domain = AppDomain.CurrentDomain;
+                    lock (domain)
+                    {
+                        var waits = domain.GetData(EndAfterStop.CloseWaitsSlot) as System.Collections.Concurrent.ConcurrentQueue<Tuple<Thread, DateTime>>;
+                        if (waits == null) domain.SetData(EndAfterStop.CloseWaitsSlot, waits = new System.Collections.Concurrent.ConcurrentQueue<Tuple<Thread, DateTime>>());
+                        waits.Enqueue(Tuple.Create(wait, DateTime.UtcNow.AddSeconds(overrun ? 3 : 5)));
+                    }
+                })));
+            }
             // A device that fails during the stop's delay.
             if (fault == "stop-delay-error")
                 branches.Add(DelayError.SelectMany(_ => Observable.Throw<Unit>(new InvalidOperationException("a device failed during the stop's delay (fault injected)"))));
@@ -151,7 +175,8 @@ namespace OpenRigs.Control.Tests
             var endpoint = "tcp://127.0.0.1:" + port;
             var server = Program.Server(endpoint);
             TeardownWatchdog.Seconds = 2;
-            TeardownWatchdog.AfterSeconds = 4;
+            // The close-wait cases are EndAfterStop's to end, not the watchdog's after the teardown.
+            TeardownWatchdog.AfterSeconds = fault.StartsWith("stop-close") ? 10 : 4;
             var menu = mode == "layout" ? new ContextMenuStrip() : null;
             var context = SynchronizationContext.Current;
             var torn = new ManualResetEventSlim(false);
@@ -255,6 +280,12 @@ namespace OpenRigs.Control.Tests
                     Thread.Sleep(2500);
                     Console.WriteLine("alive 3 s after the stop");
                 }
+            }
+            // Past the grace (2 s) and within the close wait's deadline (3 s): not yet ended.
+            if (fault == "stop-close-overrun")
+            {
+                Thread.Sleep(2500);
+                Console.WriteLine("alive 2.5 s after the stop");
             }
             // A person pressing Stop twice, with EndAfterStop in the workflow: the second is answered and changes nothing, the
             // stop's reason or EndAfterStop's hold (a second could outlast the grace and end a clean exit as a held-up one).
@@ -363,6 +394,10 @@ namespace OpenRigs.Control.Tests
                 "stop", "layout", 5653, EndSeconds + 3, 0, "ended: ExperimentStoppedException", "torn down", "port closed");
             Case("... and two stops in a workflow with EndAfterStop: the second is answered and changes nothing, one hold, exit code 0",
                 "two-stops", "layout", 5675, EndSeconds + 3, 0, "stop: {\"ok\":true}", "second stop: {\"ok\":true}", "stop reason after it: first", "one hold", "torn down", "port closed", "!EndAfterStop: Bonsai was still", "!ControlServer: Bonsai was still");
+            Case("a stop with EndAfterStop (grace 2 s) and a registered camera close of 3 s: the close finishes and Bonsai exits by itself, exit code 0",
+                "stop-close-wait", "layout", 5681, 3 + EndSeconds, 0, "stop: {\"ok\":true}", "camera closed", "!EndAfterStop: Bonsai was still", "!ControlServer: Bonsai was still");
+            Case("... and a close that never ends holds the end only to its wait's 3 s deadline, then EndAfterStop ends Bonsai with exit code 0, saying so",
+                "stop-close-overrun", "layout", 5682, 3 + 1 + 3 + 1, 0, "alive 2.5 s after the stop", "EndAfterStop: Bonsai was still running 2 s after the stop (fault test) and 1 s after the close waits it was given (Zapit camera close), its teardown held up, so EndAfterStop ends it with exit code 0", "!camera closed", "!ControlServer: Bonsai was still");
             Case("a stop with a piece's 2 s stop delay: Stopping meanwhile, then thrown, exit code 0",
                 "stop-delay", "layout", 5677, 2 + EndSeconds + 3, 0, "phase in the delay: Stopping", "ended: ExperimentStoppedException", "torn down", "port closed");
             Case("... with EndAfterStop (grace 2 s), whose grace starts at the throw, not the stop: exit code 0, not ended by it",

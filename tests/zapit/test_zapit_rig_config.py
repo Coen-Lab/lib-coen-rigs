@@ -152,13 +152,13 @@ def test_a_bad_camera_entry_is_refused_by_both_validators(entry):
         LabRig.model_validate(doc)
 
 
-def test_a_serial_number_written_as_a_number_is_told_to_be_quoted():
+@pytest.mark.parametrize("written", ["24876055", "0123"])  # YAML 1.1 reads 0123 as octal 83: not the number to quote
+def test_a_serial_number_written_as_a_number_is_told_to_be_quoted(written):
     doc = copy.deepcopy(B2_BOTH)
-    doc["camera"]["zapit"]["serialNumber"] = 24876055
-    message = SERIAL_IS_A_NUMBER.format(24876055)
-    with pytest.raises(ValidationError, match=re.escape(message)):
+    doc["camera"]["zapit"]["serialNumber"] = yaml.safe_load(f"serialNumber: {written}")["serialNumber"]
+    with pytest.raises(ValidationError, match=re.escape(SERIAL_IS_A_NUMBER)):
         LabRig.model_validate(doc)
-    with pytest.raises(ZapitConfigError, match=re.escape("camera.zapit." + message)):
+    with pytest.raises(ZapitConfigError, match=re.escape("camera.zapit." + SERIAL_IS_A_NUMBER)):
         ZapitRig.from_rig(doc)
 
 
