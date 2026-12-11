@@ -209,6 +209,17 @@ function Build-Wheel([string]$Tree, [string]$Version, [string]$Out, [switch]$Tes
     $wheel
 }
 
+# Throws unless git status in $Tree lists exactly VERSION and template/copier.yml: a build or test that rewrote a
+# tracked file, or left an unignored one, made a wheel the release commit does not hold.
+function Assert-OnlyVersionChanged([string]$Tree) {
+    $status = @(& git -C $Tree status --porcelain --untracked-files=all)
+    if ($LASTEXITCODE -ne 0) { throw "git status in $Tree exited $LASTEXITCODE" }
+    $paths = @($status | ForEach-Object { $_.Substring(3) })
+    $stray = @($paths | Where-Object { $_ -notin 'VERSION', 'template/copier.yml' })
+    if ($stray) { throw "the build or its tests changed $($stray -join ', ') in $($Tree): the wheel would not be the release commit's; fix that first" }
+    if ($paths.Count -ne 2) { throw "the build left $($paths -join ', ') changed in $Tree, not VERSION and template/copier.yml" }
+}
+
 # A file's text replaced, keeping whether it had a UTF-8 byte order mark.
 function Set-Text([string]$Path, [string]$Text) {
     $bytes = [IO.File]::ReadAllBytes($Path)

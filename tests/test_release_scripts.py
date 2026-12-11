@@ -70,6 +70,27 @@ def test_the_version_reaches_version_and_the_template_s_default(tmp_path):
     assert len(changed.splitlines()) == len(copier.splitlines())
 
 
+def test_a_build_tree_may_change_only_version_and_the_template_s_default(tmp_path):
+    (tmp_path / "template").mkdir()
+    for path in ("VERSION", "template/copier.yml", "tracked.py"):
+        (tmp_path / path).write_text("a\n")
+    (tmp_path / ".gitignore").write_text("ignored/\n")
+    git(tmp_path, "init", "-q")
+    git(tmp_path, "add", ".")
+    git(tmp_path, "commit", "-q", "-m", "a")
+    check = f"Assert-OnlyVersionChanged '{tmp_path}'"
+    (tmp_path / "VERSION").write_text("b\n")
+    assert "not VERSION and template/copier.yml" in ps(check).stderr
+    (tmp_path / "template" / "copier.yml").write_text("b\n")
+    (tmp_path / "ignored").mkdir()
+    (tmp_path / "ignored" / "x").write_text("x")
+    out(check)
+    (tmp_path / "tracked.py").write_text("b\n")
+    (tmp_path / "new.txt").write_text("b\n")
+    said = " ".join(ps(check).stderr.split())
+    assert "changed tracked.py, new.txt in" in said and "the wheel would not be the release commit's" in said, said
+
+
 def test_a_file_s_digest_is_github_s_form_of_its_sha256(tmp_path):
     (tmp_path / "w.whl").write_bytes(b"abc")
     assert out(f"Get-FileDigest '{tmp_path / 'w.whl'}'") == "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
