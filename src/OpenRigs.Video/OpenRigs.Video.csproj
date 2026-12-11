@@ -18,11 +18,6 @@
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
-  <!-- rig.yml's cameras, read as OpenRigs.LiveView reads its devices: UsbCamera never takes the rig's own. -->
-  <ItemGroup>
-    <Compile Include="..\Shared\RigDevices.cs" Link="Shared\RigDevices.cs" />
-  </ItemGroup>
-
   <ItemGroup>
     <InternalsVisibleTo Include="OpenRigs.Video.Tests" />
   </ItemGroup>

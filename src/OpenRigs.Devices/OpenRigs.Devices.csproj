@@ -11,11 +11,6 @@
     <EmbeddedResource Include="**\*.bonsai" />
   </ItemGroup>
 
-  <!-- rig.yml read untyped, as Core reads it: wiring for WiredOutput. -->
-  <ItemGroup>
-    <Compile Include="..\Shared\RigDevices.cs" Link="Shared\RigDevices.cs" />
-  </ItemGroup>
-
   <ItemGroup>
     <PackageReference Include="Bonsai.Arduino" />
     <!-- Microphone.bonsai's LogAudio writes its WAV with Bonsai.Audio's AudioWriter. -->

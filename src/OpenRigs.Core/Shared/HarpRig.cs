@@ -37,7 +37,7 @@ namespace OpenRigs.Shared
         /// &lt;Name&gt;.Data published as HarpMessage. Otherwise why not; empty when it has no
         /// portName, which is not a serial device at all (a camera) and not worth a note.
         /// </summary>
-        public static string NotHarp(RigDevice device, Func<string, Type> publishedType)
+        public static string NotHarp(RigEntry device, Func<string, Type> publishedType)
         {
             if (Setting(device, "portName") == null) return string.Empty;
             var data = publishedType(device.Name + ".Data");
@@ -86,7 +86,7 @@ namespace OpenRigs.Shared
         }
 
         /// <summary>A setting's text, null when rig.yml has none or leaves it empty (usbSerial: null).</summary>
-        public static string Setting(RigDevice device, string key)
+        public static string Setting(RigEntry device, string key)
         {
             return device.Settings.Children
                 .Where(pair => RigDevices.Scalar(pair.Key) == key)
@@ -115,7 +115,7 @@ namespace OpenRigs.Shared
     {
         /// <summary>
         /// device.yml for released Harp packages that carry none, by "&lt;package&gt; &lt;version&gt;",
-        /// to the commit it was taken from. Each is src\Shared\RegisterMaps\&lt;package&gt;-&lt;version&gt;.device.yml,
+        /// to the commit it was taken from. Each is src\OpenRigs.Core\Shared\RegisterMaps\&lt;package&gt;-&lt;version&gt;.device.yml,
         /// embedded as OpenRigs.Shared.RegisterMaps.&lt;file name&gt;.
         /// </summary>
         public static readonly Dictionary<string, string> LabCopies = new Dictionary<string, string>(StringComparer.Ordinal)

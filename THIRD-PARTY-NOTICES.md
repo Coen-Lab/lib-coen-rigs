@@ -39,7 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Harp.TimestampGeneratorGen3 device.yml
 
-`src/Shared/RegisterMaps/Harp.TimestampGeneratorGen3-0.1.1.device.yml`, embedded in OpenRigs.HarpDevices and OpenRigs.Manifest, is an unmodified copy of `device.yml` from [harp-tech/device.timestampgeneratorgen3](https://github.com/harp-tech/device.timestampgeneratorgen3) at commit `a463d1d`, the source of the Harp.TimestampGeneratorGen3 0.1.1 package, which does not carry it. It is redistributed under the MIT License, carried in that package's `LICENSE` file:
+`src/OpenRigs.Core/Shared/RegisterMaps/Harp.TimestampGeneratorGen3-0.1.1.device.yml`, embedded in OpenRigs.Core, is an unmodified copy of `device.yml` from [harp-tech/device.timestampgeneratorgen3](https://github.com/harp-tech/device.timestampgeneratorgen3) at commit `a463d1d`, the source of the Harp.TimestampGeneratorGen3 0.1.1 package, which does not carry it. It is redistributed under the MIT License, carried in that package's `LICENSE` file:
 
 ```
 Copyright (C) 2023 harp-tech and Contributors

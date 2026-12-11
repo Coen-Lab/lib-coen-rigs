@@ -17,15 +17,24 @@
     <None Remove="DataSchemas\**" />
   </ItemGroup>
 
+  <!-- device.yml for Harp packages released without one (RegisterMaps.LabCopies). -->
   <ItemGroup>
-    <Compile Include="..\Shared\RigDevices.cs" Link="Shared\RigDevices.cs" />
-    <!-- WorkflowConfigRoot: the build context, as the packages that read rig.yml at build use it. -->
-    <Compile Include="..\Shared\GroupNode.cs" Link="Shared\GroupNode.cs" />
+    <EmbeddedResource Include="Shared\RegisterMaps\*.yml" LogicalName="OpenRigs.Shared.RegisterMaps.%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- Shared\: rig.yml's devices, the workflow's commit, the subjects published and the JSON writer, internal, read the
+       same way by every lab package. RigConfigDirectory.FilePath: every rig.yml file path relative to its folder. -->
   <ItemGroup>
-    <!-- RigConfigDirectory.FilePath: every rig.yml file path relative to its folder, the speakers' too. -->
     <InternalsVisibleTo Include="OpenRigs.Audio" />
+    <InternalsVisibleTo Include="OpenRigs.Control" />
+    <InternalsVisibleTo Include="OpenRigs.Devices" />
+    <InternalsVisibleTo Include="OpenRigs.HarpDevices" />
+    <InternalsVisibleTo Include="OpenRigs.LiveView" />
+    <InternalsVisibleTo Include="OpenRigs.Manifest" />
+    <InternalsVisibleTo Include="OpenRigs.Video" />
+    <InternalsVisibleTo Include="OpenRigs.HarpDevices.Tests" />
+    <InternalsVisibleTo Include="OpenRigs.LiveView.Tests" />
+    <InternalsVisibleTo Include="OpenRigs.Manifest.Tests" />
   </ItemGroup>
 
   <ItemGroup>

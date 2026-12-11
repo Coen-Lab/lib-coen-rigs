@@ -14,20 +14,13 @@
     <InternalsVisibleTo Include="OpenRigs.Manifest.Tests" />
   </ItemGroup>
 
-  <!-- The workflow's commit, the subjects published and rig.yml's devices, read as
-       OpenRigs.LiveView reads them: compiled into both, internal to each. -->
-  <ItemGroup>
-    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
-  </ItemGroup>
-
   <ItemGroup>
     <PackageReference Include="Bonsai.Core" />
     <PackageReference Include="YamlDotNet" />
   </ItemGroup>
 
-  <!-- device.yml for Harp packages released without one (RegisterMaps.LabCopies). -->
   <ItemGroup>
-    <EmbeddedResource Include="..\Shared\RegisterMaps\*.yml" LogicalName="OpenRigs.Shared.RegisterMaps.%(Filename)%(Extension)" />
+    <ProjectReference Include="..\OpenRigs.Core\OpenRigs.Core.csproj" />
   </ItemGroup>
 
 </Project>

@@ -310,7 +310,7 @@ namespace OpenRigs.LiveView
             {
                 var name = char.ToUpperInvariant(recipe.Kind[0]) + recipe.Kind.Substring(1) + "-" + instance;
                 if (publishedType(name + ".Data") == null) continue;  // none: nothing to say
-                Consider(new RigDevice { Kind = recipe.Kind, Instance = instance, Name = name, Settings = new YamlMappingNode() }, publishedType);
+                Consider(new RigEntry { Kind = recipe.Kind, Instance = instance, Name = name, Settings = new YamlMappingNode() }, publishedType);
             }
         }
 
@@ -332,7 +332,7 @@ namespace OpenRigs.LiveView
             }
         }
 
-        void Consider(RigDevice rigDevice, Func<string, Type> publishedType)
+        void Consider(RigEntry rigDevice, Func<string, Type> publishedType)
         {
             var name = rigDevice.Name;
             var kind = rigDevice.Kind;

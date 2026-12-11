@@ -823,7 +823,7 @@ namespace OpenRigs.Manifest.Tests
                 Check("a leading ./ is dropped, as the overnight copy names the file", outsidePaths == "RigSchema/x.json", outsidePaths);
                 Check("... and a rooted entry or one with .. is noted, not expected", outside.Notes.Count == 4 && outside.Notes.All(n => n.EndsWith("not a path inside the experiment folder.")), string.Join(" | ", outside.Notes));
                 // A Harp device's data is HarpMessage, told by name: the manifest does not reference Bonsai.Harp.
-                // Which entries are Harp devices is src\Shared\HarpRig.cs, the rule RecordHarpDevices
+                // Which entries are Harp devices is src\OpenRigs.Core\Shared\HarpRig.cs, the rule RecordHarpDevices
                 // uses (a portName: null is none), and the register map is expected only when a loaded package decodes the kind.
                 var harpYml = Path.Combine(root, "harp-rig.yml");
                 File.WriteAllText(harpYml, "behaviorBoard:\n  main:\n    portName: COM3\n  idle:\n    portName: null\n" +
@@ -843,7 +843,7 @@ namespace OpenRigs.Manifest.Tests
                 Check("... which do not count as the device's data", ExpectedPlan.Matches(harp.Entries[0], new[] { "BehaviorBoard-Main/BehaviorBoard-Main_device.json", "BehaviorBoard-Main/BehaviorBoard-Main.yml" }, harp.Entries) == 0, "counted");
                 var notHarp = ExpectedPlan.Create("harp", rigYml, n => n == "BehaviorBoard-Main.Data" ? typeof(object) : null);
                 Check("... and nothing for a device whose data is not HarpMessage", notHarp.Entries.Count == 0, string.Join(", ", notHarp.Entries.Select(e => e.Path)));
-                // rig.yml's devices are read by src\Shared\RigDevices.cs, as the live view reads them.
+                // rig.yml's devices are read by src\OpenRigs.Core\Shared\RigDevices.cs, as the live view reads them.
                 var none = ExpectedPlan.Create("auto", Path.Combine(root, "absent", "rig.yml"), n => typeof(object));
                 Check("no rig.yml expects nothing, and says so", none.Entries.Count == 0 && none.Notes.Any(n => n.StartsWith("No rig.yml at") && n.EndsWith("so no device's files are expected.")), string.Join(" | ", none.Notes));
                 // One empty instance hid its whole kind, without a word.

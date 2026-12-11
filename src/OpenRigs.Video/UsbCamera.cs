@@ -142,7 +142,7 @@ namespace OpenRigs.Video
             }
             if (string.IsNullOrWhiteSpace(ConfigRoot)) throw new InvalidOperationException("UsbCamera has no ConfigRoot, the folder holding <MACHINE-NAME>\\rig.yml whose cameras are the rig's own.");
             string problem;
-            var devices = RigDevices.Read(RigDevices.PathFor(ConfigRoot), out problem) ?? new List<RigDevice>();
+            var devices = RigDevices.Read(RigDevices.PathFor(ConfigRoot), out problem) ?? new List<RigEntry>();
             var serials = RigSerials(devices);
             for (var i = 0; i < cameras.Count; i++)
             {
@@ -166,7 +166,7 @@ namespace OpenRigs.Video
         }
 
         /// <summary>rig.yml's camera serial numbers, each as written and as the 8 hex digits a USB instance id carries.</summary>
-        internal static List<string> RigSerials(IEnumerable<RigDevice> devices)
+        internal static List<string> RigSerials(IEnumerable<RigEntry> devices)
         {
             var serials = new List<string>();
             foreach (var device in devices.Where(d => d.Kind == "camera"))

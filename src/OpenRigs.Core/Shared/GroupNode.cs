@@ -23,7 +23,7 @@ namespace OpenRigs.Shared
         static readonly MethodInfo AddVariableMethod = BuildContextType == null ? null : BuildContextType.GetMethod("AddVariable");
 
         // The build context variable OpenRigs.Core's WorkflowConfigRoot (in ReadLabRig) adds, and each variable's root.
-        // The table is the AppDomain's, since this file is compiled into each package that reads rig.yml at build.
+        // The table is the AppDomain's, since this file is compiled into each package that read rig.yml at build before Core held it.
         const string ConfigRootVariable = "OpenRigs.WorkflowConfigRoot";
 
         static ConditionalWeakTable<ParameterExpression, string> ConfigRoots

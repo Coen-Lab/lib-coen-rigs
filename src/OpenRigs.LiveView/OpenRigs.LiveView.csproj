@@ -17,18 +17,16 @@
     <InternalsVisibleTo Include="OpenRigs.LiveView.Tests" />
   </ItemGroup>
 
-  <!-- The workflow's commit, the subjects published and rig.yml's devices, read as
-       OpenRigs.Manifest reads them: compiled into both, internal to each. -->
-  <ItemGroup>
-    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
-  </ItemGroup>
-
   <ItemGroup>
     <PackageReference Include="Bonsai.Core" />
     <PackageReference Include="YamlDotNet" />
     <!-- A camera's frame cut to its tile's shape (TrimToTile), and the cut added to its message's header (AddTrimToHeader) -->
     <PackageReference Include="NetMQ" />
     <PackageReference Include="OpenCV.Net" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenRigs.Core\OpenRigs.Core.csproj" />
   </ItemGroup>
 
 </Project>

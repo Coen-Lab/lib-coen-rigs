@@ -7,7 +7,7 @@ using YamlDotNet.RepresentationModel;
 namespace OpenRigs.Shared
 {
     /// <summary>One device entry in rig.yml: kind: instance: settings, named &lt;Kind&gt;-&lt;Instance&gt;.</summary>
-    internal class RigDevice
+    internal class RigEntry
     {
         /// <summary>The key in rig.yml, such as camera.</summary>
         public string Kind;
@@ -36,7 +36,7 @@ namespace OpenRigs.Shared
         /// when there is no such file, or it cannot be read, or holds no settings. Never throws:
         /// the editor builds a workflow on open, on any desk.
         /// </summary>
-        public static List<RigDevice> Read(string path, out string problem)
+        public static List<RigEntry> Read(string path, out string problem)
         {
             problem = null;
             YamlMappingNode root;
@@ -62,7 +62,7 @@ namespace OpenRigs.Shared
                 return null;
             }
 
-            var devices = new List<RigDevice>();
+            var devices = new List<RigEntry>();
             foreach (var kind in root.Children)
             {
                 var kindName = Scalar(kind.Key);
@@ -73,7 +73,7 @@ namespace OpenRigs.Shared
                 foreach (var instance in instances.Children)
                 {
                     var instanceName = Scalar(instance.Key) ?? string.Empty;
-                    devices.Add(new RigDevice
+                    devices.Add(new RigEntry
                     {
                         Kind = kindName,
                         Instance = instanceName,

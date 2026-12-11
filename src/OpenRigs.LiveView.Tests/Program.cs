@@ -265,7 +265,7 @@ namespace OpenRigs.LiveView.Tests
                 Check("a relative path given at launch is found from the workflow's folder", found == Path.Combine(src, "main.bonsai"), found);
                 Check("an absolute one is kept", OpenRigs.Shared.WorkflowFile.FullPath(Path.Combine(src, "main.bonsai"), root) == Path.Combine(src, "main.bonsai"), "changed");
                 // The live view read every argument, the manifest only the person's. Both now
-                // compile in src\Shared\WorkflowFile.cs; Bonsai's bootstrapper adds its own after --no-boot.
+                // use OpenRigs.Core's src\OpenRigs.Core\Shared\WorkflowFile.cs; Bonsai's bootstrapper adds its own after --no-boot.
                 var relaunched = OpenRigs.Shared.WorkflowFile.Find(new[] { "Bonsai.exe", "--no-editor", "--no-boot", @"C:\other\x.bonsai", "--@pipe", "p" }, src);
                 Check("a workflow named only after the bootstrapper's --no-boot is not the one launched", relaunched == null, relaunched);
             }

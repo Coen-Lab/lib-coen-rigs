@@ -414,7 +414,7 @@ namespace OpenRigs.LiveView
 
     /// <summary>
     /// The workflow running and the commit it came from, found as OpenRigs.Manifest finds them
-    /// (both compile in src\Shared\WorkflowFile.cs), so the live view and the experiment's
+    /// (both use OpenRigs.Core's src\OpenRigs.Core\Shared\WorkflowFile.cs), so the live view and the experiment's
     /// manifest.json name the same workflow.
     /// </summary>
     class WorkflowSource

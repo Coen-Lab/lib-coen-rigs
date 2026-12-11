@@ -14,12 +14,6 @@
     <InternalsVisibleTo Include="OpenRigs.HarpDevices.Tests" />
   </ItemGroup>
 
-  <!-- The subjects published, rig.yml's devices and the JSON writer, read and written as
-       OpenRigs.Manifest does: compiled into each, internal to each. -->
-  <ItemGroup>
-    <Compile Include="..\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
-  </ItemGroup>
-
   <ItemGroup>
     <PackageReference Include="Bonsai.Core" />
     <PackageReference Include="Bonsai.Harp" />
@@ -27,9 +21,8 @@
     <Reference Include="System.Management" />
   </ItemGroup>
 
-  <!-- device.yml for Harp packages released without one (RegisterMaps.LabCopies). -->
   <ItemGroup>
-    <EmbeddedResource Include="..\Shared\RegisterMaps\*.yml" LogicalName="OpenRigs.Shared.RegisterMaps.%(Filename)%(Extension)" />
+    <ProjectReference Include="..\OpenRigs.Core\OpenRigs.Core.csproj" />
   </ItemGroup>
 
 </Project>

@@ -78,7 +78,7 @@ namespace OpenRigs.HarpDevices
 
         // Which entries are Harp devices is HarpRig's rule, shared with OpenRigs.Manifest, so the
         // files it expects are the ones recorded here.
-        void Consider(RigDevice device, Func<string, Type> publishedType)
+        void Consider(RigEntry device, Func<string, Type> publishedType)
         {
             var notHarp = HarpRig.NotHarp(device, publishedType);
             if (notHarp != null)

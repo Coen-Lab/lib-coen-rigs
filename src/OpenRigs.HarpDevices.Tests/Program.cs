@@ -394,7 +394,7 @@ namespace OpenRigs.HarpDevices.Tests
                 Check("a kind with no known WhoAmI is recorded unchecked, and noted", soundCard != null && soundCard.ExpectedWhoAmI == 0 && !soundCard.HasCommands && plan.Notes.Any(n => n.Contains("no WhoAmI is known for soundCard")), string.Join(" | ", plan.Notes));
                 Check("a device the workflow does not publish is noted", plan.Notes.Any(n => n.StartsWith("BehaviorBoard-Spare")), string.Join(" | ", plan.Notes));
                 Check("a camera is not a serial device and is passed over", !plan.Notes.Any(n => n.StartsWith("Camera-Overhead")), string.Join(" | ", plan.Notes));
-                // The same rule as OpenRigs.Manifest's (src\Shared\HarpRig.cs), whose tests hold the same entry.
+                // The same rule as OpenRigs.Manifest's (src\OpenRigs.Core\Shared\HarpRig.cs), whose tests hold the same entry.
                 Check("... as is a portName: null, though its data is HarpMessage", !plan.Recorded.Any(d => d.Name == "BehaviorBoard-Idle") && !plan.Notes.Any(n => n.StartsWith("BehaviorBoard-Idle")), string.Join(" | ", plan.Notes));
                 var wrongCommands = HarpDevicePlan.Create(config, n => n == "BehaviorBoard-Main.Commands" ? typeof(string) : published(n));
                 Check("Commands of another type asks for no dump, and is noted", !wrongCommands.Recorded.First(d => d.Name == "BehaviorBoard-Main").HasCommands
