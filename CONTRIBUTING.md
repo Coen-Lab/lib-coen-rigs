@@ -31,8 +31,12 @@ This repository grew from [open-rigs](https://github.com/open-rigs/open-rigs) an
 ## Building and releasing
 
 - One version for every package and the Python package: `VERSION` holds the last release. No `.csproj` sets a version.
-- A dev build of the committed HEAD, to try on a Test Rig: `powershell -File scripts\build.ps1 -Install <workflow repo>` (`-Test` runs every test first). It is versioned `1.N.0.dev0+g<sha>`, so it never equals a release, and pins the workflow to the wheel by a path source, which update-workflows and the push refuse on `main`.
-- A release, by the release owner (the version commit needs the ruleset bypass), from a clean `main` equal to `origin/main`: `powershell -File scripts\release.ps1`. It builds and tests in a fresh worktree, commits `VERSION`, tags `v1.N.0`, pushes both, publishes the one wheel (Python, the 14 `.nupkg` files and `Directory.Packages.props`) as the release's asset and runs the lab's workflow update (`update-workflows.ps1`, `-UpdateWorkflows` names another). At most one release every 90 minutes (`-Force` on the release owner's word); `-DryRun` does everything but the tag, the push, the release and the update.
+- A dev build of the committed HEAD, to try on a Test Rig: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Install <workflow repo>` (`-Test` runs every test first). It is versioned `1.N.0.dev0+g<sha>`, so it never equals a release, and pins the workflow to the wheel by a path source, which update-workflows and the push refuse on `main`.
+- A release, by the release owner: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1` (`-DryRun` first to see the refusals; `-Force` on the release owner's word inside 90 minutes of the last release).
+- Before a release: this clone on a clean `main` equal to `origin/main`, with `.bonsai\Setup.ps1` run on it; the setup tool's clone beside it (the folder `release.ps1` takes `update-workflows.ps1` from), clean and on its latest `main`; `gh` signed in as an account that may push to `main` past the ruleset and push tags.
+- It builds and tests in a fresh worktree, commits `VERSION` there, tags `v1.N.0` with the wheel's sha256, pushes `main` and the tag together, publishes the one wheel (Python, the 14 `.nupkg` files and `Directory.Packages.props`) as the release's asset, checks its digest, and runs the lab's workflow update (`update-workflows.ps1`; `-UpdateWorkflows` names another).
+- A failure before the push leaves nothing behind: fix it and run the same command again. A failure after the push (the GitHub release or its digest): run the same command again; it finds the pushed tag without a release and publishes the wheel in `dist\` if its sha256 is the tag's. A failed workflow update: run the update again, as the message says.
+- After a rollback (the restructure reverted), re-landing it sets `VERSION` to the newest release tag's version, so the next release follows that tag.
 
 ## Commits
 
