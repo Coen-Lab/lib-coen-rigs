@@ -132,14 +132,15 @@ def lib(tmp_path) -> Path:
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "lib")
     git(repo, "push", "-q", "origin", "HEAD:main")
-    # A stand-in gh, first on the PATH: signed in, and GitHub has no release.
+    # A stand-in gh, first on the PATH: signed in, and GitHub has no release but GH_RELEASED's.
     (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "gh.cmd").write_text('@echo off\r\nif "%1"=="auth" exit /b 0\r\necho release not found 1>&2\r\nexit /b 1\r\n')
+    (tmp_path / "bin" / "gh.cmd").write_text('@echo off\r\nif "%1"=="auth" exit /b 0\r\nif "%3"=="%GH_RELEASED%" exit /b 0\r\n'
+                                             'echo release not found 1>&2\r\nexit /b 1\r\n')
     return repo
 
 
-def release(repo: Path, *flags: str) -> subprocess.CompletedProcess:
-    env = {**os.environ, "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}"}
+def release(repo: Path, *flags: str, released: str = "") -> subprocess.CompletedProcess:
+    env = {**os.environ, "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}", "GH_RELEASED": released}
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(repo / "scripts" / "release.ps1"), *flags],
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
 
@@ -273,3 +274,10 @@ def test_a_release_run_again_after_its_push_publishes_only_the_wheel_it_built(li
     assert f"not the {digest} v1.0.0's tag records" in run.stdout, run.stdout + run.stderr
     wheel.unlink()
     assert "a rebuild is not the same bytes" in release(lib, *flags).stdout
+
+
+def test_a_release_with_nothing_new_since_the_last_is_refused(lib):
+    released_lib(lib)
+    run = release(lib, "-DryRun", "-Force", released="v1.0.0")
+    assert "HEAD is v1.0.0, released: nothing new to release" in run.stdout, run.stdout + run.stderr
+    assert "finishing it" not in run.stdout

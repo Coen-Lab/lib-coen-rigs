@@ -27,6 +27,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $GitHubRepo = 'Coen-Lab/lib-coen-rigs'  # every gh call names it: the clone also has upstream, and no gh default repo
 $updateWorkflows = if ($UpdateWorkflows) { $UpdateWorkflows } else { Join-Path (Split-Path -Parent $repo) 'app-rig-setup\workflows\update-workflows.ps1' }
+$flags = @(); if ($Force) { $flags += '-Force' }; if ($ToCoenRigs) { $flags += '-ToCoenRigs' }  # passed to update-workflows
 function Stop-Release([string]$why) { if ($DryRun) { "Dry run: a release would stop here: $why" } else { throw $why } }
 # Whether GitHub has a release for $tag; $null, said, when gh cannot tell in a dry run.
 function Test-Released([string]$tag) { try { Test-GitHubRelease $GitHubRepo $tag } catch { Stop-Release "$_" | Out-Host; $null } }
@@ -66,6 +67,9 @@ if ($resume) {
         if ($tags -contains "v$released") { & git -C $repo merge-base --is-ancestor "v$released" HEAD }
         if (-not ($tags -contains "v$released") -or $LASTEXITCODE -ne 0) { throw "VERSION is $released, and v$released is not a tag HEAD comes from" }
     }
+    if ($tags -and (Get-Native git -C $repo rev-parse "$($tags[0])^{commit}") -eq $head) {
+        Stop-Release "HEAD is $($tags[0]), released: nothing new to release (after a failed workflow update, run $updateWorkflows $($flags -join ' ') on its own)"
+    }
     if (($tags -contains "v$next") -or (Get-Native git -C $repo ls-remote --tags origin "refs/tags/v$next")) { throw "v$next already exists" }
     if (Test-Released "v$next") { Stop-Release "$GitHubRepo already has a GitHub release v$next" }
     "Releasing coen-rigs $next (after $released) from $head"
@@ -84,7 +88,6 @@ if ($resume) {
 }
 $name = Split-Path -Leaf $wheel
 $url = "https://github.com/$GitHubRepo/releases/download/v$next/$name"
-$flags = @(); if ($Force) { $flags += '-Force' }; if ($ToCoenRigs) { $flags += '-ToCoenRigs' }
 if ($DryRun) {
     if ($resume) { "Dry run: a release would now create the GitHub release $resume with $wheel ($digest), check its digest and run $updateWorkflows $($flags -join ' ')." }
     else {
