@@ -156,7 +156,11 @@ namespace CoenRigs.Opto
 
             var zapit = rig == null ? null : rig.Zapit;
             if (!zapitDaqOpen) problems.Add(zapit == null || zapit.Device == null ? NoNativeZapit : ZapitDaqClosedAtLaunch);
-            if (!(opto.LaserPowerMw > 0)) problems.Add("optogenetics.laserPowerMw must be a power in mW above 0 with a device");
+            // Per combination: a list field's value is the combination's entry, so the task's own holds no one power.
+            foreach (var c in all)
+            {
+                if (!(c.Item2.Optogenetics.LaserPowerMw > 0)) problems.Add(c.Item1 + "optogenetics.laserPowerMw must be a power in mW above 0 with a device");
+            }
             if (string.IsNullOrWhiteSpace(opto.ZapitConditionsPath)) problems.Add("optogenetics.zapitConditionsPath must name the Zapit conditions file with a device");
             var end = opto.LaserEnd;
             foreach (var c in all) EndProblems(problems, c.Item1, c.Item2, end);

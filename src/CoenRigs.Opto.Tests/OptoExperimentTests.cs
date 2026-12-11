@@ -101,6 +101,15 @@ namespace CoenRigs.Opto.Tests
         }
 
         [TestMethod]
+        public void EveryCombinationNeedsAPowerNotJustTheTasksOwn()
+        {
+            var unpowered = new FakeOptoTask();
+            unpowered.Opto.LaserPowerMw = null;
+            var problems = Create(new FakeOptoTask(), OptoDevice.ZapitBonsai, LaserEndMode.Duration, null, null, unpowered).Problems;
+            StringAssert.StartsWith(problems.Single(), "trialConditions[1] (visual): optogenetics.laserPowerMw must be a power");
+        }
+
+        [TestMethod]
         public void TheLeadIsWholeStepsAtMostPointTwoAndFitsEachCombination()
         {
             foreach (var device in new[] { OptoDevice.None, OptoDevice.ZapitBonsai })

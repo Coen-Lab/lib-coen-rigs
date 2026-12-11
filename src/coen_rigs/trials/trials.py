@@ -194,7 +194,7 @@ STIMULUS_COLUMNS: List[Column] = [
      "The sound's level in dBFS RMS as the trial starts, the trial's auditoryStimulus.initialLevelDbfs; NaN when no sound played (mute)."),
     ("auditoryInitialAzimuthDeg", "double", "deg",
      "Azimuth of the speaker that played, rig.yml's nearest to the initial azimuth drawn; NaN when none played "
-     "(auditoryInitialLevelDbfs NaN) or when every speaker played (auditoryStimulus.initialAzimuthsDeg all)."),
+     "(auditoryInitialLevelDbfs NaN) or when every speaker played (auditoryStimulus.initialAzimuthDeg all)."),
     ("auditoryInitialElevationDeg", "double", "deg",
      "Elevation of the speaker that played as the trial starts; NaN when none or every speaker played, as auditoryInitialAzimuthDeg."),
 ]
@@ -456,7 +456,8 @@ class _Task:
 
     def value(self, row: Dict[str, str], path: str, default: Any) -> Any:
         """A trial's value at a dotted path: its combination's where it sets it (or a block above it), else the task
-        file's, else default. Raises ValueError for a trialCombinationId the table does not have."""
+        file's one entry, else default. Raises ValueError for a trialCombinationId the table does not have, or a task file
+        list of several entries no combination picks from."""
         if self.combinations is not None and trial_log.ID in row:
             combination = self.combinations.get(int(float(row[trial_log.ID])))
             if combination is None:
@@ -468,6 +469,10 @@ class _Task:
                     found = _at({"v": combination[key]}, ".".join(["v"] + parts[n:]))
                     return default if found is _MISSING else found
         found = _at(self.params, path)
+        if isinstance(found, list):  # a task value is a list; a combination holds the entry it drew
+            if len(found) != 1:
+                raise ValueError(f"{path} has {len(found)} entries in the task file and no combination gives the trial's")
+            found = found[0]
         return default if found is _MISSING else found
 
     def laser_to_stimulus(self, row: Dict[str, str]) -> float:

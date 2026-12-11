@@ -86,6 +86,29 @@ namespace CoenRigs.Trials.Tests
 
     public class PenaltyLogic { [YamlDotNet.Serialization.YamlMember(Alias = "taskParameters")] public PenaltyParams TaskParameters { get; set; } = new PenaltyParams(); }
 
+    public class ListCost
+    {
+        [YamlDotNet.Serialization.YamlMember(Alias = "timeoutSeconds")][Newtonsoft.Json.JsonProperty("timeoutSeconds")] public List<double> TimeoutSeconds { get; set; } = new List<double> { 4 };
+    }
+
+    public class ListPenaltyBlock
+    {
+        [YamlDotNet.Serialization.YamlMember(Alias = "incorrect")][Newtonsoft.Json.JsonProperty("incorrect")] public ListCost Incorrect { get; set; } = new ListCost();
+        [YamlDotNet.Serialization.YamlMember(Alias = "noResponse")][Newtonsoft.Json.JsonProperty("noResponse")] public ListCost NoResponse { get; set; } = new ListCost();
+    }
+
+    public class ListPenaltyParams : IConditionedTask
+    {
+        public double? RngSeed { get; set; }
+        [YamlDotNet.Serialization.YamlMember(Alias = "trialConditions")][Newtonsoft.Json.JsonProperty("trialConditions")] public List<Condition> TrialConditions { get; set; } = new List<Condition>();
+        [YamlDotNet.Serialization.YamlMember(Alias = "penalty")][Newtonsoft.Json.JsonProperty("penalty")] public ListPenaltyBlock Penalty { get; set; } = new ListPenaltyBlock();
+        IList<ITrialCondition> IConditionedTask.Conditions { get { return TrialConditions.Cast<ITrialCondition>().ToList(); } }
+        ICurriculum IConditionedTask.Stage { get { return null; } }
+        bool IConditionedTask.OptogeneticsEnabled { get { return false; } }
+    }
+
+    public class ListPenaltyLogic { [YamlDotNet.Serialization.YamlMember(Alias = "taskParameters")] public ListPenaltyParams TaskParameters { get; set; } = new ListPenaltyParams(); }
+
     [TestClass]
     public class TrialConditionsTests
     {
@@ -131,6 +154,7 @@ namespace CoenRigs.Trials.Tests
                 { "  - {weight: 1, pairs: [[contrasts]]}\n", "trialConditions[0] (visual): each pairs group needs two paths or more, each path in one group" },
                 { "  - {weight: 1, set: {delaySeconds: [1, 2, 3]}}\n", "trialConditions[0] (visual) expands into 6 combinations, more than 8 (x-max-combinations)" },
                 { "  - {weight: 0}\n", "trialConditions needs a condition with a weight above 0" },
+                { "  - {weight: 1, set: {contrasts: 0.5}}\n", "trialConditions[0] (visual): contrasts is a list: give [0.5]" },
             };
             foreach (var c in cases)
             {
@@ -225,6 +249,19 @@ namespace CoenRigs.Trials.Tests
             Assert.AreEqual("trialConditions[0] (visual) with contrasts [0.5], delaySeconds 3", max.Where);
             Assert.AreEqual(1, MaxSoundLevel.Of(built, t => t.DelaySeconds < 2 ? (object)t.DelaySeconds : SoundLevels.Mute).LevelDbfs);   // mute plays nothing
             Assert.IsTrue(double.IsNaN(MaxSoundLevel.Of(built, t => SoundLevels.Mute).LevelDbfs));
+        }
+
+        // go/no-go: a list field under a null block (penalty.noResponse null) is not drawn, so the block stays null.
+        [TestMethod]
+        public void AListFieldUnderANullBlockIsNotDrawn()
+        {
+            var schema = new ConditionsSchema(new[] { "trialConditions" }, new[] { "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds" }, 8, @"[{""trialType"":""any""}]");
+            var text = "taskParameters:\n  penalty:\n    incorrect: {timeoutSeconds: [4, 6]}\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n";
+            var problems = new List<string>();
+            var built = TrialConditions.Build(text, TaskYaml.Read<ListPenaltyLogic>(text).TaskParameters, t => TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters, schema, problems);
+            CollectionAssert.AreEqual(new string[0], problems);
+            CollectionAssert.AreEqual(new[] { 4.0, 6.0 }, built[0].Combinations.Select(m => m.Task.Penalty.Incorrect.TimeoutSeconds.Single()).ToArray());
+            Assert.IsTrue(built[0].Combinations.All(m => m.Task.Penalty.NoResponse == null));
         }
 
         // A condition sets a penalised miss's level by its three-level path; a task file whose misses are never penalised has no noResponse.
@@ -368,7 +405,7 @@ namespace CoenRigs.Trials.Tests
             CollectionAssert.AreEqual(new[] { "largeMultiplier is 1, not above 1" }, TaskBlocks.LargeRewardProblems(2, 1, 0, 20));
             Assert.AreEqual(0, TaskBlocks.LargeRewardProblems(8, 3, 0, 20).Count);
             CollectionAssert.AreEqual(new[] { "laserOnProbability must be in [0, 1]" }, TaskBlocks.LaserOnProbabilityProblems(1.5));
-            CollectionAssert.AreEqual(new[] { "visualStimulus.initialContrasts must each be a finite number, 0 or more, at least one", "auditoryStimulus.initialLevelDbfs must be mute or a number of dBFS RMS from -120 to -1" }, TaskBlocks.StimulusProblems(new List<double>(), 0));
+            CollectionAssert.AreEqual(new[] { "visualStimulus.initialContrast must each be a finite number, 0 or more, at least one", "auditoryStimulus.initialLevelDbfs must be mute or a number of dBFS RMS from -120 to -1" }, TaskBlocks.StimulusProblems(new List<double>(), 0));
             Assert.AreEqual(0, TaskBlocks.StimulusProblems(new List<double> { 0, 1 }, -40).Count);
             Assert.AreEqual(0, TaskBlocks.StimulusProblems(new List<double> { 1 }, double.NaN).Count);
         }

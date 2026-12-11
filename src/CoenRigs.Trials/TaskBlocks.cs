@@ -83,7 +83,7 @@ namespace CoenRigs.Trials
                 any = true;
                 if (!(c >= 0) || double.IsInfinity(c)) bad = true;
             }
-            if (!any || bad) problems.Add("visualStimulus.initialContrasts must each be a finite number, 0 or more, at least one");
+            if (!any || bad) problems.Add("visualStimulus.initialContrast must each be a finite number, 0 or more, at least one");
             if (!double.IsNaN(levelDbfs) && !(levelDbfs >= -120 && levelDbfs <= -1)) problems.Add("auditoryStimulus.initialLevelDbfs must be mute or a number of dBFS RMS from -120 to -1");
             return problems;
         }

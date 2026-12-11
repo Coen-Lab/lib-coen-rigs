@@ -29,12 +29,12 @@ from pydantic import (
 )
 
 from coen_rigs.core.base import Double, String
-from coen_rigs.core.task import STIMULUS_LEVEL_DBFS, SoundLevelDbfs, TaskBlock, level_dbfs
+from coen_rigs.core.task import STIMULUS_LEVEL_DBFS, Many, SoundLevelDbfs, TaskBlock, level_dbfs
 from coen_rigs.core import conditions
 from coen_rigs.opto import OPTO_EXPERIMENT_FIELDS, ZAPIT_MATLAB_RECORD, BankTiming, Optogenetics, optogenetics_problems
 from coen_rigs.components.zapit import ramp_down_from
 
-ALL_SPEAKERS = "all"  # an auditoryStimulus.initialAzimuthsDeg item: every rig.yml speaker plays (CoenRigs.Audio SoundAzimuths.AllSpeakers)
+ALL_SPEAKERS = "all"  # an auditoryStimulus.initialAzimuthDeg entry: every rig.yml speaker plays (CoenRigs.Audio SoundAzimuths.AllSpeakers)
 # A sound azimuth or "all". oneOf, not pydantic's anyOf: Bonsai.Sgen makes an empty class of an anyOf item, object of a oneOf.
 SoundAzimuth = Annotated[Double | Literal["all"], WithJsonSchema({"oneOf": [{"type": "number"}, {"const": ALL_SPEAKERS, "type": "string"}]})]
 SIDELESS = [0, ALL_SPEAKERS]  # sound azimuths with no side
@@ -99,8 +99,24 @@ def _options(base: dict, values: dict[str, Any], path: str, list_fields) -> list
     return value if isinstance(value, list) and not isinstance(get_path(base, path), list) else [value]
 
 
+def _under_null(data: dict, dotted: str) -> bool:
+    """Whether a parent of the dotted path is there but not a map: a null block (penalty.noResponse null)."""
+    for part in dotted.split(".")[:-1]:
+        if part not in data:
+            return False
+        data = data[part]
+        if not isinstance(data, dict):
+            return True
+    return False
+
+
 def cells(base: dict, values: dict[str, Any], pairs, list_fields) -> list[tuple[tuple[str, ...], list[tuple]]]:
-    """A condition's cells (each pairs group, then each other path), each with its picks; none empty."""
+    """A condition's cells (each pairs group, then each other path), each with its picks; none empty. A list field under a
+    null block is not drawn; a set giving a list field one value, not a list, is refused."""
+    for path, value in values.items():
+        if path in list_fields and not isinstance(value, list):
+            raise ValueError(f"{path} is a list: give [{value if isinstance(value, str) else json.dumps(value)}]")
+    list_fields = [path for path in list_fields if not _under_null(base, path)]
     found: list[tuple[tuple[str, ...], list[tuple]]] = []
     paired = [path for group in pairs for path in group]
     for group in pairs:
@@ -168,21 +184,21 @@ class AuditoryStimulus(TaskBlock):
     """A sound stimulus as each trial starts: its initial level (mute for none), the azimuths it plays at (a number, or "all" for every
     rig.yml speaker) and the initial elevation the nearest speaker is found at. A task subclasses it to give its own defaults and descriptions."""
 
-    initial_level_dbfs: SoundLevelDbfs = level_dbfs(STIMULUS_LEVEL_DBFS, "The stimulus sound at the trial's start")
-    initial_elevation_deg: Double = Field(
-        default=0.0, ge=-90, le=90, description="Elevation the sound plays at as the trial starts, in degrees: with the azimuth drawn, it picks rig.yml's nearest speaker"
+    initial_level_dbfs: Many[SoundLevelDbfs] = level_dbfs(STIMULUS_LEVEL_DBFS, "The stimulus sound at the trial's start")
+    initial_elevation_deg: Many[Annotated[Double, Field(ge=-90, le=90)]] = Field(
+        default=[0.0], description="Elevation the sound plays at as the trial starts, in degrees: with the azimuth drawn, it picks rig.yml's nearest speaker"
     )
-    initial_azimuths_deg: list[SoundAzimuth] = Field(
-        default=[ALL_SPEAKERS], min_length=1, description="Signed azimuths the sound plays at, in degrees, one picked per trial, on rig.yml's speaker nearest it; \"all\" on every speaker"
+    initial_azimuth_deg: Many[SoundAzimuth] = Field(
+        default=[ALL_SPEAKERS], description="Signed azimuth the sound plays at, in degrees, on rig.yml's speaker nearest it; \"all\" on every speaker"
     )
 
-    @field_validator("initial_azimuths_deg")
+    @field_validator("initial_azimuth_deg")
     @classmethod
     def _in_range(cls, value: list) -> list:
         # CoenRigs.Audio SoundAzimuths' same rule.
         for azimuth in value:
             if azimuth != ALL_SPEAKERS and not -180 <= azimuth <= 180:
-                raise ValueError(f"initial_azimuths_deg value {azimuth} is outside [-180, 180]")
+                raise ValueError(f"initial_azimuth_deg value {azimuth} is outside [-180, 180]")
         return value
 
 

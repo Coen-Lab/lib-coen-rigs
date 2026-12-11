@@ -135,11 +135,13 @@ namespace CoenRigs.Trials
         /// <summary>Each trial condition as drawn: its set and pairs written over a copy of the task file's text (without its
         /// trialConditions) at their dotted paths and read back, once for every combination: each pairs group's lists (the
         /// set's, else the task's) zipped, equally long; then by path each other list cell of its set and every list field one
-        /// pick (a scalar field's list one value, a list field's entry a one-entry list); all combined as a product, the first
+        /// pick (a scalar field's list one value, a list field's entry a one-entry list; a list field under a null block, such as
+        /// penalty.noResponse null, none); all combined as a product, the first
         /// cell's pick changing fastest (each combination's Id its row, across the experiment), at most MaxCombinations. Each
         /// condition's trialType is derived from its set over the task's values (TrialTypes.Derive). Refused, each named: a
         /// condition no x-trial-types entry names, an experiment field, a path that is not a task field, an optogenetics path with optogenetics off, a missing
-        /// weight, a YAML merge key, a set that is not a map or a key that is not a path, a bad pairs group. Adds a problem for
+        /// weight, a YAML merge key, a set that is not a map or a key that is not a path, a bad pairs group, a set giving a list
+        /// field one value instead of a list. Adds a problem for
         /// each condition that cannot be built, and returns null then.</summary>
         public static List<BuiltTrialCondition<TTask>> Build<TTask>(string taskText, IConditionedTask task, Func<string, TTask> read, ConditionsSchema schema, List<string> problems)
         {
@@ -212,6 +214,8 @@ namespace CoenRigs.Trials
                     else if (path.StartsWith("optogenetics.") && !task.OptogeneticsEnabled) problems.Add(string.Format("{0} sets {1} with optogenetics off", where, path));
                 }
                 if (paired.Distinct().Count() < paired.Count || pairs.Any(g => g == null || g.Count < 2)) problems.Add(where + ": each pairs group needs two paths or more, each path in one group");
+                foreach (var cell in values.Where(v => schema.ListFields.Contains(v.Key) && !(v.Value is YamlSequenceNode)))
+                    problems.Add(string.Format("{0}: {1} is a list: give [{2}]", where, cell.Key, cell.Value is YamlScalarNode && string.IsNullOrEmpty(((YamlScalarNode)cell.Value).Value) ? "null" : cell.Value.ToString()));
                 if (problems.Count > before) continue;
                 var cells = new List<KeyValuePair<string[], List<YamlNode[]>>>();
                 foreach (var group in pairs)
@@ -224,7 +228,9 @@ namespace CoenRigs.Trials
                     }
                     cells.Add(new KeyValuePair<string[], List<YamlNode[]>>(group.ToArray(), Enumerable.Range(0, lists[0].Count).Select(k => lists.Select(l => l[k]).ToArray()).ToList()));
                 }
-                foreach (var path in values.Keys.Concat(schema.ListFields).Distinct().Where(p => !paired.Contains(p)).OrderBy(p => p, StringComparer.Ordinal))
+                // A list field under a null block (penalty.noResponse null) is not drawn: the block has no values.
+                var drawn = schema.ListFields.Where(p => !UnderNull(nodes, p) && !UnderNull(fields, p));
+                foreach (var path in values.Keys.Concat(drawn).Distinct().Where(p => !paired.Contains(p)).OrderBy(p => p, StringComparer.Ordinal))
                 {
                     cells.Add(new KeyValuePair<string[], List<YamlNode[]>>(new[] { path }, Options(nodes, values, path, schema.ListFields).Select(o => new[] { o }).ToList()));
                 }
@@ -302,6 +308,21 @@ namespace CoenRigs.Trials
             new Newtonsoft.Json.Linq.JObject(new Newtonsoft.Json.Linq.JProperty("rows", rows)).WriteTo(json);
             json.Flush();
             return text.ToString();
+        }
+
+        // Whether a parent of the dotted path is there but not a map: a null block (conditioned_task._under_null).
+        static bool UnderNull(IDictionary<YamlNode, YamlNode> nodes, string path)
+        {
+            var parts = path.Split('.');
+            for (int i = 0; i < parts.Length - 1; i++)
+            {
+                YamlNode node;
+                if (!nodes.TryGetValue(new YamlScalarNode(parts[i]), out node)) return false;
+                var map = node as YamlMappingNode;
+                if (map == null) return true;
+                nodes = map.Children;
+            }
+            return false;
         }
 
         // A cell's picks (conditioned_task._options): a list field's entries, each a one-entry list; a scalar field's list,

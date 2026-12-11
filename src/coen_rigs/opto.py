@@ -11,12 +11,12 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import PurePosixPath
-from typing import Any, ClassVar
+from typing import Annotated, Any, ClassVar
 
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from coen_rigs.components.zapit import ZAPIT_ARM_SECONDS, ZAPIT_FREE_MARGIN_SECONDS
-from coen_rigs.core.task import TaskBlock
+from coen_rigs.core.task import Many, TaskBlock
 
 # The laser-limit vectors, relative to the repository root: the source; the launching app's tests hold a byte-identical copy.
 VECTORS_PATH = PurePosixPath("src/CoenRigs.Opto.Tests/Data/zapit-laser-limit-vectors.json")
@@ -108,7 +108,7 @@ class Optogenetics(TaskBlock):
         json_schema_extra={
             "if": {"properties": {"device": {"enum": [OptoDevice.ZAPIT_BONSAI.value]}}, "required": ["device"],
                    "additionalProperties": True},
-            "then": {"properties": {"zapitConditionsPath": {"minLength": 1}, "laserPowerMw": {"type": "number"}}, "required": ["laserPowerMw"],
+            "then": {"properties": {"zapitConditionsPath": {"minLength": 1}, "laserPowerMw": {"type": "array", "items": {"type": "number"}}}, "required": ["laserPowerMw"],
                      "additionalProperties": True},
         },
     )
@@ -121,29 +121,25 @@ class Optogenetics(TaskBlock):
         default="",
         description="Path to the Zapit conditions file. Its top-level stimLocations01, stimLocations02, ... entries are the conditions, numbered 1 to N with no gaps. Required with a device; the launching app keeps a copy beside the task file at Go",
     )
-    laser_power_mw: float | None = Field(
-        default=None,
-        gt=0,
-        description="Laser power on laser-on trials, in mW, the same for every condition, logged as laserPowerMw (0 on laser-off trials). Required with a device",
+    laser_power_mw: Many[Annotated[float, Field(gt=0)] | None] = Field(
+        default=[None],
+        description="Laser power on laser-on trials, in mW, the same for every Zapit condition, logged as laserPowerMw (0 on laser-off trials). Required with a device",
     )
-    laser_on_probability: float = Field(
-        ge=0,
-        le=1,
+    laser_on_probability: Many[Annotated[float, Field(ge=0, le=1)]] = Field(
         description="Probability that a trial after trialsBeforeLaser is a laser-on trial, shared equally by every condition in the conditions file; all other trials are sent a condition with the laser off",
     )
-    laser_to_stimulus_seconds: float = Field(
+    laser_to_stimulus_seconds: Many[float] = Field(
         description="Signed, in seconds: the trigger (the ZapitTrigger line) comes this long before stimulus onset; 0 with it; negative after it. Whole 0.05 s steps, at most 0.2. The stimulus comes the lead after the trial's start in every experiment, device or not, so timing never reveals the laser",
     )
-    trials_before_laser: int = Field(
-        ge=0, description="Trials at the experiment's start with no laser-on trial among them (each still sent a condition, at 0 mW); laserOnProbability applies from the next trial"
+    trials_before_laser: Many[Annotated[int, Field(ge=0)]] = Field(
+        description="Trials at the experiment's start with no laser-on trial among them (each still sent a condition, at 0 mW); laserOnProbability applies from the next trial"
     )
     laser_end: LaserEndMode = Field(
         default=LaserEndMode.DURATION,
         description="When the laser and the masking light end: duration, laserDurationSeconds after the trigger; stimulusOff, at the trial's stimulus off, at most laserDurationSeconds after the trigger; outcome, at the trial's outcome, at most the longest trigger to response window's close plus 0.25 s, derived at Go. One for the experiment (an experiment field)",
     )
-    laser_duration_seconds: float | None = Field(
-        default=None,
-        gt=0,
+    laser_duration_seconds: Many[Annotated[float, Field(gt=0)] | None] = Field(
+        default=[None],
         description="How long the laser stays on from the trigger (laserEnd duration), or the most it stays on (stimulusOff); required unless laserEnd is outcome, and absent then",
     )
 
@@ -166,15 +162,16 @@ class Optogenetics(TaskBlock):
     def _block_rules(self):
         if self.laser_end not in self.LASER_ENDS:
             raise ValueError(f"optogenetics.laserEnd {self.laser_end.value} is not this task's: one of {', '.join(m.value for m in self.LASER_ENDS)}")
-        if self.laser_end == LaserEndMode.OUTCOME and self.laser_duration_seconds is not None:
+        if self.laser_end == LaserEndMode.OUTCOME and any(d is not None for d in self.laser_duration_seconds):
             raise ValueError("optogenetics.laserDurationSeconds must be absent with optogenetics.laserEnd outcome: the cap is derived from the response window")
-        if self.laser_end != LaserEndMode.OUTCOME and self.laser_duration_seconds is None:
+        if self.laser_end != LaserEndMode.OUTCOME and None in self.laser_duration_seconds:
             raise ValueError(f"optogenetics.laserDurationSeconds must be given with optogenetics.laserEnd {self.laser_end.value}")
-        if (problem := lead_step_problem(self.laser_to_stimulus_seconds)):
-            raise ValueError(problem)
+        for lead in self.laser_to_stimulus_seconds:
+            if (problem := lead_step_problem(lead)):
+                raise ValueError(problem)
         if self.on and not self.zapit_conditions_path:
             raise ValueError(f"optogenetics.device is {self.device.value} but optogenetics.zapitConditionsPath is empty")
-        if self.on and self.laser_power_mw is None:
+        if self.on and None in self.laser_power_mw:
             raise ValueError(f"optogenetics.device is {self.device.value} but optogenetics.laserPowerMw is not set")
         return self
 
@@ -202,21 +199,40 @@ def _number(value: Any) -> float | None:
     return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) else None
 
 
+def _entry(block: Mapping, key: str, where: str) -> Any:
+    """A combination's value of a task value field (a list): its one entry, or a bare value as a Settings_Combinations row
+    holds it. ValueError for several entries: only a task's own values hold them, and these rules take each combination's."""
+    value = block.get(key)
+    if isinstance(value, list):
+        if len(value) != 1:
+            raise ValueError(f"{where}.{key} has {len(value)} entries: the opto rules take each combination's values, one entry each")
+        return value[0]
+    return value
+
+
+def _structure_value(combination: Mapping, key: str) -> Any:
+    return _entry(_structure(combination), key, "trialStructure")
+
+
+def _opto_value(combination: Mapping, key: str) -> Any:
+    return _entry(_opto(combination), key, "optogenetics")
+
+
 def _window(combination: Mapping) -> float | None:
-    return _number(_structure(combination).get("responseWindowSeconds"))
+    return _number(_structure_value(combination, "responseWindowSeconds"))
 
 
 def _end(combination: Mapping) -> float:
     """From stimulus onset to the trial's end (OptoExperiment.TrialEndSeconds): the window's opening plus the window, 0 without."""
-    return (_number(_structure(combination).get("stimulusToResponseWindowSeconds")) or 0.0) + (_window(combination) or 0.0)
+    return (_number(_structure_value(combination, "stimulusToResponseWindowSeconds")) or 0.0) + (_window(combination) or 0.0)
 
 
 def _lead(combination: Mapping) -> float:
-    return _number(_opto(combination).get("laserToStimulusSeconds")) or 0.0
+    return _number(_opto_value(combination, "laserToStimulusSeconds")) or 0.0
 
 
 def _iti(combination: Mapping) -> float:
-    return _number(_structure(combination).get("itiMinSeconds")) or 0.0
+    return _number(_structure_value(combination, "itiMinSeconds")) or 0.0
 
 
 def _where(combination: Mapping) -> str:
@@ -271,7 +287,7 @@ def laser_limit(combinations: Sequence[Mapping], device: OptoDevice, bank_timing
     name = "the laser's outcome cap" if end == LaserEndMode.OUTCOME else "optogenetics.laserDurationSeconds"
 
     def laser(c: Mapping) -> float:
-        return cap if cap is not None else (_number(_opto(c).get("laserDurationSeconds")) or 0.0)
+        return cap if cap is not None else (_number(_opto_value(c, "laserDurationSeconds")) or 0.0)
 
     across = min(_lead(c) + _end(c) for c in weighted) + min(_iti(c) - _lead(c) for c in weighted) - overhead
     longest = max(laser(c) for c in weighted)
@@ -324,7 +340,7 @@ def optogenetics_problems(task: Mapping, combinations: Sequence[Mapping], bank_t
         if lead + arm > iti + 1e-9:
             problems.append(f"optogenetics.laserToStimulusSeconds ({lead:g} s) plus the {arm:g} s arm time must be at most "
                             f"trialStructure.itiMinSeconds ({iti:g} s){_where(c)}, the shortest interval")
-        after = (_number(_structure(c).get("stimulusToResponseWindowSeconds")) or 0.0) + (window if window is not None else UNLIMITED_WINDOW_TRIGGER_AFTER_SECONDS)
+        after = (_number(_structure_value(c, "stimulusToResponseWindowSeconds")) or 0.0) + (window if window is not None else UNLIMITED_WINDOW_TRIGGER_AFTER_SECONDS)
         if -lead > after + 1e-9:
             problems.append(f"optogenetics.laserToStimulusSeconds ({lead:g} s) puts the trigger more than {after:g} s after stimulus onset{_where(c)}, "
                             f"past the {'response window' if window is not None else 'limit without responseWindowSeconds'}")
@@ -334,8 +350,8 @@ def optogenetics_problems(task: Mapping, combinations: Sequence[Mapping], bank_t
     for c in combinations:
         if end == LaserEndMode.OUTCOME and _window(c) is None:
             problems.append(f"optogenetics.laserEnd outcome needs trialStructure.responseWindowSeconds{_where(c)}: the laser's cap is derived from it")
-        stimulus = _number(((c or {}).get("stimulus") or {}).get("durationSeconds"))
-        duration = _number(_opto(c).get("laserDurationSeconds"))
+        stimulus = _number(_entry((c or {}).get("stimulus") or {}, "durationSeconds", "stimulus"))
+        duration = _number(_opto_value(c, "laserDurationSeconds"))
         if end == LaserEndMode.STIMULUS_OFF and stimulus is not None and duration is not None:
             lead = _lead(c)
             if -lead >= stimulus - 1e-9:
@@ -374,16 +390,15 @@ def zapit_trial_seconds(combinations, ramp_down_seconds: float) -> tuple[float, 
     (OptoExperiment.TrialBufferSeconds the same)."""
     leads, ends, itis = [], [], []
     for combination in combinations:
-        structure = _structure(combination)
-        values = {"trialStructure.itiMinSeconds": structure.get("itiMinSeconds"),
-                  "trialStructure.stimulusToResponseWindowSeconds": structure.get("stimulusToResponseWindowSeconds"),
-                  "optogenetics.laserToStimulusSeconds": _opto(combination).get("laserToStimulusSeconds")}
+        values = {"trialStructure.itiMinSeconds": _structure_value(combination, "itiMinSeconds"),
+                  "trialStructure.stimulusToResponseWindowSeconds": _structure_value(combination, "stimulusToResponseWindowSeconds"),
+                  "optogenetics.laserToStimulusSeconds": _opto_value(combination, "laserToStimulusSeconds")}
         numbers: dict[str, float] = {}
         for name, value in values.items():
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
                 return 0.0, f"{name}: it is {value!r}, not a number, so the task's Zapit trial buffer cannot be worked out"
             numbers[name] = float(value)
-        window = structure.get("responseWindowSeconds") or 0.0
+        window = _structure_value(combination, "responseWindowSeconds") or 0.0
         if isinstance(window, bool) or not isinstance(window, (int, float)) or not math.isfinite(window):
             return 0.0, f"trialStructure.responseWindowSeconds: it is {window!r}, not a number, so the task's Zapit trial buffer cannot be worked out"
         lead, iti = numbers["optogenetics.laserToStimulusSeconds"], numbers["trialStructure.itiMinSeconds"]
@@ -422,6 +437,6 @@ def zapit_open_ended_laser(combinations) -> str:
         if (opto.get("laserEnd") or LaserEndMode.DURATION) == LaserEndMode.OUTCOME:
             if _window(combination) is None:
                 return f"trialStructure.responseWindowSeconds: Zapit needs a laser cap, which laserEnd outcome derives from the response window, and none is set{where}"
-        elif not (_number(opto.get("laserDurationSeconds")) or 0) > 0:
+        elif not (_number(_opto_value(combination, "laserDurationSeconds")) or 0) > 0:
             return f"optogenetics.laserDurationSeconds: Zapit needs a laser duration, and none is set{where}"
     return ""
