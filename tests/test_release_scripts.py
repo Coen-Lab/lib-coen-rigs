@@ -1,5 +1,6 @@
 """scripts/build-steps.ps1's pieces and scripts/release.ps1's checks, without building or releasing anything: the next
-version, NuGet's form of it, the 90-minute rule, a dev wheel's pins in a workflow, and the refusals before a build."""
+version, NuGet's form of it, the 90-minute rule, a dev wheel's pins in a workflow, the origin check, and the refusals before
+a build."""
 
 import os
 import shutil
@@ -12,6 +13,7 @@ import wheel_check
 
 ROOT = Path(__file__).parents[1]
 STEPS = ROOT / "scripts" / "build-steps.ps1"
+GITHUB = "https://github.com/Coen-Lab/lib-coen-rigs.git"
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the release scripts are Windows PowerShell")
 
@@ -90,12 +92,25 @@ def test_a_dev_wheel_s_pins_reach_pyproject_bonsai_config_and_the_csproj_files(t
     assert run.returncode != 0 and "does not name ../.venv/Lib/site-packages/coen_rigs/packages/" in run.stderr
 
 
+def test_origin_must_name_the_github_repo_in_either_form():
+    test = "if (Test-OriginIs '{}' 'Coen-Lab/lib-coen-rigs') {{ 'yes' }} else {{ 'no' }}"
+    for url in (GITHUB, "https://github.com/coen-lab/LIB-COEN-RIGS", "git@github.com:Coen-Lab/lib-coen-rigs.git",
+                "ssh://git@github.com/Coen-Lab/lib-coen-rigs.git"):
+        assert out(test.format(url)) == "yes", url
+    for url in ("https://github.com/Coen-Lab/lib-open-rigs.git", "https://github.com/open-rigs/open-rigs.git",
+                "https://github.com/Coen-Lab/lib-coen-rigs-old.git", r"C:\origin.git"):
+        assert out(test.format(url)) == "no", url
+
+
 @pytest.fixture
 def lib(tmp_path) -> Path:
-    """A lib clone whose origin is a local bare repo, holding the release scripts and VERSION 0.0.0, on main = origin/main."""
+    """A lib clone holding the release scripts and VERSION 0.0.0, on main = origin/main. Its origin is the GitHub repo's
+    URL, which git reads as a local bare repo (url.<bare>.insteadOf)."""
     origin, repo = tmp_path / "origin.git", tmp_path / "lib-coen-rigs"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     git(tmp_path, "clone", "-q", str(origin), str(repo))
+    git(repo, "config", f"url.{origin.as_posix()}.insteadOf", GITHUB)
+    git(repo, "config", "remote.origin.url", GITHUB)
     shutil.copytree(ROOT / "scripts", repo / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
     (repo / "VERSION").write_text("0.0.0\n", encoding="utf-8")
     git(repo, "add", ".")
@@ -119,6 +134,14 @@ def test_a_release_refuses_before_building_off_a_clean_main_equal_to_origin(lib)
     assert "HEAD is not origin/main" in release(lib).stderr
     git(lib, "switch", "-q", "-c", "work")
     assert "is on work, not main" in release(lib).stderr
+    git(lib, "switch", "-q", "main")
+    git(lib, "reset", "-q", "--hard", "origin/main")
+    old = "https://github.com/Coen-Lab/lib-open-rigs.git"
+    git(lib, "config", "--add", f"url.{(lib.parent / 'origin.git').as_posix()}.insteadOf", old)
+    git(lib, "config", "remote.origin.url", old)
+    assert "the repo must be renamed first" in release(lib).stderr
+    git(lib, "config", "remote.origin.url", GITHUB)
+    git(lib, "switch", "-q", "work")
     # A dry run says each refusal and goes on, here to the build, which needs the checkout's Bonsai.
     run = release(lib, "-DryRun")
     assert "Dry run: a release would stop here:" in run.stdout and "is on work, not main" in run.stdout

@@ -18,6 +18,27 @@ function Get-Native {
     ($out -join "`n").Trim()
 }
 
+# A native command's exit code and all it said, stdout and stderr together, never throwing.
+function Get-NativeResult {
+    $ErrorActionPreference = 'Continue'  # Windows PowerShell 5.1 turns redirected stderr into errors
+    $command, $arguments = $args
+    $said = (& $command @arguments 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    [pscustomobject]@{ Exit = $LASTEXITCODE; Said = $said.Trim() }
+}
+
+# Whether a git remote URL, https or ssh, names the GitHub repo $GitHubRepo (owner/name, any case).
+function Test-OriginIs([string]$Url, [string]$GitHubRepo) {
+    $Url -match ('^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)' + [regex]::Escape($GitHubRepo) + '(\.git)?/?$')
+}
+
+# Whether $GitHubRepo has a GitHub release for $Tag; throws when gh cannot tell (not signed in, no such repo, offline).
+function Test-GitHubRelease([string]$GitHubRepo, [string]$Tag) {
+    $view = Get-NativeResult gh release view $Tag --repo $GitHubRepo --json tagName
+    if ($view.Exit -eq 0) { return $true }
+    if ($view.Said -match 'release not found') { return $false }
+    throw "gh release view $Tag --repo $GitHubRepo exited $($view.Exit): $($view.Said)"
+}
+
 # The release after $Released (VERSION on main): 0.0.0, before the first, is followed by 1.0.0, and 1.N.0 by 1.N+1.0.
 function Get-NextVersion([string]$Released) {
     if ($Released -notmatch '^(\d+)\.(\d+)\.0$') { throw "VERSION holds '$Released', not a released 1.N.0 (0.0.0 before the first)" }
