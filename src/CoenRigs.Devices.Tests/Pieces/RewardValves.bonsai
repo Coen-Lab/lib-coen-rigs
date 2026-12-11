@@ -1,0 +1,139 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                 xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
+                 xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
+                 xmlns:ctl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
+                 xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
+                 xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
+                 xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>Rewards and a RewardValve piece per valve in Pieces\rig.yml (left, right) with no board: a 1 kHz Timestamp, and BehaviorBoard-Main.TriggerCalibratedPulse declared here, each pulse sent into it stopping the workflow 0.3 s later as "fired line width"; its writes are echoed 10 ms later into ECHO_INTO (BehaviorBoard-Main.Data, as a board answers, or Silent.Data, as at a stop that ended the board), and a RewardDelivered stops the workflow as "delivered line microlitres". At SEND_AFTER a reward of 2 ul is asked of VALVE. PiecesSubscribeTests writes the valves' calibrations and sets ConfigRoot; PathPrefix never comes, so nothing is logged.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+        <ConfigRoot>CONFIG_ROOT</ConfigRoot>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:String">
+        <rx:Name>PathPrefix</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:PublishSubject" TypeArguments="ctl:ControlEvent">
+        <rx:Name>ControlEvents</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:ReplaySubject" TypeArguments="harp:Timestamped(orl:EventRow)">
+        <rx:Name>Events</rx:Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Timer">
+          <rx:DueTime>PT0S</rx:DueTime>
+          <rx:Period>PT0.001S</rx:Period>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="scr:ExpressionTransform">
+        <scr:Expression>Convert.ToDouble(it) / 1000.0</scr:Expression>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject">
+        <Name>Timestamp</Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:Tuple(sys:String,sys:Int32)">
+        <rx:Name>BehaviorBoard-Main.TriggerCalibratedPulse</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="harp:HarpMessage">
+        <rx:Name>BehaviorBoard-Main.Data</rx:Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:Rewards.bonsai" />
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:RewardValve.bonsai">
+        <Name>RewardValve-Left</Name>
+        <Board>BehaviorBoard-Main</Board>
+        <BoardDataSubjectName>BehaviorBoard-Main.Data</BoardDataSubjectName>
+        <BoardTriggerCalibratedPulseSubjectName>BehaviorBoard-Main.TriggerCalibratedPulse</BoardTriggerCalibratedPulseSubjectName>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:RewardValve.bonsai">
+        <Name>RewardValve-Right</Name>
+        <Board>BehaviorBoard-Main</Board>
+        <BoardDataSubjectName>BehaviorBoard-Main.Data</BoardDataSubjectName>
+        <BoardTriggerCalibratedPulseSubjectName>BehaviorBoard-Main.TriggerCalibratedPulse</BoardTriggerCalibratedPulseSubjectName>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>BehaviorBoard-Main.TriggerCalibratedPulse</Name>
+      </Expression>
+      <Expression xsi:type="scr:ExpressionTransform">
+        <scr:Expression>"fired " + Item1 + " " + Item2.ToString()</scr:Expression>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Delay">
+          <rx:DueTime>PT0.3S</rx:DueTime>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="core:ThrowError" />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Timer">
+          <rx:DueTime>SEND_AFTER</rx:DueTime>
+          <rx:Period>PT0S</rx:Period>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="StringProperty">
+          <Value>VALVE</Value>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="DoubleProperty">
+          <Value>2</Value>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:WithLatestFrom" />
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>RewardRequests</Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="harp:HarpMessage">
+        <rx:Name>Silent.Data</rx:Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>BehaviorBoard-Main.TriggerCalibratedPulse</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:CalibratedPulseWrites" />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Delay">
+          <rx:DueTime>PT0.01S</rx:DueTime>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>ECHO_INTO</Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>RewardDelivered</Name>
+      </Expression>
+      <Expression xsi:type="scr:ExpressionTransform">
+        <scr:Expression>"delivered " + Line + " " + RequestedUl.ToString()</scr:Expression>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="core:ThrowError" />
+      </Expression>
+    </Nodes>
+    <Edges>
+      <Edge From="4" To="5" Label="Source1" />
+      <Edge From="5" To="6" Label="Source1" />
+      <Edge From="12" To="13" Label="Source1" />
+      <Edge From="13" To="14" Label="Source1" />
+      <Edge From="14" To="15" Label="Source1" />
+      <Edge From="16" To="17" Label="Source1" />
+      <Edge From="17" To="19" Label="Source1" />
+      <Edge From="18" To="19" Label="Source2" />
+      <Edge From="19" To="20" Label="Source1" />
+      <Edge From="22" To="23" Label="Source1" />
+      <Edge From="23" To="24" Label="Source1" />
+      <Edge From="24" To="25" Label="Source1" />
+      <Edge From="26" To="27" Label="Source1" />
+      <Edge From="27" To="28" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

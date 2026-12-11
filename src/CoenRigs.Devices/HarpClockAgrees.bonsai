@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
+                 xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
+                 xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
+                 xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>One Harp device's clock held to the rig's, on a rig whose clock is a device of its own (ClockFromTimestampGenerator), included once per Harp device after that device's piece: Device (such as BehaviorBoard-Main, LicketySplit-Left, StepperDriver-A), whose heartbeats on Device.Data (DeviceDataSubjectName) are compared with Timestamp (HarpClockAgrees). Announces Device into ReadyStages once three heartbeats agree within 10 s (a heartbeat can arrive over a second late as the rig starts; a device off its cable is out by hours); three that disagree stop the workflow before Go (ExperimentGo) and after it write a warning, naming the device and its clock-sync cable, and a HarpClockOff row into Events (Detail the device, Value the seconds it is from the rig's clock), once each time the device falls out, as an experiment already recording is worth more than its clock. A device off that cable counts from its own power-on, and its data would be logged on that time with nothing said.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="Name" DisplayName="Device" Description="The Harp device whose clock follows the rig's, its piece's Name, such as BehaviorBoard-Main." />
+      </Expression>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="Name" DisplayName="DeviceDataSubjectName" Description="Device.Data: the subject the device's messages are published on." />
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name />
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>Timestamp</Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>ExperimentGo</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:HarpClockAgrees">
+          <dev:Name />
+          <dev:ToleranceSeconds>10</dev:ToleranceSeconds>
+          <dev:Beats>3</dev:Beats>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="scr:ExpressionCondition">
+        <scr:Expression>Event == null</scr:Expression>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name />
+      </Expression>
+      <Expression xsi:type="PropertyMapping">
+        <PropertyMappings>
+          <Property Name="Stage" Selector="Name" />
+        </PropertyMappings>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="core:AnnounceStage">
+          <core:Stage />
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>ReadyStages</Name>
+      </Expression>
+      <Expression xsi:type="scr:ExpressionCondition">
+        <scr:Expression>Event != null</scr:Expression>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="orl:CreateEvent" />
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="Bonsai.Harp:WithLatestTimestamp.bonsai">
+        <Name>Timestamp</Name>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>Events</Name>
+      </Expression>
+    </Nodes>
+    <Edges>
+      <Edge From="1" To="2" Label="Source1" />
+      <Edge From="2" To="5" Label="Source1" />
+      <Edge From="3" To="5" Label="Source2" />
+      <Edge From="4" To="5" Label="Source3" />
+      <Edge From="0" To="5" Label="Source4" />
+      <Edge From="5" To="6" Label="Source1" />
+      <Edge From="0" To="7" Label="Source1" />
+      <Edge From="7" To="8" Label="Source1" />
+      <Edge From="6" To="9" Label="Source1" />
+      <Edge From="8" To="9" Label="Source2" />
+      <Edge From="9" To="10" Label="Source1" />
+      <Edge From="5" To="11" Label="Source1" />
+      <Edge From="11" To="12" Label="Source1" />
+      <Edge From="12" To="13" Label="Source1" />
+      <Edge From="13" To="14" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

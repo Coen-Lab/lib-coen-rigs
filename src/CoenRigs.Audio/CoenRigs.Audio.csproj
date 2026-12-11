@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>A rig's speakers: rig.yml's speakerArray and their filters, the shared speaker mixer, sounds at their levels in dBFS RMS equalised for each speaker, and the lab's penalty sound.</Description>
+    <PackageTags>$(PackageTags) Audio</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+    <Version>0.1.1-coen-lab.28</Version>
+  </PropertyGroup>
+
+  <!-- SpeakerMixer.bonsai uses Bonsai.Mixer, which every workflow that plays sound has in its own Bonsai.config. -->
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bonsai.Core" />
+    <PackageReference Include="Bonsai.Dsp" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Core\CoenRigs.Core.csproj" />
+  </ItemGroup>
+
+</Project>

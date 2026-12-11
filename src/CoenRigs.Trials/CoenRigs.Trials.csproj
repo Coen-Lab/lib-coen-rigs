@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>A package providing the trial loop every CoenRigs task runs: its rules, timing, outcome, the trial row's shared columns, and the Opto port an opto system's adapter package (CoenRigs.Opto.*) implements.</Description>
+    <PackageTags>$(PackageTags) Trials</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+    <Version>0.1.1-coen-lab.30</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- No opto system: each is an adapter (CoenRigs.Opto.*) that depends on Trials. -->
+    <ProjectReference Include="..\CoenRigs.Devices\CoenRigs.Devices.csproj" />
+  </ItemGroup>
+
+</Project>

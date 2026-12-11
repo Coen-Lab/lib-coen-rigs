@@ -1,0 +1,44 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                 xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
+                 xmlns:rec="clr-namespace:CoenRigs.Records;assembly=CoenRigs.Records"
+                 xmlns:lv="clr-namespace:CoenRigs.LiveView;assembly=CoenRigs.LiveView"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>A lab workflow's shape: ConfigRoot a workflow property mapped onto ReadLabRig alone, with the lab's root written in (DECOY_ROOT), and the nodes that read rig.yml when the workflow is built, which take ReadLabRig's. WorkflowConfigRootTests sets ConfigRoot to another folder.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="ConfigRoot" />
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+        <ConfigRoot>DECOY_ROOT</ConfigRoot>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="harp:HarpMessage">
+        <rx:Name>BehaviorBoard-Main.Data</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="harp:HarpMessage">
+        <rx:Name>BehaviorBoard-Decoy.Data</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:String">
+        <rx:Name>PathPrefix</rx:Name>
+      </Expression>
+      <Expression xsi:type="rec:RecordHarpDevices" />
+      <Expression xsi:type="rec:ExperimentManifest">
+        <rec:IngestScript>test</rec:IngestScript>
+        <rec:ExpectedFiles>auto</rec:ExpectedFiles>
+        <rec:TrialColumns />
+        <rec:StreamColumns />
+      </Expression>
+      <Expression xsi:type="lv:StreamDevices">
+        <lv:DataPort>5556</lv:DataPort>
+        <lv:VideoPort>5558</lv:VideoPort>
+      </Expression>
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

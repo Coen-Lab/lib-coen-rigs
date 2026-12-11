@@ -1,0 +1,43 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Common infrastructure shared by the CoenRigs test libraries.</Description>
+    <TargetFrameworks>net472</TargetFrameworks>
+  </PropertyGroup>
+
+  <!--
+    Surface the repository Bonsai environment to every test library which references this project.
+    No test SDK or adapter here, so that this project is not itself collected by dotnet test; the
+    test framework is for the helpers' asserts (LoggingTestBase, LoopRig).
+  -->
+  <ItemGroup>
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>BonsaiExecutablePath</_Parameter1>
+      <_Parameter2>$([System.IO.Path]::GetFullPath('$(BonsaiExecutablePath)'))</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
+  <!-- The rig every test project's pieces run against (tests\rigs\test_pieces_rig.py) and the ZapitLiveView piece, copied into each one's Pieces folder -->
+  <ItemGroup>
+    <None Update="Pieces\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bonsai.Harp" />
+    <PackageReference Include="Harp.Behavior" />
+    <!-- TestPorts: NetMQ's port-in-use error -->
+    <PackageReference Include="NetMQ" />
+    <PackageReference Include="MSTest.TestFramework" />
+    <!-- VendorReferences: the metadata scan -->
+    <PackageReference Include="System.Reflection.Metadata" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- TrialStubs: the loop's trial, rules and stand-in rig -->
+    <ProjectReference Include="..\CoenRigs.Trials\CoenRigs.Trials.csproj" />
+    <!-- ZapitStandIns and Pieces\ZapitLiveView.bonsai: ConnectForTaskZapitDaq and StreamDevices built with a stand-in camera -->
+    <ProjectReference Include="..\CoenRigs.Zapit\CoenRigs.Zapit.csproj" />
+    <ProjectReference Include="..\CoenRigs.LiveView\CoenRigs.LiveView.csproj" />
+  </ItemGroup>
+
+</Project>

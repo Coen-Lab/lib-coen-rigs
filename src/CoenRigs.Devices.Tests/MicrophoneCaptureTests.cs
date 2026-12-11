@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reactive.Linq;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace CoenRigs.Devices.Tests
+{
+    [TestClass]
+    public class MicrophoneCaptureTests
+    {
+        // WASAPI's capture devices on a lab rig, 2 Dec 2026, with a second UltraMic added.
+        static readonly List<string> Devices = new List<string>
+        {
+            "Microphone (Realtek(R) Audio)",
+            "Microphone (UltraMic 192K 16 bit r4)",
+        };
+
+        // Blocks of any size fill buffers of BufferLength's samples in order; each buffer carries the losses before its
+        // first sample, from the block that sample came from.
+        [TestMethod]
+        public void BlocksFillBuffersInOrderEachWithTheLossesBeforeItsFirstSample()
+        {
+            var buffers = new MicrophoneBuffers(4, 40);
+            var sent = new List<MicrophoneBuffer>();
+            sent.AddRange(buffers.Add(new short[] { 0, 1, 2 }, 0, 0));
+            Assert.AreEqual(0, sent.Count, "3 of 4 samples");
+            sent.AddRange(buffers.Add(new short[] { 3, 4, 5, 6, 7, 8 }, 0, 1));
+            sent.AddRange(buffers.Add(new short[] { 9, 10, 11 }, 50, 1));
+            Assert.AreEqual(3, sent.Count);
+            for (var b = 0; b < 3; b++)
+            {
+                Assert.AreEqual(1, sent[b].Rows);
+                Assert.AreEqual(4, sent[b].Cols);
+                Assert.AreEqual(OpenCV.Net.Depth.S16, sent[b].Depth);
+                Assert.AreEqual(40, sent[b].SampleRate);
+                for (var i = 0; i < 4; i++) Assert.AreEqual((double)(4 * b + i), sent[b].GetReal(0, i));
+            }
+            CollectionAssert.AreEqual(new long[] { 0, 0, 0 }, sent.Select(s => s.DroppedSamples).ToList());
+            CollectionAssert.AreEqual(new long[] { 0, 1, 1 }, sent.Select(s => s.OverflowEvents).ToList());
+            // The third buffer starts at sample 8, in the second block: the drop before the third block shows in the next one.
+            sent.AddRange(buffers.Add(new short[] { 12, 13, 14, 15 }, 50, 1));
+            Assert.AreEqual(50, sent[3].DroppedSamples);
+        }
+
+        // Losses before logging began (a drop and an overflow since Start) are not the recording's: the first logged row is
+        // 0, 0, 0, and later rows count from it.
+        [TestMethod]
+        public void TheFirstLoggedRowIsZeroEvenAfterLossesBeforeLogging()
+        {
+            var buffers = new[]
+            {
+                new MicrophoneBuffer(4, 40, 120, 2), new MicrophoneBuffer(4, 40, 120, 2), new MicrophoneBuffer(4, 40, 150, 3),
+            }.Select((b, i) => new Bonsai.Harp.Timestamped<MicrophoneBuffer>(b, i * 0.1));
+            var rows = new MicrophoneSampleIndex().Process(buffers.ToObservable()).ToList().Wait();
+            CollectionAssert.AreEqual(new long[] { 0, 4, 8 }, rows.Select(r => r.FirstSampleIndex).ToList());
+            CollectionAssert.AreEqual(new long[] { 0, 0, 30 }, rows.Select(r => r.DroppedSamples).ToList());
+            CollectionAssert.AreEqual(new long[] { 0, 0, 1 }, rows.Select(r => r.OverflowEvents).ToList());
+        }
+
+        [TestMethod]
+        public void TheFullNameFindsTheDevice()
+        {
+            Assert.AreEqual(1, MicrophoneCapture.FindDevice(Devices, "Microphone (UltraMic 192K 16 bit r4)"));
+        }
+
+        [TestMethod]
+        public void OpenALsCutNameFindsTheDevice()
+        {
+            Assert.AreEqual(1, MicrophoneCapture.FindDevice(Devices, "Microphone (UltraMic 192K 16 bi"));
+        }
+
+        [TestMethod]
+        public void ANameNoDeviceHasStopsListingTheDevices()
+        {
+            var error = Assert.ThrowsException<InvalidOperationException>(() => MicrophoneCapture.FindDevice(Devices, "Microphone (UltraMic 250K"));
+            StringAssert.Contains(error.Message, "No capture device on this PC has the name 'Microphone (UltraMic 250K'.");
+            StringAssert.Contains(error.Message, "'Microphone (UltraMic 192K 16 bit r4)'");
+        }
+
+        [TestMethod]
+        public void NoDevicesSaysSo()
+        {
+            var error = Assert.ThrowsException<InvalidOperationException>(() => MicrophoneCapture.FindDevice(new List<string>(), "Microphone (UltraMic 192K 16 bi"));
+            StringAssert.Contains(error.Message, "WASAPI lists no capture device.");
+        }
+
+        [TestMethod]
+        public void TwoDevicesWithTheCutNameStop()
+        {
+            var two = new List<string>(Devices) { "Microphone (UltraMic 192K 16 bit r5)" };
+            var error = Assert.ThrowsException<InvalidOperationException>(() => MicrophoneCapture.FindDevice(two, "Microphone (UltraMic 192K 16 bi"));
+            StringAssert.Contains(error.Message, "More than one capture device");
+        }
+
+        [TestMethod]
+        public void AFullNameWinsOverAnotherDevicesCutName()
+        {
+            var two = new List<string>(Devices) { "Microphone (UltraMic 192K 16 bi" };
+            Assert.AreEqual(2, MicrophoneCapture.FindDevice(two, "Microphone (UltraMic 192K 16 bi"));
+        }
+    }
+}

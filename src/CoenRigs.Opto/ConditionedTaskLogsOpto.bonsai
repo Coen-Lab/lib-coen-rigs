@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>ConditionedTaskLogs for a task with ConnectOptoForTask: ConditionedTaskLogsZapitDaq on the input (Settings_Task from it, Settings_Combinations, WorkflowData_Trials and ZapitDaq's events), last, so its output is this include's. Needs what ConditionedTaskLogsZapitDaq needs.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="WorkflowInput">
+        <Name>Source1</Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Opto:ConditionedTaskLogsZapitDaq.bonsai" />
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A microphone: every buffer stamped with the Harp time it reached the workflow, its spectrum worked out on a
+     thread of its own (CoenRigs.Devices' MicrophoneSpectrum), so recording never waits on the live view, and sent
+     on the data port: the spectrum's bytes as the payload (enc raw), and in the header how to read them
+     (AddToHeader: kind, harpTime, columnSeconds, bands, bandHz, dbMin, dbStep). The data's end is not passed on
+     (IgnoreCompletion), as it would close DataMessage for every stream. -->
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
+                 xmlns:lv="clr-namespace:CoenRigs.LiveView;assembly=CoenRigs.LiveView"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>{{Subject}}</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="lv:IgnoreCompletion" />
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="Bonsai.Harp:WithLatestTimestamp.bonsai">
+        <Name>Timestamp</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:MicrophoneSpectrum" />
+      </Expression>
+      <Expression xsi:type="MemberSelector">
+        <Selector>Values</Selector>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:ElementIndex" />
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Streaming:BuildMessage.bonsai">
+        <StreamName>{{Stream}}</StreamName>
+        <Encoding>raw</Encoding>
+        <PayloadType>SpectrumColumns</PayloadType>
+      </Expression>
+      <Expression xsi:type="MemberSelector">
+        <Selector>HeaderFields</Selector>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Zip" />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="lv:AddToHeader" />
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>DataMessage</Name>
+      </Expression>
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+      <Edge From="1" To="2" Label="Source1" />
+      <Edge From="2" To="3" Label="Source1" />
+      <Edge From="3" To="4" Label="Source1" />
+      <Edge From="3" To="7" Label="Source1" />
+      <Edge From="4" To="5" Label="Source1" />
+      <Edge From="5" To="6" Label="Source1" />
+      <Edge From="6" To="8" Label="Source1" />
+      <Edge From="7" To="8" Label="Source2" />
+      <Edge From="8" To="9" Label="Source1" />
+      <Edge From="9" To="10" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

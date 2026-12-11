@@ -4,7 +4,7 @@
     "example-task"
   ],
   "writer": {
-    "package": "OpenRigs.Records",
+    "package": "CoenRigs.Records",
     "version": "0.1.1-example.1"
   },
   "rig": {

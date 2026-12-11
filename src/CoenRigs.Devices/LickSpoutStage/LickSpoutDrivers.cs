@@ -1,0 +1,337 @@
+using Bonsai;
+using Bonsai.Harp;
+using Harp.StepperDriver;
+using System;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Reactive.Concurrency;
+using System.Reactive.Disposables;
+using System.Reactive.Linq;
+using System.Reactive.Subjects;
+
+namespace CoenRigs.Devices
+{
+    /// <summary>The lick spout stage's two Harp StepperDriver boards, rig.yml's stepperDriver entries a and b; which axis each motor drives is their wiring (<see cref="LickSpoutWiring"/>).</summary>
+    public enum LickSpoutDriver
+    {
+        /// <summary>StepperDriver-A, rig.yml's stepperDriver entry a.</summary>
+        A,
+        /// <summary>StepperDriver-B, rig.yml's stepperDriver entry b.</summary>
+        B
+    }
+
+    /// <summary>The messages that set up and move the stage's drivers, by their wiring.</summary>
+    public static class LickSpoutDrivers
+    {
+        /// <summary>
+        /// The setup a driver needs once it is open: interlock open, its axes' motors, their encoders
+        /// (Motor0-2 have one; Motor3 none) and their home switches enabled, 0.5 A, 1/8 steps, and each
+        /// motor's limit cleared until it is homed (the driver keeps a limit while powered, and a limit
+        /// from a run before would stop the homing).
+        /// </summary>
+        public static IList<HarpMessage> Setup(LickSpoutDriver driver, LickSpoutWiring wiring)
+        {
+            var motors = wiring.On(driver).Select(pair => pair.Value.Motor).OrderBy(m => m).ToList();
+            var all = string.Join(", ", motors.Select(m => "{0}" + m));
+            var encoders = string.Join(", ", motors.Where(m => m < 3).Select(m => "Encoder" + m));
+            var messages = new List<HarpMessage>
+            {
+                Named("InterlockEnabled", "Open"),
+                Named("EnableDriver", string.Format(all, "Motor"))
+            };
+            if (encoders.Length > 0)
+            {
+                messages.Add(Named("EnableEncoders", encoders));
+                messages.Add(Named("ResetEncoders", encoders));
+            }
+            messages.AddRange(new[]
+            {
+                Named("EncoderMode", "Position"),
+                Named("EncoderSamplingRate", "Rate100Hz"),
+                Named("AccumulatedStepsSamplingRate", "Rate100Hz"),
+                Named("EnableDigitalInputs", string.Format(all, "Input"))
+            });
+            foreach (var motor in motors)
+            {
+                messages.Add(Motor(motor, typeof(Motor0MaximumRunCurrent), 0.5f));
+                messages.Add(Named("Motor" + motor + "MicrostepResolution", "Microstep8"));
+                messages.Add(Motor(motor, typeof(Motor0StepInterval), 280));
+                messages.Add(Named("Input" + motor + "OpMode", "StopMotor" + motor + "OnFalling"));
+                messages.Add(Motor(motor, typeof(Motor0MaxPosition), 0));
+            }
+            return messages;
+        }
+
+        /// <summary>The absolute moves that take one driver's axes to <paramref name="target"/>.</summary>
+        public static IList<HarpMessage> Move(LickSpoutDriver driver, LickSpoutWiring wiring, SpoutPositions target)
+        {
+            var steps = target.ToArray();
+            return wiring.On(driver).Select(pair => Motor(pair.Value.Motor, typeof(Motor0MoveAbsolute), steps[pair.Key])).ToList();
+        }
+
+        /// <summary>The steps <paramref name="target"/> puts each of the driver's axes at, in wiring order.</summary>
+        static IEnumerable<int> Steps(LickSpoutDriver driver, LickSpoutWiring wiring, SpoutPositions target)
+        {
+            var steps = target.ToArray();
+            return wiring.On(driver).Select(pair => steps[pair.Key]);
+        }
+
+        /// <summary>The driver's motors that drive the stage's axes.</summary>
+        public static StepperMotors Motors(LickSpoutDriver driver, LickSpoutWiring wiring)
+        {
+            return wiring.On(driver).Aggregate(default(StepperMotors), (all, pair) => all | (StepperMotors)(1 << pair.Value.Motor));
+        }
+
+        /// <summary>
+        /// Each target's messages: the driver's motors powered, then, once the driver confirms, moved to the target, then,
+        /// once a read of MotorStopped shows them all stopped, unpowered. A holding motor whines at about 24.6 kHz; an
+        /// unpowered one holds its place. A driver refuses an absolute move of an unpowered motor and the workflow stops,
+        /// and on 7 Dec 2026 a driver sometimes neither answered nor acted on an EnableDriver, so EnableDriver, each
+        /// absolute move and DisableDriver are sent one after another, each again every <see cref="ConfirmInterval"/> until
+        /// the driver replies; an unanswered move would leave a spout where it was, its next read showing it stopped. An
+        /// EnableDriver or move with no reply within <see cref="ConfirmLimit"/> fails with a message naming the driver; an
+        /// unanswered DisableDriver is given up after it, the motors left powered. The driver answers in command order and
+        /// only a target whose moves it confirmed reads, so every reply after a confirmation is this target's or later: a
+        /// reply to an earlier target's read, however late, cannot end a later move, and a late EnableDriver reply of a
+        /// target dropped before its confirmation confirms the next, the driver powered by it.
+        /// Reads go every 50 ms. A new target drops the old one's reads and unpowering; after <see cref="MoveLimit"/> the
+        /// motors are unpowered anyway. A target that leaves this driver's motors where the last one put them sends
+        /// nothing, so a trial that keeps the spouts in does not power them. The events are listened to before anything is sent.
+        /// </summary>
+        public static IObservable<HarpMessage> MoveThenRelease(LickSpoutDriver driver, LickSpoutWiring wiring, IObservable<SpoutPositions> targets, IObservable<HarpMessage> events, IScheduler scheduler)
+        {
+            var motors = Motors(driver, wiring);
+            var enable = EnableDriver.FromPayload(MessageType.Write, motors);
+            var disable = DisableDriver.FromPayload(MessageType.Write, motors);
+            return Observable.Create<HarpMessage>(observer =>
+            {
+                var replies = new Subject<HarpMessage>();
+                var listening = events.Subscribe(replies.OnNext, observer.OnError);
+                var stopped = replies
+                    .Where(message => message.Address == MotorStopped.Address && message.MessageType == MessageType.Read
+                        && !message.Error && (MotorStopped.GetPayload(message).State & motors) == motors)
+                    .Take(1);
+                var reads = Observable.Interval(PollInterval, scheduler)
+                    .Select(_ => MotorStopped.FromPayload(MessageType.Read, default(MotorStoppedPayload)))
+                    .TakeUntil(stopped)
+                    .TakeUntil(Observable.Timer(MoveLimit, scheduler));
+                Func<string, Func<Exception>> unanswered = name => () => new TimeoutException(string.Format(
+                    "StepperDriver-{0} did not confirm {1} within {2} s, so its spout motors may not be where the task put them: check its USB cable and power.",
+                    driver, name, ConfirmLimit.TotalSeconds));
+                var moving = targets.DistinctUntilChanged(target => string.Join(",", Steps(driver, wiring, target))).Select(target =>
+                    SendUntilAnswered(enable, replies, scheduler, unanswered("EnableDriver"))
+                    .Concat(Move(driver, wiring, target).ToObservable(ImmediateScheduler.Instance)
+                        .Select(move => SendUntilAnswered(move, replies, scheduler, unanswered(string.Format("Motor{0}MoveAbsolute", move.Address - Motor0MoveAbsolute.Address))))
+                        .Concat())
+                    .Concat(reads)
+                    .Concat(SendUntilAnswered(disable, replies, scheduler, null)))
+                    .Switch().Subscribe(observer);
+                return new CompositeDisposable(moving, listening, replies);
+            });
+        }
+
+        /// <summary>
+        /// Sends <paramref name="command"/>, again every <see cref="ConfirmInterval"/>, until a reply to it comes, then
+        /// completes. With no reply within <see cref="ConfirmLimit"/> it fails with <paramref name="unanswered"/>'s
+        /// exception, or, if that is null, completes. The replies are listened to before the command is sent.
+        /// </summary>
+        static IObservable<HarpMessage> SendUntilAnswered(HarpMessage command, IObservable<HarpMessage> replies, IScheduler scheduler, Func<Exception> unanswered)
+        {
+            return Observable.Create<HarpMessage>(observer =>
+            {
+                var answered = new AsyncSubject<HarpMessage>();
+                var listening = replies
+                    .Where(message => message.Address == command.Address && message.MessageType == command.MessageType && !message.Error)
+                    .Take(1)
+                    .Timeout(ConfirmLimit, unanswered == null
+                        ? Observable.Empty<HarpMessage>()
+                        : Observable.Defer(() => Observable.Throw<HarpMessage>(unanswered())), scheduler)
+                    .Subscribe(answered);
+                var sending = Observable.Return(command)
+                    .Concat(Observable.Interval(ConfirmInterval, scheduler).Select(_ => command))
+                    .TakeUntil(answered.Materialize())
+                    .Concat(answered.IgnoreElements())
+                    .Subscribe(observer);
+                return new CompositeDisposable(listening, sending);
+            });
+        }
+
+        static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(50);
+
+        /// <summary>How long a power or move command waits for the driver's reply before it is sent again: above the 16 ms
+        /// USB latency timer of the rigs' FTDI ports, so a reply that is only held there does not get its command sent twice.</summary>
+        public static readonly TimeSpan ConfirmInterval = TimeSpan.FromMilliseconds(25);
+
+        /// <summary>The longest a power or move command waits for the driver's reply: a reply normally takes a few ms.</summary>
+        public static readonly TimeSpan ConfirmLimit = TimeSpan.FromSeconds(2);
+
+        /// <summary>The longest a move is waited for before its motors are unpowered: a full 15000-step travel takes about 5 s.</summary>
+        public static readonly TimeSpan MoveLimit = TimeSpan.FromSeconds(30);
+
+        /// <summary>Sets one motor's limit: the driver moves it no further than <paramref name="maxSteps"/> from home.</summary>
+        public static HarpMessage SetMaxSteps(int motor, int maxSteps)
+        {
+            return Motor(motor, typeof(Motor0MaxPosition), maxSteps);
+        }
+
+        /// <summary>A relative move of one motor.</summary>
+        public static HarpMessage MoveRelative(int motor, int steps)
+        {
+            return Motor(motor, typeof(Motor0MoveRelative), steps);
+        }
+
+        /// <summary>Sets one motor's step count to 0.</summary>
+        public static HarpMessage SetZero(int motor)
+        {
+            return Motor(motor, typeof(Motor0AccumulatedSteps), 0);
+        }
+
+        /// <summary>Asks for the home switches' state.</summary>
+        public static HarpMessage ReadSwitches()
+        {
+            return DigitalInputState.FromPayload(MessageType.Read, default(DigitalInputStates));
+        }
+
+        /// <summary>Whether a switch-state message has motor <paramref name="motor"/>'s input high (away from its home switch).</summary>
+        public static bool? AwayFromHome(HarpMessage message, int motor)
+        {
+            if (message.Address != DigitalInputState.Address || message.Error) return null;
+            return ((int)DigitalInputState.GetPayload(message) & (1 << motor)) != 0;
+        }
+
+        // Each per-motor register is named Motor<n><Register> with a static FromPayload(MessageType, value).
+        static HarpMessage Motor(int motor, Type motor0Register, object value)
+        {
+            var name = motor0Register.FullName.Replace("Motor0", "Motor" + motor);
+            var register = motor0Register.Assembly.GetType(name, true);
+            var fromPayload = register.GetMethods().Single(m => m.Name == "FromPayload" && m.GetParameters().Length == 2);
+            var payload = Convert.ChangeType(value, fromPayload.GetParameters()[1].ParameterType, System.Globalization.CultureInfo.InvariantCulture);
+            return (HarpMessage)fromPayload.Invoke(null, new[] { MessageType.Write, payload });
+        }
+
+        // A register whose payload is an enum, by the enum's text: "Motor0, Motor1" for flags.
+        static HarpMessage Named(string registerName, string payload)
+        {
+            var register = typeof(DigitalInputState).Assembly.GetType("Harp.StepperDriver." + registerName, true);
+            var fromPayload = register.GetMethods().Single(m => m.Name == "FromPayload" && m.GetParameters().Length == 2);
+            var type = fromPayload.GetParameters()[1].ParameterType;
+            return (HarpMessage)fromPayload.Invoke(null, new[] { MessageType.Write, Enum.Parse(type, payload) });
+        }
+    }
+
+    /// <summary>
+    /// Sets up one lick spout driver once it is open: outputs the setup messages for its commands and completes.
+    /// </summary>
+    [Combinator]
+    [Description("Outputs one lick spout driver's setup messages for its commands when the first input arrives, then completes. Its motors are the ones RigFile's wiring gives the stage's axes.")]
+    [WorkflowElementCategory(ElementCategory.Transform)]
+    public class SetUpLickSpoutDriver
+    {
+        /// <summary>Gets or sets the driver.</summary>
+        [Description("The driver to set up.")]
+        public LickSpoutDriver Driver { get; set; }
+
+        /// <summary>Gets or sets the path of rig.yml, whose stepperDriver wiring names each axis's motor.</summary>
+        [Description("The path of rig.yml, whose stepperDriver wiring names each axis's motor.")]
+        public string RigFile { get; set; }
+
+        /// <summary>Outputs the setup when the first input arrives.</summary>
+        public IObservable<HarpMessage> Process<TSource>(IObservable<TSource> source)
+        {
+            return source.Take(1).SelectMany(_ => LickSpoutDrivers.Setup(Driver, LickSpoutWiring.FromRigFile(RigFile)));
+        }
+    }
+
+    /// <summary>Turns each stage target into the absolute moves of one driver's motors, powering them only while they move.</summary>
+    [Combinator]
+    [Description("Turns each stage target into one driver's absolute moves, for the axes RigFile's wiring puts on it: powers the motors, moves them and, once the driver's events show them stopped, unpowers them, so they do not whine while holding. A new target before then drops the old one's unpowering.")]
+    [WorkflowElementCategory(ElementCategory.Transform)]
+    public class MoveLickSpoutDriver
+    {
+        /// <summary>Gets or sets the driver.</summary>
+        [Description("The driver whose motors to move.")]
+        public LickSpoutDriver Driver { get; set; }
+
+        /// <summary>Gets or sets the path of rig.yml, whose stepperDriver wiring names each axis's motor.</summary>
+        [Description("The path of rig.yml, whose stepperDriver wiring names each axis's motor.")]
+        public string RigFile { get; set; }
+
+        /// <summary>Outputs the messages for each target; the second input is the driver's events.</summary>
+        public IObservable<HarpMessage> Process(IObservable<SpoutPositions> source, IObservable<HarpMessage> events)
+        {
+            return Observable.Defer(() =>
+            {
+                var wiring = LickSpoutWiring.FromRigFile(RigFile);
+                return LickSpoutDrivers.MoveThenRelease(Driver, wiring, source, events, DefaultScheduler.Instance);
+            });
+        }
+    }
+
+    /// <summary>
+    /// Homes the motors of a lick spout driver that RigFile's wiring gives the stage's axes, all at
+    /// once. The input is the driver's events; the output is the commands to send it. For each motor
+    /// it reads the home switch; if the motor is on it, steps away 1000 at a time until it is off;
+    /// then drives towards it (the driver stops the motor as the switch closes), sets the step count
+    /// to 0, where the wiring gives the motor a maxSteps sets the driver's limit for it, and
+    /// unpowers it. Completes once every motor is homed; stops the workflow if one takes longer than
+    /// <see cref="TimeoutSeconds"/>.
+    /// </summary>
+    [Combinator]
+    [Description("Homes the driver's axis motors at once: the input is its events, the output the commands to send it. Each steps off its home switch if on it, drives back until the switch stops it, sets its step count to 0 and its limit to its wiring's maxSteps, if any, and is unpowered. Completes once all are homed; stops the workflow if one takes longer than TimeoutSeconds.")]
+    [WorkflowElementCategory(ElementCategory.Combinator)]
+    public class HomeLickSpoutDriver
+    {
+        const int StepOff = 1000;
+        const int DriveHome = -100000;
+        static readonly TimeSpan StepOffInterval = TimeSpan.FromSeconds(0.3);
+        static readonly TimeSpan SettleTime = TimeSpan.FromSeconds(0.2);
+
+        /// <summary>Gets or sets the driver.</summary>
+        [Description("The driver whose axis motors to home.")]
+        public LickSpoutDriver Driver { get; set; }
+
+        /// <summary>Gets or sets the path of rig.yml, whose stepperDriver wiring names each axis's motor and its limit.</summary>
+        [Description("The path of rig.yml, whose stepperDriver wiring names each axis's motor and its limit.")]
+        public string RigFile { get; set; }
+
+        /// <summary>Gets or sets how long homing may take, in seconds.</summary>
+        [Description("How long homing may take, in seconds.")]
+        public double TimeoutSeconds { get; set; } = 60;
+
+        /// <summary>Homes the motors.</summary>
+        public IObservable<HarpMessage> Process(IObservable<HarpMessage> source)
+        {
+            return Observable.Defer(() =>
+            {
+                var motors = LickSpoutWiring.FromRigFile(RigFile).On(Driver).Select(pair => pair.Value).ToList();
+                var timeout = TimeSpan.FromSeconds(TimeoutSeconds);
+                return source.Publish(events => motors.Select(m => Home(events, Driver, m.Motor, m.MaxSteps, timeout, DefaultScheduler.Instance)).Merge());
+            });
+        }
+
+        /// <summary>Homes <paramref name="motor"/> from its driver's <paramref name="events"/>, then sets its limit if it has one, timed on <paramref name="scheduler"/>.</summary>
+        public static IObservable<HarpMessage> Home(IObservable<HarpMessage> events, LickSpoutDriver driver, int motor, int? maxSteps, TimeSpan timeout, IScheduler scheduler)
+        {
+            var homing = events.Publish(shared =>
+            {
+                var away = shared.Select(message => LickSpoutDrivers.AwayFromHome(message, motor)).Where(state => state.HasValue).Select(state => state.Value);
+                var stepOff = away.Take(1).SelectMany(isAway => isAway
+                    ? Observable.Empty<HarpMessage>()
+                    : Observable.Timer(TimeSpan.Zero, StepOffInterval, scheduler)
+                        .Select(_ => LickSpoutDrivers.MoveRelative(motor, StepOff))
+                        .TakeUntil(away.Where(isOff => isOff)));
+                var unpower = DisableDriver.FromPayload(MessageType.Write, (StepperMotors)(1 << motor));
+                var homed = maxSteps.HasValue
+                    ? new[] { LickSpoutDrivers.SetZero(motor), LickSpoutDrivers.SetMaxSteps(motor, maxSteps.Value), unpower }
+                    : new[] { LickSpoutDrivers.SetZero(motor), unpower };
+                var driveHome = Observable.Merge(
+                    Observable.Timer(SettleTime, scheduler).Select(_ => LickSpoutDrivers.MoveRelative(motor, DriveHome)),
+                    away.Where(isOff => !isOff).Take(1).SelectMany(_ => homed));
+                return Observable.Return(LickSpoutDrivers.ReadSwitches()).Concat(stepOff).Concat(driveHome);
+            });
+            return homing.Timeout(timeout, Observable.Defer(() => Observable.Throw<HarpMessage>(new TimeoutException(string.Format(
+                "StepperDriver-{0} Motor{1} was not homed within {2} s: check its home switch and cable.", driver, motor, timeout.TotalSeconds)))), scheduler);
+        }
+    }
+}

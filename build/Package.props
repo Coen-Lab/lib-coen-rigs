@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <PackageTags>Bonsai Rx Open Rigs</PackageTags>
-    <PackageProjectUrl>https://open-rigs.github.io/rigs</PackageProjectUrl>
+    <PackageTags>Bonsai Rx CoenRigs</PackageTags>
+    <PackageProjectUrl>https://coen-lab.github.io/lib-coen-rigs</PackageProjectUrl>
 
     <Authors>University College London</Authors>
     <Copyright>Copyright © University College London and Contributors</Copyright>

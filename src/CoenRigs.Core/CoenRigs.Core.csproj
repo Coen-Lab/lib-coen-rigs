@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>A package providing common classes and types for CoenRigs experiments.</Description>
+    <PackageTags>$(PackageTags) Core</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+    <Version>0.1.1-coen-lab.48</Version>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="DataSchemas\**" />
+    <EmbeddedResource Remove="DataSchemas\**" />
+    <None Remove="DataSchemas\**" />
+  </ItemGroup>
+
+  <!-- device.yml for Harp packages released without one (RegisterMaps.LabCopies). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Shared\RegisterMaps\*.yml" LogicalName="CoenRigs.Shared.RegisterMaps.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Shared\: rig.yml's devices, the workflow's commit, the subjects published and the JSON writer, internal, read the
+       same way by every lab package. RigConfigDirectory.FilePath: every rig.yml file path relative to its folder. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="CoenRigs.Audio" />
+    <InternalsVisibleTo Include="CoenRigs.Control" />
+    <InternalsVisibleTo Include="CoenRigs.Devices" />
+    <InternalsVisibleTo Include="CoenRigs.LiveView" />
+    <InternalsVisibleTo Include="CoenRigs.Records" />
+    <InternalsVisibleTo Include="CoenRigs.Video" />
+    <InternalsVisibleTo Include="CoenRigs.LiveView.Tests" />
+    <InternalsVisibleTo Include="CoenRigs.Records.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bonsai.Core" />
+    <PackageReference Include="Bonsai.Harp" />
+    <PackageReference Include="Bonsai.System" />
+    <PackageReference Include="Newtonsoft.Json" />
+    <PackageReference Include="YamlDotNet" />
+  </ItemGroup>
+
+</Project>

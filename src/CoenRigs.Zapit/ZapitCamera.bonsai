@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
+                 xmlns:zap="clr-namespace:CoenRigs.Zapit;assembly=CoenRigs.Zapit"
+                 xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
+                 xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>The Zapit camera, Camera-Zapit, at the top level of ConnectForTaskZapitDaq or ZapitCameraView, opened only once ZapitRig (rig.yml's zapit block, as the including piece publishes it) has a value (the SelectMany Camera-Zapit): CoenRigs.Zapit's ZapitPylonCapture (Bonsai.Pylon's PylonCapture), given rig.yml's camera entry Camera-Zapit (camera: zapit:, a PylonCamera: RigDevice and PylonCameraEntry stop the workflow at start on a missing entry or another kind): its serialNumber, its settings file (pfsPath, relative to rig.yml's folder: ResolveRigFile stops the workflow at start on a full path or no file) and recordingWhiteCounts as its second input, one Zip it waits for before opening the camera, and taking each Camera-Zapit.Settings from ZapitSetup: a grid run's exposure and gain (auto off) set while it grabs, the experiment's put back after the run, the viewed frame's crop (Zapit-Main.Crop) and the recorded frame's video crop (Zapit-Main.VideoCrop). Each frame (Frame, the whole raw frame; View, the raw frame cut to the crop Camera-Zapit.Settings last set; Image, which LogVideoFfmpeg records: 8-bit with recordingWhiteCounts as 255, the same for every frame, cut to the video crop, whole until one comes; Still, the whole raw frame, or 8-bit at Mono8's scale during a grid run; the crops' answers; and ChunkData of the grab's ID and camera timestamp, as FfmpegVideoWriter reads it) is stamped with the latest Harp time (WithLatestTimestamp) and published on Camera-Zapit.Frames, here at the top level so the including workflow sees it. The including piece brightens View and Still for the eye and publishes the result as Camera-Zapit.Data (View, which StreamDevices streams as the camera Zapit, and Still, which ZapitSetup saves); ZapitSetup reads the crops' answers here. A SelectMany is a subject scope of its own, so a subject published inside one reaches no StreamDevices. In an optogenetics experiment, once the experiment folder exists (PathPrefix), the frames are recorded as Camera-Zapit (LogVideoFfmpeg) at the camera's frame rate (ZapitFrameRate): with a TriggerMode On in the experiment .pfs, the frequency of the one enabled board trigger whose wiring line names Camera-Zapit in targets; with every TriggerMode Off, the .pfs's AcquisitionFrameRate, and no trigger line may name it (the workflow stops at start otherwise, or on auto exposure or an exposure longer than a frame). Needs ZapitRig, RigConfigs, RigFile, Camera-Zapit.Settings, ConfigRoot, Timestamp, PathPrefix, Optogenetics and BehaviorBoard-Main from the workflow.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>ZapitRig</Name>
+      </Expression>
+      <Expression xsi:type="rx:SelectMany">
+        <Name>Camera-Zapit</Name>
+        <Description>Once the including piece publishes rig.yml's zapit block (ZapitRig): the camera's frames, stamped with Harp time, and their recording in an optogenetics experiment.</Description>
+        <Workflow>
+          <Nodes>
+            <Expression xsi:type="WorkflowInput">
+              <Name>Source1</Name>
+            </Expression>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>RigConfigs</Name>
+            </Expression>
+            <Expression xsi:type="MemberSelector">
+              <Selector>Settings.SerialNumber</Selector>
+            </Expression>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>RigFile</Name>
+            </Expression>
+            <Expression xsi:type="MemberSelector">
+              <Selector>Camera</Selector>
+            </Expression>
+            <Expression xsi:type="MemberSelector">
+              <Selector>Settings.PfsPath</Selector>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:Zip" />
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="core:ResolveRigFile">
+                <core:Directory />
+                <core:Setting>camera.zapit.pfsPath</core:Setting>
+              </Combinator>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:Zip" />
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="zap:ZapitPylonCapture" />
+            </Expression>
+            <Expression xsi:type="scr:ExpressionTransform">
+              <scr:Expression>new(Frame as Frame, View as View, Image as Image, Still as Still, CropReports as CropReports, VideoCropReports as VideoCropReports, new(FrameID as FrameID, Timestamp as Timestamp) as ChunkData)</scr:Expression>
+            </Expression>
+            <Expression xsi:type="IncludeWorkflow" Path="Bonsai.Harp:WithLatestTimestamp.bonsai">
+              <Name>Timestamp</Name>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="dev:ZapitFrameRate" />
+            </Expression>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>PathPrefix</Name>
+            </Expression>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>Optogenetics</Name>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:Zip" />
+            </Expression>
+            <Expression xsi:type="rx:Condition">
+              <Name>RecordZapit?</Name>
+              <Description>An optogenetics experiment, its folder made.</Description>
+              <Workflow>
+                <Nodes>
+                  <Expression xsi:type="WorkflowInput">
+                    <Name>Source1</Name>
+                  </Expression>
+                  <Expression xsi:type="MemberSelector">
+                    <Selector>Item2</Selector>
+                  </Expression>
+                  <Expression xsi:type="WorkflowOutput" />
+                </Nodes>
+                <Edges>
+                  <Edge From="0" To="1" Label="Source1" />
+                  <Edge From="1" To="2" Label="Source1" />
+                </Edges>
+              </Workflow>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:SubscribeWhen" />
+            </Expression>
+            <Expression xsi:type="PropertyMapping">
+              <PropertyMappings>
+                <Property Name="FrameRate" />
+              </PropertyMappings>
+            </Expression>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>ConfigRoot</Name>
+            </Expression>
+            <Expression xsi:type="PropertyMapping">
+              <PropertyMappings>
+                <Property Name="ConfigRoot" />
+              </PropertyMappings>
+            </Expression>
+            <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Logging:LogVideoFfmpeg.bonsai">
+              <Name>Camera-Zapit</Name>
+              <FrameRate>50</FrameRate>
+            </Expression>
+            <Expression xsi:type="WorkflowOutput" />
+            <Expression xsi:type="SubscribeSubject">
+              <Name>Camera-Zapit.Settings</Name>
+            </Expression>
+            <Expression xsi:type="MemberSelector">
+              <Selector>Settings.RecordingWhiteCounts</Selector>
+            </Expression>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>BehaviorBoard-Main</Name>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:Zip" />
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="core:RigDevice">
+                <core:Name>Camera-Zapit</core:Name>
+              </Combinator>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="dev:PylonCameraEntry" />
+            </Expression>
+          </Nodes>
+          <Edges>
+            <Edge From="1" To="4" Label="Source1" />
+            <Edge From="4" To="27" Label="Source1" />
+            <Edge From="27" To="28" Label="Source1" />
+            <Edge From="28" To="2" Label="Source1" />
+            <Edge From="28" To="5" Label="Source1" />
+            <Edge From="28" To="24" Label="Source1" />
+            <Edge From="3" To="6" Label="Source1" />
+            <Edge From="5" To="6" Label="Source2" />
+            <Edge From="6" To="7" Label="Source1" />
+            <Edge From="2" To="8" Label="Source1" />
+            <Edge From="7" To="8" Label="Source2" />
+            <Edge From="23" To="9" Label="Source1" />
+            <Edge From="8" To="9" Label="Source2" />
+            <Edge From="9" To="10" Label="Source1" />
+            <Edge From="10" To="11" Label="Source1" />
+            <Edge From="11" To="22" Label="Source1" />
+            <Edge From="7" To="26" Label="Source1" />
+            <Edge From="25" To="26" Label="Source2" />
+            <Edge From="26" To="12" Label="Source1" />
+            <Edge From="13" To="15" Label="Source1" />
+            <Edge From="14" To="15" Label="Source2" />
+            <Edge From="15" To="16" Label="Source1" />
+            <Edge From="11" To="17" Label="Source1" />
+            <Edge From="16" To="17" Label="Source2" />
+            <Edge From="12" To="18" Label="Source1" />
+            <Edge From="19" To="20" Label="Source1" />
+            <Edge From="17" To="21" Label="Source1" />
+            <Edge From="18" To="21" Label="Source2" />
+            <Edge From="20" To="21" Label="Source3" />
+            <Edge From="24" To="8" Label="Source3" />
+          </Edges>
+        </Workflow>
+      </Expression>
+      <Expression xsi:type="rx:PublishSubject">
+        <Name>Camera-Zapit.Frames</Name>
+      </Expression>
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+      <Edge From="1" To="2" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

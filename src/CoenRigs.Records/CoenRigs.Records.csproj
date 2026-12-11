@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>CoenRigs Records Bonsai library. ExperimentManifest writes manifest.json into each experiment folder: the rig, the workflow's commit, how it was launched, the settings at Go, the configuration files as loaded at Start, the files it must leave (a folder for each device in rig.yml it publishes), how the run ended and every file. RecordHarpDevices checks every Harp device in the machine's rig.yml at Start by its board's USB serial, and writes each device's registers (WhoAmI, versions, serials) and register map into each experiment folder, asking the device for a register dump when the experiment starts. Nothing is wired to either.</Description>
+    <PackageTags>$(PackageTags) Manifest Harp Logging</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+    <Version>0.1.1-coen-lab.1</Version>
+    <!-- Every public type and member is documented: the summaries are what the Bonsai editor shows. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- src\CoenRigs.Records.Tests drives the writer, the Harp plan and the USB serial parsing, which are internal. -->
+    <InternalsVisibleTo Include="CoenRigs.Records.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bonsai.Core" />
+    <PackageReference Include="Bonsai.Harp" />
+    <PackageReference Include="YamlDotNet" />
+    <Reference Include="System.Management" />
+  </ItemGroup>
+
+  <!-- The manifest reads the running experiment from CoenRigs.Control's ControlState. -->
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Core\CoenRigs.Core.csproj" />
+    <ProjectReference Include="..\CoenRigs.Control\CoenRigs.Control.csproj" />
+  </ItemGroup>
+
+</Project>
