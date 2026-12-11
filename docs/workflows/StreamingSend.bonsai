@@ -5,7 +5,7 @@
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Workflow>
     <Nodes>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Streaming:StreamController.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Streaming:StreamController.bonsai">
         <RigId>MyRig</RigId>
         <SubjectId>Algernon</SubjectId>
         <SessionId>001</SessionId>
@@ -21,7 +21,7 @@
           <Value>42</Value>
         </Combinator>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Streaming:PackDataMessage.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Streaming:PackDataMessage.bonsai">
         <StreamName>data/first</StreamName>
       </Expression>
       <Expression xsi:type="Combinator">
@@ -35,7 +35,7 @@
           <Value>142</Value>
         </Combinator>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Streaming:PackDataMessage.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Streaming:PackDataMessage.bonsai">
         <StreamName>data/second</StreamName>
       </Expression>
     </Nodes>

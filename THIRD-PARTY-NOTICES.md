@@ -2,9 +2,9 @@
 
 `local_packages/` carries patched builds of other projects' packages (`patches/README.md`). Each is redistributed under its own licence, given below. The lab's own packages are under this repository's `LICENSE`.
 
-## OpenRigs.Core, OpenRigs.Devices, OpenRigs.Logging, OpenRigs.Streaming, OpenRigs.Video
+## CoenRigs.Core, CoenRigs.Devices, CoenRigs.Logging, CoenRigs.Streaming, CoenRigs.Video
 
-`local_packages/OpenRigs.*.nupkg` are built from [open-rigs](https://github.com/open-rigs/open-rigs) and this repository's changes to it (`patches/README.md`). They are redistributed under the open-rigs BSD 3-Clause License:
+These packages, built from `src/`, grew from [open-rigs](https://github.com/open-rigs/open-rigs) and carry this repository's changes to it (`patches/README.md`). They are redistributed under the open-rigs BSD 3-Clause License:
 
 ```
 BSD 3-Clause License
@@ -39,7 +39,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## Harp.TimestampGeneratorGen3 device.yml
 
-`src/OpenRigs.Core/Shared/RegisterMaps/Harp.TimestampGeneratorGen3-0.1.1.device.yml`, embedded in OpenRigs.Core, is an unmodified copy of `device.yml` from [harp-tech/device.timestampgeneratorgen3](https://github.com/harp-tech/device.timestampgeneratorgen3) at commit `a463d1d`, the source of the Harp.TimestampGeneratorGen3 0.1.1 package, which does not carry it. It is redistributed under the MIT License, carried in that package's `LICENSE` file:
+`src/CoenRigs.Core/Shared/RegisterMaps/Harp.TimestampGeneratorGen3-0.1.1.device.yml`, embedded in CoenRigs.Core, is an unmodified copy of `device.yml` from [harp-tech/device.timestampgeneratorgen3](https://github.com/harp-tech/device.timestampgeneratorgen3) at commit `a463d1d`, the source of the Harp.TimestampGeneratorGen3 0.1.1 package, which does not carry it. It is redistributed under the MIT License, carried in that package's `LICENSE` file:
 
 ```
 Copyright (C) 2023 harp-tech and Contributors
@@ -63,8 +63,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-## open_rigs.zapit
+## coen_rigs.zapit
 
-`src/open_rigs/zapit/` is LGPL-2.1-only, not BSD-3-Clause; its licence text is `src/open_rigs/zapit/LICENSE`. Its transforms, waveforms and calibration scheme are ports of [Zapit-Optostim/zapit](https://github.com/Zapit-Optostim/zapit) by Maja Skretowska and Rob Campbell (Sainsbury Wellcome Centre), whose `LICENSE` is LGPL-2.1 and whose source files carry no header granting "or later".
+`src/coen_rigs/zapit/` is LGPL-2.1-only, not BSD-3-Clause; its licence text is `src/coen_rigs/zapit/LICENSE`. Its transforms, waveforms and calibration scheme are ports of [Zapit-Optostim/zapit](https://github.com/Zapit-Optostim/zapit) by Maja Skretowska and Rob Campbell (Sainsbury Wellcome Centre), whose `LICENSE` is LGPL-2.1 and whose source files carry no header granting "or later".
 
 Decision (the repository maintainer, 26 Nov 2026): keep upstream's terms, LGPL-2.1-only, because only upstream's authors can relicense their design, and the moved code is a port of it. The rest of this repository stays BSD-3-Clause. The wheel's `License-Expression` is `BSD-3-Clause AND LGPL-2.1-only`.

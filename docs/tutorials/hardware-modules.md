@@ -1,13 +1,13 @@
 # Adding a New Hardware Module
 
-> **Lab workflows differ.** This page teaches the generic open-rigs template, where a project has its own rig model in `rig.py`. A lab workflow has none: what it uses instead is in [Project Structure](../articles/project-structure.md).
+> **Lab workflows differ.** This page teaches the generic coen-rigs template, where a project has its own rig model in `rig.py`. A lab workflow has none: what it uses instead is in [Project Structure](../articles/project-structure.md).
 
-This tutorial walks through adding a new hardware module to a open-rigs experiment. Modules will typically be built locally inside your experiment repository first, then migrated to the shared `acquisition` package once they are tested and stable. This tutorial covers the local build only — migration to `acquisition` will be covered in a separate guide.
+This tutorial walks through adding a new hardware module to a coen-rigs experiment. Modules will typically be built locally inside your experiment repository first, then migrated to the shared `acquisition` package once they are tested and stable. This tutorial covers the local build only — migration to `acquisition` will be covered in a separate guide.
 
 A hardware module has two complementary parts:
 
 1. **A Bonsai workflow** (a `.bonsai` file in your experiment's `src/Extensions` folder) — implements the hardware control.
-2. **A Python schema**. This can be written in Python anywhere but should be synthesized by your rig module (in `src/open_rigs_my_new_project/rig.py`). This defines the device's configuration contract.
+2. **A Python schema**. This can be written in Python anywhere but should be synthesized by your rig module (in `src/coen_rigs_my_new_project/rig.py`). This defines the device's configuration contract.
 
 In this tutorial we will build a simple example: a custom serial device that reads lines from a sensor over a COM port.
 
@@ -99,7 +99,7 @@ With the workflow tested and working, the next step is to define a Python schema
 | `SerialDevice` | Device communicating over a serial port |
 | `HarpDevice` | Device implementing the Harp protocol |
 
-All base classes are in `open_rigs.rigs` (`open_rigs` package).
+All base classes are in `coen_rigs.rigs` (`coen_rigs` package).
 
 ### Match field names to your externalized properties
 
@@ -113,12 +113,12 @@ Each Python field name must correspond to the `DisplayName` you used in Bonsai �
 
 ### Write the schema
 
-Add your device class to `src/<your_project>/rig.py` (or to `open_rigs/src/open_rigs/rigs/device.py` if the device will be shared across experiments):
+Add your device class to `src/<your_project>/rig.py` (or to `coen_rigs/src/coen_rigs/rigs/device.py` if the device will be shared across experiments):
 
 ```python
 from typing import Literal
 from pydantic import Field
-from open_rigs.rigs.device import SerialDevice
+from coen_rigs.rigs.device import SerialDevice
 
 class MySensor(SerialDevice):
     device_type: Literal["MySensor"] = "MySensor"
@@ -129,7 +129,7 @@ class MySensor(SerialDevice):
     )
 ```
 
-`SerialDevice` already provides `port_name` and `baud_rate`, so only add fields that are specific to your device. Use hardware-native types (`Byte`, `UShort`, `Int` from `open_rigs.rigs.data_types`) for any fields that map directly to hardware registers — they carry built-in range validation.
+`SerialDevice` already provides `port_name` and `baud_rate`, so only add fields that are specific to your device. Use hardware-native types (`Byte`, `UShort`, `Int` from `coen_rigs.rigs.data_types`) for any fields that map directly to hardware registers — they carry built-in range validation.
 
 ### Register the device on the rig
 
@@ -137,8 +137,8 @@ Add the device to your rig schema class:
 
 ```python
 from typing import Dict
-from open_rigs.rigs.base import BaseSchema
-from .rig import MySensor  # or from open_rigs.rigs.device import MySensor
+from coen_rigs.rigs.base import BaseSchema
+from .rig import MySensor  # or from coen_rigs.rigs.device import MySensor
 
 class MyProjectRig(BaseSchema):
     my_sensor: Dict[str, MySensor] = Field(
@@ -199,4 +199,4 @@ uv run src/<your_project>/regenerate.py
 
 Once the module is working reliably in your experiment repository, it can be contributed back to the shared `acquisition` package so that other experiments can use it without duplicating the workflow. See the migration guide (coming soon) for how to do this.
 
-For devices that are broadly applicable across the open-rigs platform, the Python schema should also be contributed to `open_rigs`. Raise an issue in the [roadmap repository](https://github.com/open-rigs/roadmap) to propose adding it.
+For devices that are broadly applicable across the coen-rigs platform, the Python schema should also be contributed to `coen_rigs`.

@@ -21,6 +21,4 @@ docs/workflows/**/*.svg
 .vscode/
 .coverage
 
-docs/tutorials/reaction-time/project/temp_data/
-
 *.lscache

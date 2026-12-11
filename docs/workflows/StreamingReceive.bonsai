@@ -2,12 +2,12 @@
 <WorkflowBuilder Version="2.9.0"
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
-                 xmlns:p1="clr-namespace:OpenRigs.Streaming;assembly=OpenRigs.Streaming"
+                 xmlns:p1="clr-namespace:CoenRigs.Streaming;assembly=CoenRigs.Streaming"
                  xmlns:sys="clr-namespace:System;assembly=mscorlib"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Workflow>
     <Nodes>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Streaming:ReceiveStream.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Streaming:ReceiveStream.bonsai">
         <RigId>MyRig</RigId>
         <StreamName>data</StreamName>
         <ConnectionString>&gt;tcp://127.0.0.1:5556</ConnectionString>

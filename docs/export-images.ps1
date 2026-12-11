@@ -25,11 +25,11 @@ function Process-Workflow-Collection([bool]$useGallery, [string]$workflowPath, [
     }
 
     $bootstrapperPath = (Join-Path $environmentPath 'Bonsai.exe')
-    .\openrigs-docfx\modules\Export-Image.ps1 -libPath $libPath -workflowPath $workflowPath -bootstrapperPath $bootstrapperPath -outputFolder $OutputFolder -documentationRoot $PSScriptRoot
+    .\docfx-tools\modules\Export-Image.ps1 -libPath $libPath -workflowPath $workflowPath -bootstrapperPath $bootstrapperPath -outputFolder $OutputFolder -documentationRoot $PSScriptRoot
 }
 
 function Render-Referenced-Workflows {
-    Import-Module (Join-Path $PSScriptRoot 'openrigs-docfx/modules/Export-Tools.psm1') -Verbose:$false
+    Import-Module (Join-Path $PSScriptRoot 'docfx-tools/modules/Export-Tools.psm1') -Verbose:$false
     $bootstrapperPath = Join-Path $PSScriptRoot '../.bonsai/Bonsai.exe'
     $repoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
@@ -42,7 +42,7 @@ function Render-Referenced-Workflows {
         $content = Get-Content $mdFile.FullName -Raw
         foreach ($m in [regex]::Matches($content, $pattern)) {
             $svgRelPath    = $m.Groups[1].Value   # e.g. assets/workflows/devices/LicketySplit.svg
-            $bonsaiRelPath = $m.Groups[2].Value   # e.g. src/OpenRigs.Devices/LicketySplit.bonsai
+            $bonsaiRelPath = $m.Groups[2].Value   # e.g. src/CoenRigs.Devices/LicketySplit.bonsai
 
             $svgPath    = if ($OutputFolder) {
                 Join-Path $OutputFolder $svgRelPath

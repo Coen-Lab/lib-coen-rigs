@@ -1,3 +1,3 @@
-[submodule "docs/openrigs-docfx"]
-	path = docs/openrigs-docfx
+[submodule "docs/docfx-tools"]
+	path = docs/docfx-tools
 	url = https://github.com/open-rigs/docfx-tools.git

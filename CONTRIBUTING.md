@@ -2,6 +2,8 @@
 
 How to add docs pages and open a pull request is in [docs/articles/contributing.md](docs/articles/contributing.md). This page covers what we expect in issues, pull requests and commits. It applies to everyone, and in particular to anything written with an AI assistant.
 
+This repository grew from [open-rigs](https://github.com/open-rigs/open-rigs) and keeps its BSD 3-Clause licence (`LICENSE`; other projects' terms are in `THIRD-PARTY-NOTICES.md`). A contribution is made under the same terms.
+
 ## Issues
 
 - One problem per issue. A bug report or request is about 150 words: what is wrong, how you hit it (versions, what you ran, what came out), and the cause if you know it.

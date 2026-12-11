@@ -1,6 +1,6 @@
-# open-rigs docs
+# coen-rigs docs
 
-DocFX site sources for the [open-rigs documentation](https://open-rigs.github.io/open-rigs/).
+DocFX site sources for the [coen-rigs documentation](https://coen-lab.github.io/lib-coen-rigs/).
 
 ## Building locally
 

@@ -1,6 +1,6 @@
 # Zapit setup protocol
 
-Zapit's setup phase runs inside the experiment workflow, between launch and Go, on a rig whose rig.yml `zapit` block names ZapitDaq's NI device (`zapit.device`). The workflow side is OpenRigs.Zapit's `ConnectForTaskZapitDaq` (`OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai`; `OpenRigs.Devices:` until .26), which includes `ZapitSetup` and `ZapitCamera` (the adapter's too). The agent is the launching app. Both use only the existing channels: ControlServer commands and status (port 5561), and StreamDevices (data port 5556, video port 5558).
+Zapit's setup phase runs inside the experiment workflow, between launch and Go, on a rig whose rig.yml `zapit` block names ZapitDaq's NI device (`zapit.device`). The workflow side is CoenRigs.Zapit's `ConnectForTaskZapitDaq` (`CoenRigs.Zapit:ConnectForTaskZapitDaq.bonsai`; `CoenRigs.Devices:` until .26), which includes `ZapitSetup` and `ZapitCamera` (the adapter's too). The agent is the launching app. Both use only the existing channels: ControlServer commands and status (port 5561), and StreamDevices (data port 5556, video port 5558).
 
 ## Channels
 
@@ -37,11 +37,11 @@ Every path the agent sends must be inside `RigConfigs\<RIG>\pending\`, the folde
 
 | File | Writer | Content |
 | --- | --- | --- |
-| `pending\ZapitScanner\Frames_<DT>\grid.json` | agent | `{"volts": [[x, y], ...], "laserVolts": v, "skipFrames": 3, "backgrounds": 4, "camera": {"exposureUs": 2000, "gainDb": 0}}`. The values come from open_rigs.zapit `calibration_plan` (volts, and laser volts capped at `ceilingMw`). `camera` is optional: the Zapit camera takes that exposure and gain, auto exposure and auto gain off, from the run's first point, and its experiment settings back once the run ends or is refused; without it the experiment's settings stay. |
-| `pending\ZapitScanner\Frames_<DT>\point_NNNN.png`, `background_K.png` | workflow | One lossless frame per plan point (a 4-digit, 0-based index), then the laser-off backgrounds. This is open_rigs.zapit's frame folder. |
+| `pending\ZapitScanner\Frames_<DT>\grid.json` | agent | `{"volts": [[x, y], ...], "laserVolts": v, "skipFrames": 3, "backgrounds": 4, "camera": {"exposureUs": 2000, "gainDb": 0}}`. The values come from coen_rigs.zapit `calibration_plan` (volts, and laser volts capped at `ceilingMw`). `camera` is optional: the Zapit camera takes that exposure and gain, auto exposure and auto gain off, from the run's first point, and its experiment settings back once the run ends or is refused; without it the experiment's settings stay. |
+| `pending\ZapitScanner\Frames_<DT>\point_NNNN.png`, `background_K.png` | workflow | One lossless frame per plan point (a 4-digit, 0-based index), then the laser-off backgrounds. This is coen_rigs.zapit's frame folder. |
 | `pending\ZapitScanner\Accuracy_<DT>\` | both | The same layout, from `accuracy_plan`, for Measure Accuracy. |
 | `pending\<any>.png` | workflow | A sample still, taken with the laser off. |
-| `pending\Settings_ZapitBank_<DT>.json` and `.bin` | agent | open_rigs.zapit `build_bank`, index version 2. |
+| `pending\Settings_ZapitBank_<DT>.json` and `.bin` | agent | coen_rigs.zapit `build_bank`, index version 2. |
 
 ## Order
 
@@ -58,7 +58,7 @@ Every path the agent sends must be inside `RigConfigs\<RIG>\pending\`, the folde
 
    With `ceilingMw` 0 (laser disabled) there is no beam: the agent sends no grid, takes the nominal scanner mapping as the fit and has no accuracy.
 5. **Sample.** The agent registers the still against the mouse's last reference, or asks for two clicks: bregma, then the midline point the agent names (atlas AP -3 mm, MATLAB Zapit's refAP point; they set the atlas-to-still conversion, so the 3 mm is atlas mm scaled to the mouse).
-6. **Bank.** The agent builds the bank into `pending\` and checks it with open_rigs.zapit's `read_bank`. It then sends `Zapit-Main.LoadBank <json>`, and the workflow reports `Loading <json>`. ZapitDaq reads the bank and checks the `.bin` hash, the sample rate and the ±10 V range, then reports `BankLoaded <json>`. The loaded bank is also published on `Zapit.Bank`.
+6. **Bank.** The agent builds the bank into `pending\` and checks it with coen_rigs.zapit's `read_bank`. It then sends `Zapit-Main.LoadBank <json>`, and the workflow reports `Loading <json>`. ZapitDaq reads the bank and checks the `.bin` hash, the sample rate and the ±10 V range, then reports `BankLoaded <json>`. The loaded bank is also published on `Zapit.Bank`.
 7. **Go.** Readiness requires all of the following:
    - the metric reads `BankLoaded` with the bank the agent built;
    - the fit, accuracy and sample have been accepted;
@@ -117,7 +117,7 @@ After Go it ignores aims. If the beam is still aimed at Go, it zeroes the lines 
 
 ## Play Condition
 
-Once the bank is loaded and the sample accepted, before Go, the agent can play one condition's real trial, as the task's trials play it (open_rigs.zapit `play`: `plan_play` chooses it, `ConditionPlay` runs the sequence). There is no new ZapitDaq command:
+Once the bank is loaded and the sample accepted, before Go, the agent can play one condition's real trial, as the task's trials play it (coen_rigs.zapit `play`: `plan_play` chooses it, `ConditionPlay` runs the sequence). There is no new ZapitDaq command:
 
 1. `Zapit-Main.Play <condition>,<powerMw>,<seconds>`: the workflow's `ZapitPlay` sends ZapitDaq its own `Arm` of that condition from the loaded bank as trial 0, laser on at that power (one of the bank's, at most `ceilingMw`), for that long with its ramp (it must fit `ZapitBank.LongestTrialSeconds`, 60 s: a longer play with its ramp is refused as `Refused a Zapit trial of <seconds> s with its ramp is longer than ZapitBank.LongestTrialSeconds (60 s)`). It reports on `status.metrics["Zapit-Main.Play"]`: `Arming <args>`, `Armed <condition>`, `Playing <condition>`, `Ended <condition> <how>` (`<how>` ZapitDaq's event: `Ended` its own end, `Stopped`, `Underflowed` or `Zeroed`), `Off Go` or `Refused <why>`. With no bank, a play already armed, the laser disabled, a request that does not parse, or a condition, power or duration the bank cannot play, it answers `Refused` and runs on (a condition the bank lacks: `Refused the Zapit waveforms have no condition 4; they have 3`).
 2. Once `Armed`, `Zapit-Main.Trigger on` raises the ZapitTrigger line (the masking light with it), which starts the trial on ZapitDaq's trigger terminal, as a trial's trigger does (the simulated twin gets its `Trigger` with it).

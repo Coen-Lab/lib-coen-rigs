@@ -1,9 +1,9 @@
 # Bonsai Implementation
 
-> **Lab workflows differ.** This page teaches the generic open-rigs template, where a project has its own rig model in `rig.py`. A lab workflow has none: what it uses instead is in [Project Structure](../../articles/project-structure.md).
+> **Lab workflows differ.** This page teaches the generic coen-rigs template, where a project has its own rig model in `rig.py`. A lab workflow has none: what it uses instead is in [Project Structure](../../articles/project-structure.md).
 
 ### Creating Configurations
-The experiment schemas we have created already define the available parameters to set to control our experiment, next we need to create concrete definitions for these parameters that will be loaded into Bonsai. The `open-rigs` template has example scripts for generating these definitions in the `examples` folder.
+The experiment schemas we have created already define the available parameters to set to control our experiment, next we need to create concrete definitions for these parameters that will be loaded into Bonsai. The `coen-rigs` template has example scripts for generating these definitions in the `examples` folder.
 
 ### Experiment
 In `experiment\experiment.py` we can see the script for generating the experiment metadata. When generated fresh from the template it should have some error warnings as we have not filled in the required fields. Fill these in for an example experiment:
@@ -11,7 +11,7 @@ In `experiment\experiment.py` we can see the script for generating the experimen
 import os
 
 import git
-from open_rigs.core.experiment import ExperimentRun
+from coen_rigs.core.experiment import ExperimentRun
 
 experiment = ExperimentRun(
     subject_id="Plimbo",
@@ -44,13 +44,13 @@ We'll repeat the process for the rig configuration in `examples\rig.py`:
 ```
 import os
 
-from open_rigs.core import Vector3
-from open_rigs.devices.harp import HarpHobgoblin
-from open_rigs.vision import DisplayCalibration, DisplayExtrinsics, DisplayIntrinsics, Screen, ViewportConfiguration
+from coen_rigs.core import Vector3
+from coen_rigs.devices.harp import HarpHobgoblin
+from coen_rigs.vision import DisplayCalibration, DisplayExtrinsics, DisplayIntrinsics, Screen, ViewportConfiguration
 
-from open_rigs_reaction_time.rig import OpenRigsReactionTimeRig
+from coen_rigs_reaction_time.rig import CoenRigsReactionTimeRig
 
-rig = OpenRigsReactionTimeRig(
+rig = CoenRigsReactionTimeRig(
     root_path="../temp_data",
     harp_hobgoblin=HarpHobgoblin(port_name="COM7"),
     screen=Screen(
@@ -85,7 +85,7 @@ if __name__ == "__main__":
     main()
 ```
 
-Here we import the `HarpHobgoblin` schema from `open_rigs` and create an instance inside the rig definition with the USB connection COM port for our machine. The `Screen` settings work slightly differently than other parameters in open-rigs schemas. Because a visual environment can be defined by one to many separate viewports, the calibration for the screen is defined as a dictionary of named parameter sets. In our case we only want to define 1 viewport that covers the entire screen so we create a single entry called `"main"` with some `DisplayExtrinsics` that correspond to the view position, and some `DisplayIntrinsics` that correspond to the height and width of the display as well as the viewport size on screen this will be drawn to. Run this script with:
+Here we import the `HarpHobgoblin` schema from `coen_rigs` and create an instance inside the rig definition with the USB connection COM port for our machine. The `Screen` settings work slightly differently than other parameters in coen-rigs schemas. Because a visual environment can be defined by one to many separate viewports, the calibration for the screen is defined as a dictionary of named parameter sets. In our case we only want to define 1 viewport that covers the entire screen so we create a single entry called `"main"` with some `DisplayExtrinsics` that correspond to the view position, and some `DisplayIntrinsics` that correspond to the height and width of the display as well as the viewport size on screen this will be drawn to. Run this script with:
 ```
 uv run examples\rig.py
 ```
@@ -96,14 +96,14 @@ Finally, we'll define an example experiment in `task.py`:
 ```
 import os
 
-from open_rigs_reaction_time.task import (
-    OpenRigsReactionTimeTaskLogic,
-    OpenRigsReactionTimeTaskParameters,
+from coen_rigs_reaction_time.task import (
+    CoenRigsReactionTimeTaskLogic,
+    CoenRigsReactionTimeTaskParameters,
     Trial
 )
 
-task_logic = OpenRigsReactionTimeTaskLogic(
-    task_parameters=OpenRigsReactionTimeTaskParameters(
+task_logic = CoenRigsReactionTimeTaskLogic(
+    task_parameters=CoenRigsReactionTimeTaskParameters(
         max_trial_time=60,
         initial_delay_time=5,
         trials=[
@@ -149,7 +149,7 @@ Opening this workflow in the editor, you may notice that there are only 3 config
 
 #### Schema Reading / Loading
 
-The `ReadSchemas` group deals with reading the `.json` settings files, exposing the raw text in a set of `AsyncSubjects`. The `LoadSchemas` group subscribes to these raw text subjects and deserializes them into a data object that can be used to update parameters in other parts of the workflow. When we run the `regenerate.py` script referenced prerviously, part of its job is to run a tool called [`sgen`](https://github.com/bonsai-rx/sgen) which is a code generation tool that takes schema files in the form of `.json` or `.yaml` and creates C# classes and utility methods usable by bonsai based on the data definitions in these schemas. You can see the result of this generation in `src\Extensions\OpenRigsReactiontime.Generated.cs`. One part of this generation is the creation of a deserialization operator for bonsai that takes raw text from our experiment definition files and converts it into bonsai data objects. If you right-click one of these operators in `LoadSchemas` and expand the output option you can see the mapping of the settings files to this data object.
+The `ReadSchemas` group deals with reading the `.json` settings files, exposing the raw text in a set of `AsyncSubjects`. The `LoadSchemas` group subscribes to these raw text subjects and deserializes them into a data object that can be used to update parameters in other parts of the workflow. When we run the `regenerate.py` script referenced prerviously, part of its job is to run a tool called [`sgen`](https://github.com/bonsai-rx/sgen) which is a code generation tool that takes schema files in the form of `.json` or `.yaml` and creates C# classes and utility methods usable by bonsai based on the data definitions in these schemas. You can see the result of this generation in `src\Extensions\CoenRigsReactiontime.Generated.cs`. One part of this generation is the creation of a deserialization operator for bonsai that takes raw text from our experiment definition files and converts it into bonsai data objects. If you right-click one of these operators in `LoadSchemas` and expand the output option you can see the mapping of the settings files to this data object.
 
 #### Initialization
 
@@ -171,7 +171,7 @@ The trial logic itself draws a grating with `DrawGrating`, the parameters of whi
 
 #### Logging
 
-The `Logging` group contains implementation of logging data sources to disk as well as settng up the folder structure of the logging. This is primarily handled by packaged `open-rigs` components to maintain consistency across experiments. For example the `LogController` constructs the appropriate logging path format, while `LogHarpDevice` logs the output the Harp Hobgoblin in a Harp standard format.
+The `Logging` group contains implementation of logging data sources to disk as well as settng up the folder structure of the logging. This is primarily handled by packaged `coen-rigs` components to maintain consistency across experiments. For example the `LogController` constructs the appropriate logging path format, while `LogHarpDevice` logs the output the Harp Hobgoblin in a Harp standard format.
 
 ### Running the Experiment
 

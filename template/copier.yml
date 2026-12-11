@@ -24,23 +24,23 @@ author_email:
   default: anonymous@example.com
 
 prefix:
-  # Eg: open-rigs
+  # Eg: coen-rigs
   type: str
-  help: What is your project prefix? (use kebab-case, e.g. "open-rigs")
-  default: open-rigs
+  help: What is your project prefix? (use kebab-case, e.g. "coen-rigs")
+  default: coen-rigs
   validator: >-
     {% if not (prefix | regex_search('^[a-z][a-z0-9\\-]*$')) %}
     Prefix must start with a lowercase letter and contain only lowercase letters, digits, or hyphens.
     {% endif %}
 
 python_folder_name:
-  # Eg: open_rigs_new_project
+  # Eg: coen_rigs_new_project
   default: '{{ prefix | replace("-", "_") }}_{{ project_name | replace("-", "_") }}'
   help: Internal Python module folder name (auto-generated)
   when: false
 
 python_package_name:
-  # Eg: open-rigs-new-project
+  # Eg: coen-rigs-new-project
   default: '{{ python_folder_name | replace("_", "-") }}'
   help: Internal Python package name (auto-generated)
   when: false
@@ -67,5 +67,5 @@ python_class_prefix:
 rigs_version:
   type: str
   default: "0.1.0"
-  help: Version of open-rigs/open-rigs packages to use (OpenRigs.* NuGet packages)
+  help: Version of Coen-Lab/lib-coen-rigs packages to use (CoenRigs.* NuGet packages)
   when: false
