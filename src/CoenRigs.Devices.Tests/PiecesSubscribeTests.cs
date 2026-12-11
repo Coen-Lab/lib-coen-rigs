@@ -109,7 +109,10 @@ namespace CoenRigs.Devices.Tests
         public void SpinnakerCameraAndCameraTriggers()
         {
             RequireSpinnaker();
-            Check(Run("SpinnakerCamera.bonsai"));
+            // The piece stops on its own once the SDK finds no camera 1, which on a busy machine can take longer than the
+            // default 4 s (the test took up to 8 s under load); torn down first, it reads as a run with no error. The stop
+            // is the outcome waited for, so 30 s only bounds a hang.
+            Check(Run("SpinnakerCamera.bonsai", seconds: 30));
         }
 
         static List<string> RunMicrophone(string pathPrefix, string readyAfter, Func<string, string> editRig = null, double seconds = 4)
