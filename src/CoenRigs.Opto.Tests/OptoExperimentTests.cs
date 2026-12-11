@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Reactive.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 using CoenRigs.Opto;
 using CoenRigs.Trials;
 using CoenRigs.Zapit;

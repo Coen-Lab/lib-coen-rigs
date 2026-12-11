@@ -62,6 +62,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CoenRigs.Blocks", "src\Coen
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CoenRigs.Blocks.Tests", "src\CoenRigs.Blocks.Tests\CoenRigs.Blocks.Tests.csproj", "{19EC133C-8C77-4977-8341-59C149916EF7}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CoenRigs.Rigs", "src\CoenRigs.Rigs\CoenRigs.Rigs.csproj", "{DE0AEC89-D9D5-4382-9086-9BD112A4BB41}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -164,6 +166,10 @@ Global
 		{19EC133C-8C77-4977-8341-59C149916EF7}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{19EC133C-8C77-4977-8341-59C149916EF7}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{19EC133C-8C77-4977-8341-59C149916EF7}.Release|Any CPU.Build.0 = Release|Any CPU
+		{DE0AEC89-D9D5-4382-9086-9BD112A4BB41}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{DE0AEC89-D9D5-4382-9086-9BD112A4BB41}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{DE0AEC89-D9D5-4382-9086-9BD112A4BB41}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{DE0AEC89-D9D5-4382-9086-9BD112A4BB41}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -187,5 +193,6 @@ Global
 		{42F4C9E9-25AD-4454-A0B3-A136D1D81973} = {B2E5F084-2FFD-4476-8510-764F7006418F}
 		{F0EEB3B3-CAD1-40AA-A663-F3F40E9D1E6D} = {B2E5F084-2FFD-4476-8510-764F7006418F}
 		{19EC133C-8C77-4977-8341-59C149916EF7} = {B2E5F084-2FFD-4476-8510-764F7006418F}
+		{DE0AEC89-D9D5-4382-9086-9BD112A4BB41} = {B2E5F084-2FFD-4476-8510-764F7006418F}
 	EndGlobalSection
 EndGlobal

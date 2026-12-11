@@ -2,7 +2,7 @@ using Bonsai;
 using Bonsai.Harp;
 using Harp.Behavior;
 using CoenRigs.Core;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 using System;
 using System.ComponentModel;
 using System.Globalization;

@@ -1,5 +1,5 @@
 using CoenRigs.Devices;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 using CoenRigs.Trials;
 using CoenRigs.Zapit;
 using System;

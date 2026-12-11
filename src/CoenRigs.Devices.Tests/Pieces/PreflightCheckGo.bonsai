@@ -7,7 +7,7 @@
   <Description>A preflight's check run through to Finished: one tap, BehaviorBoard-Main's stand-in (a timer), and the controller's Go and Confirm from PreflightChecksTests, which sets ConfigRoot, RawFile and TaskPath.</Description>
   <Workflow>
     <Nodes>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
         <ConfigRoot>CONFIG_ROOT</ConfigRoot>
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Control:ExperimentControl.bonsai">

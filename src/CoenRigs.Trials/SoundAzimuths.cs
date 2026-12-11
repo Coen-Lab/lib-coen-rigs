@@ -1,5 +1,5 @@
 #nullable disable
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 using System;
 using System.Collections.Generic;
 using System.Globalization;

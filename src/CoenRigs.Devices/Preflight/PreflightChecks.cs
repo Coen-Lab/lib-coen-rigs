@@ -1,5 +1,5 @@
 using Bonsai;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;

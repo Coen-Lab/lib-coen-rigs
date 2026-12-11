@@ -1,7 +1,7 @@
 """Generates the lab rig model's schema and C# classes (`uv run regenerate-lab-rig`).
 
 Writes `schemas/lab_rig.json` from `coen_rigs.rigs.lab_rig.LabRig` and runs Bonsai.Sgen on it into
-`src/CoenRigs.Devices/Rigs/LabRig.Generated.cs`, namespace `CoenRigs.Devices.Rigs`: every lab
+`src/CoenRigs.Rigs/LabRig.Generated.cs`, namespace `CoenRigs.Rigs`: every lab
 workflow reads its rig.yml with these classes, so no workflow generates or keeps its own.
 """
 
@@ -16,9 +16,9 @@ import pydantic
 from coen_rigs.rigs.lab_rig import LabRig
 
 SCHEMA_FILE = Path("src/coen_rigs/schemas/lab_rig.json")
-OUTPUT_DIR = Path("src/CoenRigs.Devices/Rigs")
+OUTPUT_DIR = Path("src/CoenRigs.Rigs")
 OUTPUT_NAME = "LabRig.Generated.cs"
-CSHARP_NAMESPACE = "CoenRigs.Devices.Rigs"
+CSHARP_NAMESPACE = "CoenRigs.Rigs"
 HOLDER = "SgenRigCameraHolder"
 CAMERA_KINDS = ("SpinnakerCamera", "PylonCamera")
 

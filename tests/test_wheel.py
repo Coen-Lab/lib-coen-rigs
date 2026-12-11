@@ -1,5 +1,5 @@
 """The wheel a release ships: built from the files git tracks with stand-in packages, it holds exactly what
-scripts/wheel_check.py expects (every tracked file of src/coen_rigs, the 14 packages and the props file), and the
+scripts/wheel_check.py expects (every tracked file of src/coen_rigs, the 15 packages and the props file), and the
 check refuses one that lacks a package, holds a stray file or has a package at another version."""
 
 import re
@@ -43,7 +43,7 @@ def built(tmp_path_factory) -> Path:
 
 
 def test_the_wheel_holds_every_tracked_file_the_packages_and_the_props_file(built):
-    assert PACKAGES == 14
+    assert PACKAGES == 15
     assert wheel_check.problems(built, VERSION) == []
     names = zipfile.ZipFile(built).namelist()
     for name in ("coen_rigs/scripts/setup-bonsai.ps1", "coen_rigs/schemas/lab_rig.json", "coen_rigs/rigs/rig-template.yml",

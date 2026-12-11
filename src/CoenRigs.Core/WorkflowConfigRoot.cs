@@ -11,7 +11,7 @@ using CoenRigs.Shared;
 namespace CoenRigs.Core
 {
     /// <summary>
-    /// The workflow's ConfigRoot, once per workflow (in CoenRigs.Devices' ReadLabRig): emits it once, and makes it
+    /// The workflow's ConfigRoot, once per workflow (in CoenRigs.Rigs' ReadLabRig): emits it once, and makes it
     /// known when the workflow is built to every node after it that reads rig.yml then (CoenRigs.LiveView's
     /// StreamDevices, CoenRigs.Records' RecordHarpDevices, CoenRigs.Records' ExperimentManifest), their only root:
     /// with none built before them, they stop the build. So a launch's ConfigRoot reaches every reader of rig.yml with no

@@ -29,19 +29,20 @@ PREFIX = "CoenRigs."
 # Each package's layer and what belongs in it.
 LAYERS: dict[str, tuple[int, str]] = {
     "Core": (0, "shared types, rig files, register maps, Harp clock and pulses, watchdogs"),
-    "Control": (1, "the controller: commands, state, teardown and exit"),
-    "Video": (1, "camera recording"),
-    "Audio": (1, "sound output, speakers and mixers"),
-    "Vision": (1, "visual stimuli and displays"),
-    "Streaming": (1, "data and video streaming"),
-    "Records": (2, "experiment records: the manifest and Harp device records"),
-    "Logging": (2, "log writers"),
-    "Devices": (3, "one piece per device, the generated rig model, balances, weighing and reward lines"),
-    "Zapit": (4, "the Zapit scanner, its DAQ, and its camera with its rig.yml entry and frame rate"),
-    "Trials": (4, "the trial loop, the lab task kit with the task-file block checks, and the opto task contract every opto system shares"),
-    "LiveView": (4, "the live view"),
-    "Opto": (5, "Zapit's adapter to the trial loop, and nothing device-neutral"),
-    "Blocks": (5, "rig lists and experiment blocks built from several packages"),
+    "Rigs": (1, "the rig model generated from rig.yml's schema, and ReadLabRig, which reads rig.yml into it"),
+    "Control": (2, "the controller: commands, state, teardown and exit"),
+    "Video": (2, "camera recording"),
+    "Audio": (2, "sound output, speakers and mixers"),
+    "Vision": (2, "visual stimuli and displays"),
+    "Streaming": (2, "data and video streaming"),
+    "Records": (3, "experiment records: the manifest and Harp device records"),
+    "Logging": (3, "log writers"),
+    "Devices": (4, "one piece per device, balances, weighing and reward lines"),
+    "Zapit": (5, "the Zapit scanner, its DAQ, and its camera with its rig.yml entry and frame rate"),
+    "Trials": (5, "the trial loop, the lab task kit with the task-file block checks, and the opto task contract every opto system shares"),
+    "LiveView": (5, "the live view"),
+    "Opto": (6, "Zapit's adapter to the trial loop, and nothing device-neutral"),
+    "Blocks": (6, "rig lists and experiment blocks built from several packages"),
 }
 
 NAME = re.escape(PREFIX) + r"([A-Za-z.]+)"
@@ -162,7 +163,7 @@ def test_no_project_takes_one_of_ours_as_a_package():
 
 
 # The vendor drivers' wrappers (NI-DAQmx, Basler pylon), which a rig without those drivers cannot load, and the one
-# package that may reference them. (Bonsai.Spinnaker is Video's, layer 1: every rig has it.)
+# package that may reference them. (Bonsai.Spinnaker is Video's, layer 2: every rig has it.)
 VENDOR = {"Bonsai.DAQmx", "Bonsai.Pylon"}
 VENDOR_PACKAGE = "Zapit"
 

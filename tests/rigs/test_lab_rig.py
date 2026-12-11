@@ -427,7 +427,7 @@ def test_a_microphone_given_directly_is_refused_naming_the_named_form():
 
 
 def test_the_lab_rig_template_validates_and_fits_the_committed_schema():
-    # Every lab workflow's rig.yml starts from this file and is read by CoenRigs.Devices.Rigs, generated
+    # Every lab workflow's rig.yml starts from this file and is read by CoenRigs.Rigs, generated
     # from schemas/lab_rig.json: regenerate both with `uv run regenerate-lab-rig`.
     import json
     from importlib import resources

@@ -3,7 +3,7 @@ using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 
-namespace CoenRigs.Devices.Rigs
+namespace CoenRigs.Rigs
 {
     /// <summary>
     /// Stops the workflow at start when rig.yml's zapit.camera names anything but Camera-Zapit, as coen_rigs' validators do (M2).

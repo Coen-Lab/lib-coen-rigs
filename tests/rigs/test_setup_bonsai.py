@@ -1,4 +1,4 @@
-"""setup-bonsai.ps1 refuses an installed coen-rigs without its 14 packages at its own version, and removes package
+"""setup-bonsai.ps1 refuses an installed coen-rigs without its 15 packages at its own version, and removes package
 folders Bonsai.config no longer names, after a good restore only. It runs from a stand-in installed coen-rigs."""
 
 import shutil
@@ -11,7 +11,7 @@ import pytest
 
 SCRIPTS = Path(__file__).parents[2] / "src" / "coen_rigs" / "scripts"
 VERSION = "1.2.0"
-LAB = ["Audio", "Blocks", "Control", "Core", "Devices", "LiveView", "Logging", "Opto", "Records", "Streaming", "Trials", "Video",
+LAB = ["Audio", "Blocks", "Control", "Core", "Devices", "LiveView", "Logging", "Opto", "Records", "Rigs", "Streaming", "Trials", "Video",
        "Vision", "Zapit"]
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Bonsai setup runs on Windows")
@@ -30,7 +30,7 @@ FOLDERS = ["CoenRigs.Core.1.2.0", "CoenRigs.Core.1.1.0", "openal.redist.2.0.7.0"
 
 
 def installed(tmp_path: Path, version: str = VERSION, python_version: str = VERSION) -> Path:
-    """A stand-in for coen-rigs installed in a workflow's .venv: its scripts, its 14 packages and its dist-info."""
+    """A stand-in for coen-rigs installed in a workflow's .venv: its scripts, its 15 packages and its dist-info."""
     site = tmp_path / "site"
     (site / "coen_rigs" / "packages").mkdir(parents=True, exist_ok=True)
     shutil.copytree(SCRIPTS, site / "coen_rigs" / "scripts", dirs_exist_ok=True)
@@ -184,7 +184,7 @@ def test_a_missing_or_stray_package_fails_loudly_before_the_restore(tmp_path):
     (packages / "CoenRigs.Core.1.1.0.nupkg").write_bytes(b"")
     run = check(tmp_path)
     assert run.returncode == 1
-    assert "does not hold the 14 lab packages at 1.2.0; missing: CoenRigs.Zapit.1.2.0.nupkg; not expected: CoenRigs.Core.1.1.0.nupkg" in run.stderr
+    assert "does not hold the 15 lab packages at 1.2.0; missing: CoenRigs.Zapit.1.2.0.nupkg; not expected: CoenRigs.Core.1.1.0.nupkg" in run.stderr
     assert not (tmp_path / ".bonsai" / "Packages").exists()
 
 

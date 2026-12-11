@@ -6,7 +6,7 @@ using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using Bonsai;
 using Bonsai.Harp;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 
 namespace CoenRigs.Devices
 {

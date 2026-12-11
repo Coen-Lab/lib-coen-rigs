@@ -110,7 +110,7 @@ namespace CoenRigs.Shared
             if (variable == null || !ConfigRoots.TryGetValue(variable, out root))
             {
                 throw new InvalidOperationException(nodeName + " reads rig.yml from the workflow's ConfigRoot, and none was built before it: " +
-                    "include CoenRigs.Devices' ReadLabRig before this node, with the workflow's ConfigRoot mapped onto it.");
+                    "include CoenRigs.Rigs' ReadLabRig before this node, with the workflow's ConfigRoot mapped onto it.");
             }
             if (string.IsNullOrWhiteSpace(root))
             {

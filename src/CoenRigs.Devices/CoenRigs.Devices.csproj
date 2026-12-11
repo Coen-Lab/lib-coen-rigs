@@ -25,6 +25,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CoenRigs.Core\CoenRigs.Core.csproj" />
+    <!-- Each piece takes its rig.yml entry from the rig model. -->
+    <ProjectReference Include="..\CoenRigs.Rigs\CoenRigs.Rigs.csproj" />
     <!-- The pieces declare their controls and ready stages with CoenRigs.Control. -->
     <ProjectReference Include="..\CoenRigs.Control\CoenRigs.Control.csproj" />
     <!-- The device pieces log through CoenRigs.Logging's includes (LogHarpDevice, LogDataSchema, ...). -->

@@ -3,7 +3,7 @@ using System.Reactive.Linq;
 using System.Reflection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using CoenRigs.Core;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 
 namespace CoenRigs.Zapit.Tests
 {

@@ -62,7 +62,7 @@ A .NET project that builds the workflow's C# in `src/TaskLogic` (the generated s
 Jinja-templated example scripts that demonstrate how to instantiate each schema. These are useful as a starting point for creating parameter JSON files to pass to a running experiment.
 
 **The lab's packages**
-The coen-rigs C# libraries the workflow uses (`CoenRigs.Core`, `CoenRigs.Devices`, `CoenRigs.Logging`, `CoenRigs.Video`, `CoenRigs.Trials` for a task's trial loop, with `CoenRigs.Opto` for a task with optogenetics, and on a rig with speakers `CoenRigs.Audio`) come inside the coen-rigs wheel the project pins in `pyproject.toml`. `uv sync` installs them in `.venv\Lib\site-packages\coen_rigs\packages\`, the local NuGet feed `.bonsai/NuGet.config` names; no package is committed.
+The coen-rigs C# libraries the workflow uses (`CoenRigs.Core`, `CoenRigs.Rigs` for the rig model, `CoenRigs.Devices`, `CoenRigs.Logging`, `CoenRigs.Video`, `CoenRigs.Trials` for a task's trial loop, with `CoenRigs.Opto` for a task with optogenetics, and on a rig with speakers `CoenRigs.Audio`) come inside the coen-rigs wheel the project pins in `pyproject.toml`. `uv sync` installs them in `.venv\Lib\site-packages\coen_rigs\packages\`, the local NuGet feed `.bonsai/NuGet.config` names; no package is committed.
 
 **scripts/**
 Helper scripts for deploying the project to a rig machine. See the [Build and Deploy](../tutorials/building-deploying.md) section for details.

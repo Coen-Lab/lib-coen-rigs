@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>A package providing the lab rig model: rig.yml as the classes generated from coen_rigs.rigs.lab_rig (LabRig and its parts, DeserializeFromYaml, SerializeToJson), and ReadLabRig, the include every workflow reads its rig.yml with.</Description>
+    <PackageTags>$(PackageTags) Rigs</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <!-- The generated model names one enum of each: the clock generator's TimerRate and the board's DigitalOutputs. -->
+  <ItemGroup>
+    <PackageReference Include="Harp.Behavior" />
+    <PackageReference Include="Harp.TimestampGeneratorGen3" />
+  </ItemGroup>
+
+  <!-- ReadLabRig finds rig.yml with CoenRigs.Core's operators. Core alone: every package above Core may read the model. -->
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Core\CoenRigs.Core.csproj" />
+  </ItemGroup>
+
+</Project>

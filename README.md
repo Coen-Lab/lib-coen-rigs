@@ -48,6 +48,7 @@ Where each project in `src/` came from, compared with open-rigs/open-rigs `main`
 |---|---|---|---|
 | `coen_rigs` (Python) | Rig schemas, the rig model and generators | Upstream, patched; the lab added `rigs/` (rig.yml, `workflow_lint`, task checks), `scripts/`, `zapit/` (LGPL), `chunks.py`, `trial_log.py` | Patches in open-rigs/open-rigs#44, #45, #46 |
 | `CoenRigs.Core` | Common classes and types | Upstream, patched | Patches in open-rigs/open-rigs#45 |
+| `CoenRigs.Rigs` | The rig model generated from `coen_rigs.rigs.lab_rig`, and `ReadLabRig` | Added by the lab (in `CoenRigs.Devices` until 1.0.0) | Candidate, with the Python model |
 | `CoenRigs.Devices` | Hardware pieces, one include per device | Upstream, patched (most of the lab's device work) | Patches in open-rigs/open-rigs#43, #44, #45 |
 | `CoenRigs.Logging` | Data logging | Upstream, patched | Patches not yet offered |
 | `CoenRigs.Streaming` | Live telemetry over ZeroMQ | Upstream, patched | Patches not yet offered |

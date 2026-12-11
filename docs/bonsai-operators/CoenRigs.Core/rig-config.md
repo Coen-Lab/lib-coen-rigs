@@ -52,7 +52,7 @@ Feed it the relative path of a calibration artefact from the rig configuration (
 
 ## In a rig
 
-The lab rig model's one reader, `CoenRigs.Devices:ReadLabRig.bonsai`, does it in one include:
+The lab rig model's one reader, `CoenRigs.Rigs:ReadLabRig.bonsai`, does it in one include:
 
 1. `ResolveRigConfigDirectory`, then `rig.yml` in it, into an `AsyncSubject` named `RigFile`.
 2. `SubscribeSubject RigFile`, then `ReadAllText` and the generated `DeserializeFromYaml`, into an `AsyncSubject` named `RigConfigs`.

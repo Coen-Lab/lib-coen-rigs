@@ -95,7 +95,7 @@ namespace CoenRigs.Blocks.Tests
             Assert.IsFalse(xml.Contains("ReadLabRig.bonsai"));
             var stopped = Assert.ThrowsException<WorkflowBuildException>(() => Deserialize(xml).Workflow.Build());
             StringAssert.StartsWith(stopped.Message, name + " reads rig.yml from the workflow's ConfigRoot, and none was built before it");
-            StringAssert.Contains(stopped.Message, "include CoenRigs.Devices' ReadLabRig before this node");
+            StringAssert.Contains(stopped.Message, "include CoenRigs.Rigs' ReadLabRig before this node");
         }
 
         // The readers and ExperimentRecords have no ConfigRoot of their own: a root a workflow still writes into one (the

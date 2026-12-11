@@ -37,8 +37,11 @@ def public_types(files: dict[str, str]) -> set[str]:
         parts = path.split("/")
         if not path.endswith(".cs") or len(parts) < 3 or "Tests" in parts[1] or {"bin", "obj"} & set(parts):
             continue
-        namespace = NAMESPACE.search(text)
-        found |= {f"{namespace[1] if namespace else ''}.{name}, {parts[1]}" for name in TYPE.findall(text)}
+        namespaces = [(m.start(), m[1]) for m in NAMESPACE.finditer(text)]
+        for declared in TYPE.finditer(text):
+            # A file may hold more than one namespace: a type is in the last one opened before it.
+            namespace = next((name for at, name in reversed(namespaces) if at < declared.start()), "")
+            found.add(f"{namespace}.{declared[1]}, {parts[1]}")
     return found
 
 
@@ -177,13 +180,14 @@ def move_bonsai_types(text: str) -> str:
 
 def move_csharp_usings(text: str) -> str:
     """A using of a namespace whose types moved gains each new namespace of the moved types the file names; it stays
-    only when its namespace still exists."""
+    only when its namespace still exists. A using of a namespace that moved whole is left for the namespaces' rewrite."""
+    whole = {old.split(", ")[0] for old in TABLE["namespaces"]}
     moved: dict[str, list[tuple[str, str]]] = {}
     for old, new in TABLE["types"].items():
         moved.setdefault(split_type(old)[0], []).append((split_type(old)[1], split_type(new)[0]))
     for namespace, types in moved.items():
         using = re.search(rf"(?m)^using {re.escape(namespace)};\n", text)
-        if not using:
+        if not using or namespace in whole:
             continue
         keep = [namespace] if tokens(namespace) in current_namespaces() else []
         lines = keep + sorted({new for name, new in types if re.search(rf"\b{name}\b", text)})
@@ -277,6 +281,31 @@ def test_a_using_of_the_split_zapit_namespace_becomes_the_usings_its_types_went_
     assert rewrite("src/A.cs", both) == "using System;\nusing CoenRigs.Opto;\nusing CoenRigs.Zapit;\nclass A { ZapitDaqTrial t; ZapitTwinTrigger z; }\n"
     one = "using OpenRigs.Opto.ZapitBonsai;\nclass A { ZapitEarlyStop e; }\n"
     assert rewrite("src/A.cs", one) == "using CoenRigs.Opto;\nclass A { ZapitEarlyStop e; }\n"
+
+
+def test_the_rig_model_leaves_devices_for_its_own_package_by_namespace_include_and_type():
+    old_ns, old_asm = "OpenRigs.Devices.Rigs", "OpenRigs.Devices"
+    assert TABLE["namespaces"][f"{old_ns}, {old_asm}"] == "CoenRigs.Rigs, CoenRigs.Rigs"
+    # The old assembly stays (as CoenRigs.Devices), so no packages entry can say a project now needs CoenRigs.Rigs too.
+    assert tokens(old_asm) in {t.split(", ")[1] for t in current_types()} and old_asm not in TABLE["packages"]
+    code = "using OpenRigs.Devices;\nusing OpenRigs.Devices.Rigs;\nclass A { LabRig rig; OpenRigs.Devices.Rigs.Zapit z; RewardLine line; }\n"
+    assert rewrite("src/A.cs", code) == ("using CoenRigs.Devices;\nusing CoenRigs.Rigs;\n"
+                                         "class A { LabRig rig; CoenRigs.Rigs.ZapitRig z; RewardLine line; }\n")
+    workflow = ('<WorkflowBuilder xmlns:rigs="clr-namespace:OpenRigs.Devices.Rigs;assembly=OpenRigs.Devices" '
+                'xmlns:dev="clr-namespace:OpenRigs.Devices;assembly=OpenRigs.Devices">\n'
+                '<Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadLabRig.bonsai" />\n'
+                '<Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadyGate.bonsai" />\n'
+                '<Expression xsi:type="rigs:DeserializeFromYaml"><rigs:Type xsi:type="TypeMapping" TypeArguments="rigs:LabRig" /></Expression>\n'
+                '<Expression xsi:type="dev:SpinnakerCameraEntry" /></WorkflowBuilder>\n')
+    assert rewrite("src/main.bonsai", workflow) == (
+        '<WorkflowBuilder xmlns:rigs="clr-namespace:CoenRigs.Rigs;assembly=CoenRigs.Rigs" '
+        'xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices">\n'
+        '<Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai" />\n'
+        '<Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadyGate.bonsai" />\n'
+        '<Expression xsi:type="rigs:DeserializeFromYaml"><rigs:Type xsi:type="TypeMapping" TypeArguments="rigs:LabRig" /></Expression>\n'
+        '<Expression xsi:type="dev:SpinnakerCameraEntry" /></WorkflowBuilder>\n')
+    assert rewrite("tests/t.py", 'lint.DEVICES + "ReadLabRig.bonsai"; f"{lint.DEVICES}ReadyGate.bonsai"\n') == \
+        'lint.RIGS + "ReadLabRig.bonsai"; f"{lint.DEVICES}ReadyGate.bonsai"\n'
 
 
 def test_a_bonsai_type_takes_its_new_prefix_per_type_even_where_its_old_namespace_stays():

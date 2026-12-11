@@ -4,7 +4,7 @@
     "fromCommit": "lib-open-rigs' last commit before the move; the source the table is measured from.",
     "includes": "'Package:Piece.bonsai' include paths that moved to another package.",
     "types": "Types that moved, one by one. A type may leave a namespace that still exists (OpenRigs.Core.Calibration.BalancePort to CoenRigs.Devices while DispenseSample stays in CoenRigs.Core.Calibration): a Bonsai element's prefix is chosen per type from this map, never per namespace.",
-    "namespaces": "Whole namespaces that moved to one other namespace and assembly.",
+    "namespaces": "Whole namespaces that moved to one other namespace and assembly. The old assembly may still exist (OpenRigs.Devices.Rigs left OpenRigs.Devices, which stays as CoenRigs.Devices): a C# using of the old namespace becomes a using of the new one, and a project or Bonsai.config that names the old assembly needs the new one beside it.",
     "splitNamespaces": "Namespaces whose types went to more than one namespace, each new one 'Namespace, Assembly'; which type went where is in types. A C# using of the old namespace becomes a using of each new namespace whose types the file names.",
     "packages": "NuGet packages that went to other packages: a PackageReference to the old one becomes references to each new one.",
     "python": "Python modules that moved, dotted. Each entry covers the dotted form (import open_rigs.core.dispense, open_rigs.core.dispense.x) and the from form (from open_rigs.core import dispense, which becomes from coen_rigs.devices import dispense; in a list of names, that name goes to its own from line).",
@@ -17,6 +17,7 @@
   },
   "fromCommit": "823ea10c4f4c12bedddeb2809e5e9a319a755c2a",
   "includes": {
+    "OpenRigs.Devices:ReadLabRig.bonsai": "CoenRigs.Rigs:ReadLabRig.bonsai",
     "OpenRigs.Devices:DomeHardware.bonsai": "CoenRigs.Blocks:DomeHardware.bonsai",
     "OpenRigs.Devices:DomeHardwareTaps.bonsai": "CoenRigs.Blocks:DomeHardwareTaps.bonsai",
     "OpenRigs.Devices:BBoxHardware.bonsai": "CoenRigs.Blocks:BBoxHardware.bonsai",
@@ -53,7 +54,7 @@
     "OpenRigs.Opto.IOptoRules, OpenRigs.Opto": "CoenRigs.Trials.IOptoRules, CoenRigs.Trials",
     "OpenRigs.Devices.Zapit.ZapitTrial, OpenRigs.Devices": "CoenRigs.Devices.ZapitTriggerLineWrites, CoenRigs.Devices",
     "OpenRigs.Devices.Zapit.ZapitLineMessage, OpenRigs.Devices": "CoenRigs.Devices.ZapitLineMessage, CoenRigs.Devices",
-    "OpenRigs.Devices.Rigs.Zapit, OpenRigs.Devices": "CoenRigs.Devices.Rigs.ZapitRig, CoenRigs.Devices",
+    "OpenRigs.Devices.Rigs.Zapit, OpenRigs.Devices": "CoenRigs.Rigs.ZapitRig, CoenRigs.Rigs",
     "OpenRigs.Devices.PylonCameraEntry, OpenRigs.Devices": "CoenRigs.Zapit.PylonCameraEntry, CoenRigs.Zapit",
     "OpenRigs.Devices.ZapitFrameRate, OpenRigs.Devices": "CoenRigs.Zapit.ZapitFrameRate, CoenRigs.Zapit",
     "OpenRigs.Core.ParseBalanceReading, OpenRigs.Core": "CoenRigs.Devices.ParseBalanceReading, CoenRigs.Devices",
@@ -73,6 +74,7 @@
     "OpenRigs.Core.PlanReward, OpenRigs.Core": "CoenRigs.Devices.PlanReward, CoenRigs.Devices"
   },
   "namespaces": {
+    "OpenRigs.Devices.Rigs, OpenRigs.Devices": "CoenRigs.Rigs, CoenRigs.Rigs",
     "OpenRigs.HarpDevices, OpenRigs.HarpDevices": "CoenRigs.Records, CoenRigs.Records",
     "OpenRigs.Manifest, OpenRigs.Manifest": "CoenRigs.Records, CoenRigs.Records"
   },
@@ -112,6 +114,7 @@
     "CoenRigs.Blocks:": "BLOCKS",
     "CoenRigs.Devices:": "DEVICES",
     "CoenRigs.Opto:": "OPTO",
+    "CoenRigs.Rigs:": "RIGS",
     "CoenRigs.Zapit:": "ZAPIT"
   },
   "protected": [

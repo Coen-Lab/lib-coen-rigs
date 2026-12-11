@@ -90,7 +90,9 @@ CONDITIONED_TASK_LOGS = "CoenRigs.Blocks:ConditionedTaskLogs.bonsai"
 TRIAL_OUTCOME_EFFECTS = "CoenRigs.Blocks:TrialOutcomeEffects.bonsai"  # includes PlayPenaltySound, sends into RewardRequests
 # The device pieces and the core (see hardware_problems). A piece's own subjects are named by its properties.
 DEVICES = "CoenRigs.Devices:"
-READ_LAB_RIG = DEVICES + "ReadLabRig.bonsai"
+# The rig model's package: its one include reads rig.yml.
+RIGS = "CoenRigs.Rigs:"
+READ_LAB_RIG = RIGS + "ReadLabRig.bonsai"
 READY_GATE = DEVICES + "ReadyGate.bonsai"
 CLOCK_FROM_GENERATOR = DEVICES + "ClockFromTimestampGenerator.bonsai"
 CLOCK_FROM_BOARD = DEVICES + "ClockFromBoard.bonsai"

@@ -97,8 +97,8 @@ namespace CoenRigs.Opto.Tests
             var bonsai = WorkflowPieces.IncludedAnywhere(LiveView().Workflow, "CoenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
             var gate = WorkflowPieces.Nested(bonsai.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<Bonsai.Scripting.Expressions.ExpressionTransform>()
                 .Single(t => t.Expression != null && t.Expression.Contains("Item1.Device"));
-            var withDevice = new CoenRigs.Devices.Rigs.ZapitRig { Device = "Dev1" };
-            var noDevice = new CoenRigs.Devices.Rigs.ZapitRig();
+            var withDevice = new CoenRigs.Rigs.ZapitRig { Device = "Dev1" };
+            var noDevice = new CoenRigs.Rigs.ZapitRig();
             Assert.IsTrue(Opens(gate, withDevice, true), "Zapit-Bonsai block, OpenedBy true: open");
             Assert.IsFalse(Opens(gate, withDevice, false), "Zapit-Bonsai block, OpenedBy false or left out: closed");
             Assert.IsFalse(Opens(gate, noDevice, true), "no zapit.device: closed");
@@ -122,9 +122,9 @@ namespace CoenRigs.Opto.Tests
         }
 
         // The gate's verdict on rig.yml's zapit block and the OpenedBy bool, as the Condition sees them (Zip of the two).
-        static bool Opens(Bonsai.Scripting.Expressions.ExpressionTransform gate, CoenRigs.Devices.Rigs.ZapitRig zapit, bool openedBy)
+        static bool Opens(Bonsai.Scripting.Expressions.ExpressionTransform gate, CoenRigs.Rigs.ZapitRig zapit, bool openedBy)
         {
-            var source = System.Linq.Expressions.Expression.Constant(Observable.Return(Tuple.Create(zapit, openedBy)), typeof(IObservable<Tuple<CoenRigs.Devices.Rigs.ZapitRig, bool>>));
+            var source = System.Linq.Expressions.Expression.Constant(Observable.Return(Tuple.Create(zapit, openedBy)), typeof(IObservable<Tuple<CoenRigs.Rigs.ZapitRig, bool>>));
             var built = gate.Build(new System.Linq.Expressions.Expression[] { source });
             var run = System.Linq.Expressions.Expression.Lambda<Func<IObservable<bool>>>(built).Compile();
             return run().Wait();

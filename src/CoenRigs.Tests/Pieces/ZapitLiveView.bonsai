@@ -14,7 +14,7 @@
   <Description>ConnectForTaskZapitDaq (which publishes Camera-Zapit.Data) with what it needs from a task workflow, and StreamDevices last, as a task workflow has them. ZapitLiveViewTests sets CONFIG_ROOT and builds it, never runs it.</Description>
   <Workflow>
     <Nodes>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
         <ConfigRoot>CONFIG_ROOT</ConfigRoot>
       </Expression>
       <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:String">

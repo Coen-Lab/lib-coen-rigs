@@ -3,7 +3,7 @@ using System.ComponentModel;
 using System.Reactive.Linq;
 using Bonsai;
 using CoenRigs.Core;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 
 namespace CoenRigs.Devices
 {
@@ -39,19 +39,6 @@ namespace CoenRigs.Devices
             var settings = device.Settings.Copy();
             if (binning.HasValue) settings.Binning = binning.Value;
             return new NamedDevice<SpinnakerCamera>(device.Name, settings);
-        }
-    }
-}
-
-namespace CoenRigs.Devices.Rigs
-{
-    // Beside the generated class (LabRig.Generated.cs), which regeneration rewrites: its copy constructor is protected.
-    public partial class SpinnakerCamera
-    {
-        /// <summary>A copy of this camera's settings.</summary>
-        public SpinnakerCamera Copy()
-        {
-            return new SpinnakerCamera(this);
         }
     }
 }

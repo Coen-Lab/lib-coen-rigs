@@ -1,7 +1,7 @@
 using Newtonsoft.Json;
 using YamlDotNet.Serialization;
 
-namespace CoenRigs.Devices.Rigs
+namespace CoenRigs.Rigs
 {
     // rig.yml's zapit block names each channel on its own beside the device, as coen_rigs.zapit reads it; ZapitDaq takes NI's
     // full paths. The one place they are joined: map ZapitDaq's channels from these.

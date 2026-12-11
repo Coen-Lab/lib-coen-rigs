@@ -1,6 +1,6 @@
 using Bonsai;
 using CoenRigs.Core;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

@@ -5,7 +5,7 @@
 //----------------------
 
 
-namespace CoenRigs.Devices.Rigs
+namespace CoenRigs.Rigs
 {
     #pragma warning disable // Disable all warnings
 

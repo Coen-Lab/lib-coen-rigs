@@ -11,7 +11,7 @@
   <Description>DomeHardware, the rig list, whole. BlocksPiecesTests sets ConfigRoot; PathPrefix, ControlEvents, SubjectId and ExperimentGo (ExperimentControl's) never come, so nothing is logged.</Description>
   <Workflow>
     <Nodes>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
         <ConfigRoot>CONFIG_ROOT</ConfigRoot>
       </Expression>
       <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:String">

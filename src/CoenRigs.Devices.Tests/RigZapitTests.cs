@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 
 namespace CoenRigs.Devices.Tests
 {

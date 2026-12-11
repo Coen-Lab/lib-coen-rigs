@@ -12,7 +12,7 @@
   <Description>ZapitSetup with a simulated ZapitDaq and the controller, as ConnectForTaskZapitDaq has them: ZapitSetupTests sets CONFIG_ROOT and CONTROL_PORT, sends Zapit-Main.LoadBank, Setup, Aim, Crop, VideoCrop, Play, Trigger and LaserOff, and Go, and reads their metrics; ZapitRig is the test rig.yml's zapit block. SimulatedZapitCamera sends the test's frames, cut to the crop, on Camera-Zapit.Frames, and Camera-Zapit.Data is published from them as ConnectForTaskZapitDaq does (ZapitViewWhite); the ZapitTrigger line is DO3, and RecordedCommands keeps what reaches BehaviorBoard-Main.Commands and Zapit.Commands.</Description>
   <Workflow>
     <Nodes>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
         <ConfigRoot>CONFIG_ROOT</ConfigRoot>
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Control:ExperimentControl.bonsai">

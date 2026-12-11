@@ -1,7 +1,7 @@
 # yaml-language-server: $schema=../schemas/lab_rig.json
 #
 # The lab's rig configuration TEMPLATE: the lab rig model (coen_rigs.rigs.lab_rig.LabRig), which every
-# lab workflow reads with CoenRigs.Devices' generated classes (namespace CoenRigs.Devices.Rigs).
+# lab workflow reads with CoenRigs.Rigs' generated classes.
 #
 # Per-rig configuration files are NOT committed. To deploy a rig:
 #   1. Copy this file to <ConfigRoot>\<MACHINE-NAME>\rig.yml, where ConfigRoot is the workflow's

@@ -13,7 +13,7 @@
   <Description>Rewards and a RewardValve piece per valve in Pieces\rig.yml (left, right) with no board: a 1 kHz Timestamp, and BehaviorBoard-Main.TriggerCalibratedPulse declared here, each pulse sent into it stopping the workflow 0.3 s later as "fired line width"; its writes are echoed 10 ms later into ECHO_INTO (BehaviorBoard-Main.Data, as a board answers, or Silent.Data, as at a stop that ended the board), and a RewardDelivered stops the workflow as "delivered line microlitres". At SEND_AFTER a reward of 2 ul is asked of VALVE. PiecesSubscribeTests writes the valves' calibrations and sets ConfigRoot; PathPrefix never comes, so nothing is logged.</Description>
   <Workflow>
     <Nodes>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
         <ConfigRoot>CONFIG_ROOT</ConfigRoot>
       </Expression>
       <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:String">

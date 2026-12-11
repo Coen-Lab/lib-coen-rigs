@@ -14,7 +14,7 @@
   <Description>A conditioned task's opto devices in one task workflow (ConnectOptoForTask), chosen per experiment by the task file's optogenetics.device: ConnectForTaskZapitDaq on TaskParameters.Optogenetics.ZapitBonsai, opened only when the task file at launch says device zapitBonsai (OpenedBy), and the retired zapitMatlab's stop at Start (TaskPath); ConnectForTaskZapitDaq publishes Camera-Zapit.Data, which StreamDevices streams. OptoIncludeTests sets CONFIG_ROOT and builds it, never runs it.</Description>
   <Workflow>
     <Nodes>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
         <ConfigRoot>CONFIG_ROOT</ConfigRoot>
       </Expression>
       <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:String">

@@ -9,7 +9,7 @@
   <Description>The microphone, with ReadyStages (ReadyGate's, without its report, which needs a controller) and a 1 kHz Timestamp: PATH_PREFIX is published as PathPrefix at Start, so the microphone logs into it, and its stage stops the workflow READY_AFTER later as "ready". PiecesSubscribeTests sets ConfigRoot.</Description>
   <Workflow>
     <Nodes>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
         <ConfigRoot>CONFIG_ROOT</ConfigRoot>
       </Expression>
       <Expression xsi:type="Combinator">

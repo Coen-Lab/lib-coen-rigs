@@ -5,7 +5,7 @@ using System.Reactive.Linq;
 using System.Reflection;
 using Harp.Behavior;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 
 namespace CoenRigs.Devices.Tests
 {
@@ -114,7 +114,7 @@ namespace CoenRigs.Devices.Tests
         public void ACameraWithoutItsKindOrWithTheOtherKindsKeyIsRefused()
         {
             var untyped = Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize("camera:\n  face: { serialNumber: '1', exposureUs: 19000 }\n"));
-            StringAssert.Contains(untyped.Message, "Property 'serialNumber' not found on type 'CoenRigs.Devices.Rigs.RigCamera'");
+            StringAssert.Contains(untyped.Message, "Property 'serialNumber' not found on type 'CoenRigs.Rigs.RigCamera'");
             Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize("camera:\n  zapit: { discriminatorType: PylonCamera, serialNumber: '1', pfsPath: a.pfs, exposureUs: 19000 }\n"));
         }
 
@@ -143,7 +143,7 @@ namespace CoenRigs.Devices.Tests
 <WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""http://www.w3.org/2001/XMLSchema-instance"" xmlns=""https://bonsai-rx.org/2018/workflow"">
   <Workflow>
     <Nodes>
-      <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Devices:ReadLabRig.bonsai""><ConfigRoot>" + System.Security.SecurityElement.Escape(root) + @"</ConfigRoot></Expression>
+      <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Rigs:ReadLabRig.bonsai""><ConfigRoot>" + System.Security.SecurityElement.Escape(root) + @"</ConfigRoot></Expression>
       <Expression xsi:type=""WorkflowOutput"" />
     </Nodes>
     <Edges><Edge From=""0"" To=""1"" Label=""Source1"" /></Edges>

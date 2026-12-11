@@ -32,7 +32,7 @@ namespace CoenRigs.Devices.Tests
                  xmlns=""https://bonsai-rx.org/2018/workflow"">
   <Workflow>
     <Nodes>
-      <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Devices:ReadLabRig.bonsai""><ConfigRoot>CONFIG_ROOT</ConfigRoot></Expression>
+      <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Rigs:ReadLabRig.bonsai""><ConfigRoot>CONFIG_ROOT</ConfigRoot></Expression>
       <Expression xsi:type=""rx:BehaviorSubject"" TypeArguments=""sys:String""><rx:Name>PathPrefix</rx:Name></Expression>
       <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Devices:ReadyGate.bonsai""><PieceStages>LickDetector</PieceStages></Expression>
       <Expression xsi:type=""IncludeWorkflow"" Path=""PIECE"">

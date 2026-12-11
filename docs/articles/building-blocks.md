@@ -6,41 +6,43 @@ Nothing else in the library is named for a rig type: the rig lists `DomeHardware
 
 ## The packages
 
-Fourteen packages on six layers, one version for all (`VERSION`). A package references only packages on a lower layer; `tests/test_package_dependencies.py` (`LAYERS`, the one source of this table) fails on anything else, naming where the piece belongs. Task repos are layer 6.
+Fifteen packages on seven layers, one version for all (`VERSION`). A package references only packages on a lower layer; `tests/test_package_dependencies.py` (`LAYERS`, the one source of this table) fails on anything else, naming where the piece belongs. Task repos are layer 7.
 
 | Layer | Package | What belongs in it |
 |---|---|---|
 | 0 | `CoenRigs.Core` | shared types, rig files, register maps, Harp clock and pulses, watchdogs |
-| 1 | `CoenRigs.Control` | the controller: commands, state, teardown and exit |
-| 1 | `CoenRigs.Video` | camera recording |
-| 1 | `CoenRigs.Audio` | sound output, speakers and mixers |
-| 1 | `CoenRigs.Vision` | visual stimuli and displays |
-| 1 | `CoenRigs.Streaming` | data and video streaming |
-| 2 | `CoenRigs.Records` | experiment records: the manifest and Harp device records |
-| 2 | `CoenRigs.Logging` | log writers |
-| 3 | `CoenRigs.Devices` | one piece per device, the generated rig model, balances, weighing and reward lines |
-| 4 | `CoenRigs.Zapit` | the Zapit scanner, its DAQ, and its camera with its rig.yml entry and frame rate |
-| 4 | `CoenRigs.Trials` | the trial loop, the lab task kit with the task-file block checks, and the opto task contract every opto system shares |
-| 4 | `CoenRigs.LiveView` | the live view |
-| 5 | `CoenRigs.Opto` | Zapit's adapter to the trial loop, and nothing device-neutral |
-| 5 | `CoenRigs.Blocks` | rig lists and experiment blocks built from several packages |
+| 1 | `CoenRigs.Rigs` | the rig model generated from rig.yml's schema, and ReadLabRig, which reads rig.yml into it |
+| 2 | `CoenRigs.Control` | the controller: commands, state, teardown and exit |
+| 2 | `CoenRigs.Video` | camera recording |
+| 2 | `CoenRigs.Audio` | sound output, speakers and mixers |
+| 2 | `CoenRigs.Vision` | visual stimuli and displays |
+| 2 | `CoenRigs.Streaming` | data and video streaming |
+| 3 | `CoenRigs.Records` | experiment records: the manifest and Harp device records |
+| 3 | `CoenRigs.Logging` | log writers |
+| 4 | `CoenRigs.Devices` | one piece per device, balances, weighing and reward lines |
+| 5 | `CoenRigs.Zapit` | the Zapit scanner, its DAQ, and its camera with its rig.yml entry and frame rate |
+| 5 | `CoenRigs.Trials` | the trial loop, the lab task kit with the task-file block checks, and the opto task contract every opto system shares |
+| 5 | `CoenRigs.LiveView` | the live view |
+| 6 | `CoenRigs.Opto` | Zapit's adapter to the trial loop, and nothing device-neutral |
+| 6 | `CoenRigs.Blocks` | rig lists and experiment blocks built from several packages |
 
 Where a new thing goes:
 
 | New thing | Where it goes |
 |---|---|
-| A Harp device | its piece and operators in `CoenRigs.Devices` (they may use layers 0 to 2), with its register map in `CoenRigs.Core` (`Shared/RegisterMaps`, which Records and LiveView read below Devices), its live-view template in `CoenRigs.LiveView/Templates/`, and its Python model in `coen_rigs.devices` |
+| A Harp device | its piece and operators in `CoenRigs.Devices` (they may use layers 0 to 3), with its `rig.yml` entry in the rig model (`coen_rigs.components`, generated into `CoenRigs.Rigs`), its register map in `CoenRigs.Core` (`Shared/RegisterMaps`, which Records and LiveView read below Devices), its live-view template in `CoenRigs.LiveView/Templates/`, and its Python model in `coen_rigs.devices` |
 | A camera type | its capture in `CoenRigs.Video` and its `rig.yml` entry step in `CoenRigs.Devices` (as `TriggeredSpinnaker` and `SpinnakerCameraEntry`); a camera only one opto system opens stays whole in that system's package (as `PylonCameraEntry` and `ZapitPylonCapture` in `CoenRigs.Zapit`) |
-| A second opto system | two packages: its driver on layer 4 beside `CoenRigs.Zapit`, naming no trial type, and its adapter (an `OptoSystem`, its trials and task-log includes) on layer 5 beside `CoenRigs.Opto`; the task contract stays in `CoenRigs.Trials`, where `OptoDevice` gains a member |
+| A second opto system | two packages: its driver on layer 5 beside `CoenRigs.Zapit`, naming no trial type, and its adapter (an `OptoSystem`, its trials and task-log includes) on layer 6 beside `CoenRigs.Opto`; the task contract stays in `CoenRigs.Trials`, where `OptoDevice` gains a member |
 | An outcome effect (a sound or light a trial's outcome sets off) | an include in `CoenRigs.Blocks` beside `TrialOutcomeEffects`, since it reads `TrialRules`; an operator it plays through goes in that output's package (`CoenRigs.Audio`, `CoenRigs.Vision`) |
 | A record file | a log's writer in `CoenRigs.Logging`, and the include that gives it a task's or experiment's subjects in `CoenRigs.Blocks` (`TaskLogs`, `ExperimentLogs`); a record about the experiment itself (the manifest, a device's record) in `CoenRigs.Records` |
 | A task-file block check | `CoenRigs.Trials` (`TaskBlocks`, beside `StimulusTiming`), with the same rule in `coen_rigs.core.task`; in the task itself until a second task has the block |
 | A trial rule | the task first, then `CoenRigs.Trials` once a second task needs it |
 | A block that wires several devices or records together | `CoenRigs.Blocks` |
+| A `rig.yml` key or part | the Python model (`coen_rigs.rigs.lab_rig`, a part in `coen_rigs.components`), regenerated into `CoenRigs.Rigs` (`uv run regenerate-lab-rig`); a hand-written member of a generated class goes in a partial beside it there (as `ZapitRig`), and what reads the entry to drive a device stays in that device's package |
 
 ## The rig model and its parts
 
-`coen_rigs.rigs.lab_rig.LabRig` (`src/coen_rigs/rigs/lab_rig.py`) is the whole of a rig's `rig.yml`. Every part is optional: a rig's file lists the parts it has, each workflow takes the ones it drives, and a name a workflow asks for and does not find stops it at Start. `uv run regenerate-lab-rig` here writes its schema (`src/coen_rigs/schemas/lab_rig.json`) and generates its C# into CoenRigs.Devices (`CoenRigs.Devices.Rigs`: `LabRig`, `DeserializeFromYaml`, `SerializeToJson`), which every lab workflow reads `rig.yml` with, so no workflow generates or keeps its own; `src/coen_rigs/rigs/rig-template.yml` is the lab's one template, which a new rig's `rig.yml` is copied from. The parts are in `src/coen_rigs/components/`:
+`coen_rigs.rigs.lab_rig.LabRig` (`src/coen_rigs/rigs/lab_rig.py`) is the whole of a rig's `rig.yml`. Every part is optional: a rig's file lists the parts it has, each workflow takes the ones it drives, and a name a workflow asks for and does not find stops it at Start. `uv run regenerate-lab-rig` here writes its schema (`src/coen_rigs/schemas/lab_rig.json`) and generates its C# into the package `CoenRigs.Rigs` (namespace `CoenRigs.Rigs`: `LabRig`, `DeserializeFromYaml`, `SerializeToJson`), which every lab workflow reads `rig.yml` with, so no workflow generates or keeps its own; `src/coen_rigs/rigs/rig-template.yml` is the lab's one template, which a new rig's `rig.yml` is copied from. The parts are in `src/coen_rigs/components/`:
 
 | Part | `rig.yml` key | Module |
 |---|---|---|
@@ -102,7 +104,7 @@ Each piece is one device instance, named `Kind-Instance` as in the data (`Camera
 
 | Include | File | Takes | Gives |
 |---|---|---|---|
-| `ReadLabRig` | `CoenRigs.Devices:ReadLabRig.bonsai` | property `ConfigRoot` (no default: unset, the workflow stops at Start naming it) | this machine's `rig.yml` (`<ConfigRoot>\<MACHINE>\rig.yml`), read once into `LabRig`: `ConfigRoot`, `RigFile` and `RigConfigs`, each an `AsyncSubject`, and `ConfigRoot` also given when the workflow is built to `StreamDevices`, `RecordHarpDevices` and `ExperimentManifest`, their only root (`WorkflowConfigRoot`), so a launch's `ConfigRoot` mapped onto `ReadLabRig` alone reaches every reader of `rig.yml`; the `LabRig` also as its output. Stops at Start if the folder or `rig.yml` is missing, `rig.yml` is empty or has a key the model lacks. Once per workflow, first |
+| `ReadLabRig` | `CoenRigs.Rigs:ReadLabRig.bonsai` | property `ConfigRoot` (no default: unset, the workflow stops at Start naming it) | this machine's `rig.yml` (`<ConfigRoot>\<MACHINE>\rig.yml`), read once into `LabRig`: `ConfigRoot`, `RigFile` and `RigConfigs`, each an `AsyncSubject`, and `ConfigRoot` also given when the workflow is built to `StreamDevices`, `RecordHarpDevices` and `ExperimentManifest`, their only root (`WorkflowConfigRoot`), so a launch's `ConfigRoot` mapped onto `ReadLabRig` alone reaches every reader of `rig.yml`; the `LabRig` also as its output. Stops at Start if the folder or `rig.yml` is missing, `rig.yml` is empty or has a key the model lacks. Once per workflow, first |
 | `ReadyGate` | `CoenRigs.Devices:ReadyGate.bonsai` | properties `PieceStages` (the pieces' stages) and `WorkflowStages` (the workflow's own, empty by default) | declares `HarpClockSet` and `ReadyStages`; reports `Ready` (CoenRigs.Control `ReportPhase`) once every stage in `PieceStages` and `WorkflowStages` has come, then publishes `Ready`, the `AsyncSubject` a task waits on; stops naming what never came after 180 s (`StartupWatchdog`). Once per workflow, before every piece: a board's log waits for `HarpClockSet`, so a clock declaring it from that board's messages would be defined in terms of itself |
 | `ClockFromTimestampGenerator` | `CoenRigs.Devices:ClockFromTimestampGenerator.bonsai` | `Name` (`TimestampGeneratorGen3-<Entry>`), `timestampGeneratorGen3.<entry>` | the generator as a piece (opened, logged); its clock set to UTC, the write re-sent each heartbeat until one agrees (`SetHarpClock`); `Timestamp` and `HarpClockSet`, announced as `HarpClockSet`. Stops, naming it, if the clock is not set within 10 s of its first heartbeat, no heartbeat comes within 30 s, or heartbeats stop for 3 s |
 | `HarpClockAgrees` | `CoenRigs.Devices:HarpClockAgrees.bonsai` | `Device`, `DeviceDataSubjectName` | with `ClockFromTimestampGenerator`, one per Harp device after its piece (each Behavior board, Lickety Split and lick spout stage driver; the lint requires it): the device's heartbeats against `Timestamp`, announced as `Device` once three agree within 10 s (a heartbeat can arrive over a second late as the rig starts; a device off its cable is out by hours); three that disagree stop the workflow before Go, and after it write a warning naming the device and its clock-sync cable and a `HarpClockOff` row into `Events` (`Detail` the device, `Value` its clock minus the rig's in seconds), once each time the device falls out. |

@@ -470,7 +470,7 @@ namespace CoenRigs.Records.Tests
                         rootless = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
                     var rootlessBuilt = Error(() => rootless.Workflow.Build());
                     Check("with no ReadLabRig before it, the build stops, saying to include it",
-                        rootlessBuilt != null && rootlessBuilt.Contains("RecordHarpDevices reads rig.yml from the workflow's ConfigRoot") && rootlessBuilt.Contains("include CoenRigs.Devices' ReadLabRig before this node"), rootlessBuilt);
+                        rootlessBuilt != null && rootlessBuilt.Contains("RecordHarpDevices reads rig.yml from the workflow's ConfigRoot") && rootlessBuilt.Contains("include CoenRigs.Rigs' ReadLabRig before this node"), rootlessBuilt);
                 }
             }
             finally

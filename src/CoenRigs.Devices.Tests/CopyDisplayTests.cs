@@ -225,7 +225,7 @@ namespace CoenRigs.Devices.Tests
             var xml = $@"<WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""{Xsi}"" xmlns:t=""clr-namespace:CoenRigs.Devices.Tests;assembly=CoenRigs.Devices.Tests"" xmlns=""{Bonsai}"">
   <Workflow>
     <Nodes>
-      <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Devices:ReadLabRig.bonsai"">
+      <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Rigs:ReadLabRig.bonsai"">
         <ConfigRoot>{System.Security.SecurityElement.Escape(root)}</ConfigRoot>
       </Expression>
       <Expression xsi:type=""SubscribeSubject"">

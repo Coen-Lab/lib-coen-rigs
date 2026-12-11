@@ -3,7 +3,7 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:orcl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
-                 xmlns:rig="clr-namespace:CoenRigs.Devices.Rigs;assembly=CoenRigs.Devices"
+                 xmlns:rig="clr-namespace:CoenRigs.Rigs;assembly=CoenRigs.Rigs"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>What every lab experiment logs, the same in every task: once ExperimentIds (SubjectId, SessionId) is published at Go, LogController checks the clock against ConfigRoot\shared\lab.yml (stopping the workflow when it fails), then makes the experiment folder under rig.yml's rootPath (RigConfigs) and publishes PathPrefix; LogEvents declares Events and writes WorkflowData_Events (LogControlEvents adds the controller's events); once the folder exists, Settings_Rig (rig.yml as parsed) and Settings_Experiment (ExperimentSettings at Go) are written, the experiment's path is reported and the phase becomes Recording. The task logs its own trials and task file, and puts RecordHarpDevices and ExperimentManifest last. Needs ExperimentIds, RigConfigs and ConfigRoot (ReadLabRig) and ExperimentGo (ExperimentControl).</Description>
   <Workflow>

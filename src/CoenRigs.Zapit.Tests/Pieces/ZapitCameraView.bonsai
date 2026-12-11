@@ -13,7 +13,7 @@
       <Expression xsi:type="rx:PublishSubject" TypeArguments="dev:DeviceTick">
         <rx:Name>DeviceTicks</rx:Name>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ReadLabRig.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
         <ConfigRoot>CONFIG_ROOT</ConfigRoot>
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Logging:NoExperimentFolder.bonsai">

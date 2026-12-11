@@ -212,6 +212,7 @@ CoenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, an
 ## Deferred leads, 16 Nov 2026 (open)
 
 - A shared `SpeakerSet.AtLevel`: not urgent; when an arena needs it.
+- The hand-written `rig.yml` readers (Core's internal `RigDevices`, Audio's `SpeakerSet`) can read the rig model now that `CoenRigs.Rigs` sits directly above Core: a later change that breaks no workflow.
 - The speaker check and test pattern moved into lib includes: arena work, and it needs hardware tests.
 - Preflight taps generated from rig.yml (a `TapDevices` builder) instead of a hand list per rig kind (`DomeHardwareTaps`, `BBoxHardwareTaps`).
 - Lint rules: the run-trials shape; every property a rig list externalises is carried on its target node (the Binning trap).

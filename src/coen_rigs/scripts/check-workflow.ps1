@@ -274,15 +274,15 @@ if ($Step -eq 'Checks') {
     $yaml = [IO.File]::ReadAllText($rigYml)
     $E = [Linq.Expressions.Expression]
     $wait = [System.Reactive.Linq.Observable].GetMethods() | Where-Object { $_.Name -eq 'Wait' -and $_.GetParameters().Count -eq 1 } | Select-Object -First 1
-    # The experiment's Settings_Rig JSON is rig.yml as parsed (CoenRigs.Devices.Rigs, the lab rig model's classes),
+    # The experiment's Settings_Rig JSON is rig.yml as parsed (CoenRigs.Rigs, the lab rig model's classes),
     # and the manifest keeps only rig.yml's hash, so every key in rig.yml must reach the JSON.
     try {
         $x = $E::Constant([System.Reactive.Linq.Observable]::Return($yaml), [IObservable[string]])
-        $des = New-Object CoenRigs.Devices.Rigs.DeserializeFromYaml
-        $des.Type = [Activator]::CreateInstance([Bonsai.Expressions.TypeMapping`1].MakeGenericType([CoenRigs.Devices.Rigs.LabRig]))
+        $des = New-Object CoenRigs.Rigs.DeserializeFromYaml
+        $des.Type = [Activator]::CreateInstance([Bonsai.Expressions.TypeMapping`1].MakeGenericType([CoenRigs.Rigs.LabRig]))
         $x = $des.Build([Linq.Expressions.Expression[]]@($x))
         $cb = New-Object Bonsai.Expressions.CombinatorBuilder
-        $ser = New-Object CoenRigs.Devices.Rigs.SerializeToJson; $ser.Formatting = 'Indented'; $cb.Combinator = $ser
+        $ser = New-Object CoenRigs.Rigs.SerializeToJson; $ser.Formatting = 'Indented'; $cb.Combinator = $ser
         $x = $cb.Build([Linq.Expressions.Expression[]]@($x))
         $json = $E::Lambda($E::Call($wait.MakeGenericMethod([string]), $x)).Compile().DynamicInvoke()
         $jsonKeys = New-Object System.Collections.Generic.List[string]

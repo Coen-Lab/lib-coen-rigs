@@ -1,7 +1,7 @@
 using Bonsai;
 using Bonsai.Harp;
 using Harp.Behavior;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

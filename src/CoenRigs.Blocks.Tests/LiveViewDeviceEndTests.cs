@@ -82,7 +82,7 @@ namespace CoenRigs.Blocks.Tests
             var workflow = new ExpressionBuilderGraph();
             var mapping = new ExternalizedMappingBuilder();
             mapping.ExternalizedProperties.Add(new ExternalizedMapping { Name = "ConfigRoot" });
-            var readLabRig = new IncludeWorkflowBuilder { Path = "CoenRigs.Devices:ReadLabRig.bonsai" };
+            var readLabRig = new IncludeWorkflowBuilder { Path = "CoenRigs.Rigs:ReadLabRig.bonsai" };
             var range = readLabRig.ArgumentRange;  // loads it, so its ConfigRoot can be set
             workflow.AddEdge(workflow.Add(mapping), workflow.Add(readLabRig), new ExpressionBuilderArgument(0));
             publish(workflow);

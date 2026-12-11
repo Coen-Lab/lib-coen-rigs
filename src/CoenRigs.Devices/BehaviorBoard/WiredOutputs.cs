@@ -1,6 +1,6 @@
 using Bonsai;
 using Harp.Behavior;
-using CoenRigs.Devices.Rigs;
+using CoenRigs.Rigs;
 using CoenRigs.Shared;
 using System;
 using System.Collections.Generic;
