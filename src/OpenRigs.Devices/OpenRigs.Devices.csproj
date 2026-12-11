@@ -26,8 +26,12 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Core\OpenRigs.Core.csproj" />
+    <!-- The pieces declare their controls and ready stages with OpenRigs.Control. -->
+    <ProjectReference Include="..\OpenRigs.Control\OpenRigs.Control.csproj" />
     <!-- The device pieces log through OpenRigs.Logging's includes (LogHarpDevice, LogDataSchema, ...). -->
     <ProjectReference Include="..\OpenRigs.Logging\OpenRigs.Logging.csproj" />
+    <!-- The camera pieces' writers and triggers. -->
+    <ProjectReference Include="..\OpenRigs.Video\OpenRigs.Video.csproj" />
     <PackageReference Include="Harp.Hobgoblin" />
   </ItemGroup>
 

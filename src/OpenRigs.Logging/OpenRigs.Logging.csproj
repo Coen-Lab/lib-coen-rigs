@@ -19,6 +19,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Core\OpenRigs.Core.csproj" />
+    <!-- LogVideoFfmpeg's writer. -->
+    <ProjectReference Include="..\OpenRigs.Video\OpenRigs.Video.csproj" />
   </ItemGroup>
 
 </Project>

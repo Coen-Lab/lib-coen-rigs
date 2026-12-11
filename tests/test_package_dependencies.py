@@ -12,11 +12,7 @@ from pathlib import Path
 SRC = Path(__file__).parents[1] / "src"
 
 # Hidden dependencies older than this check, each to be declared (BACKLOG.md).
-KNOWN_HIDDEN = {
-    ("OpenRigs.Devices", "OpenRigs.Control"): "the pieces' DeclareDeviceControls and ready stages",
-    ("OpenRigs.Devices", "OpenRigs.Video"): "the camera pieces' writers and triggers",
-    ("OpenRigs.Logging", "OpenRigs.Video"): "LogVideoFfmpeg's writer",
-}
+KNOWN_HIDDEN: dict[tuple[str, str], str] = {}
 
 INCLUDE = re.compile(r'Path="(OpenRigs\.[A-Za-z.]+):')
 ASSEMBLY = re.compile(r'assembly=(OpenRigs\.[A-Za-z.]+)"')

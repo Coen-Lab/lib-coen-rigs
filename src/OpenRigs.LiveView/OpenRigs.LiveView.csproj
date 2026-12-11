@@ -27,6 +27,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Core\OpenRigs.Core.csproj" />
+    <!-- The templates StreamDevices builds from: the microphone's spectrum (OpenRigs.Devices), the logged rows
+         (OpenRigs.Logging) and OpenRigs.Streaming's ports. -->
+    <ProjectReference Include="..\OpenRigs.Devices\OpenRigs.Devices.csproj" />
+    <ProjectReference Include="..\OpenRigs.Logging\OpenRigs.Logging.csproj" />
+    <ProjectReference Include="..\OpenRigs.Streaming\OpenRigs.Streaming.csproj" />
   </ItemGroup>
 
 </Project>

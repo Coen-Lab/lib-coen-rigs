@@ -4,14 +4,6 @@ using System.Linq;
 using System.Reactive.Linq;
 using OpenRigs.LiveView;
 
-// A stand-in for a board's data type, which the recipes recognise by full name, so the plan can be
-// tested without Bonsai.Harp installed. A camera's IplImage is OpenCV.Net's own, which LiveView uses.
-namespace Bonsai.Harp { public class HarpMessage { } }
-// OpenRigs.Logging's LoggedRows, found by full name among the loaded assemblies.
-namespace OpenRigs.Logging { public class LoggedRows { } }
-// OpenRigs.Devices' microphone buffers, which the microphone's recipe recognises by full name.
-namespace OpenRigs.Devices { public class MicrophoneBuffer { } public class MicrophoneSpectrum { } }
-
 // Decides StreamDevices' plan from a rig.yml in a temporary folder, without Bonsai's editor or
 // hardware: exit 0 when every check passes. dotnet run --project src\OpenRigs.LiveView.Tests
 namespace OpenRigs.LiveView.Tests
