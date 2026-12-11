@@ -19,7 +19,7 @@ namespace OpenRigs.Control
     /// running HoldSeconds once the workflow begins to end, so devices finish closing their serial ports first: a workflow
     /// that logs nothing has no writer thread to do that, and Bonsai exiting mid-close crashed it in SerialStream.Finalize
     /// (ObjectDisposedException) on every preflight stop. A close that must not be cut short (the Zapit camera's) registers
-    /// its wait in <see cref="CloseWaitsSlot"/>: once the grace has passed, each wait still running is joined up to its own
+    /// its wait with <see cref="AddCloseWait"/>: once the grace has passed, each wait still running is joined up to its own
     /// deadline, again for any registered meanwhile, and Bonsai, if still running 1 s after them, is ended then. Nothing in
     /// the editor.
     /// </summary>
@@ -51,31 +51,23 @@ namespace OpenRigs.Control
                 Environment.GetCommandLineArgs().Contains("--no-editor") ? Start(grace, hold) : Disposable.Empty);
         }
 
-        /// <summary>The AppDomain data slot holding a ConcurrentQueue of (thread, UTC deadline): close waits registered by
-        /// <see cref="AddCloseWait"/> (OpenRigs.Zapit's camera), so the end waits for each, up to its deadline.</summary>
-        internal const string CloseWaitsSlot = "OpenRigs.CloseWaits";
+        // Control's own checks start from none; everything else adds through AddCloseWait.
+        internal static ConcurrentQueue<Tuple<Thread, DateTime>> closeWaits = new ConcurrentQueue<Tuple<Thread, DateTime>>();
 
-        /// <summary>Registers <paramref name="wait"/> in <see cref="CloseWaitsSlot"/>, to be joined up to <paramref name="deadline"/> (UTC).</summary>
-        internal static void AddCloseWait(Thread wait, DateTime deadline)
+        /// <summary>Gets the close waits registered with <see cref="AddCloseWait"/>, oldest first: each thread and its UTC deadline.</summary>
+        public static IReadOnlyCollection<Tuple<Thread, DateTime>> CloseWaits { get { return closeWaits; } }
+
+        /// <summary>Registers <paramref name="wait"/>, a close that must not be cut short (OpenRigs.Zapit's camera), so the end
+        /// joins it up to <paramref name="deadline"/> (UTC).</summary>
+        /// <param name="wait">The thread doing the close.</param>
+        /// <param name="deadline">The UTC time after which the end no longer waits for it.</param>
+        public static void AddCloseWait(Thread wait, DateTime deadline)
         {
-            var domain = AppDomain.CurrentDomain;
-            ConcurrentQueue<Tuple<Thread, DateTime>> waits;
-            lock (domain)
-            {
-                waits = CloseWaits();
-                if (waits == null) domain.SetData(CloseWaitsSlot, waits = new ConcurrentQueue<Tuple<Thread, DateTime>>());
-            }
-            waits.Enqueue(Tuple.Create(wait, deadline));
+            closeWaits.Enqueue(Tuple.Create(wait, deadline));
         }
 
         /// <summary>The seconds Bonsai is given to exit by itself once the close waits it was still running for have ended.</summary>
         internal const double AfterCloseWaitsSeconds = 1;
-
-        /// <summary>The close waits registered in <see cref="CloseWaitsSlot"/>, or null for none.</summary>
-        internal static ConcurrentQueue<Tuple<Thread, DateTime>> CloseWaits()
-        {
-            return AppDomain.CurrentDomain.GetData(CloseWaitsSlot) as ConcurrentQueue<Tuple<Thread, DateTime>>;
-        }
 
         /// <summary>Joins each registered close wait still running, up to its deadline, looking again after each pass for
         /// waits registered meanwhile (a camera opened late, after the stop), so each is joined once and the whole stays
@@ -85,8 +77,7 @@ namespace OpenRigs.Control
             var joined = new List<Thread>();
             while (true)
             {
-                var waits = CloseWaits();
-                var running = waits == null ? new List<Tuple<Thread, DateTime>>() : waits.Where(wait => wait.Item1.IsAlive && !joined.Contains(wait.Item1)).ToList();
+                var running = closeWaits.Where(wait => wait.Item1.IsAlive && !joined.Contains(wait.Item1)).ToList();
                 if (running.Count == 0) break;
                 foreach (var wait in running)
                 {

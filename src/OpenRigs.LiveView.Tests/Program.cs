@@ -112,12 +112,6 @@ namespace OpenRigs.LiveView.Tests
                 var notBuffers = Plan(root, "microphone:\n  ultraMic:\n    deviceName: x\n", name => name == "Microphone-UltraMic.Data" ? typeof(string) : null);
                 Check("a microphone whose data is not MicrophoneCapture's buffers is skipped, saying why",
                     notBuffers.Skipped.Any(s => s.StartsWith("Microphone-UltraMic: its data (String) is not MicrophoneCapture's buffers")), string.Join(" | ", notBuffers.Skipped));
-                // An OpenRigs.Devices from before MicrophoneSpectrum: its MicrophoneBuffer in an assembly without it.
-                var oldDevices = System.Reflection.Emit.AssemblyBuilder.DefineDynamicAssembly(new System.Reflection.AssemblyName("OldDevices"), System.Reflection.Emit.AssemblyBuilderAccess.Run);
-                var oldBuffer = oldDevices.DefineDynamicModule("OldDevices").DefineType("OpenRigs.Devices.MicrophoneBuffer", System.Reflection.TypeAttributes.Public).CreateType();
-                var old = Plan(root, "microphone:\n  ultraMic:\n    deviceName: x\n", name => name == "Microphone-UltraMic.Data" ? oldBuffer : null);
-                Check("a microphone whose OpenRigs.Devices is from before MicrophoneSpectrum is skipped, saying why",
-                    !old.Streamed.Any() && old.Skipped.Any(s => s.StartsWith("Microphone-UltraMic: its OpenRigs.Devices is from before MicrophoneSpectrum")), string.Join(" | ", old.Skipped));
                 // One empty instance hid its whole kind, without a word.
                 var empty = Plan(root, "behaviorBoard:\n  main:\n    portName: COM3\n  spare:\ncamera:\n  overhead:\n    serialNumber: '1'\n",
                     name => name == "BehaviorBoard-Main.Data" ? typeof(Bonsai.Harp.HarpMessage) : name == "Camera-Overhead.Data" ? typeof(OpenCV.Net.IplImage) : null);

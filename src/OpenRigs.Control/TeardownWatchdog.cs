@@ -23,7 +23,7 @@ namespace OpenRigs.Control
     /// before it exits 1, a stop that comes later included (<see cref="ControlState.EndedOnError"/>). One per process: a
     /// ControlServer subscribed again cancels the earlier one's watch. Nothing in the editor.
     /// </summary>
-    sealed class TeardownWatchdog
+    public sealed class TeardownWatchdog
     {
         /// <summary>The seconds the teardown is given: a teardown that ends takes one or two (a device's port, a thread joined).</summary>
         internal static double Seconds = 10;
@@ -32,10 +32,19 @@ namespace OpenRigs.Control
         /// file's close (FfmpegVideoWriter, 20 s) and the manifest's wait for it (25 s).</summary>
         internal static double AfterSeconds = 60;
 
-        /// <summary>The AppDomain data slot holding an Action that Bonsai's end by a watchdog (this one or EndAfterStop) runs
-        /// before Environment.Exit, where no time limit applies: ZapitDaq zeroes its NI lines there. The process-exit handlers
-        /// that run after it share 2 s on .NET Framework, so a second zeroing there may be cut short.</summary>
-        internal const string BeforeExitSlot = "OpenRigs.BeforeExit";
+        static readonly object beforeExitGate = new object();
+
+        /// <summary>Gets what Bonsai's end by a watchdog (this one or EndAfterStop) runs before Environment.Exit, where no time
+        /// limit applies, in the order added (<see cref="AddBeforeExit"/>): ZapitDaq zeroes its NI lines there. The process-exit
+        /// handlers that run after it share 2 s on .NET Framework, so a second zeroing there may be cut short.</summary>
+        public static Action BeforeExit { get; internal set; }
+
+        /// <summary>Adds <paramref name="action"/> to what runs before a watchdog's Environment.Exit (<see cref="BeforeExit"/>).</summary>
+        /// <param name="action">What must happen before the exit.</param>
+        public static void AddBeforeExit(Action action)
+        {
+            lock (beforeExitGate) BeforeExit = (Action)Delegate.Combine(BeforeExit, action);
+        }
 
         readonly ControlState state;
         readonly bool layoutPlayer;
@@ -171,7 +180,7 @@ namespace OpenRigs.Control
         /// on <see cref="SayMilliseconds"/> at most, so a stderr write that blocks (a full pipe, its lock held by a thread
         /// held up) costs half a second, and a zeroing that never returns (an NI call on a hung card) cannot lose it: the
         /// kill would end Bonsai with exit code -1 and no reason anywhere. Then what must happen before the exit
-        /// (<see cref="BeforeExitSlot"/>: the NI lines zeroed) runs with no time limit but the kill's; then Environment.Exit
+        /// (<see cref="BeforeExit"/>: the NI lines zeroed) runs with no time limit but the kill's; then Environment.Exit
         /// runs the process-exit handlers, which share 2 s on .NET Framework.
         /// </summary>
         internal static void End(string message, int code)
@@ -183,7 +192,7 @@ namespace OpenRigs.Control
             }) { IsBackground = true, Name = "Bonsai's end, cut short" };
             kill.Start();
             Say(message);
-            try { (AppDomain.CurrentDomain.GetData(BeforeExitSlot) as Action)?.Invoke(); }
+            try { BeforeExit?.Invoke(); }
             catch (Exception error) { Say("... and what runs before the exit threw " + error.GetType().Name + ": " + error.Message); }
             Environment.Exit(code);
         }

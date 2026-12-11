@@ -16,8 +16,6 @@
   <!-- The fault tests give the teardown watchdog 2 s, not the rig's 10. -->
   <ItemGroup>
     <InternalsVisibleTo Include="OpenRigs.Control.Tests" />
-    <InternalsVisibleTo Include="OpenRigs.Zapit" />
-    <InternalsVisibleTo Include="OpenRigs.Zapit.Tests" />
   </ItemGroup>
 
   <!-- The teardown watchdog tells the player with a layout by its WinForms context and hears it end (ApplicationExit). -->

@@ -490,9 +490,7 @@ namespace OpenRigs.Control.Tests
 
                 // A camera that opens late (Configure more than the grace after the stop) registers its close wait while the
                 // first is being joined: it is joined too, to its own deadline, and the whole stays bounded (review of #49).
-                var domain = AppDomain.CurrentDomain;
-                var waits = new System.Collections.Concurrent.ConcurrentQueue<Tuple<Thread, DateTime>>();
-                domain.SetData(EndAfterStop.CloseWaitsSlot, waits);
+                EndAfterStop.closeWaits = new System.Collections.Concurrent.ConcurrentQueue<Tuple<Thread, DateTime>>();
                 Thread late = null, never = null;
                 var neverDeadline = DateTime.MaxValue;
                 var first = new Thread(() =>
@@ -500,15 +498,15 @@ namespace OpenRigs.Control.Tests
                     Thread.Sleep(300);
                     late = new Thread(() => Thread.Sleep(1500)) { Name = "late close" };
                     late.Start();
-                    waits.Enqueue(Tuple.Create(late, DateTime.UtcNow.AddSeconds(10)));
+                    EndAfterStop.AddCloseWait(late, DateTime.UtcNow.AddSeconds(10));
                     never = new Thread(() => Thread.Sleep(Timeout.Infinite)) { Name = "never closes", IsBackground = true };
                     never.Start();
                     neverDeadline = DateTime.UtcNow.AddSeconds(2);
-                    waits.Enqueue(Tuple.Create(never, neverDeadline));
+                    EndAfterStop.AddCloseWait(never, neverDeadline);
                     Thread.Sleep(300);
                 }) { Name = "first close" };
                 first.Start();
-                waits.Enqueue(Tuple.Create(first, DateTime.UtcNow.AddSeconds(10)));
+                EndAfterStop.AddCloseWait(first, DateTime.UtcNow.AddSeconds(10));
                 var joining = Stopwatch.StartNew();
                 var names = EndAfterStop.JoinCloseWaits();
                 var took = joining.Elapsed.TotalSeconds;
@@ -518,7 +516,7 @@ namespace OpenRigs.Control.Tests
                 // Video tests' margin for a loaded machine's stall); first's and late's 10 s deadlines are far later, so a join to the wrong one misses by seconds.
                 Check("... and a wait that never ends holds the join only to its own deadline", never.IsAlive && took >= 2.2 && over < 2.5,
                     took.ToString("0.00") + " s, " + over.ToString("0.00") + " s past never's deadline");
-                domain.SetData(EndAfterStop.CloseWaitsSlot, null);
+                EndAfterStop.closeWaits = new System.Collections.Concurrent.ConcurrentQueue<Tuple<Thread, DateTime>>();
             }
 
             Faults.Checks();

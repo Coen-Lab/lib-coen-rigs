@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Xml;
+using OpenRigs.Devices;
 using OpenRigs.Shared;
 using YamlDotNet.RepresentationModel;
 
@@ -56,10 +57,7 @@ namespace OpenRigs.LiveView
             new DeviceRecipe
             {
                 Kind = "microphone", Template = "Microphone", Stream = "spectrum", Rate = 10, EveryElement = true,
-                // The template names MicrophoneSpectrum: an OpenRigs.Devices from before it is skipped, not a failed build.
-                Accepts = t => t.FullName != MicrophoneBufferType ? "its data (" + t.Name + ") is not MicrophoneCapture's buffers"
-                    : t.Assembly.GetType(MicrophoneSpectrumType) == null ? "its OpenRigs.Devices is from before MicrophoneSpectrum: update OpenRigs.Devices"
-                    : null,
+                Accepts = t => t == typeof(MicrophoneBuffer) ? null : "its data (" + t.Name + ") is not MicrophoneCapture's buffers",
                 Sends = "every buffer's spectrum (OpenRigs.Devices MicrophoneSpectrum: a column each 10 ms, 1 kHz bands, a byte each), with the Harp time of its first column",
             },
         };
@@ -72,9 +70,6 @@ namespace OpenRigs.LiveView
             Accepts = t => IsImage(t) ? null : "its data (" + t.Name + ") is not an IplImage",
             Sends = "every copy of what the projector shows that ProjectorDisplay takes (rig.yml's projector.liveView: rate a second, width in pixels, the height keeping the display's shape), JPEG at its own size",
         };
-
-        const string MicrophoneBufferType = "OpenRigs.Devices.MicrophoneBuffer";
-        const string MicrophoneSpectrumType = "OpenRigs.Devices.MicrophoneSpectrum";
 
         const string ImageType = "OpenCV.Net.IplImage";
 
@@ -193,7 +188,6 @@ namespace OpenRigs.LiveView
         // a workflow with an experiment folder.
         public bool StreamsLoggedRows;
 
-        public const string LoggedRowsType = "OpenRigs.Logging.LoggedRows";
         public const string LoggedRowsStream = "logs";
         public readonly List<PlannedDevice> Streamed = new List<PlannedDevice>();
         public readonly List<string> Skipped = new List<string>();

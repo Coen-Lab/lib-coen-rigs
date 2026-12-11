@@ -67,7 +67,7 @@ function Initialize-Assemblies {
     # The Extensions build's own copies, when there is a build (none without src\Extensions.csproj: the packages' are used).
     $map['Extensions'] = Join-Path $bin 'Extensions.dll'
     foreach ($n in 'YamlDotNet', 'Newtonsoft.Json') { if (Test-Path (Join-Path $bin "$n.dll")) { $map[$n] = Join-Path $bin "$n.dll" } }
-    # Native libraries (OpenCV, libgit2) from the folders Bonsai.config names for x64.
+    # Native libraries (OpenCV) from the folders Bonsai.config names for x64.
     foreach ($f in $cfg.PackageConfiguration.LibraryFolders.LibraryFolder) {
         if ($f.platform -eq 'x64') { $env:PATH = (Join-Path $bonsaiDir $f.path) + ';' + $env:PATH }
     }

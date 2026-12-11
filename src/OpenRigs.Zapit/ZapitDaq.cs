@@ -148,7 +148,7 @@ namespace OpenRigs.Zapit
         /// <summary>Zeroes the lines of every experiment not disposed, as Bonsai exits: a teardown held up, which ControlServer's
         /// watchdog or EndAfterStop ends with Environment.Exit, never reached it, and NI's AO lines hold their last value after
         /// the process, so the galvos and the laser would stay where the last Point (a grid run's) or trial put them. Run by
-        /// those watchdogs before Environment.Exit (<see cref="OpenRigs.Control.TeardownWatchdog.BeforeExitSlot"/>), where no time limit applies, and again
+        /// those watchdogs before Environment.Exit (<see cref="OpenRigs.Control.TeardownWatchdog.BeforeExit"/>), where no time limit applies, and again
         /// at the process's exit, where .NET Framework gives every handler 2 s together: so the device gates are waited on
         /// 1 s in all, not per experiment. An experiment zeroed without its gate (a device call held it past the wait) is zeroed
         /// again under the gate, waited on <see cref="ExitRegateWait"/> more in all, once per exit: the call inside it may
@@ -380,9 +380,8 @@ namespace OpenRigs.Zapit
                 {
                     if (!exitHooked)
                     {
-                        var domain = AppDomain.CurrentDomain;
-                        domain.ProcessExit += (sender, e) => ZeroUndisposed();
-                        lock (domain) domain.SetData(OpenRigs.Control.TeardownWatchdog.BeforeExitSlot, (Action)Delegate.Combine(domain.GetData(OpenRigs.Control.TeardownWatchdog.BeforeExitSlot) as Action, (Action)ZeroUndisposed));
+                        AppDomain.CurrentDomain.ProcessExit += (sender, e) => ZeroUndisposed();
+                        OpenRigs.Control.TeardownWatchdog.AddBeforeExit(ZeroUndisposed);
                     }
                     exitHooked = true;
                     Live.Add(this);

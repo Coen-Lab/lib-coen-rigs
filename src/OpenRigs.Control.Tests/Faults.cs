@@ -176,7 +176,7 @@ namespace OpenRigs.Control.Tests
             var torn = new ManualResetEventSlim(false);
             var reported = new ManualResetEventSlim(false);
             // What must happen before a watchdog's exit, as ZapitDaq zeroing its NI lines.
-            AppDomain.CurrentDomain.SetData(TeardownWatchdog.BeforeExitSlot, (Action)(() => Console.WriteLine("before exit: lines zeroed")));
+            TeardownWatchdog.BeforeExit = () => Console.WriteLine("before exit: lines zeroed");
             // An earlier ControlServer in this process, ended cleanly (a second run, a group subscribed again).
             if (fault == "resubscribe")
             {
@@ -207,7 +207,7 @@ namespace OpenRigs.Control.Tests
             if (fault == "stderr-blocks") Console.SetError(new BlockingErrors(Console.Error));
             // The zeroing before a watchdog's exit never returns, as an NI call on a hung USB card.
             if (fault.EndsWith("exit-zero-hangs"))
-                AppDomain.CurrentDomain.SetData(TeardownWatchdog.BeforeExitSlot, (Action)(() => { Console.WriteLine("before exit: an NI call that never returns"); Thread.Sleep(Timeout.Infinite); }));
+                TeardownWatchdog.BeforeExit = () => { Console.WriteLine("before exit: an NI call that never returns"); Thread.Sleep(Timeout.Infinite); };
             var driver = new Thread(() => Drive(fault, endpoint, state)) { IsBackground = true };
             driver.Start();
             if (mode == "plain")

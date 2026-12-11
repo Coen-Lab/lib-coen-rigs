@@ -848,7 +848,7 @@ namespace OpenRigs.Zapit.Tests
         }
 
         // ControlServer's watchdog and EndAfterStop (OpenRigs.Control) end Bonsai with Environment.Exit, after which the
-        // process-exit handlers share 2 s: they first run the AppDomain's "OpenRigs.BeforeExit" Action, with no such limit,
+        // process-exit handlers share 2 s: they first run TeardownWatchdog.BeforeExit, with no such limit,
         // which zeroes every experiment not disposed.
         [TestMethod]
         public void TheWatchdogsZeroAnExperimentNeverDisposedBeforeTheyEndBonsai()
@@ -856,8 +856,8 @@ namespace OpenRigs.Zapit.Tests
             using var h = new Harness();
             h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 });
             h.Next(ZapitDaqEventKind.Pointed);
-            var beforeExit = AppDomain.CurrentDomain.GetData(OpenRigs.Control.TeardownWatchdog.BeforeExitSlot) as Action;
-            Assert.IsNotNull(beforeExit, "ZapitDaq put nothing in the AppDomain's OpenRigs.BeforeExit slot");
+            var beforeExit = OpenRigs.Control.TeardownWatchdog.BeforeExit;
+            Assert.IsNotNull(beforeExit, "ZapitDaq added nothing to TeardownWatchdog.BeforeExit");
             beforeExit();
             AssertZeros(h.Device.OnDemandWrites.Last());
         }
@@ -983,7 +983,7 @@ namespace OpenRigs.Zapit.Tests
             AssertZeros(h.Device.OnDemandWrites.Last());
         }
 
-        // The watchdog's End runs the zeroing before Environment.Exit (OpenRigs.BeforeExit), then the process-exit handler
+        // The watchdog's End runs the zeroing before Environment.Exit (TeardownWatchdog.BeforeExit), then the process-exit handler
         // runs it again. With the gate held past both of the first pass's waits, the second pass waited 0.7 s more for it
         // (review of #17, 29 Nov 2026): 0.5 s + 1.0 s + 0.7 s + 0.7 s = 2.9 s against End's 3 s kill. The second wait is
         // made once per exit: the process-exit pass after it waits on no gate, so End takes 2.2 s at most.
@@ -995,8 +995,8 @@ namespace OpenRigs.Zapit.Tests
             var pointer = new Thread(() => h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 })) { IsBackground = true };
             pointer.Start();
             Assert.IsTrue(slow.Writing.Wait(5000), "the Point never reached its write");
-            var beforeExit = AppDomain.CurrentDomain.GetData(OpenRigs.Control.TeardownWatchdog.BeforeExitSlot) as Action;
-            Assert.IsNotNull(beforeExit, "ZapitDaq put nothing in the AppDomain's OpenRigs.BeforeExit slot");
+            var beforeExit = OpenRigs.Control.TeardownWatchdog.BeforeExit;
+            Assert.IsNotNull(beforeExit, "ZapitDaq added nothing to TeardownWatchdog.BeforeExit");
             var watch = System.Diagnostics.Stopwatch.StartNew();
             beforeExit();   // the watchdog's End, the gate held past both of its waits by the Point's own write
             var first = watch.Elapsed.TotalSeconds;
