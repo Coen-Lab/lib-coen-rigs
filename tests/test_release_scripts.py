@@ -476,6 +476,9 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
 
 def test_a_rejected_push_leaves_the_checkout_as_it_was(staged):
     lib, updated = staged
+    gh_state(lib, auth=1)
+    assert "gh's active account is not signed in to github.com" in " ".join(ship(lib).stderr.split())
+    assert gh_state(lib, auth=0)["calls"] == [["auth", "status", "--active", "--hostname", "github.com"]]
     hook = lib.parent / "origin.git" / "hooks" / "pre-receive"
     hook.write_text("#!/bin/sh\necho no direct push >&2\nexit 1\n", newline="\n")
     before = git(lib, "rev-parse", "HEAD")

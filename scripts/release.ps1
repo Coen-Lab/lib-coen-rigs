@@ -2,7 +2,8 @@ param(
     # Everything but the release itself: the checks (a refusal is said, not thrown), the build, every test, the wheel
     # and its check, and the version commit in the throwaway worktree. No tag, no push, no GitHub release, no workflow update.
     [switch]$DryRun,
-    # Releases within 90 minutes of the last release, and is passed to update-workflows. Only on the release owner's word.
+    # Lets this release out within 90 minutes of the last one: skips the 90-minute rule here and, passed on, the same rule
+    # in update-workflows (its -Force means just that). Only on the release owner's word.
     [switch]$Force,
     # One-off, for the first CoenRigs release: passed to update-workflows, which runs its restructure of the workflow repos
     # (its workflows\to-coen-rigs.ps1, driven by this repo's scripts\to-coen-rigs.json).
@@ -58,8 +59,9 @@ if (-not (Test-OriginIs $origin $GitHubRepo)) { Stop-Release "origin is $origin,
 if (-not (Test-Path $updateWorkflows)) { Stop-Release "no $updateWorkflows to take the release to the workflows" }
 else { foreach ($why in Get-UpdateWorkflowsRefusals $updateWorkflows -ToCoenRigs:$ToCoenRigs) { Stop-Release $why } }
 foreach ($tag in Get-LocalOnlyTags -Repo $repo) { Stop-Release "$tag is a tag here but not on origin, left by a release stopped before its push: git tag -d $tag" }
-$auth = Get-NativeResult gh auth status --hostname github.com
-if ($auth.Exit -ne 0) { Stop-Release "gh is not signed in to github.com (gh auth login): $($auth.Said)" }
+# The active account only: without --active, any bad stored account fails the check.
+$auth = Get-NativeResult gh auth status --active --hostname github.com
+if ($auth.Exit -ne 0) { Stop-Release "gh's active account is not signed in to github.com (gh auth login): $($auth.Said)" }
 # The last release's GitHub state first: one pushed but not fully published is finished (create or upload), a draft or a
 # wrong asset stops the run, and a published one with its tag's digest is done.
 $last = Get-LastRelease $repo
