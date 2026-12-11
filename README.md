@@ -36,8 +36,8 @@ A workflow builds its rig from device pieces, one include per device instance ([
 ## Python workflow
 
 ```bash
-uv sync
-uv run pytest
+uv sync --all-extras
+uv run --all-extras pytest
 ```
 
 ## What is upstream and what the lab added
