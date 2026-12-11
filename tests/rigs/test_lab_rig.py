@@ -92,8 +92,12 @@ def test_the_background_noise_is_a_rig_file_the_speaker_array_names():
 
     rig = copy.deepcopy(RIG)
     rig["speakerArray"]["backgroundNoise"] = "../shared/sounds/background_noise.wav"
+    with pytest.raises(ValidationError, match="backgroundNoise has no backgroundNoiseLevelDbfs"):
+        LabRig.model_validate(rig)
+    rig["speakerArray"]["backgroundNoiseLevelDbfs"] = -50
     found = rig_artefacts(LabRig.model_validate(rig))
     assert found["speakerArray.backgroundNoise"] == "../shared/sounds/background_noise.wav"
+    assert LabRig.model_validate(rig).speaker_array.background_noise_level_dbfs == -50
     assert LabRig.model_validate(RIG).speaker_array.background_noise is None
 
 

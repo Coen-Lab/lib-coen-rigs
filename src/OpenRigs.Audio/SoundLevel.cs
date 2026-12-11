@@ -21,8 +21,6 @@ namespace OpenRigs.Audio
         /// <summary>The lab's default level of the penalty sound, in dBFS RMS.</summary>
         public const double PenaltyDbfs = -35;
 
-        /// <summary>The background noise's level in every task, in dBFS RMS: a lab constant, no task setting.</summary>
-        public const double BackgroundDbfs = -50;
 
         /// <summary>The shortest run of exactly-zero samples that is a silent stretch, left out of a level, in seconds.</summary>
         public const double SilentStretchSeconds = 0.001;

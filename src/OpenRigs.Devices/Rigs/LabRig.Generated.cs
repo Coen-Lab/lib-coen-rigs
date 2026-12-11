@@ -1583,6 +1583,8 @@ namespace OpenRigs.Devices.Rigs
     
         private string _backgroundNoise;
     
+        private double? _backgroundNoiseLevelDbfs;
+    
         public EqualisedSpeakerArray()
         {
             _device = new AudioDevice();
@@ -1601,6 +1603,7 @@ namespace OpenRigs.Devices.Rigs
             _penaltySoundChannel = other._penaltySoundChannel;
             _penaltySound = other._penaltySound;
             _backgroundNoise = other._backgroundNoise;
+            _backgroundNoiseLevelDbfs = other._backgroundNoiseLevelDbfs;
         }
     
         /// <summary>
@@ -1750,6 +1753,26 @@ namespace OpenRigs.Devices.Rigs
             }
         }
     
+        /// <summary>
+        /// The background noise's level in dBFS RMS: the RMS of the file over its whole length, before each speaker's equalisation (OpenRigs.Audio SoundLevel). Required with backgroundNoise; every task plays the noise at this level.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("backgroundNoiseLevelDbfs")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="backgroundNoiseLevelDbfs")]
+        [System.ComponentModel.DescriptionAttribute("The background noise\'s level in dBFS RMS: the RMS of the file over its whole leng" +
+            "th, before each speaker\'s equalisation (OpenRigs.Audio SoundLevel). Required wit" +
+            "h backgroundNoise; every task plays the noise at this level.")]
+        public double? BackgroundNoiseLevelDbfs
+        {
+            get
+            {
+                return _backgroundNoiseLevelDbfs;
+            }
+            set
+            {
+                _backgroundNoiseLevelDbfs = value;
+            }
+        }
+    
         public System.IObservable<EqualisedSpeakerArray> Generate()
         {
             return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new EqualisedSpeakerArray(this)));
@@ -1769,7 +1792,8 @@ namespace OpenRigs.Devices.Rigs
             stringBuilder.Append("UnusedChannels = " + _unusedChannels + ", ");
             stringBuilder.Append("PenaltySoundChannel = " + _penaltySoundChannel + ", ");
             stringBuilder.Append("PenaltySound = " + _penaltySound + ", ");
-            stringBuilder.Append("BackgroundNoise = " + _backgroundNoise);
+            stringBuilder.Append("BackgroundNoise = " + _backgroundNoise + ", ");
+            stringBuilder.Append("BackgroundNoiseLevelDbfs = " + _backgroundNoiseLevelDbfs);
             return true;
         }
     

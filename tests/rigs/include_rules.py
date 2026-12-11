@@ -2,7 +2,6 @@
 
 import xml.etree.ElementTree as ET
 
-from open_rigs.core.task import BACKGROUND_LEVEL_DBFS
 from open_rigs.rigs.workflow_lint import (
     AUDIO,
     RX,
@@ -172,7 +171,8 @@ def manual_rewards_drop_problems(root: ET.Element) -> list[str]:
 
 def background_noise_include_problems(root: ET.Element) -> list[str]:
     """BackgroundNoise sends into BackgroundNoise only at Ready, rig.yml's noise read with the speakers (ReadBackgroundNoise), laid out
-    equalised for each speaker, as the stimuli are, at the lab's BACKGROUND_LEVEL_DBFS, reading no task file. `root` is OpenRigs.Audio's BackgroundNoise.bonsai."""
+    equalised for each speaker, as the stimuli are, at rig.yml's backgroundNoiseLevelDbfs (the speakers'
+    BackgroundNoiseLevelDbfs, InputMapping LevelDbfs), reading no task file. `root` is OpenRigs.Audio's BackgroundNoise.bonsai."""
     nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
     sends = [i for i, n in enumerate(nodes) if n.get(XSI) == "MulticastSubject" and _name(n) == "BackgroundNoise"]
     if len(sends) != 1:
@@ -183,8 +183,9 @@ def background_noise_include_problems(root: ET.Element) -> list[str]:
     buffers = [n for n in up if kind(n) == "aud:SpeakerBuffer"]
     if len(buffers) != 1 or child(buffers[0], W + "Combinator").findtext(AUDIO + "Equalise") != "true":
         problems.append("the noise is not one SpeakerBuffer, equalised")
-    elif float(child(buffers[0], W + "Combinator").findtext(AUDIO + "LevelDbfs") or "nan") != BACKGROUND_LEVEL_DBFS:
-        problems.append(f"the noise's level is not the lab's {BACKGROUND_LEVEL_DBFS:g} dBFS")
+    elif not (any(n.get(XSI) == "MemberSelector" and n.findtext(W + "Selector") == "BackgroundNoiseLevelDbfs" for n in up)
+              and any(n.get(XSI) == "InputMapping" and any(p.get("Name") == "LevelDbfs" for p in n.iter(W + "Property")) for n in up)):
+        problems.append("the noise's level is not mapped from the speakers' BackgroundNoiseLevelDbfs (rig.yml)")
     if subjects & {"TaskConfig", "LaunchTaskConfig"}:
         problems.append("the noise reads the task file, which has no background setting")
     if not any(kind(n) == "aud:ReadBackgroundNoise" for n in up):

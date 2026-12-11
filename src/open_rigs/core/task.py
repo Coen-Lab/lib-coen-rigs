@@ -209,13 +209,12 @@ class AutoReward(TaskBlock):
 # The lab's sound levels, in dBFS RMS: the RMS of a sound over its samples outside silent stretches (a silent stretch a
 # run of exactly-zero samples at least 1 ms long), as the task gives it (before the speaker's equalisation), against full
 # scale (OpenRigs.Audio SoundLevel, the same numbers and rule). Defaults only: each task file states its own; they become
-# dB SPL once the speakers are calibrated for loudness. The background noise has no task setting: BACKGROUND_LEVEL_DBFS.
+# dB SPL once the speakers are calibrated for loudness. The background noise has no task setting: rig.yml's speakerArray.backgroundNoiseLevelDbfs.
 STIMULUS_LEVEL_DBFS = -30.0
 PENALTY_LEVEL_DBFS = -35.0
 PENALTY_TIMEOUT_SECONDS = 4.0  # penalty.incorrect and penalty.noResponse's timeoutSeconds
 PENALTY_FLASH_RATE_HZ = 10.0  # penalty.<kind>.flash.rateHz (OpenRigs.Trials PenaltyFlash.DefaultRateHz)
 PENALTY_FLASH_MAX_RATE_HZ = 30.0  # half ProjectorDisplay's 60 Hz render loop (PenaltyFlash.MaxRateHz)
-BACKGROUND_LEVEL_DBFS = -50.0
 PEAK_LIMIT_DBFS = -1.0  # every buffer's peak stays under this after equalisation, checked as the buffer is built
 QUIETEST_LEVEL_DBFS = -120.0
 MUTE = "mute"  # a level that plays nothing (OpenRigs.Trials SoundLevels.Mute); not `off`, which YAML 1.1 reads as false
