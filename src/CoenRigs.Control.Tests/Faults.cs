@@ -334,6 +334,10 @@ namespace CoenRigs.Control.Tests
         // Neither watchdog (ControlServer's, EndAfterStop's) ended Bonsai: it exited by itself.
         const string NoWatchdog = "!Bonsai was still";
 
+        // A regression guard, not a timing test: every case ends within a few seconds, by itself or by a 2-4 s watchdog,
+        // so a case past this many seconds has gained a blocking wait, even one ending in the right exit and lines.
+        const int MostSeconds = 30;
+
         // A case's process: ended, with the exit code and the lines wanted (one of a|b; !a, not a), every request answered.
         // Which way it ended is read from these, not from how long it took: each slow way (a watchdog, the kill after a
         // held-up exit, the editor's held-up teardown, a request unanswered) leaves a line or an exit code of its own,
@@ -342,10 +346,13 @@ namespace CoenRigs.Control.Tests
         {
             int code;
             // Only a hang guard: a process still running after 60 s is held up for good, killed so the run goes on.
+            var took = Stopwatch.StartNew();
             var output = Run(fault, port, mode, 60, out code);
+            var seconds = took.Elapsed.TotalSeconds;
             var missing = Array.Find(wanted.Concat(new[] { "!no reply in" }).ToArray(), w => w.StartsWith("!") ? output.Contains(w.Substring(1)) : !Array.Exists(w.Split('|'), output.Contains));
             var why = code == int.MinValue ? "still running after 60 s (killed)"
                 : code != wantCode ? "exit code " + code + ", not " + wantCode
+                : seconds > MostSeconds ? "took " + seconds.ToString("0.0") + " s, over " + MostSeconds
                 : missing == null ? null
                 : missing.StartsWith("!") ? "'" + missing.Substring(1) + "' said" : "no '" + missing + "'";
             Program.Check(what, why == null, why + "\n" + output.Trim());
