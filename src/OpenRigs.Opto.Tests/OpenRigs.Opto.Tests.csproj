@@ -15,18 +15,22 @@
     <PackageReference Include="Bonsai.Pylon" />
   </ItemGroup>
 
-  <!-- OptoIncludeTests builds the includes over OpenRigs.Devices.Tests' rig.yml and ZapitLiveView piece; ZapitDaqTrialTests' bank. -->
+  <!-- OptoIncludeTests builds the includes over OpenRigs.Tests' rig.yml and OpenRigs.Zapit.Tests' ZapitLiveView piece, both copied into Pieces. -->
   <ItemGroup>
     <None Update="Pieces\**" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\OpenRigs.Devices.Tests\Pieces\rig.yml;..\OpenRigs.Devices.Tests\Pieces\ZapitLiveView.bonsai" Link="Pieces\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <!-- TaskLogsZapitDaqTests: the logging tests' scaffolding; OptoTests, TrialLoopZapitDaqTests: the loop tests' stubs -->
+  <ItemGroup>
+    <Compile Include="..\OpenRigs.Logging.Tests\LoggingTestBase.cs" Link="LoggingTestBase.cs" />
+    <Compile Include="..\OpenRigs.Trials.Tests\TrialStubs.cs" Link="TrialStubs.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Opto\OpenRigs.Opto.csproj" />
-    <!-- OptoIncludeTests: the include helpers and the Pylon stand-in -->
-    <ProjectReference Include="..\OpenRigs.Devices.Tests\OpenRigs.Devices.Tests.csproj" />
-    <!-- The bank unpacker -->
-    <ProjectReference Include="..\OpenRigs.Trials.Tests\OpenRigs.Trials.Tests.csproj" />
+    <!-- OptoIncludeTests: the Pylon stand-in and the ZapitLiveView piece -->
+    <ProjectReference Include="..\OpenRigs.Zapit.Tests\OpenRigs.Zapit.Tests.csproj" />
+    <ProjectReference Include="..\OpenRigs.Tests\OpenRigs.Tests.csproj" />
   </ItemGroup>
 
 </Project>

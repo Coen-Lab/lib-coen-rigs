@@ -4,9 +4,11 @@ using System.Linq;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenRigs.Opto;
+using OpenRigs.Trials;
+using OpenRigs.Trials.Tests;
 using OpenRigs.Zapit;
 
-namespace OpenRigs.Trials.Tests
+namespace OpenRigs.Opto.Tests
 {
     /// <summary>The trial loop with ZapitDaq arming its laser trials (TrialLoopTests covers a system that never confirms a start).</summary>
     [TestClass]

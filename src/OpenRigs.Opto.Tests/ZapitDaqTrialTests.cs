@@ -3,9 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenRigs.Opto;
+using OpenRigs.Trials;
 using OpenRigs.Zapit;
 
-namespace OpenRigs.Trials.Tests
+namespace OpenRigs.Opto.Tests
 {
     [TestClass]
     public class ZapitDaqTrialTests

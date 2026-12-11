@@ -1,4 +1,4 @@
-"""The rig OpenRigs.Devices.Tests' PiecesSubscribeTests run every piece against: filled_rig's rig for DomeHardware's rig list
+"""The rig the C# test projects run every piece against (OpenRigs.Tests' Pieces\rig.yml, copied into each one's Pieces folder): filled_rig's rig for DomeHardware's rig list
 (every piece's device), with every port COM97, which no machine has. Regenerate it after a template change with
 `uv run python tests/rigs/test_pieces_rig.py`."""
 
@@ -9,7 +9,7 @@ from pathlib import Path, PureWindowsPath
 from open_rigs.rigs import workflow_lint as lint
 
 ROOT = Path(__file__).parents[2]
-FIXTURE = ROOT / "src" / "OpenRigs.Devices.Tests" / "Pieces" / "rig.yml"
+FIXTURE = ROOT / "src" / "OpenRigs.Tests" / "Pieces" / "rig.yml"
 RIG_LIST = ('<WorkflowBuilder Version="2.9.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
         'xmlns="https://bonsai-rx.org/2018/workflow"><Workflow><Nodes>'
         f'<Expression xsi:type="IncludeWorkflow" Path="{lint.READ_LAB_RIG}" />'

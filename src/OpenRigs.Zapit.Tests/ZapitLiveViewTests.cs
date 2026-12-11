@@ -6,8 +6,10 @@ using System.IO;
 using System.Linq;
 using System.Security;
 using System.Xml;
+using OpenRigs.Devices;
+using OpenRigs.Tests;
 
-namespace OpenRigs.Devices.Tests
+namespace OpenRigs.Zapit.Tests
 {
     /// <summary>
     /// The Zapit camera in the live view (23 Nov 2026): ConnectForTaskZapitDaq and StreamDevices, built as
@@ -76,17 +78,17 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var include = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
+            var include = WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
             var properties = System.ComponentModel.TypeDescriptor.GetProperties(include);
-            var daq = Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Zapit.ZapitDaq>().Single();
-            var ceiling = Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<DoubleProperty>().Single();
+            var daq = WorkflowPieces.Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Zapit.ZapitDaq>().Single();
+            var ceiling = WorkflowPieces.Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<DoubleProperty>().Single();
             Assert.IsFalse(daq.Simulated);
             Assert.AreEqual(0.0, ceiling.Value);
             properties["Simulated"].SetValue(include, true);
             properties["LaserCeilingVolts"].SetValue(include, 1.25);
             Assert.IsTrue(daq.Simulated);
             Assert.AreEqual(1.25, ceiling.Value);
-            Included(include.Workflow, "OpenRigs.Zapit:ZapitSetup.bonsai");
+            WorkflowPieces.IncludedAnywhere(include.Workflow, "OpenRigs.Zapit:ZapitSetup.bonsai");
             Assert.IsTrue(MappedFrom(include.Workflow, typeof(OpenRigs.Zapit.ZapitDaq), "LaserCeilingVolts", "Zapit.LaserCeilingVolts"));
             Assert.IsTrue(MappedFrom(include.Workflow, typeof(OpenRigs.Zapit.ZapitSetupCapture), "LaserCeilingVolts", "Zapit.LaserCeilingVolts"));
         }
@@ -102,10 +104,10 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var include = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
-            Included(include.Workflow, "OpenRigs.Zapit:ZapitSetup.bonsai");
+            var include = WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
+            WorkflowPieces.IncludedAnywhere(include.Workflow, "OpenRigs.Zapit:ZapitSetup.bonsai");
             Assert.IsTrue(MappedFrom(include.Workflow, typeof(OpenRigs.Zapit.ZapitPlay), "CeilingMw", "ZapitRig"));
-            var declared = Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
+            var declared = WorkflowPieces.Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
                 .OfType<OpenRigs.Control.DeclareDeviceControls>().Single(d => d.Name == "Zapit-Main");
             var names = declared.Commands.Select(c => c.Name).ToArray();
             CollectionAssert.IsSubsetOf(new[] { "Play", "Trigger", "LaserOff" }, names);
@@ -121,8 +123,8 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var connect = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
-            var setup = Included(connect, "OpenRigs.Zapit:ZapitSetup.bonsai").Workflow;
+            var connect = WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var setup = WorkflowPieces.IncludedAnywhere(connect, "OpenRigs.Zapit:ZapitSetup.bonsai").Workflow;
             var declared = setup.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Control.DeclareDeviceControls>().ToArray();
             CollectionAssert.Contains(declared.Single(d => d.Name == "Zapit-Main").Commands.Select(c => c.Name).ToArray(), "ViewWhiteMargin");
             Assert.IsFalse(declared.Any(d => d.Name == "Camera-Zapit"), "the camera's exposure is the .pfs's, not set live");
@@ -144,8 +146,8 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var connect = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
-            var camera = Included(connect, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
+            var connect = WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var camera = WorkflowPieces.IncludedAnywhere(connect, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
             var graph = ((Bonsai.Reactive.SelectMany)camera.Select(n => ExpressionBuilder.Unwrap(n.Value)).Single(b => b is Bonsai.Reactive.SelectMany)).Workflow;
             Func<ExpressionBuilder, string> kind = b => (ExpressionBuilder.Unwrap(b) is CombinatorBuilder c ? c.Combinator.GetType() : ExpressionBuilder.Unwrap(b).GetType()).Name;
             var pylon = graph.Single(n => kind(n.Value) == "ZapitPylonCapture");
@@ -175,8 +177,8 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var connect = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
-            var declared = Nested(connect).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubjectExpressionBuilder>().Single(s => s.Name == "Camera-Zapit.ViewWhiteMargin");
+            var connect = WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var declared = WorkflowPieces.Nested(connect).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubjectExpressionBuilder>().Single(s => s.Name == "Camera-Zapit.ViewWhiteMargin");
             var create = declared.GetType().GetMethod("CreateSubject", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public, null, Type.EmptyTypes, null);
             var subject = (System.Reactive.Subjects.ISubject<double>)create.Invoke(declared, null);
             subject.OnNext(1.25);
@@ -199,19 +201,19 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var connect = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var connect = WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
             Assert.IsTrue(connect.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<Bonsai.Reactive.AsyncSubject>().Any(s => s.Name == "ZapitRig"));
-            var camera = Included(connect, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
+            var camera = WorkflowPieces.IncludedAnywhere(connect, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
             var selectMany = camera.Single(n => ExpressionBuilder.Unwrap(n.Value) is Bonsai.Reactive.SelectMany);
-            Assert.IsTrue(Nested(((Bonsai.Reactive.SelectMany)ExpressionBuilder.Unwrap(selectMany.Value)).Workflow)
+            Assert.IsTrue(WorkflowPieces.Nested(((Bonsai.Reactive.SelectMany)ExpressionBuilder.Unwrap(selectMany.Value)).Workflow)
                 .Any(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture"));
             Assert.AreEqual("ZapitRig", camera.Where(n => n.Successors.Any(s => s.Target == selectMany)).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubscribeSubject>().Single().Name);
-            var resubscribing = Nested(camera).Select(n => ExpressionBuilder.Unwrap(n.Value)).Select(b => b is CombinatorBuilder c ? c.Combinator.GetType().Name : b.GetType().Name)
+            var resubscribing = WorkflowPieces.Nested(camera).Select(n => ExpressionBuilder.Unwrap(n.Value)).Select(b => b is CombinatorBuilder c ? c.Combinator.GetType().Name : b.GetType().Name)
                 .Where(name => name.StartsWith("Repeat", StringComparison.Ordinal) || name.StartsWith("Retry", StringComparison.Ordinal) || name.StartsWith("Catch", StringComparison.Ordinal));
             CollectionAssert.AreEqual(new string[0], resubscribing.ToArray());
 
-            var setup = Included(connect, "OpenRigs.Zapit:ZapitSetup.bonsai").Workflow;
-            var declared = Nested(setup).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
+            var setup = WorkflowPieces.IncludedAnywhere(connect, "OpenRigs.Zapit:ZapitSetup.bonsai").Workflow;
+            var declared = WorkflowPieces.Nested(setup).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
                 .OfType<OpenRigs.Control.DeclareDeviceControls>().Single(d => d.Name == "Zapit-Main");
             CollectionAssert.IsSubsetOf(new[] { "Crop", "VideoCrop" }, declared.Commands.Select(c => c.Name).ToArray());
         }
@@ -219,7 +221,7 @@ namespace OpenRigs.Devices.Tests
         // Whether the combinator's property is mapped from the subject (SubscribeSubject, PropertyMapping, the combinator), at any depth.
         static bool MappedFrom(ExpressionBuilderGraph workflow, Type combinator, string property, string subject)
         {
-            var graphs = new[] { workflow }.Concat(Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<IWorkflowExpressionBuilder>().Where(b => b.Workflow != null).Select(b => b.Workflow));
+            var graphs = new[] { workflow }.Concat(WorkflowPieces.Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<IWorkflowExpressionBuilder>().Where(b => b.Workflow != null).Select(b => b.Workflow));
             return graphs.Any(graph => graph.Any(target => ExpressionBuilder.Unwrap(target.Value) is CombinatorBuilder c && c.Combinator.GetType() == combinator
                 && graph.Any(mapping => mapping.Successors.Any(s => s.Target == target) && ExpressionBuilder.Unwrap(mapping.Value) is PropertyMappingBuilder m && m.PropertyMappings.Any(p => p.Name == property)
                     && graph.Any(source => source.Successors.Any(s => s.Target == mapping) && ExpressionBuilder.Unwrap(source.Value) is SubscribeSubject named && named.Name == subject))));
@@ -256,14 +258,14 @@ namespace OpenRigs.Devices.Tests
                 {
                     builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
                 }
-                var camera = Included(Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
-                var pylon = Nested(camera).Select(n => n.Value).OfType<CombinatorBuilder>().Single(c => c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture");
+                var camera = WorkflowPieces.IncludedAnywhere(WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
+                var pylon = WorkflowPieces.Nested(camera).Select(n => n.Value).OfType<CombinatorBuilder>().Single(c => c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture");
                 pylon.Combinator = new StandInPylonCapture();
                 builder.Workflow.Build();
                 var liveView = builder.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<OpenRigs.LiveView.StreamDevices>().Single();
                 var generated = liveView.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<GroupWorkflowBuilder>().Single();
                 var groups = generated.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<GroupWorkflowBuilder>().ToArray();
-                var report = Nested(groups.Single(g => g.Name == "liveview").Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>()
+                var report = WorkflowPieces.Nested(groups.Single(g => g.Name == "liveview").Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>()
                     .Select(c => c.Combinator).OfType<OpenRigs.LiveView.ReportLiveView>().Single();
                 var zapitStream = groups.SingleOrDefault(g => g.Name == "Camera-Zapit.video");
                 return new LiveViewPlanned
@@ -271,7 +273,7 @@ namespace OpenRigs.Devices.Tests
                     Streams = groups.Where(g => g.Name != "liveview").ToDictionary(g => g.Name,
                         g => g.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<MemberSelectorBuilder>().Select(m => m.Selector).FirstOrDefault()),
                     Skipped = report.Skipped.Split(new[] { '|' }, StringSplitOptions.RemoveEmptyEntries),
-                    Fit = zapitStream == null ? null : Nested(zapitStream.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>()
+                    Fit = zapitStream == null ? null : WorkflowPieces.Nested(zapitStream.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>()
                         .Select(c => c.Combinator).OfType<OpenRigs.LiveView.TrimToTile>().Single().Fit.ToString().ToLowerInvariant(),
                 };
             }
@@ -279,25 +281,6 @@ namespace OpenRigs.Devices.Tests
             {
                 try { Directory.Delete(root, true); } catch (IOException) { }
             }
-        }
-
-        // An include anywhere in the workflow, loaded (its public ArgumentRange loads it), so its nodes can be changed before the build.
-        public static IncludeWorkflowBuilder Included(ExpressionBuilderGraph workflow, string path)
-        {
-            var include = Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<IncludeWorkflowBuilder>().Single(b => b.Path == path);
-            var range = include.ArgumentRange;
-            Assert.IsNotNull(include.Workflow, path + " did not load");
-            return include;
-        }
-
-        // Every node, however deep in groups and loaded includes.
-        public static System.Collections.Generic.IEnumerable<Bonsai.Dag.Node<ExpressionBuilder, ExpressionBuilderArgument>> Nested(ExpressionBuilderGraph workflow)
-        {
-            return workflow.SelectMany(n =>
-            {
-                var nested = ExpressionBuilder.Unwrap(n.Value) as IWorkflowExpressionBuilder;
-                return new[] { n }.Concat(nested != null && nested.Workflow != null ? Nested(nested.Workflow) : Enumerable.Empty<Bonsai.Dag.Node<ExpressionBuilder, ExpressionBuilderArgument>>());
-            });
         }
     }
 

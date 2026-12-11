@@ -7,6 +7,7 @@ using NetMQ;
 using NetMQ.Sockets;
 using Newtonsoft.Json.Linq;
 using OpenRigs.Control;
+using OpenRigs.Tests;
 using System;
 using System.Collections.Concurrent;
 using System.Diagnostics;
@@ -17,8 +18,9 @@ using System.Reactive.Linq;
 using System.Security;
 using System.Threading;
 using System.Xml;
+using OpenRigs.Devices;
 
-namespace OpenRigs.Devices.Tests
+namespace OpenRigs.Zapit.Tests
 {
     /// <summary>
     /// ZapitSetup's commands through the controller, as the launching app drives them (Pieces\ZapitSetupBank.bonsai, a
@@ -236,8 +238,8 @@ namespace OpenRigs.Devices.Tests
             File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), "rootPath: C:\\nowhere\nrigId: D1\nbehaviorBoard:\n  main:\n    portName: COM97\n" +
                 "zapit:\n  device: Dev1\n  ceilingMw: 30\n  laserMinMaxControlVolts: [0.0, 5.0]\n" + zapitLines);
             var bank = Path.Combine(pending, "Settings_ZapitBank_T.json");
-            File.Copy(Path.Combine(Folder, "Settings_ZapitBank_T.json"), bank);
-            using (var input = new GZipStream(File.OpenRead(Path.Combine(Folder, "Settings_ZapitBank_T.bin.gz")), CompressionMode.Decompress))
+            File.Copy(Path.Combine(AppContext.BaseDirectory, "Data", "Settings_ZapitBank_T.json"), bank);
+            using (var input = new GZipStream(File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Data", "Settings_ZapitBank_T.bin.gz")), CompressionMode.Decompress))
             using (var output = File.Create(Path.Combine(pending, "Settings_ZapitBank_T.bin")))
             {
                 input.CopyTo(output);

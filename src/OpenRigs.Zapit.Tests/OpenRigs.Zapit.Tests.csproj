@@ -15,11 +15,23 @@
 
   <ItemGroup>
     <None Update="Data\**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- ZapitLiveViewTests, ZapitCameraViewTests, ZapitSetupTests: the Zapit pieces as a workflow has them -->
+    <None Update="Pieces\**" CopyToOutputDirectory="PreserveNewest" />
     <None Remove="Data\make_fixture.py" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Bonsai.Scripting.Expressions" />
+    <!-- ZapitLiveViewTests: ConnectForTaskZapitDaq's camera, ZapitDaq and StreamDevices -->
+    <PackageReference Include="Bonsai.Pylon" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Zapit\OpenRigs.Zapit.csproj" />
+    <!-- ZapitLiveViewTests: StreamDevices' plan -->
+    <ProjectReference Include="..\OpenRigs.LiveView\OpenRigs.LiveView.csproj" />
+    <!-- The pieces' rig and the include helpers -->
+    <ProjectReference Include="..\OpenRigs.Tests\OpenRigs.Tests.csproj" />
   </ItemGroup>
 
 </Project>

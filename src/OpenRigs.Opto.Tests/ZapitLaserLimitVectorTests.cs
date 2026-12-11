@@ -84,7 +84,7 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void TheContractBanksTimingIsZapitDaqsFreeTimeLessItsMargin()
         {
-            var path = OpenRigs.Trials.Tests.ZapitDaqTrialTests.UnpackBank();
+            var path = ZapitDaqTrialTests.UnpackBank();
             var bank = ZapitBank.Load(path);
             Directory.Delete(Path.GetDirectoryName(path), true);
             var timing = BankTiming.Of(bank);

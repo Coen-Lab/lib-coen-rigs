@@ -10,8 +10,10 @@ using System.Reactive.Linq;
 using System.Security;
 using System.Threading;
 using System.Xml;
+using OpenRigs.Devices;
+using OpenRigs.Tests;
 
-namespace OpenRigs.Devices.Tests
+namespace OpenRigs.Zapit.Tests
 {
     /// <summary>
     /// The Zapit camera alone (ZapitCameraView, decided 4 Dec 2026), run as a preflight has it (Pieces\ZapitCameraView.bonsai)
@@ -125,7 +127,7 @@ namespace OpenRigs.Devices.Tests
         [TestMethod]
         public void OptogeneticsIsFalse()
         {
-            var view = ZapitLiveViewTests.Included(Load(Path.GetTempPath()).Workflow, "OpenRigs.Zapit:ZapitCameraView.bonsai").Workflow;
+            var view = WorkflowPieces.IncludedAnywhere(Load(Path.GetTempPath()).Workflow, "OpenRigs.Zapit:ZapitCameraView.bonsai").Workflow;
             var flag = view.Single(n => ExpressionBuilder.Unwrap(n.Value) is Bonsai.Reactive.AsyncSubject s && s.Name == "Optogenetics");
             var source = view.Single(n => n.Successors.Any(s => s.Target.Successors.Any(t => t.Target == flag)));
             Assert.IsFalse(((BooleanProperty)((CombinatorBuilder)ExpressionBuilder.Unwrap(source.Value)).Combinator).Value);
@@ -176,9 +178,9 @@ namespace OpenRigs.Devices.Tests
             File.WriteAllText(Path.Combine(rigFolder, "rig.yml"), "rootPath: " + Path.Combine(root, "data") + "\nrigId: D1\nbehaviorBoard:\n  main:\n    portName: COM97\n" + zapit);
             File.WriteAllText(Path.Combine(rigFolder, "Camera-Zapit.pfs"), Pfs);
             var builder = Load(root);
-            var view = ZapitLiveViewTests.Included(builder.Workflow, "OpenRigs.Zapit:ZapitCameraView.bonsai").Workflow;
-            var camera = ZapitLiveViewTests.Included(view, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
-            ZapitLiveViewTests.Nested(camera).Select(n => n.Value).OfType<CombinatorBuilder>()
+            var view = WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Zapit:ZapitCameraView.bonsai").Workflow;
+            var camera = WorkflowPieces.IncludedAnywhere(view, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
+            WorkflowPieces.Nested(camera).Select(n => n.Value).OfType<CombinatorBuilder>()
                 .Single(c => c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture").Combinator = new ScriptedZapitCamera { Error = cameraError };
             return builder;
         }

@@ -6,7 +6,7 @@
                  xmlns:ctl="clr-namespace:OpenRigs.Control;assembly=OpenRigs.Control"
                  xmlns:dev="clr-namespace:OpenRigs.Devices;assembly=OpenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>The behaviour boxes' rig list, whole. PiecesSubscribeTests sets ConfigRoot; PathPrefix never comes, so nothing is logged.</Description>
+  <Description>The behaviour boxes' rig list, whole. BlocksPiecesTests sets ConfigRoot; PathPrefix never comes, so nothing is logged.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Devices:ReadLabRig.bonsai">

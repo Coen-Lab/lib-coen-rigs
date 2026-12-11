@@ -8,7 +8,8 @@ using System.Reactive.Linq;
 using System.Security;
 using System.Xml;
 using OpenRigs.Devices;
-using OpenRigs.Devices.Tests;
+using OpenRigs.Tests;
+using OpenRigs.Zapit.Tests;
 
 namespace OpenRigs.Opto.Tests
 {
@@ -32,8 +33,8 @@ namespace OpenRigs.Opto.Tests
         public void ConnectOptoForTaskGivesZapitItsDeviceAndTheWorkflowBuilds()
         {
             var builder = Built(ZapitBlock);
-            var connect = ZapitLiveViewTests.Included(builder.Workflow, "OpenRigs.Opto:ConnectOptoForTask.bonsai");
-            var bonsai = ZapitLiveViewTests.Included(connect.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
+            var connect = WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Opto:ConnectOptoForTask.bonsai");
+            var bonsai = WorkflowPieces.IncludedAnywhere(connect.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
             CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.ZapitBonsai", "TaskParameters.Optogenetics.ZapitBonsai" }, Selectors(bonsai.Workflow, "Optogenetics.ZapitBonsai"));
             CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.On" }, Selectors(connect.Workflow, "Optogenetics.On"));
             // Each switch under its own name: OptogeneticsExperiment (any device: the conditions file's copy), ConnectForTaskZapitDaq's
@@ -43,7 +44,7 @@ namespace OpenRigs.Opto.Tests
             var openedBy = Switch(bonsai.Workflow);
             Assert.AreEqual(OptoTaskFile.OpenedByZapitBonsai, openedBy.Path);
             Assert.IsTrue(openedBy.EmptyPathValue);
-            var require = ZapitLiveViewTests.Nested(bonsai.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Core.RequireValue>().Single();
+            var require = WorkflowPieces.Nested(bonsai.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Core.RequireValue>().Single();
             StringAssert.StartsWith(require.Message, "optogenetics.device is zapitBonsai");
             // MATLAB Zapit's record label stops the workflow at Start, read from the task file at launch.
             var retired = connect.Workflow.Single(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator is RefuseRetiredOptoDevice);
@@ -79,7 +80,7 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void ThePiecesDefaultsAreTheEnabledSwitchAndNoOpenedBy()
         {
-            var bonsai = ZapitLiveViewTests.Included(LiveView().Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
+            var bonsai = WorkflowPieces.IncludedAnywhere(LiveView().Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
             CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.Enabled", "TaskParameters.Optogenetics.Enabled" }, Selectors(bonsai.Workflow, "Optogenetics.Enabled"));
             // No OpenedBy opens, the file not read: a workflow with one Zapit opens it on any rig with zapit.device, as before.
             var openedBy = Switch(bonsai.Workflow);
@@ -93,8 +94,8 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void ZapitDaqOpensOnlyWhenOpenedByIsTrue()
         {
-            var bonsai = ZapitLiveViewTests.Included(LiveView().Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
-            var gate = ZapitLiveViewTests.Nested(bonsai.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<Bonsai.Scripting.Expressions.ExpressionTransform>()
+            var bonsai = WorkflowPieces.IncludedAnywhere(LiveView().Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
+            var gate = WorkflowPieces.Nested(bonsai.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<Bonsai.Scripting.Expressions.ExpressionTransform>()
                 .Single(t => t.Expression != null && t.Expression.Contains("Item1.Device"));
             var withDevice = new OpenRigs.Devices.Rigs.Zapit { Device = "Dev1" };
             var noDevice = new OpenRigs.Devices.Rigs.Zapit();
@@ -132,7 +133,7 @@ namespace OpenRigs.Opto.Tests
         // The include's one TaskFileSwitch (OpenedBy), however deep.
         static TaskFileSwitch Switch(ExpressionBuilderGraph workflow)
         {
-            return ZapitLiveViewTests.Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<TaskFileSwitch>().Single();
+            return WorkflowPieces.Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<TaskFileSwitch>().Single();
         }
 
         // Pieces\ZapitLiveView.bonsai, ConnectForTaskZapitDaq with its defaults, loaded, not built.
@@ -210,14 +211,14 @@ namespace OpenRigs.Opto.Tests
         // Every MemberSelector's selector ending in the switch, however deep.
         static string[] Selectors(ExpressionBuilderGraph workflow, string containing)
         {
-            return ZapitLiveViewTests.Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<MemberSelectorBuilder>()
+            return WorkflowPieces.Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<MemberSelectorBuilder>()
                 .Select(m => m.Selector).Where(s => s != null && s.EndsWith(containing)).ToArray();
         }
 
         // How many subjects of this name the built workflow declares, however deep.
         static int Declared(ExpressionBuilderGraph workflow, string name)
         {
-            return ZapitLiveViewTests.Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubjectExpressionBuilder>().Count(s => s.Name == name);
+            return WorkflowPieces.Nested(workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubjectExpressionBuilder>().Count(s => s.Name == name);
         }
 
         // ConnectOpto.bonsai on a rig.yml whose zapit block is this one, with the Zapit camera entry, built (the camera a stand-in).
@@ -240,9 +241,9 @@ namespace OpenRigs.Opto.Tests
                 {
                     builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
                 }
-                var connect = ZapitLiveViewTests.Included(ZapitLiveViewTests.Included(builder.Workflow, "OpenRigs.Opto:ConnectOptoForTask.bonsai").Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
-                var camera = ZapitLiveViewTests.Included(connect.Workflow, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
-                var pylon = ZapitLiveViewTests.Nested(camera).Select(n => n.Value).OfType<CombinatorBuilder>().Single(c => c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture");
+                var connect = WorkflowPieces.IncludedAnywhere(WorkflowPieces.IncludedAnywhere(builder.Workflow, "OpenRigs.Opto:ConnectOptoForTask.bonsai").Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
+                var camera = WorkflowPieces.IncludedAnywhere(connect.Workflow, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
+                var pylon = WorkflowPieces.Nested(camera).Select(n => n.Value).OfType<CombinatorBuilder>().Single(c => c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture");
                 pylon.Combinator = new StandInPylonCapture();
                 builder.Workflow.Build();
                 return builder;

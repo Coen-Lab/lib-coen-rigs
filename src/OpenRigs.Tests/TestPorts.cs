@@ -3,10 +3,10 @@ using System;
 using System.Net;
 using System.Net.Sockets;
 
-namespace OpenRigs.Devices.Tests
+namespace OpenRigs.Tests
 {
     /// <summary>Loopback ports for workflows that bind their own.</summary>
-    static class TestPorts
+    public static class TestPorts
     {
         /// <summary>A port free now; another process can take it before the workflow binds it (see <see cref="Taken"/>).</summary>
         public static int Free()

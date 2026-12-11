@@ -19,7 +19,7 @@ namespace OpenRigs.Opto.Tests
         [ClassInitialize]
         public static void LoadBank(TestContext context)
         {
-            var path = OpenRigs.Trials.Tests.ZapitDaqTrialTests.UnpackBank();
+            var path = ZapitDaqTrialTests.UnpackBank();
             bank = ZapitBank.Load(path);
             Directory.Delete(Path.GetDirectoryName(path), true);
         }

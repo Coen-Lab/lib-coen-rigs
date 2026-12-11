@@ -17,9 +17,16 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- The rig every test project's pieces run against (tests\rigs\test_pieces_rig.py), copied into each one's Pieces folder -->
+  <ItemGroup>
+    <None Update="Pieces\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <PackageReference Include="Bonsai.Harp" />
     <PackageReference Include="Harp.Behavior" />
+    <!-- TestPorts: NetMQ's port-in-use error -->
+    <PackageReference Include="NetMQ" />
   </ItemGroup>
 
 </Project>

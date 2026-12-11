@@ -42,6 +42,7 @@
     <InternalsVisibleTo Include="OpenRigs.Zapit.Tests" />
     <InternalsVisibleTo Include="OpenRigs.Devices.Tests" />
     <InternalsVisibleTo Include="OpenRigs.Trials.Tests" />
+    <InternalsVisibleTo Include="OpenRigs.Opto.Tests" />
   </ItemGroup>
 
 </Project>

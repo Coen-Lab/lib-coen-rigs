@@ -5,9 +5,11 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenRigs.Opto;
+using OpenRigs.Trials;
+using OpenRigs.Trials.Tests;
 using OpenRigs.Zapit;
 
-namespace OpenRigs.Trials.Tests
+namespace OpenRigs.Opto.Tests
 {
     /// <summary>An opto system that is not Zapit, as a future adapter's would be: the base's words, its own numbers.</summary>
     class OtherOptoSystem : OptoSystem

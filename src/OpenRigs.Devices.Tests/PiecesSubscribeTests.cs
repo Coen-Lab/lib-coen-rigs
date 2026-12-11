@@ -10,30 +10,20 @@ using System.Security;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Xml;
+using OpenRigs.Tests;
 
 namespace OpenRigs.Devices.Tests
 {
     /// <summary>
     /// Each piece and core include, built and subscribed in this process as a rig runs it, for a few seconds against
-    /// Pieces\rig.yml (filled_rig's rig with every port COM97 and camera serial 1, tests\rigs\test_pieces_rig.py): it
+    /// Pieces\rig.yml (OpenRigs.Tests', filled_rig's rig with every port COM97 and camera serial 1, tests\rigs\test_pieces_rig.py): it
     /// may stop only because a port, camera or microphone is missing, never on a setting left at its XML default (UNMAPPED, a
     /// stage with no name) or an exception while it is torn down.
     /// </summary>
     [TestClass]
     public class PiecesSubscribeTests
     {
-        const string Missing = @"port '?COM97'? does not exist|Spinnaker camera with serial number 1 was not found|no capture device on this PC has that name";
         static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(PiecesSubscribeTests).Assembly.Location), "Pieces");
-
-        static string Solution
-        {
-            get
-            {
-                var directory = new DirectoryInfo(Folder);
-                while (!File.Exists(Path.Combine(directory.FullName, "OpenRigs.sln"))) directory = directory.Parent;
-                return directory.FullName;
-            }
-        }
 
         [TestMethod]
         public void BehaviorBoardWithItsLines() { Check(Run("BehaviorBoard.bonsai")); }
@@ -122,15 +112,6 @@ namespace OpenRigs.Devices.Tests
             Check(Run("SpinnakerCamera.bonsai"));
         }
 
-        // Without projector, so ProjectorDisplay stops at start before it opens a full-screen window.
-        [TestMethod]
-        public void DomeHardware()
-        {
-            RequireSpinnaker();
-            Check(Run("DomeHardware.bonsai", rig => Regex.Replace(rig, @"(?ms)^projector:.*?(?=^\S)", "")),
-                  "projector");
-        }
-
         // The rig with the template's microphone block uncommented, as a rig with a microphone has it.
         internal static string WithMicrophone(string rig)
         {
@@ -213,130 +194,24 @@ namespace OpenRigs.Devices.Tests
             Assert.IsTrue(times.Zip(times.Skip(1), (a, b) => b >= a).All(later => later), "harpTime never goes back");
         }
 
-        // The pieces' rig's face camera as the box's overhead one, on the same trigger.
-        [TestMethod]
-        public void BBoxHardware()
-        {
-            RequireSpinnaker();
-            Check(Run("BBoxHardware.bonsai", rig => rig.Replace("  face:", "  overhead:").Replace("Camera-Face", "Camera-Overhead")));
-        }
-
-        // A workflow on a rig list (a thin entry per rig kind) gives the rig list its own stages, which the rig list
-        // passes to its ReadyGate's watchdog, so Ready waits for them too: built as a rig builds it. Without the
-        // <WorkflowStages /> written on the rig list's ReadyGate node, Bonsai 2.9 dropped the value silently.
-        [DataTestMethod]
-        [DataRow("DomeHardware")]
-        [DataRow("BBoxHardware")]
-        public void EachRigListPassesTheWorkflowStagesToItsReadyGate(string rigList)
-        {
-            RequireSpinnaker();
-            var path = "OpenRigs.Blocks:" + rigList + ".bonsai";
-            var xml = File.ReadAllText(Path.Combine(Folder, rigList + ".bonsai"));
-            var given = xml.Replace("Path=\"" + path + "\" />", "Path=\"" + path + "\"><WorkflowStages>CalibrationReady</WorkflowStages></Expression>");
-            Assert.AreNotEqual(xml, given);
-            WorkflowBuilder builder;
-            using (var reader = XmlReader.Create(new StringReader(given)))
-            {
-                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
-            }
-            builder.Workflow.Build();
-            var gate = Included(Included(builder.Workflow, path).Workflow, "OpenRigs.Devices:ReadyGate.bonsai");
-            var watchdog = gate.Workflow.Select(node => ExpressionBuilder.GetWorkflowElement(node.Value)).OfType<OpenRigs.Core.StartupWatchdog>().Single();
-            Assert.AreEqual("CalibrationReady", watchdog.WorkflowStages);
-        }
-
-        // The box's Binning reaches its camera, as the workflow stages reach ReadyGate.
-        [TestMethod]
-        public void TheBehaviourBoxRigListPassesBinningToItsCamera()
-        {
-            RequireSpinnaker();
-            var path = "OpenRigs.Blocks:BBoxHardware.bonsai";
-            var xml = File.ReadAllText(Path.Combine(Folder, "BBoxHardware.bonsai"))
-                .Replace("Path=\"" + path + "\" />", "Path=\"" + path + "\"><Binning>2</Binning></Expression>");
-            WorkflowBuilder builder;
-            using (var reader = XmlReader.Create(new StringReader(xml)))
-            {
-                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
-            }
-            builder.Workflow.Build();
-            var camera = Included(Included(builder.Workflow, path).Workflow, "OpenRigs.Devices:SpinnakerCamera.bonsai");
-            Assert.AreEqual("2", camera.PropertiesXml.Single(x => x.Name.LocalName == "Binning").Value);
-        }
-
-        static IncludeWorkflowBuilder Included(ExpressionBuilderGraph workflow, string path)
-        {
-            return workflow.Select(node => node.Value).OfType<IncludeWorkflowBuilder>().Single(b => b.Path == path);
-        }
-
-        // From the SDK's install, as on a rig: Bonsai.Spinnaker's own copy is not the SDK's build and does not load.
-        static readonly string SpinnakerNet = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), @"Teledyne\Spinnaker\bin64\vs2015\SpinnakerNET_v140.dll");
-
-        static PiecesSubscribeTests()
-        {
-            AppDomain.CurrentDomain.AssemblyResolve += (sender, args) =>
-                new System.Reflection.AssemblyName(args.Name).Name == "SpinnakerNET_v140" && File.Exists(SpinnakerNet)
-                    ? System.Reflection.Assembly.LoadFrom(SpinnakerNet) : null;
-        }
+        static IncludeWorkflowBuilder Included(ExpressionBuilderGraph workflow, string path) => WorkflowPieces.Included(workflow, path);
 
         static void RequireSpinnaker()
         {
-            try { Type.GetType("SpinnakerNET.ManagedSystem, SpinnakerNET_v140", true); }
-            catch (Exception e) { Assert.Inconclusive("The Spinnaker SDK (4.2.0.83) cannot load here, so no camera piece can run: " + e.Message); }
+            var problem = WorkflowPieces.SpinnakerProblem();
+            if (problem != null) Assert.Inconclusive(problem);
         }
 
         static void Check(List<string> errors, string alsoAllowed = null)
         {
-            var allowed = alsoAllowed == null ? Missing : Missing + "|" + alsoAllowed;
-            Assert.AreNotEqual(0, errors.Count, "The workflow ran with no error, but no port it names exists.");
-            foreach (var error in errors)
-            {
-                Assert.IsTrue(!error.StartsWith("teardown") && Regex.IsMatch(error, allowed), "Stopped other than on a missing port or camera: " + string.Join(" || ", errors));
-            }
+            var problem = WorkflowPieces.Unexpected(errors, alsoAllowed);
+            if (problem != null) Assert.Fail(problem);
         }
 
         /// <summary>Subscribes the workflow for up to <paramref name="seconds"/>, then tears it down; every error, in order.</summary>
         static List<string> Run(string file, Func<string, string> editRig = null, double seconds = 4, Func<string, string> edit = null)
         {
-            var root = Path.Combine(Path.GetTempPath(), "PiecesSubscribeTests", Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(Path.Combine(root, Environment.MachineName));
-            var rig = File.ReadAllText(Path.Combine(Folder, "rig.yml"));
-            File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), editRig == null ? rig : editRig(rig));
-            // Each valve's calibration, measured on this machine, so a RewardValve piece loads its line (LoadRewardLine).
-            Directory.CreateDirectory(Path.Combine(root, Environment.MachineName, "calibration"));
-            var curve = File.ReadAllText(Path.Combine(Solution, "fixtures", "calibration", "RewardValve-Left.json")).Replace("RIG-NAME", Environment.MachineName);
-            foreach (var name in new[] { "Left", "Right" }) File.WriteAllText(Path.Combine(root, Environment.MachineName, "calibration", "RewardValve-" + name + ".json"), curve);
-            var xml = File.ReadAllText(Path.Combine(Folder, file)).Replace("CONFIG_ROOT", SecurityElement.Escape(root));
-            if (edit != null) xml = edit(xml);
-            WorkflowBuilder builder;
-            using (var reader = XmlReader.Create(new StringReader(xml)))
-            {
-                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
-            }
-
-            var errors = new List<string>();
-            var stopped = new ManualResetEventSlim();
-            IDisposable subscription = null;
-            try
-            {
-                subscription = builder.Workflow.BuildObservable().Subscribe(
-                    _ => { },
-                    e => { lock (errors) errors.Add(Describe(e)); stopped.Set(); },
-                    stopped.Set);
-            }
-            catch (Exception e) { lock (errors) errors.Add("subscribe " + Describe(e)); }
-            stopped.Wait(TimeSpan.FromSeconds(seconds));
-            try { if (subscription != null) subscription.Dispose(); }
-            catch (Exception e) { lock (errors) errors.Add("teardown " + Describe(e)); }
-            try { Directory.Delete(root, true); } catch (IOException) { }
-            lock (errors) return errors.ToList();
-        }
-
-        static string Describe(Exception e)
-        {
-            var parts = new List<string>();
-            for (var x = e; x != null; x = x.InnerException) parts.Add(x.GetType().Name + ": " + x.Message);
-            return string.Join(" <- ", parts);
+            return WorkflowPieces.Run(Folder, file, editRig, seconds, edit);
         }
     }
 }
