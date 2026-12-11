@@ -3,12 +3,13 @@
 import json
 import re
 from enum import StrEnum
+from pathlib import Path
 
 import pytest
 import yaml
 from pydantic import Field, ValidationError
 
-from coen_rigs.core.task import Iti, Reward, TaskParameters
+from coen_rigs.core.task import Iti, Reward, TaskBlock, TaskParameters
 from coen_rigs.trials import check_task
 from coen_rigs.trials import conditioned_task as ct
 from coen_rigs.opto import Optogenetics, optogenetics_problems
@@ -221,6 +222,45 @@ def test_a_combination_whose_list_field_is_not_one_entry_is_named():
 
     with pytest.raises(ValidationError, match=re.escape("delaySeconds is 0.0, not one entry: a trial reads one entry of each list")):
         Uncombined.model_validate(task())
+
+
+class AgreedCost(TaskBlock):
+    timeout_seconds: list[float] = [4.0]
+
+
+class AgreedPenalty(TaskBlock):
+    incorrect: AgreedCost = AgreedCost()
+    no_response: AgreedCost | None = AgreedCost()
+
+
+class Agreed(TaskParameters, ct.ConditionedTask):
+    """The task of fixtures/trial-conditions (CoenRigs.Trials.Tests' BareParams, which has no defaults)."""
+
+    TRIAL_TYPES = ({"trialType": "any"},)
+
+    trial_conditions: list[TrialCondition] = Field(min_length=1, json_schema_extra={"x-whole": True})
+    contrast: list[float] = [1.0]
+    window_seconds: list[float | None] = [None]
+    delay_seconds: float = 0.0
+    penalty: AgreedPenalty = AgreedPenalty()
+
+
+AGREED = Path(__file__).parents[2] / "fixtures" / "trial-conditions"
+
+
+def test_the_build_agrees_with_the_c_sharp_build_on_shapes_the_golden_files_lack():
+    # A field the file leaves out, a null block beside a set, a nullable entry: the C#'s Settings_Combinations
+    # (TrialConditionsTests, which writes fixtures/trial-conditions/combinations) are the Python build's rows.
+    assert Agreed.list_fields() == ("contrast", "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds", "windowSeconds")  # BareSchema's
+    assert sorted(path.stem for path in (AGREED / "handover").glob("*.yml")) == ["field-left-out", "null-block-with-a-set", "nullable-entry"]
+    assert ct.combination_agreement_problems(Agreed, AGREED) == []
+
+
+def test_a_list_field_the_file_leaves_out_is_its_default_where_the_c_sharp_refuses_it():
+    # Where the two part: the model fills contrast from its default, the generated C# has none and Go refuses the file by name.
+    values = yaml.safe_load((AGREED / "list-field-left-out.yml").read_text(encoding="utf-8"))["taskParameters"]
+    assert "contrast" not in values
+    assert ct.expected_combination_rows(Agreed, values) == [{"trialCombinationId": 0, "trialConditionId": 0, "trialType": "any", "conditionWeight": 1, "values": {}}]
 
 
 def test_the_validation_s_context_reaches_each_combination_and_between_trials():
