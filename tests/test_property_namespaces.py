@@ -29,7 +29,9 @@ EXTERNAL_BASES: dict[str, tuple[str | None, set[str]]] = {
 }
 
 # Classes outside this repo whose base is in another namespace: each Harp device package's generated Device,
-# CreateMessage and Parse derive from Bonsai.Harp's, which declares these properties.
+# CreateMessage and Parse derive from Bonsai.Harp's, which declares these properties. Only in a Harp device package's
+# namespace (Harp.*, and Allen's Lickety Split): a Device elsewhere is not Harp's.
+HARP_DEVICES = re.compile(r"Harp\.[\w.]+|AllenNeuralDynamics\.LicketySplit")
 EXTERNAL_INHERITED = {
     "Device": (HARP, {"PortName", "OperationMode", "OperationLed", "DumpRegisters", "VisualIndicators",
                       "Heartbeat", "IgnoreErrors"}),
@@ -152,7 +154,8 @@ def problems(path: Path, classes: Classes) -> list[str]:
                 elif ns != want:
                     found.append(f"{path.relative_to(ROOT)}: {name}.{prop} is in {ns}, not {want}")
             elif ns != uri:
-                base_uri, inherited = EXTERNAL_INHERITED.get(name, (None, set()))
+                harp = HARP_DEVICES.fullmatch(namespace)
+                base_uri, inherited = EXTERNAL_INHERITED.get(name, (None, set())) if harp else (None, set())
                 if ns != base_uri or prop not in inherited:
                     found.append(f"{path.relative_to(ROOT)}: {name}.{prop} is in {ns}, not {uri}")
     return found
