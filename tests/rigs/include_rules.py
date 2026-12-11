@@ -180,11 +180,15 @@ def background_noise_include_problems(root: ET.Element) -> list[str]:
     up = [nodes[a] for a in upstream(edges, sends[0])]
     subjects = {_name(n) for n in up if n.get(XSI) == "SubscribeSubject"}
     problems = [f"the noise sent does not wait for {s}" for s in ("Ready", "Speakers") if s not in subjects]
-    buffers = [n for n in up if kind(n) == "aud:SpeakerBuffer"]
-    if len(buffers) != 1 or child(buffers[0], W + "Combinator").findtext(AUDIO + "Equalise") != "true":
+    buffers = [i for i in upstream(edges, sends[0]) if kind(nodes[i]) == "aud:SpeakerBuffer"]
+    if len(buffers) != 1 or child(nodes[buffers[0]], W + "Combinator").findtext(AUDIO + "Equalise") != "true":
         problems.append("the noise is not one SpeakerBuffer, equalised")
-    elif not (any(n.get(XSI) == "MemberSelector" and n.findtext(W + "Selector") == "BackgroundNoiseLevelDbfs" for n in up)
-              and any(n.get(XSI) == "InputMapping" and any(p.get("Name") == "LevelDbfs" for p in n.iter(W + "Property")) for n in up)):
+    elif not any(nodes[a].get(XSI) == "InputMapping" and b == buffers[0]
+                 and any(p.get("Name") == "LevelDbfs" for p in nodes[a].iter(W + "Property"))
+                 and any(nodes[s].get(XSI) == "MemberSelector" and nodes[s].findtext(W + "Selector") == "BackgroundNoiseLevelDbfs"
+                         for s in upstream(edges, a))
+                 for a, b, _ in edges):
+        # SpeakerBuffer lays a NaN level out as silence without stopping, so an unmapped level would play no noise.
         problems.append("the noise's level is not mapped from the speakers' BackgroundNoiseLevelDbfs (rig.yml)")
     if subjects & {"TaskConfig", "LaunchTaskConfig"}:
         problems.append("the noise reads the task file, which has no background setting")
