@@ -47,7 +47,7 @@ A `null` laser block means zeros. A trial of N cycles has `n_body = N*L - tail_r
 
 ## Bank records and `source()`
 
-The index's `lib_zapit` value names a Zapit-app commit for a bank built before a consumer moved to this package, and a commit of this repository after. Readers check presence only. `source()` reads the commit from the installed distribution's `direct_url.json` (PEP 610) when the package was installed from git, and from `git rev-parse` in an editable or source checkout.
+The index's `lib_zapit` value names a Zapit-app commit for a bank built before a consumer moved to this package, and a commit of this repository after. Readers check presence only. `source()` gives a wheel install's full version (`1.0.0` for a release, `1.1.0.dev0+gab12cd3` for a dev build), the commit from the installed distribution's `direct_url.json` (PEP 610) when the package was installed from git, and `git rev-parse` only in an editable or source checkout.
 
 ## The contract fixture
 

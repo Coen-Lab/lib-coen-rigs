@@ -213,7 +213,7 @@ def test_source_reads_the_commit_of_a_git_installed_package(monkeypatch):
             assert name == "direct_url.json"
             return json.dumps({"url": "https://example.org/r.git", "vcs_info": {"vcs": "git", "commit_id": "0123456789abcdef0123"}})
 
-    monkeypatch.setattr(metadata, "distribution", lambda name: Dist())
+    monkeypatch.setattr(metadata, "distributions", lambda name: [Dist()])
     monkeypatch.setattr(z, "__version__", "0.1.dev7+gabcdef1.d20261126")
     assert z.source() == "0.1.dev7+g0123456789ab"
 
@@ -232,10 +232,30 @@ def test_source_gives_the_version_alone_when_this_folder_is_not_tracked(monkeypa
     def fake_run(cmd, **kwargs):
         return Done(1) if "ls-files" in cmd else Done(0, "abcdef123456\n")
 
-    monkeypatch.setattr(metadata, "distribution", lambda name: (_ for _ in ()).throw(metadata.PackageNotFoundError(name)))
+    monkeypatch.setattr(metadata, "distributions", lambda name: [])
     monkeypatch.setattr(subprocess, "run", fake_run)
     monkeypatch.setattr(z, "__version__", "0.1.dev7")
     assert z.source() == "0.1.dev7"
+
+
+@pytest.mark.parametrize("record", [json.dumps({"url": "https://github.com/x/r/releases/download/v1/w.whl",
+                                                 "archive_info": {"hashes": {"sha256": "ab"}}}), None])
+@pytest.mark.parametrize("version", ["1.0.0", "1.1.0.dev0+gab12cd3"])
+def test_source_of_a_wheel_install_is_its_full_version_without_git(monkeypatch, record, version):
+    """A release or dev wheel, from a URL or with no install record: no git run inside site-packages."""
+    import subprocess
+    from importlib import metadata
+
+    import coen_rigs.zapit as z
+
+    class Dist:
+        def read_text(self, name):
+            return record
+
+    monkeypatch.setattr(metadata, "distributions", lambda name: [Dist()])
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("git run for a wheel install"))
+    monkeypatch.setattr(z, "__version__", version)
+    assert z.source() == version
 
 
 def test_source_of_an_editable_install_falls_back_to_the_checkout(monkeypatch):
@@ -247,5 +267,9 @@ def test_source_of_an_editable_install_falls_back_to_the_checkout(monkeypatch):
         def read_text(self, name):
             return json.dumps({"url": "file:///x", "dir_info": {"editable": True}})
 
-    monkeypatch.setattr(metadata, "distribution", lambda name: Dist())
+    class EggInfo:  # the checkout's src/coen_rigs.egg-info, first on the path when src is
+        def read_text(self, name):
+            return None
+
+    monkeypatch.setattr(metadata, "distributions", lambda name: [EggInfo(), Dist()])
     assert z.source().startswith(z.__version__.split("+")[0] + "+g")

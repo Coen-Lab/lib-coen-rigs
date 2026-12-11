@@ -10,31 +10,33 @@ except PackageNotFoundError:  # a source checkout that is not installed
     __version__ = "0.1.0"
 
 
-def _installed_commit() -> str | None:
-    """The commit a git-installed package was built from (PEP 610 ``direct_url.json``), else None."""
+def _direct_url() -> dict | None:
+    """The install's PEP 610 ``direct_url.json`` ({} when it has none); None when the package is editable or not
+    installed. Every coen-rigs record on the path is read: with ``src`` first on it (pytest), the checkout's
+    ``coen_rigs.egg-info`` comes before the editable install's record."""
     import json
-    from importlib.metadata import distribution
+    from importlib.metadata import distributions
 
-    try:
-        text = distribution("coen-rigs").read_text("direct_url.json")
-        commit = json.loads(text).get("vcs_info", {}).get("commit_id") if text else None
-    except (PackageNotFoundError, ValueError, AttributeError):
+    records = [json.loads(text) if text else {} for text in
+               (d.read_text("direct_url.json") for d in distributions(name="coen-rigs"))]
+    if not records or any(r.get("dir_info", {}).get("editable") for r in records):
         return None
-    return commit[:12] if isinstance(commit, str) and commit else None
+    return records[0]
 
 
 def source() -> str:
-    """The code that ran, for the records it writes: ``<version>+g<commit12>[-dirty]``. The version is the
-    distribution's without its local part. The commit comes from the install record when the package was installed
-    from git (it has no .git beside it), else from the checkout that tracks this folder (-dirty for local edits); the version
-    alone when neither is there."""
+    """The code that ran, for the records it writes. A built install (a release or dev wheel): its full version, which
+    a dev build's ``+g<sha>`` already names. Installed from git: ``<version>+g<commit12>``, the commit from the install
+    record. Editable, or not installed: ``<version>+g<commit12>[-dirty]`` from the checkout that tracks this folder
+    (-dirty for local edits), the version alone when no checkout tracks it. Only those last two run git."""
     import subprocess
     from pathlib import Path
 
+    url = _direct_url()
+    if url is not None:
+        commit = url.get("vcs_info", {}).get("commit_id")
+        return f"{__version__.split('+')[0]}+g{commit[:12]}" if commit else __version__
     base = __version__.split("+")[0]
-    commit = _installed_commit()
-    if commit:
-        return f"{base}+g{commit}"
 
     def git(*args):
         return subprocess.run(["git", "-C", str(Path(__file__).resolve().parent), *args], capture_output=True,
