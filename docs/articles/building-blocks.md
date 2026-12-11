@@ -2,7 +2,7 @@
 
 Every lab workflow reads the same kind of `rig.yml`, modelled by `coen_rigs.rigs.lab_rig.LabRig`, and builds its rig from the pieces below, so each workflow keeps only its task. A rig is any combination of the lab's devices: each device instance is one **piece** (an include such as `SpinnakerCamera` for `Camera-Face`), a few **core** includes hold what no single device owns (configuration, the Ready gate, the clock, the camera triggers), and a **rig list** (`DomeHardware`, `BBoxHardware`) holds the pieces and core of a rig kind, so every workflow that runs on that kind (its tasks, its preflight) names the same parts once. A new rig made of the same devices in a new combination needs no new hardware code. This page lists each include: what it takes, what it gives and where it lives.
 
-A new rig kind needs: its rig list and its taps include in `CoenRigs.Blocks` (`<Kind>Hardware.bonsai`, `<Kind>HardwareTaps.bonsai`); an entry in `workflow_lint.RIG_LISTS` whose text is the start of the rig list's `Description`, since `package_include` finds an include in a built package by that text (`SIGNATURES`), so a reworded `Description` needs the entry changed with it; an entry file and a task file in the preflight workflow (`src\<kind>.bonsai`, `config\task-<kind>.yml`, and its tests' `KINDS` entry); and a `[[preflight.by_profile]]` entry for the rig's profile in the launching app's `calibrations.toml`.
+Nothing else in the library is named for a rig type: the rig lists `DomeHardware`, `DomeHardwareTaps`, `BBoxHardware` and `BBoxHardwareTaps` keep their names as the one recorded exception. A new rig kind needs: its rig list and its taps include in `CoenRigs.Blocks` (`<Kind>Hardware.bonsai`, `<Kind>HardwareTaps.bonsai`); an entry in `workflow_lint.RIG_LISTS` whose text is the start of the rig list's `Description`, since `package_include` finds an include in a built package by that text (`SIGNATURES`), so a reworded `Description` needs the entry changed with it; an entry file and a task file in the preflight workflow (`src\<kind>.bonsai`, `config\task-<kind>.yml`, and its tests' `KINDS` entry); and a `[[preflight.by_profile]]` entry for the rig's profile in the launching app's `calibrations.toml`.
 
 ## The packages
 
@@ -25,7 +25,18 @@ Fourteen packages on six layers, one version for all (`VERSION`). A package refe
 | 5 | `CoenRigs.Opto` | Zapit's adapter to the trial loop, and nothing device-neutral |
 | 5 | `CoenRigs.Blocks` | rig lists and experiment blocks built from several packages |
 
-Where a new thing goes: a device piece in Devices (it may use layers 0 to 2); a trial rule in the task first, then in Trials once a second task needs it; a block that wires several devices or records together in Blocks.
+Where a new thing goes:
+
+| New thing | Where it goes |
+|---|---|
+| A Harp device | its piece and operators in `CoenRigs.Devices` (they may use layers 0 to 2), with its register map in `CoenRigs.Core` (`Shared/RegisterMaps`, which Records and LiveView read below Devices), its live-view template in `CoenRigs.LiveView/Templates/`, and its Python model in `coen_rigs.devices` |
+| A camera type | its capture in `CoenRigs.Video` and its `rig.yml` entry step in `CoenRigs.Devices` (as `TriggeredSpinnaker` and `SpinnakerCameraEntry`); a camera only one opto system opens stays whole in that system's package (as `PylonCameraEntry` and `ZapitPylonCapture` in `CoenRigs.Zapit`) |
+| A second opto system | two packages: its driver on layer 4 beside `CoenRigs.Zapit`, naming no trial type, and its adapter (an `OptoSystem`, its trials and task-log includes) on layer 5 beside `CoenRigs.Opto`; the task contract stays in `CoenRigs.Trials`, where `OptoDevice` gains a member |
+| An outcome effect (a sound or light a trial's outcome sets off) | an include in `CoenRigs.Blocks` beside `TrialOutcomeEffects`, since it reads `TrialRules`; an operator it plays through goes in that output's package (`CoenRigs.Audio`, `CoenRigs.Vision`) |
+| A record file | a log's writer in `CoenRigs.Logging`, and the include that gives it a task's or experiment's subjects in `CoenRigs.Blocks` (`TaskLogs`, `ExperimentLogs`); a record about the experiment itself (the manifest, a device's record) in `CoenRigs.Records` |
+| A task-file block check | `CoenRigs.Trials` (`TaskBlocks`, beside `StimulusTiming`), with the same rule in `coen_rigs.core.task`; in the task itself until a second task has the block |
+| A trial rule | the task first, then `CoenRigs.Trials` once a second task needs it |
+| A block that wires several devices or records together | `CoenRigs.Blocks` |
 
 ## The rig model and its parts
 
