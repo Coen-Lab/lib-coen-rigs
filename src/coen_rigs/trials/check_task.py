@@ -7,7 +7,7 @@ A task names its parameters model in its pyproject.toml:
     [project.entry-points."coen_rigs.task"]
     parameters = "my_task.task:MyTaskParameters"
 
-`python -m coen_rigs.rigs.check_task <task file>` prints the file's problems (exit 1 on any). With no file it serves:
+`python -m coen_rigs.trials.check_task <task file>` prints the file's problems (exit 1 on any). With no file it serves:
 its first line says {"model": ...} (or {"error": ...} and it exits), then each stdin line {"taskParameters": {...}} gets
 one stdout line {"problems": [...]}, [] when the values fit (a line may add "zapitBank", a ZapitDaq experiment's
 Settings_ZapitBank_<DateTime>.json once built, for its longest ramp-down), so one process answers every check (importing a model
@@ -23,7 +23,7 @@ import yaml
 from pydantic import BaseModel, ValidationError
 
 from coen_rigs.components.zapit import RAMP_DOWN_CONTEXT, bank_ramp_down_seconds, max_ramp_down_seconds
-from coen_rigs.rigs.opto import ZAPIT_MATLAB_RECORD, ZAPIT_MATLAB_RETIRED, OptoDevice
+from coen_rigs.opto import ZAPIT_MATLAB_RECORD, ZAPIT_MATLAB_RETIRED, OptoDevice
 
 GROUP = "coen_rigs.task"
 

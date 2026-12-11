@@ -5,7 +5,7 @@ using System.Reflection;
 namespace CoenRigs.Trials
 {
     /// <summary>
-    /// The lab's shared block of trial columns (coen_rigs.rigs.trials CORE_COLUMNS, QUIET_WAIT_COLUMNS, TRIAL_END_COLUMNS, OPTOGENETICS_COLUMNS),
+    /// The lab's shared block of trial columns (coen_rigs.trials.trials CORE_COLUMNS, QUIET_WAIT_COLUMNS, TRIAL_END_COLUMNS, OPTOGENETICS_COLUMNS),
     /// filled the same way in every task from the trial loop's <see cref="TrialTimes"/> and the outcome's reward and penalty:
     /// a task's row is a class with one public field per column, in its schemas\trial-columns.yml order, and fills its own
     /// columns (trialType, outcome and the task's) itself.

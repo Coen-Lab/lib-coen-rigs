@@ -12,7 +12,7 @@ namespace CoenRigs.Opto.Tests
 {
     /// <summary>
     /// The laser limit at Go, one rule in two languages and every device: Data\zapit-laser-limit-vectors.json, the source
-    /// (coen_rigs.rigs.opto VECTORS_PATH; tests/rigs/test_opto.py holds laser_limit to it, the launching app keeps a copy).
+    /// (coen_rigs.opto VECTORS_PATH; tests/opto/test_opto.py holds laser_limit to it, the launching app keeps a copy).
     /// Each vector's verdict, limit and longest laser are OptoExperiment.Limit's on its combinations and bank timing.
     /// </summary>
     [TestClass]

@@ -27,7 +27,7 @@
 
 On a system whose end needs its reply (`IOptoSystem.EndNeedsReply`), the next trial also waits for the reply to the last trial's stop and then `EndReplyMarginSeconds`, counted from the first tick after the reply, as well as the hold. A stop still unanswered at the next trial's trigger stops the workflow and names that trial. So does a reply that comes too late for the margin to pass before the trigger. A reply that comes before the loop's own stop event counts (the workflow's wall-clock backstop can stop the system first).
 
-Each `Armed` is checked against the trial (`IOptoSystem.CheckArmed`); a trial still unarmed when the next is due stops the workflow. A trigger before the last laser frees the system stops it naming that laser and when it frees the system; `coen_rigs.rigs.opto` `laser_limit` refuses such a task file first.
+Each `Armed` is checked against the trial (`IOptoSystem.CheckArmed`); a trial still unarmed when the next is due stops the workflow. A trigger before the last laser frees the system stops it naming that laser and when it frees the system; `coen_rigs.opto` `laser_limit` refuses such a task file first.
 
 ## In a workflow
 

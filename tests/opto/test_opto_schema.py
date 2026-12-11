@@ -15,7 +15,7 @@ import pytest
 from pydantic import Field
 
 from coen_rigs.core.task import Iti, Task, TaskParameters
-from coen_rigs.rigs.opto import Optogenetics
+from coen_rigs.opto import Optogenetics
 
 ROOT = Path(__file__).parents[2]
 
@@ -31,7 +31,7 @@ class OptoLogic(Task):
 
 
 def schema() -> dict:
-    # As coen_rigs.rigs.conditioned_task.regenerate exports a task's schema for Bonsai.Sgen.
+    # As coen_rigs.trials.conditioned_task.regenerate exports a task's schema for Bonsai.Sgen.
     return pydantic.RootModel[OptoLogic].model_json_schema(by_alias=True, mode="serialization", union_format="primitive_type_array")
 
 

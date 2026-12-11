@@ -8,7 +8,7 @@ using YamlDotNet.RepresentationModel;
 
 namespace CoenRigs.Trials
 {
-    /// <summary>One of a task's trialConditions (coen_rigs.rigs.conditioned_task TrialCondition): a task's generated
+    /// <summary>One of a task's trialConditions (coen_rigs.trials.conditioned_task TrialCondition): a task's generated
     /// TrialCondition implements it in a small partial class.</summary>
     public interface ITrialCondition
     {
@@ -126,7 +126,7 @@ namespace CoenRigs.Trials
         }
     }
 
-    /// <summary>A task's trial conditions built from its file, the Python build's rule (coen_rigs.rigs.conditioned_task).</summary>
+    /// <summary>A task's trial conditions built from its file, the Python build's rule (coen_rigs.trials.conditioned_task).</summary>
     public static class TrialConditions
     {
         /// <summary>The most a condition's weight may be (conditioned_task.MAX_WEIGHT), so the weights' sum stays an int.</summary>

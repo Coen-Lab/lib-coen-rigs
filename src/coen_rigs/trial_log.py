@@ -114,7 +114,7 @@ def _text_rows(experiment: Union[str, Path]) -> Iterator[Tuple[Path, int, Dict[s
 
 def text_rows(experiment: Union[str, Path]) -> List[Dict[str, str]]:
     """Every row of the experiment's WorkflowData_Trials as written, in file order, each cell its text: what `read` types,
-    for a reader that checks the cells itself (coen_rigs.rigs.trials' summarise)."""
+    for a reader that checks the cells itself (coen_rigs.trials.trials' summarise)."""
     return [row for _, _, row in _text_rows(experiment)]
 
 

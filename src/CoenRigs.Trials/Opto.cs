@@ -269,7 +269,7 @@ namespace CoenRigs.Trials
 
         /// <summary>
         /// Why the task file's lead is refused, or null: the trigger comes laserToStimulusSeconds before the stimulus, and the system needs
-        /// ArmLeadSeconds before the trigger, all inside the shortest interval (coen_rigs.rigs.opto optogenetics_problems, the same rule).
+        /// ArmLeadSeconds before the trigger, all inside the shortest interval (coen_rigs.opto optogenetics_problems, the same rule).
         /// </summary>
         public string LeadProblem(double laserToStimulusSeconds, double itiMinSeconds)
         {

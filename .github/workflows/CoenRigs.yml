@@ -95,7 +95,7 @@ jobs:
         run: uv build
 
       # -------------------------------------------------------- Test
-      # tests/rigs/test_opto_schema.py runs bonsai.sgen, a local .NET tool.
+      # tests/opto/test_opto_schema.py runs bonsai.sgen, a local .NET tool.
       - name: Set up .NET tools
         run: dotnet tool restore
 

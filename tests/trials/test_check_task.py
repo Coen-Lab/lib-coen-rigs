@@ -4,7 +4,7 @@ import json
 import pytest
 from pydantic import BaseModel, model_validator
 
-from coen_rigs.rigs import check_task
+from coen_rigs.trials import check_task
 
 
 class Timing(BaseModel):

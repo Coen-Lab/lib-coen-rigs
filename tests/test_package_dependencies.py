@@ -231,8 +231,11 @@ def test_internals_are_lent_only_to_a_project_that_depends_on_the_lender():
 
 
 # The Python units' ranks, a unit being a subpackage or a top-level module of coen_rigs: each imports only units on lower
-# ranks. The unranked subpackages (the code generators) may import any.
-PYTHON_RANKS = {"core": 0, "chunks": 0, "devices": 1, "video": 1, "trial_log": 1, "components": 2, "rigs": 3, "zapit": 3, "vision": 3}
+# ranks. opto (a task file's optogenetics block and its Go rules) is below trials, whose conditioned task takes the block:
+# the Python holds the opto task contract where the C# has it in Trials. The unranked subpackages (the code generators)
+# may import any.
+PYTHON_RANKS = {"core": 0, "chunks": 0, "devices": 1, "video": 1, "trial_log": 1, "components": 2, "rigs": 3, "zapit": 3, "vision": 3,
+                "opto": 3, "trials": 4}
 PYTHON_UNRANKED = {"_generators"}
 PYTHON_PACKAGE = "coen_rigs"
 
@@ -271,10 +274,10 @@ def test_every_python_unit_has_a_rank():
 
 
 def test_the_python_import_check_sees_every_form():
-    at = [PYTHON_PACKAGE, "rigs", "trials"]
+    at = [PYTHON_PACKAGE, "trials", "trials"]
     assert python_imports("import coen_rigs.core.task\nfrom coen_rigs.video import video\n", at) == {"core", "video"}
     assert python_imports("from coen_rigs import chunks, trial_log\n", at) == {"chunks", "trial_log"}
-    assert python_imports("from . import conditions\nfrom .opto import x\n", at) == {"rigs"}
+    assert python_imports("from . import check_task\nfrom .conditioned_task import x\n", at) == {"trials"}
     assert python_imports("from .. import chunks\nfrom ..core.task import MUTE\n", at) == {"chunks", "core"}
     assert python_imports("def f():\n    from coen_rigs.zapit import bank\n", at) == {"zapit"}
     assert python_imports("import json\nfrom pathlib import Path\nimport coen_rigs\n", at) == set()

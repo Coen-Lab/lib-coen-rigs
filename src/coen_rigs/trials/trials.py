@@ -48,7 +48,7 @@ laserTriggerTime (no trigger), which is not checked. `summarise-experiment <expe
 note and failed check, exiting 1 when a check fails.
 
 With videos (`summarise-experiment --videos`), each camera video is also checked against its CSV, its frames counted
-from the file (coen_rigs.rigs.video_frames): minutes for a long experiment, so it is asked for, not done by default. A killed
+from the file (coen_rigs.video.video_frames): minutes for a long experiment, so it is asked for, not done by default. A killed
 run's last frame with no CSV row is printed as a NOTE, not a problem (see video_frames).
 """
 
@@ -66,7 +66,7 @@ from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 from coen_rigs import chunks, trial_log
 from coen_rigs.core.task import PENALTY_TIMEOUT_SECONDS
-from coen_rigs.rigs import video_frames
+from coen_rigs.video import video_frames
 
 # (name, type, unit or None, description or None: None where each task describes it)
 Column = Tuple[str, str, Optional[str], Optional[str]]
@@ -256,7 +256,7 @@ def shared_block_problems(columns: Dict[str, Any], blocks: Iterable[str]) -> Lis
         if entry.get("unit") != unit:
             problems.append(f"{name}'s unit is {entry.get('unit')}, not {unit}")
         if description is not None and entry.get("description") != description:
-            problems.append(f"{name}'s description is not the shared block's (coen_rigs.rigs.trials)")
+            problems.append(f"{name}'s description is not the shared block's (coen_rigs.trials.trials)")
     return problems
 
 

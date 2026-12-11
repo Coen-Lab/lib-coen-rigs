@@ -22,7 +22,7 @@ class Task(BaseSchema):
 
 
 # The lab's task blocks, one model each so every task names and checks them alike. A task's own
-# model takes LickQuietWait, WheelQuietWait, Iti, ResponseWindow or AutoReward by inheritance (optogenetics is coen_rigs.rigs.opto's),
+# model takes LickQuietWait, WheelQuietWait, Iti, ResponseWindow or AutoReward by inheritance (optogenetics is coen_rigs.opto's),
 # which keeps its keys where they are in the task file, and Penalty and Reward as its penalty and reward fields. A setting sits on the training
 # stage rows only if some stage of the task changes it; otherwise it is a task-level setting, under the same name.
 
@@ -92,7 +92,7 @@ class ResponseWindowAlwaysFull(TaskBlock):
     adds beside ResponseWindow; in a task that has it the window always runs in full by default (true): with it, the outcome still comes at the choice with everything it sets off (the reward, the
     spouts, the penalty sound and flash), but the trial runs to the window's end, rewarded or not; the next interval
     starts there, after a penalised trial's timeout, and the drink stays in it (spouts.rewardConsumptionSeconds). Its
-    trial log has the trialEnd block (coen_rigs.rigs.trials TRIAL_END_COLUMNS)."""
+    trial log has the trialEnd block (coen_rigs.trials.trials TRIAL_END_COLUMNS)."""
 
     response_window_always_full: bool = Field(
         default=True,

@@ -3,7 +3,7 @@
 A task's parameters model takes `ConditionedTask` beside its lab blocks and states its own RULES, TRIAL_TYPES, REQUIRED_CONDITIONS and
 EXPERIMENT_FIELDS (COMMON_EXPERIMENT_FIELDS and its own) as class attributes; the mixin then validates its trial conditions as the
 C# draw (CoenRigs.Trials TrialConditions) builds them, every combination checked as a task, and calls the task's
-`between_trials` hook on the weighted combinations, and with an optogenetics block (coen_rigs.rigs.opto Optogenetics) its
+`between_trials` hook on the weighted combinations, and with an optogenetics block (coen_rigs.opto Optogenetics) its
 rules (optogenetics_problems). `schema_extra` gives the model_config's x- keys the experiment launcher reads.
 `condition_combinations` is the Python copy of the C# build; `expected_combination_rows` turns it into Settings_Combinations'
 rows for the agreement test each task runs on its golden files (test_combinations).
@@ -31,7 +31,7 @@ from pydantic import (
 from coen_rigs.core.base import Double, String
 from coen_rigs.core.task import STIMULUS_LEVEL_DBFS, SoundLevelDbfs, TaskBlock, level_dbfs
 from coen_rigs.core import conditions
-from coen_rigs.rigs.opto import OPTO_EXPERIMENT_FIELDS, ZAPIT_MATLAB_RECORD, BankTiming, Optogenetics, optogenetics_problems
+from coen_rigs.opto import OPTO_EXPERIMENT_FIELDS, ZAPIT_MATLAB_RECORD, BankTiming, Optogenetics, optogenetics_problems
 from coen_rigs.components.zapit import ramp_down_from
 
 ALL_SPEAKERS = "all"  # an auditoryStimulus.initialAzimuthsDeg item: every rig.yml speaker plays (CoenRigs.Audio SoundAzimuths.AllSpeakers)

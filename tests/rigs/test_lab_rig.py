@@ -323,7 +323,7 @@ def test_zapit_line_pulsed(pulsed, added):
 @pytest.mark.parametrize("output", [{"discriminatorType": "FixedPulse", "pulseWidthMs": 10000},
                                     {"discriminatorType": "CalibratedPulse", "artefact": "calibration/Zapit.json"}])
 def test_zapit_line_is_a_task_pulse(output):
-    # Its width is the task's, written at Go (coen_rigs.rigs.opto trigger_pulse_width_ms), never rig.yml's.
+    # Its width is the task's, written at Go (coen_rigs.opto trigger_pulse_width_ms), never rig.yml's.
     rig = copy.deepcopy(RIG)
     rig["behaviorBoard"]["main"]["pulseController"]["outputs"]["DO3"] = output
     with pytest.raises(ValidationError, match="ZapitTrigger DO3 needs a TaskPulse") as refused:

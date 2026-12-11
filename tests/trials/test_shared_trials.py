@@ -1,4 +1,4 @@
-"""coen_rigs.rigs.trials: the lab's shared trial columns, and one experiment from its files with its checks."""
+"""coen_rigs.trials.trials: the lab's shared trial columns, and one experiment from its files with its checks."""
 
 import csv
 import json
@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from coen_rigs.rigs import trials as trials_module
-from coen_rigs.rigs.trials import CORE_COLUMNS, OUTCOMES, shared_block_problems, shared_columns, summarise
+from coen_rigs.trials import trials as trials_module
+from coen_rigs.trials.trials import CORE_COLUMNS, OUTCOMES, shared_block_problems, shared_columns, summarise
 
 COLUMNS = ["harpTime", "trialNumber", "trialType", "outcome", "itiStartTime", "itiSeconds", "quietWaitSeconds",
            "trialStartTime", "stimulusOnsetTime", "outcomeTime", "rewardOfferedUl", "rewarded",
@@ -221,7 +221,7 @@ def test_a_change_to_the_shared_block_is_named():
     columns["itiSeconds"]["description"] += " Reworded."
     columns["laserCondition"]["type"] = "double"
     assert shared_block_problems(columns, BOTH) == [
-        "itiSeconds's description is not the shared block's (coen_rigs.rigs.trials)",
+        "itiSeconds's description is not the shared block's (coen_rigs.trials.trials)",
         "laserCondition is double, not int",
     ]
     reordered = dict(reversed(list(_block().items())))

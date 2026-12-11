@@ -1,4 +1,4 @@
-"""coen_rigs.rigs.video_frames: each camera video's frames, counted from the file, against its CSV."""
+"""coen_rigs.video.video_frames: each camera video's frames, counted from the file, against its CSV."""
 
 import json
 import shutil
@@ -7,8 +7,8 @@ import sys
 
 import pytest
 
-from coen_rigs.rigs import video_frames
-from coen_rigs.rigs.video_frames import avi_frames, check_videos
+from coen_rigs.video import video_frames
+from coen_rigs.video.video_frames import avi_frames, check_videos
 
 FFMPEG = shutil.which("ffmpeg")
 needs_ffmpeg = pytest.mark.skipif(FFMPEG is None or shutil.which("ffprobe") is None, reason="ffmpeg and ffprobe are not on PATH")

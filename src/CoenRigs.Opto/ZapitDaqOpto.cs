@@ -83,7 +83,7 @@ namespace CoenRigs.Opto
                 trialNumber));
         }
 
-        /// <summary>The task's laser timing, not ZapitDaq: the last laser held it past this trial's trigger (coen_rigs.rigs.opto
+        /// <summary>The task's laser timing, not ZapitDaq: the last laser held it past this trial's trigger (coen_rigs.opto
         /// laser_limit refuses such a task file).</summary>
         public override Exception BusyAtTrigger(int trialNumber, double triggerSeconds, double freeAtSeconds)
         {

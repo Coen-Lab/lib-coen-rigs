@@ -136,7 +136,7 @@ namespace CoenRigs.Opto.Tests
             Assert.AreEqual(ZapitDaqOptoSystem.Limits(bank, true).BusyAfterEndSeconds + ZapitDaqTrial.ArmSeconds, ZapitDaqOptoSystem.Limits(bank, true).OverheadSeconds, 1e-12);
         }
 
-        // Python's coen_rigs.rigs.opto zapit_trial_seconds copies OptoLimits' rule for the rig app: the shortest trigger to
+        // Python's coen_rigs.opto zapit_trial_seconds copies OptoLimits' rule for the rig app: the shortest trigger to
         // trigger less OverheadSeconds, the lead held to LeadProblem. tests/task/test_lab_blocks.py's
         // test_zapit_trial_seconds_agrees_with_optolimits asserts the same buffers for the same cases.
         [TestMethod]

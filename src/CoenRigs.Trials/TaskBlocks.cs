@@ -49,7 +49,7 @@ namespace CoenRigs.Trials
             return problems;
         }
 
-        /// <summary>The large-reward fields of a reward block (coen_rigs.rigs.conditioned_task Reward): largeMultiplier above 1,
+        /// <summary>The large-reward fields of a reward block (coen_rigs.trials.conditioned_task Reward): largeMultiplier above 1,
         /// largeProbability from 0 (the only off) to 1, and with largeProbability above 0 a large reward at most maxRewardUl, the
         /// most one reward may ask for.</summary>
         public static List<string> LargeRewardProblems(double sizeUl, double largeMultiplier, double largeProbability, double maxRewardUl)

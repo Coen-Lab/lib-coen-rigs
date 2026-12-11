@@ -39,7 +39,7 @@ coen_rigs = [
 [project.scripts]
 regenerate-calibration = "coen_rigs._generators.calibration:main"
 regenerate-lab-rig = "coen_rigs._generators.lab_rig:main"
-check-videos = "coen_rigs.rigs.video_frames:main"
+check-videos = "coen_rigs.video.video_frames:main"
 
 [dependency-groups]
 dev = [

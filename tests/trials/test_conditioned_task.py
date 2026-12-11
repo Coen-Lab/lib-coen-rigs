@@ -1,4 +1,4 @@
-"""The conditioned-task mixin and helpers (coen_rigs.rigs.conditioned_task) on a small task built here."""
+"""The conditioned-task mixin and helpers (coen_rigs.trials.conditioned_task) on a small task built here."""
 
 import json
 from enum import StrEnum
@@ -8,9 +8,9 @@ import yaml
 from pydantic import Field, ValidationError
 
 from coen_rigs.core.task import Iti, Reward, TaskParameters
-from coen_rigs.rigs import check_task
-from coen_rigs.rigs import conditioned_task as ct
-from coen_rigs.rigs.opto import Optogenetics, optogenetics_problems
+from coen_rigs.trials import check_task
+from coen_rigs.trials import conditioned_task as ct
+from coen_rigs.opto import Optogenetics, optogenetics_problems
 
 
 class TrialCondition(ct.TrialCondition):

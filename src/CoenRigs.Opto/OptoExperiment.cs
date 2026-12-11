@@ -9,7 +9,7 @@ using System.Linq;
 namespace CoenRigs.Opto
 {
     /// <summary>What an opto system's laser leaves after its end, from its bank: the longest scan cycle (Zapit-Bonsai's whole
-    /// cycles) and the longest ramp-down. coen_rigs.rigs.opto BankTiming is the same.</summary>
+    /// cycles) and the longest ramp-down. coen_rigs.opto BankTiming is the same.</summary>
     public sealed class BankTiming
     {
         /// <summary>A timing of <paramref name="scanCycleSeconds"/> and <paramref name="rampDownSeconds"/>, each finite and 0 or more.</summary>
@@ -39,7 +39,7 @@ namespace CoenRigs.Opto
         }
     }
 
-    /// <summary>The laser limit at Go (OptoExperiment.Limit; coen_rigs.rigs.opto laser_limit, the same rule).</summary>
+    /// <summary>The laser limit at Go (OptoExperiment.Limit; coen_rigs.opto laser_limit, the same rule).</summary>
     public sealed class LaserLimit
     {
         internal LaserLimit(double laserSeconds, double limitSeconds, bool ok, string problem)
@@ -66,12 +66,12 @@ namespace CoenRigs.Opto
     /// <summary>
     /// A conditioned task's optogenetics for one experiment, checked at Go: the device the task file chose against the rig and
     /// what opened at launch, the lead, the laser's end, its limits against the device's arm time and what it leaves after a
-    /// laser (one rule for every device, coen_rigs.rigs.opto the same), the trigger line's hold against the rig's pulse width,
+    /// laser (one rule for every device, coen_rigs.opto the same), the trigger line's hold against the rig's pulse width,
     /// the laser timing the trial loop runs, and each trial's draw of a condition.
     /// </summary>
     public sealed class OptoExperiment
     {
-        /// <summary>The outcome cap past the longest trigger to response window's close, in seconds (coen_rigs.rigs.opto LASER_CAP_MARGIN_SECONDS).</summary>
+        /// <summary>The outcome cap past the longest trigger to response window's close, in seconds (coen_rigs.opto LASER_CAP_MARGIN_SECONDS).</summary>
         public const double LaserCapMarginSeconds = 0.25;
 
         /// <summary>The lead's step, in seconds: laserToStimulusSeconds is whole steps (LEAD_STEP_SECONDS).</summary>
@@ -207,7 +207,7 @@ namespace CoenRigs.Opto
             return new OptoExperiment(device, problems, laser, timing, laserCap, problems.Count == 0 ? pulseWidthMs : 0, bank);
         }
 
-        /// <summary>The task's longest trial from its trigger, in seconds (coen_rigs.rigs.opto zapit_trial_seconds, the same rule): the
+        /// <summary>The task's longest trial from its trigger, in seconds (coen_rigs.opto zapit_trial_seconds, the same rule): the
         /// shortest lead plus trial end, plus the shortest interval less the lead, over these combinations, less the ramp-down and the
         /// device's arm lead; 0 when none is left, and at most ZapitBank.LongestTrialSeconds, the longest Zapit trial.</summary>
         public static double TrialBufferSeconds(IEnumerable<IOptoTask> combinations, OptoDevice device, BankTiming timing)
@@ -220,7 +220,7 @@ namespace CoenRigs.Opto
 
         /// <summary>The ZapitTrigger pulse width for the longest the line is held, in ms: <paramref name="trialBufferSeconds"/> (Create
         /// passes TrialBufferSeconds plus the ramp-down the line is held past the laser, so a longer ramp-down never shortens it), at
-        /// most ZapitBank.LongestTrialSeconds, plus TriggerPulseMarginSeconds, rounded up (coen_rigs.rigs.opto trigger_pulse_width_ms).</summary>
+        /// most ZapitBank.LongestTrialSeconds, plus TriggerPulseMarginSeconds, rounded up (coen_rigs.opto trigger_pulse_width_ms).</summary>
         public static int PulseWidthMs(double trialBufferSeconds)
         {
             return (int)Math.Ceiling((Math.Min(trialBufferSeconds, ZapitBank.LongestTrialSeconds) + TriggerPulseMarginSeconds) * 1000 - 1e-6);
@@ -248,7 +248,7 @@ namespace CoenRigs.Opto
         }
 
         /// <summary>
-        /// The laser limit, one rule for every device (coen_rigs.rigs.opto laser_limit): each combination's laser (its
+        /// The laser limit, one rule for every device (coen_rigs.opto laser_limit): each combination's laser (its
         /// laserDurationSeconds; under Outcome the derived cap) within its own trial end plus itiMinSeconds less the device's
         /// overhead (<see cref="OverheadSeconds"/>), and the longest weighted one within the shortest lead plus trial end plus the
         /// shortest interval less the lead, over the weighted combinations, less that overhead (LimitSeconds, whichever rule refuses).
@@ -288,7 +288,7 @@ namespace CoenRigs.Opto
         }
 
         /// <summary>What a device needs after a laser's end before the next trigger, in seconds (OptoLimits.OverheadSeconds;
-        /// coen_rigs.rigs.opto overhead_seconds): Zapit-Bonsai a scan cycle, the ramp-down, ZapitDaqTrial.FreeMarginSeconds, with
+        /// coen_rigs.opto overhead_seconds): Zapit-Bonsai a scan cycle, the ramp-down, ZapitDaqTrial.FreeMarginSeconds, with
         /// an early stop (StimulusOff, Outcome) ZapitDaq.EarlyStopLeadSeconds, and ZapitDaqTrial.ArmSeconds; none 0.</summary>
         public static double OverheadSeconds(OptoDevice device, LaserEndMode end, BankTiming timing)
         {
@@ -312,7 +312,7 @@ namespace CoenRigs.Opto
         }
 
         /// <summary>The outcome cap from the trigger, in seconds: the longest stimulusToResponseWindowSeconds + responseWindowSeconds +
-        /// laserToStimulusSeconds of these combinations plus LaserCapMarginSeconds; null when one has no response window (coen_rigs.rigs.opto outcome_cap_seconds).</summary>
+        /// laserToStimulusSeconds of these combinations plus LaserCapMarginSeconds; null when one has no response window (coen_rigs.opto outcome_cap_seconds).</summary>
         public static double? OutcomeCapSeconds(IEnumerable<IOptoTask> combinations)
         {
             double? cap = null;

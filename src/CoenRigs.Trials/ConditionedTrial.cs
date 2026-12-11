@@ -3,7 +3,7 @@ using System;
 namespace CoenRigs.Trials
 {
     /// <summary>
-    /// A conditioned task's trial as every such task draws it (coen_rigs.rigs.trials CONDITIONS_COLUMNS, STIMULUS_COLUMNS,
+    /// A conditioned task's trial as every such task draws it (coen_rigs.trials.trials CONDITIONS_COLUMNS, STIMULUS_COLUMNS,
     /// AUTO_REWARD_COLUMNS and the laser): a task's trial derives from it and adds its own fields. The field names are the trial
     /// log's columns, so a task's row copies them by name. A laser trial is an IOptoTrial through it.
     /// </summary>

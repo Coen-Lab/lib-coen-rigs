@@ -79,7 +79,7 @@ namespace CoenRigs.Opto
         /// <summary>
         /// Why the task file's lead is refused, or null: the trigger comes laserToStimulusSeconds before the stimulus, and
         /// ZapitDaq needs <see cref="ArmSeconds"/> before the trigger, all inside the shortest interval
-        /// (coen_rigs.rigs.opto optogenetics_problems, the same rule).
+        /// (coen_rigs.opto optogenetics_problems, the same rule).
         /// </summary>
         public static string LeadProblem(double laserToStimulusSeconds, double itiMinSeconds)
         {

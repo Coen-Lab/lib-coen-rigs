@@ -7,7 +7,7 @@
     "namespaces": "Whole namespaces that moved to one other namespace and assembly. The old assembly may still exist (OpenRigs.Devices.Rigs left OpenRigs.Devices, which stays as CoenRigs.Devices): a C# using of the old namespace becomes a using of the new one, and a project or Bonsai.config that names the old assembly needs the new one beside it.",
     "splitNamespaces": "Namespaces whose types went to more than one namespace, each new one 'Namespace, Assembly'; which type went where is in types. A C# using of the old namespace becomes a using of each new namespace whose types the file names.",
     "packages": "NuGet packages that went to other packages: a PackageReference to the old one becomes references to each new one.",
-    "python": "Python modules that moved, dotted. Each entry covers the dotted form (import open_rigs.core.dispense, open_rigs.core.dispense.x) and the from form (from open_rigs.core import dispense, which becomes from coen_rigs.devices import dispense; in a list of names, that name goes to its own from line).",
+    "python": "Python modules that moved, dotted. Each entry covers the dotted form (import open_rigs.core.dispense, open_rigs.core.dispense.x) and the from form (from open_rigs.core import dispense, which becomes from coen_rigs.devices import dispense; in a list of names, that name goes to its own from line, keeping its 'as' alias). The dotted form covers an entry-point or command string (open_rigs.rigs.trials:main, python -m open_rigs.rigs.check_task). A module may land at the top of the package (from open_rigs.rigs import opto becomes from coen_rigs import opto).",
     "gone": "Names with no successor, and why: types, Python modules and workflow_lint constants.",
     "lintPrefixes": "workflow_lint's package-prefix constants, package prefix to constant name, old lib's and new: a moved piece written as f'{lint.DEVICES}BBoxHardware.bonsai' takes the new package's constant (lint.BLOCKS). ZAPIT_DAQ is old lib's only.",
     "protected": "Regexes for text never rewritten anywhere: upstream's addresses, upstream issue references (open-rigs/open-rigs#44) and upstream's licence name.",
@@ -98,7 +98,12 @@
   },
   "python": {
     "open_rigs.core.dispense": "coen_rigs.devices.dispense",
-    "open_rigs.rigs.conditions": "coen_rigs.core.conditions"
+    "open_rigs.rigs.conditions": "coen_rigs.core.conditions",
+    "open_rigs.rigs.trials": "coen_rigs.trials.trials",
+    "open_rigs.rigs.conditioned_task": "coen_rigs.trials.conditioned_task",
+    "open_rigs.rigs.check_task": "coen_rigs.trials.check_task",
+    "open_rigs.rigs.opto": "coen_rigs.opto",
+    "open_rigs.rigs.video_frames": "coen_rigs.video.video_frames"
   },
   "gone": {
     "OpenRigs.Core.CreateRepository, OpenRigs.Core": "deleted, unused",

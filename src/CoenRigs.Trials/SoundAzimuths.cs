@@ -8,7 +8,7 @@ using System.Linq;
 namespace CoenRigs.Trials
 {
     /// <summary>Where a trial's sound plays: an auditoryStimulus.initialAzimuthsDeg item read, and rig.yml's speaker nearest
-    /// it (coen_rigs.rigs.conditioned_task SoundAzimuth, ALL_SPEAKERS). Here, not in CoenRigs.Audio, as rig.yml's speaker
+    /// it (coen_rigs.trials.conditioned_task SoundAzimuth, ALL_SPEAKERS). Here, not in CoenRigs.Audio, as rig.yml's speaker
     /// types are CoenRigs.Devices'.</summary>
     public static class SoundAzimuths
     {

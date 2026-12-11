@@ -4,7 +4,7 @@ using System.Reflection;
 
 namespace CoenRigs.Trials
 {
-    /// <summary>The trial log's outcome values, every task's (coen_rigs.rigs.trials OUTCOMES), in the task's camelCase as its targets and trialType.</summary>
+    /// <summary>The trial log's outcome values, every task's (coen_rigs.trials.trials OUTCOMES), in the task's camelCase as its targets and trialType.</summary>
     public static class TrialOutcomes
     {
         /// <summary>The trial was answered as the task asks.</summary>

@@ -20,7 +20,7 @@ namespace CoenRigs.Core
         }
     }
 
-    /// <summary>A task file's curriculum block (coen_rigs.rigs.conditioned_task Curriculum): a task's generated Curriculum
+    /// <summary>A task file's curriculum block (coen_rigs.trials.conditioned_task Curriculum): a task's generated Curriculum
     /// implements it in a one-line partial class.</summary>
     public interface ICurriculum
     {

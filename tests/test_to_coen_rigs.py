@@ -202,8 +202,10 @@ def move_python(text: str) -> str:
 
         def split_from(m: re.Match) -> str:
             names = [n.strip() for n in m[2].split(",")]
-            rest = [n for n in names if n != leaf]
-            return (f"{m[1]}from {old_parent} import {', '.join(rest)}\n" if rest else "") + f"{m[1]}from {new_parent} import {new_leaf}\n"
+            mine = [n for n in names if n.split(" as ")[0] == leaf]
+            rest = [n for n in names if n not in mine]
+            return ((f"{m[1]}from {old_parent} import {', '.join(rest)}\n" if rest else "")
+                    + "".join(f"{m[1]}from {new_parent} import {n.replace(leaf, new_leaf, 1)}\n" for n in mine))
         text = re.sub(rf"(?m)^(\s*)from {re.escape(old_parent)} import ([\w, ]*\b{leaf}\b[\w, ]*)\n", split_from, text)
         text = re.sub(rf"(?<![\w.]){re.escape(old)}(?!\w)", new, text)
     return text
@@ -339,6 +341,20 @@ def test_a_python_module_moves_in_its_dotted_and_its_from_forms():
         parent, leaf = new.rsplit(".", 1)
         out = rewrite("t.py", f"from {old.rsplit('.', 1)[0]} import {old.rsplit('.', 1)[1]}\n")
         assert out == f"from {parent} import {leaf}\n" and (SRC / (new.replace(".", "/") + ".py")).is_file()
+
+
+def test_the_trial_and_opto_modules_leave_rigs_in_every_form_a_workflow_holds():
+    source = ("from open_rigs.rigs import conditioned_task as ct, workflow_lint as lint, opto\n"
+              "from open_rigs.rigs.trials import CORE_COLUMNS\n    from open_rigs.rigs import video_frames\n"
+              'summarise-experiment = "open_rigs.rigs.trials:main"\npython -m open_rigs.rigs.check_task task.yml\n')
+    assert rewrite("pyproject.toml", source) == (
+        "from coen_rigs.rigs import workflow_lint as lint\nfrom coen_rigs import opto\n"
+        "from coen_rigs.trials import conditioned_task as ct\n"
+        "from coen_rigs.trials.trials import CORE_COLUMNS\n    from coen_rigs.video import video_frames\n"
+        'summarise-experiment = "coen_rigs.trials.trials:main"\npython -m coen_rigs.trials.check_task task.yml\n')
+    # What stays in rigs is the rig model and the workflow lint, and no moved module is left behind under its old name.
+    left = {p.stem for p in (SRC / "coen_rigs" / "rigs").glob("*.py")} - {"__init__"}
+    assert left == {"lab_rig", "pfs", "workflow_lint", "workflow_checks"}, left
 
 
 def test_workflow_lint_s_package_prefixes_are_the_table_s():
