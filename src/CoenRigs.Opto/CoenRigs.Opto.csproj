@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>Zapit's adapter to the trial loop: a conditioned task's Go rules and laser timing, each trial's draw, the loop on the chosen device, and the task's connect, trials and log includes; ZapitDaq (CoenRigs.Zapit) as the loop's opto system, each trial's Arm and early stop, its trials and task logs, and its Go limits. The device-neutral opto task contract (the task file's device and laser end) is CoenRigs.Trials'.</Description>
+    <PackageTags>$(PackageTags) Opto Zapit</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <!-- The trial loop and Zapit's driver, never the reverse. The task logs are CoenRigs.Logging's. -->
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Control\CoenRigs.Control.csproj" />
+    <ProjectReference Include="..\CoenRigs.Devices\CoenRigs.Devices.csproj" />
+    <ProjectReference Include="..\CoenRigs.Logging\CoenRigs.Logging.csproj" />
+    <ProjectReference Include="..\CoenRigs.Trials\CoenRigs.Trials.csproj" />
+    <ProjectReference Include="..\CoenRigs.Zapit\CoenRigs.Zapit.csproj" />
+  </ItemGroup>
+
+</Project>

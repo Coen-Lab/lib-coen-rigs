@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- A console harness, not a test framework: it runs on a rig with
+       nothing installed but the .NET SDK: dotnet run (two dashes)project src\CoenRigs.Records.Tests -->
+  <!-- An XML comment cannot hold two dashes in a row, hence the words above. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Records\CoenRigs.Records.csproj" />
+    <!-- Not a dependency of the package: a real Harp package, whose register map is expected only once it is loaded,
+         and the record finds by WhoAmI. -->
+    <PackageReference Include="Harp.Behavior" />
+    <!-- Released without its device.yml: the record gets the lab's copy (RegisterMaps.LabCopies). -->
+    <PackageReference Include="Harp.TimestampGeneratorGen3" />
+  </ItemGroup>
+
+</Project>

@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "{{ python_package_name }}"
-description = "A library that defines a open-rigs data schema for the {{ project_name }} experiment."
+description = "A library that defines a coen-rigs data schema for the {{ project_name }} experiment."
 authors = [ {name = "{{ author_name }}", email = "{{author_email}}"}]
 license = "MIT"
 requires-python = ">=3.13, <3.14"
@@ -17,15 +17,15 @@ readme = {file = "README.md", content-type = "text/markdown"}
 
 dependencies = [
   "swc-aeon>=0.2.0",
-  "open-rigs",
+  "coen-rigs",
   "pydantic-settings"
 ]
 
 # [project.urls]
-# Documentation = "https://open-rigs.github.io/{{ dotnet_full_name }}/"
-# Repository = "https://github.com/OpenRigs/{{ dotnet_full_name }}/"
-# Issues = "https://github.com/OpenRigs/{{ dotnet_full_name }}/issues"
-# Changelog = "https://github.com/OpenRigs/{{ dotnet_full_name }}/releases"
+# Documentation = "https://coen-lab.github.io/{{ dotnet_full_name }}/"
+# Repository = "https://github.com/CoenRigs/{{ dotnet_full_name }}/"
+# Issues = "https://github.com/CoenRigs/{{ dotnet_full_name }}/issues"
+# Changelog = "https://github.com/CoenRigs/{{ dotnet_full_name }}/releases"
 [project.scripts]
 {{ project_name }} = "{{ python_folder_name }}.cli:main"
 regenerate-schemas = "{{ python_folder_name }}.regenerate:main"
@@ -48,5 +48,5 @@ ignore-words-list = 'nd'
 required-version = '>=0.8.4'
 
 [tool.uv.sources]
-open-rigs = {git = "https://github.com/open-rigs/open-rigs", branch = "main"}
+coen-rigs = { url = "https://github.com/Coen-Lab/lib-coen-rigs/releases/download/v{{ rigs_version }}/coen_rigs-{{ rigs_version }}-py3-none-any.whl" }
 swc-aeon = { git = "https://github.com/SainsburyWellcomeCentre/aeon_api.git", branch = "main" }

@@ -6,10 +6,11 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from open_rigs.components.video import SERIAL_IS_A_NUMBER
-from open_rigs.components.zapit import M1, M2, M3, M4, M5, M6, M7, Zapit
-from open_rigs.rigs.lab_rig import LabRig
-from open_rigs.zapit.rig_config import ZapitConfigError, ZapitRig, read_rig_zapit
+from coen_rigs.components.video import SERIAL_IS_A_NUMBER
+from coen_rigs.components import zapit as model
+from coen_rigs.components.zapit import M1, M2, M3, M4, M5, M6, M7
+from coen_rigs.rigs.lab_rig import LabRig
+from coen_rigs.zapit.rig_config import ZapitConfigError, ZapitRigConfig, read_rig_zapit
 
 BLOCK = {"device": "Dev1", "galvoXChannel": "ao0", "galvoYChannel": "ao1", "laserChannel": "ao2", "ledChannel": "ao3",
          "photodiodeChannel": "ai0", "triggerChannel": "PFI0", "sampleRate": 100000,
@@ -68,12 +69,12 @@ def test_both_validators_keep_the_rules_with_one_message(changes, message):
         edit(doc, path, value)
     if message is None:
         LabRig.model_validate(doc)
-        ZapitRig.from_rig(doc)
+        ZapitRigConfig.from_rig(doc)
         return
     with pytest.raises(ValidationError, match=re.escape(message)):
         LabRig.model_validate(doc)
     with pytest.raises(ZapitConfigError, match=re.escape(message)):
-        ZapitRig.from_rig(doc)
+        ZapitRigConfig.from_rig(doc)
 
 
 @pytest.mark.parametrize("entry, key", [("zapit", "exposureUs"), ("zapit", "pixelFormat"), ("face", "pfsPath"),
@@ -85,7 +86,7 @@ def test_a_key_of_the_other_kind_is_unknown(entry, key):
         LabRig.model_validate(doc)
     if entry == "zapit":
         with pytest.raises(ZapitConfigError, match=f"keys a PylonCamera does not take: {key}"):
-            ZapitRig.from_rig(doc)
+            ZapitRigConfig.from_rig(doc)
 
 
 def test_the_zapit_camera_is_on_one_trigger_line_or_none():
@@ -105,14 +106,14 @@ def test_the_zapit_camera_is_on_one_trigger_line_or_none():
 
 
 def test_the_camera_before_the_ni_card_has_no_daq():
-    r = ZapitRig.from_rig(rig({k: None for k in BLOCK if k != "camera"}))
+    r = ZapitRigConfig.from_rig(rig({k: None for k in BLOCK if k != "camera"}))
     assert r is not None and not r.has_daq and r.device is None and r.camera is not None
     with pytest.raises(ZapitConfigError, match="no NI device"):
         r.laser()
 
 
 def test_a_full_block_reads():
-    r = ZapitRig.from_rig(DOC)
+    r = ZapitRigConfig.from_rig(DOC)
     assert r is not None and r.has_daq
     assert r.device == "Dev1" and r.ceiling_mw == 20.0 and r.invert_x_scanner and not r.invert_y_scanner
     assert r.laser().max_mw == 75.0
@@ -125,7 +126,7 @@ def test_a_full_block_reads():
 @pytest.mark.parametrize("key", [k for k in BLOCK if k not in ("invertXScanner", "camera")])
 def test_a_missing_daq_field_is_refused_by_name(key):
     with pytest.raises(ZapitConfigError, match=key):
-        ZapitRig.from_rig(rig({key: None}))
+        ZapitRigConfig.from_rig(rig({key: None}))
 
 
 @pytest.mark.parametrize("change", [{"ceilingMw": -1}, {"ceilingMw": True}, {"sampleRate": "fast"}, {"laserMinMaxMw": [5, 1]},
@@ -136,7 +137,7 @@ def test_a_missing_daq_field_is_refused_by_name(key):
                                     {"calibrationPfsPath": "C:/x.pfs"}])
 def test_bad_values_are_refused(change):
     with pytest.raises(ZapitConfigError):
-        ZapitRig.from_rig(rig(change))
+        ZapitRigConfig.from_rig(rig(change))
 
 
 @pytest.mark.parametrize("entry", [{**CAMERA, "serialNumber": ""}, {**CAMERA, "serialNumber": "  "}, {k: v for k, v in CAMERA.items() if k != "pfsPath"},
@@ -147,7 +148,7 @@ def test_a_bad_camera_entry_is_refused_by_both_validators(entry):
     doc = copy.deepcopy(B2_BOTH)
     doc["camera"]["zapit"] = entry
     with pytest.raises(ZapitConfigError, match=r"camera\.zapit\."):
-        ZapitRig.from_rig(doc)
+        ZapitRigConfig.from_rig(doc)
     with pytest.raises(ValidationError):
         LabRig.model_validate(doc)
 
@@ -159,28 +160,28 @@ def test_a_serial_number_written_as_a_number_is_told_to_be_quoted(written):
     with pytest.raises(ValidationError, match=re.escape(SERIAL_IS_A_NUMBER)):
         LabRig.model_validate(doc)
     with pytest.raises(ZapitConfigError, match=re.escape("camera.zapit." + SERIAL_IS_A_NUMBER)):
-        ZapitRig.from_rig(doc)
+        ZapitRigConfig.from_rig(doc)
 
 
 def test_the_zapit_keys_and_the_camera_white_read():
-    r = ZapitRig.from_rig(rig({"calibrationPfsPath": "c.pfs", "viewWhiteMargin": 1.25},
+    r = ZapitRigConfig.from_rig(rig({"calibrationPfsPath": "c.pfs", "viewWhiteMargin": 1.25},
                               zapit={**CAMERA, "recordingWhiteCounts": 128}))
     assert r is not None and r.camera is not None
     assert (r.calibration_pfs_path, r.view_white_margin, r.camera.recording_white_counts) == ("c.pfs", 1.25, 128.0)
 
 
 def test_the_laser_enable_channel_is_an_optional_do_line():
-    plain = ZapitRig.from_rig(DOC)
+    plain = ZapitRigConfig.from_rig(DOC)
     assert plain is not None and plain.laser_enable_channel is None
-    given = ZapitRig.from_rig(rig({"laserEnableChannel": " port0/line0 "}))
+    given = ZapitRigConfig.from_rig(rig({"laserEnableChannel": " port0/line0 "}))
     assert given is not None and given.laser_enable_channel == "port0/line0"
     for bad in ("Dev1/port0/line0", "ao4", "", 0):
         with pytest.raises(ZapitConfigError, match="laserEnableChannel"):
-            ZapitRig.from_rig(rig({"laserEnableChannel": bad}))
+            ZapitRigConfig.from_rig(rig({"laserEnableChannel": bad}))
 
 
 def test_a_zero_ceiling_means_laser_disabled_and_reads():
-    r = ZapitRig.from_rig(rig({"ceilingMw": 0}))
+    r = ZapitRigConfig.from_rig(rig({"ceilingMw": 0}))
     assert r is not None and r.ceiling_mw == 0.0
 
 
@@ -196,9 +197,9 @@ def test_read_from_a_rig_yml(tmp_path):
 
 
 def test_blanking_times_are_read():
-    r = ZapitRig.from_rig(rig({"blankingTimesMs": [0.4, -0.1, 0.2]}))
+    r = ZapitRigConfig.from_rig(rig({"blankingTimesMs": [0.4, -0.1, 0.2]}))
     assert r is not None and r.blanking_times_ms == (0.4, -0.1, 0.2)
-    d = ZapitRig.from_rig(DOC)
+    d = ZapitRigConfig.from_rig(DOC)
     assert d is not None and d.blanking_times_ms == (0.3, -0.12, 0.25)
 
 
@@ -207,38 +208,38 @@ def test_blanking_times_are_read():
                                     {"hardwareTriggered": True}])
 def test_bad_new_keys_are_refused(change):
     with pytest.raises(ZapitConfigError):
-        ZapitRig.from_rig(rig(change))
+        ZapitRigConfig.from_rig(rig(change))
 
 
 def test_the_old_max_trial_seconds_is_an_unknown_key():
     # A trial's length is the task's (its Arm's duration, ZapitBank.LongestTrialSeconds at most), never rig.yml's.
     with pytest.raises(ZapitConfigError, match="unknown keys: maxTrialSeconds"):
-        ZapitRig.from_rig(rig({"maxTrialSeconds": 3.0}))
+        ZapitRigConfig.from_rig(rig({"maxTrialSeconds": 3.0}))
 
 
 @pytest.mark.parametrize("key", ["ceilingMw", "sampleRate", "voltsPerPixel"])
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
 def test_a_number_that_is_not_finite_is_refused_by_both_validators(key, value):
     with pytest.raises(ZapitConfigError, match=key):
-        ZapitRig.from_rig(rig({key: value}))
+        ZapitRigConfig.from_rig(rig({key: value}))
     with pytest.raises(ValidationError):
-        Zapit.model_validate({**BLOCK, key: value})
+        model.ZapitRig.model_validate({**BLOCK, key: value})
 
 
 def test_a_laser_pair_that_is_not_finite_is_refused():
     with pytest.raises(ZapitConfigError, match="laserMinMaxMw"):
-        ZapitRig.from_rig(rig({"laserMinMaxMw": [0.0, float("inf")]}))
+        ZapitRigConfig.from_rig(rig({"laserMinMaxMw": [0.0, float("inf")]}))
 
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf")])
 def test_blanking_times_must_be_finite_and_named(value):
     with pytest.raises(ZapitConfigError, match="blankingTimesMs"):
-        ZapitRig.from_rig(rig({"blankingTimesMs": [0.3, value, 0.0]}))
+        ZapitRigConfig.from_rig(rig({"blankingTimesMs": [0.3, value, 0.0]}))
 
 
 def test_a_key_yaml_does_not_read_as_text_or_a_root_that_is_no_mapping_is_refused_by_name():
     with pytest.raises(ZapitConfigError, match="unknown keys: 1, None"):
-        ZapitRig.from_rig(rig({1: "x", None: "y"}))
+        ZapitRigConfig.from_rig(rig({1: "x", None: "y"}))
     for text in (["a", "b"], 5):
         with pytest.raises(ZapitConfigError, match="must be a mapping"):
             read_rig_zapit(text)

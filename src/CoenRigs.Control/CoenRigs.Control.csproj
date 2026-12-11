@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>CoenRigs Control Bonsai library. Holds a workflow in a ready state, answers commands from a controller over ZeroMQ, and releases the experiment on Go.</Description>
+    <PackageTags>$(PackageTags) Control</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+    <!-- Every public type and member is documented: the summaries are what the Bonsai editor shows. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS1591</WarningsAsErrors>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <!-- The fault tests give the teardown watchdog 2 s, not the rig's 10. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="CoenRigs.Control.Tests" />
+  </ItemGroup>
+
+  <!-- The teardown watchdog tells the player with a layout by its WinForms context and hears it end (ApplicationExit). -->
+  <ItemGroup>
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bonsai.Core" />
+    <PackageReference Include="NetMQ" />
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Core\CoenRigs.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -2,11 +2,11 @@ from typing import Dict, List
 
 from pydantic import BaseModel, Field
 
-from open_rigs.components.audio import SpeakerArray, SpeakerFilter
-from open_rigs.core.artefacts import SCHEMA_TAG, ArtefactPath, rig_artefacts
-from open_rigs.core.rig import Rig
-from open_rigs.devices.behavior_board import BehaviorBoard
-from open_rigs.vision.projection import MeshMap
+from coen_rigs.components.audio import SpeakerArray, SpeakerFilter
+from coen_rigs.core.artefacts import SCHEMA_TAG, ArtefactPath, rig_artefacts
+from coen_rigs.core.rig import Rig
+from coen_rigs.devices.behavior_board import BehaviorBoard
+from coen_rigs.vision.projection import MeshMap
 
 
 class Sensor(BaseModel):

@@ -1,11 +1,11 @@
 from pathlib import Path
 
-from open_rigs.rigs import workflow_lint as lint
+from coen_rigs.rigs import workflow_lint as lint
 
 ROOT = Path(__file__).parents[2]
 HEAD = ('<WorkflowBuilder Version="2.9.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
         'xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core" '
-        'xmlns:core="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core" xmlns="https://bonsai-rx.org/2018/workflow">'
+        'xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core" xmlns="https://bonsai-rx.org/2018/workflow">'
         '<Workflow><Nodes>')
 SOURCE = '<Expression xsi:type="SubscribeSubject"><Name>Camera-Face</Name></Expression>'
 INPUT = '<Expression xsi:type="WorkflowInput"><Name>Source1</Name></Expression>'
@@ -20,7 +20,7 @@ def problems(nodes: str, edges: list[tuple[int, int, str]]) -> list[str]:
 
 
 def test_no_lab_workflow_maps_a_property_from_a_shared_source():
-    for path in (ROOT / "src").glob("OpenRigs.*/**/*.bonsai"):
+    for path in (ROOT / "src").glob("CoenRigs.*/**/*.bonsai"):
         assert lint.shared_mapping_problems(lint.ET.fromstring(path.read_text(encoding="utf-8-sig").encode("utf-8"))) == [], path
 
 

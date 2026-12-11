@@ -1,3 +1,9 @@
 ﻿<Project>
+  <!-- The one version: VERSION at the repo root (scripts\release.ps1, scripts\build.ps1). A release's 1.N.0 as it is; a dev
+       build's Python 1.N.0.dev0+g<sha> as NuGet's 1.N.0-dev.g<sha>. No project sets its own. -->
+  <PropertyGroup>
+    <LabVersion>$([System.Text.RegularExpressions.Regex]::Replace($([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)VERSION').Trim()), '^(\d+\.\d+\.\d+)\.dev0\+(g[0-9a-f]+)$', '$1-dev.$2'))</LabVersion>
+    <Version>$(LabVersion)</Version>
+  </PropertyGroup>
   <Import Project="build/Common$(MSBuildProjectExtension).props" Condition="Exists('build/Common$(MSBuildProjectExtension).props')" />
 </Project>

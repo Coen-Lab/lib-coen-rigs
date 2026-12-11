@@ -1,0 +1,202 @@
+# yaml-language-server: $schema=../schemas/lab_rig.json
+#
+# The lab's rig configuration TEMPLATE: the lab rig model (coen_rigs.rigs.lab_rig.LabRig), which every
+# lab workflow reads with CoenRigs.Rigs' generated classes.
+#
+# Per-rig configuration files are NOT committed. To deploy a rig:
+#   1. Copy this file to <ConfigRoot>\<MACHINE-NAME>\rig.yml, where ConfigRoot is the workflow's
+#      ResolveRigConfigDirectory ConfigRoot. The workflow resolves the directory by hostname and fails
+#      at startup if it or rig.yml is missing.
+#   2. Fill in the values for that rig. Calibration artefacts (valve curves and the like) go in
+#      calibration\ beside rig.yml and are referenced by paths relative to that directory.
+#   3. Off-repo copies should replace the $schema path above with an absolute path to
+#      coen_rigs\schemas\lab_rig.json (or a raw GitHub URL) to keep editor validation working.
+#
+rootPath: CHANGE-ME       # the acquisition folder itself: experiments go to <rootPath>\sub-<mouse>\ses-...
+rigId: XX                 # two capitals or a capital and a digit, such as R1: the session numbering
+
+# Each kind of device is a group of named entries: behaviorBoard: main: is BehaviorBoard-Main in the
+# data and in live view. The workflow takes each device it drives by that name and stops at startup,
+# naming what this file has, if one is missing. usbSerial is the board's USB serial, an FTDI chip's
+# or a Pico's flash id (a hardware scan lists each port's): RecordHarpDevices checks at
+# Start that the board on each portName has it, for every Harp board here, and stops the workflow
+# saying which board is where if not.
+behaviorBoard:
+  main:
+    portName: COM1
+    usbSerial: CHANGE-ME
+    pulseController:
+      outputPulseEnable: "DO1, DO2, DO3"   # DO3, the ZapitTrigger line, too (lab rig model requires it)
+      # Each reward valve is a CalibratedPulse: its curve, in calibration\ beside this file, plans every
+      # reward's pulses at the gap it was calibrated at. The ZapitTrigger line is held from the trigger until the workflow
+      # clears it, and the board ends it after the width the workflow writes from the task at Go (a TaskPulse) if the workflow dies.
+      # A rig without Zapit leaves out its wiring line and the zapit block; DO3 is then a FixedPulse of 0, not pulse-enabled.
+      outputs:
+        DO1: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Left.json }
+        DO2: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Right.json }
+        DO3: { discriminatorType: TaskPulse }
+    # What each line drives (lab rig model, coen_rigs.rigs.lab_rig): each RewardValve by its name
+    # (name: left is the piece RewardValve-Left), one ZapitTrigger and the Photodiode on the screen's sync square
+    # (DIPort0; the projector's gamma calibration reads the same Photodiode on ADC0, so it needs no line here).
+    # The workflow reads the reward and Zapit lines from here.
+    wiring:
+      DIPort0: { device: Photodiode }
+      DO0: { device: CameraTrigger, targets: [Camera-Face, Camera-Pupil, Camera-Body] }
+      DO1: { device: RewardValve, name: left }
+      DO2: { device: RewardValve, name: right }
+      DO3: { device: ZapitTrigger, note: also the masking light }
+    cameraTriggerController:
+      trigger0Enabled: true     # camera trigger 0 shares the DO0 pin
+      trigger0Frequency: 50     # Hz
+      trigger1Enabled: false    # camera trigger 1 shares the DO1 pin, a reward valve's
+      trigger1Frequency: 50     # Hz, used only if trigger 1 is enabled
+    runningWheel:
+      wheelDiameterMm: 75       # mm; the measured wheel
+      countsPerRev: 4096
+
+timestampGeneratorGen3:
+  main:
+    portName: COM2
+    usbSerial: CHANGE-ME
+    timerFrequency: Timer1000Hz
+
+# The lick spout stage's two Harp StepperDriver boards (CoenRigs.Devices LickSpoutStage). Its five axes are the motors
+# wired BaseTransverse, Radial and Elevation (with their side), each homed on the input of the same number. maxSteps
+# is how far a motor may go from home: the board moves it no further. reversed: true swaps an axis's nudges, for a
+# motor and home switch mounted at the other end. A spare motor may drive anything else.
+stepperDriver:
+  a:
+    portName: COM3
+    usbSerial: CHANGE-ME
+    wiring:
+      Motor0: { device: BaseTransverse }
+      Motor1: { device: Radial, side: left }
+      Motor2: { device: Radial, side: right }
+      Input0: { device: BaseTransverseHome }
+      Input1: { device: RadialHome, side: left }
+      Input2: { device: RadialHome, side: right }
+  b:
+    portName: COM4
+    usbSerial: CHANGE-ME
+    wiring:
+      Motor0: { device: Elevation, side: left }
+      Motor1: { device: Elevation, side: right }
+      Input0: { device: ElevationHome, side: left }
+      Input1: { device: ElevationHome, side: right }
+
+# Leave channel0TriggerThreshold and channel0UntriggerThreshold out to keep the board's own thresholds. Set them
+# only from a measurement. Both are percent of the board's running baseline signal (board defaults 90 and 98): a lick
+# starts below the trigger and ends above the untrigger, so the trigger is below the untrigger. 0 hangs the board.
+licketySplit:
+  left:
+    portName: COM5
+    usbSerial: CHANGE-ME            # a Pico's flash id, such as E664C856C360B937
+  right:
+    portName: COM6
+    usbSerial: CHANGE-ME
+
+# The cameras, each of a kind (discriminatorType): a SpinnakerCamera on the board trigger whose wiring line names it in
+# targets (DO0 above). A rig with Zapit uncomments the zapit entry, the PylonCamera that zapit.camera below names.
+camera:
+  face:
+    discriminatorType: SpinnakerCamera   # a FLIR camera, opened through Spinnaker
+    serialNumber: "00000000"
+    exposureUs: 19000
+    gainDb: 0
+    binning: 1
+    pixelFormat: Mono8     # stated: left out, a camera keeps the format stored on it
+  pupil:
+    discriminatorType: SpinnakerCamera   # a FLIR camera, opened through Spinnaker
+    serialNumber: "00000000"
+    exposureUs: 19000
+    gainDb: 0
+    binning: 1
+    pixelFormat: Mono8     # stated: left out, a camera keeps the format stored on it
+  body:
+    discriminatorType: SpinnakerCamera   # a FLIR camera, opened through Spinnaker
+    serialNumber: "00000000"
+    exposureUs: 19000
+    gainDb: 0
+    binning: 1
+    pixelFormat: Mono8     # stated: left out, a camera keeps the format stored on it
+  # zapit:
+  #   discriminatorType: PylonCamera   # the Zapit camera, a Basler opened through Pylon from its .pfs; Camera-Zapit in the data
+  #   serialNumber: CHANGE-ME
+  #   pfsPath: calibration/Zapit-Experiment.pfs   # with every TriggerMode Off it runs free at its AcquisitionFrameRate, and no wiring line names Camera-Zapit
+  #   recordingWhiteCounts: 4095   # the mp4's white, in 12-bit counts, fixed for every frame
+
+# Every camera's video is encoded on the rig's NVIDIA GPU (such as an RTX 5060); libx264, the
+# CPU encoder, when this section is left out.
+videoEncoder:
+  codec: h264_nvenc
+
+# Relative to this directory, as every file here is; a full path stops the workflow at Start (ProjectorDisplay).
+projector:
+  meshPath: calibration/Projector-Mesh.csv
+  gammaPath: calibration/Projector-Gamma.bmp
+  # A small copy of what the projector shows, after both corrections, for a controller's window; view only, never
+  # recorded. Copies a second (at most 60) and width in pixels (shrunk to the display's if wider), the height keeping the
+  # display's shape; enabled: false for none. Left out, it is on at 10 a second and 480 pixels wide.
+  liveView: { rate: 10, width: 480 }
+
+speakerArray:
+  device:                   # the mixer and the stimulus loader read these
+    deviceName: Speakers (XMOS xCORE-200 MC (UAC2.0))
+    hostApi: Windows WDM-KS
+    sampleRate: 48000       # Hz; the stimulus WAVs and speaker filters must be at this rate
+    channelCount: 32
+    suggestedLatency: 0.002 # s
+    bootDelaySeconds: 3.0   # s before the mixer starts: a fault while the sound card boots can blue-screen the PC
+  syncChannel: 31           # the sync copy of each stimulus (CoenRigs.Audio SyncCopy)
+  syncGain: 0.2
+  penaltySoundChannel: 2    # the penalty sound's channel
+  unusedChannels: [30]      # not connected
+  # the lab's one penalty sound and background noise, from this directory: the server's config\shared copies, kept by the rig's upkeep
+  penaltySound: ../shared/sounds/penalty_tone.wav
+  backgroundNoise: ../shared/sounds/background_noise.wav
+  backgroundNoiseLevelDbfs: -50   # dBFS RMS of the file before equalisation, every task
+  # Speakers currently wired on this rig. Position is relative to the subject:
+  # azimuth 0 = straight ahead, positive to the right; elevation 0 = horizontal.
+  # filter: the speaker's SpeakerFilter artefact (FIR taps for the device's sample rate), relative
+  # to this directory, measured on this machine. Every speaker needs one: the workflow stops at Start
+  # naming a speaker without (CoenRigs.Audio LoadSpeakers). A task's stimuli are its own files, not rig
+  # calibration files; the penalty sound is the lab's, on penaltySoundChannel alone.
+  speakers:
+    left:
+      position: { azimuth: -90, elevation: 15 }
+      channel: 0
+      filter: calibration/Speaker-Left.json
+    right:
+      position: { azimuth: 90, elevation: 15 }
+      channel: 1
+      filter: calibration/Speaker-Right.json
+    centre:
+      position: { azimuth: 0, elevation: 15 }
+      channel: 2
+      filter: calibration/Speaker-Centre.json
+
+# Microphones by name, each recorded from Go to stop (CoenRigs.Devices Microphone): ultraMic is Microphone-UltraMic,
+# the ultrasonic microphone. A rig with one uncomments this block; deviceName is the capture device's name in full or
+# cut to 31 characters, as OpenAL listed it. It is opened in WASAPI exclusive mode at sampleRate (Windows' Default Format does not
+# decide the rate); a device that is missing, will not open at sampleRate or another program has open stops at Start.
+# microphone:
+#   ultraMic:
+#     deviceName: Microphone (UltraMic 192K 16 bi
+#     sampleRate: 192000        # Hz
+#     bufferLengthMs: 100       # ms; one row of the buffers' CSV each
+
+# Zapit-Bonsai (ZapitDaq): the NI device and its lines, the laser limits and the camera entry it uses; empty on a rig
+# without Zapit. The trigger is the board's ZapitTrigger line in wiring. The camera may be written before device: the
+# camera is then listed and judged in Preflight, and no task opens it.
+zapit:
+#   camera: Camera-Zapit          # the camera entry Zapit uses (camera: zapit:)
+#   calibrationPfsPath: calibration/Zapit-Calibration.pfs   # the calibration workflow's camera settings
+#   viewWhiteMargin: 1.0          # the live view at 1.0 is exactly the recording; above 1 dims it
+
+# The stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside this file
+lickSpoutDefaultPosition:
+  baseTransverse: 0
+  radialLeft: 0
+  radialRight: 0
+  elevationLeft: 0
+  elevationRight: 0

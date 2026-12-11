@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                 xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
+                 xmlns:ctl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
+                 xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
+                 xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>DomeHardware, the rig list, whole. BlocksPiecesTests sets ConfigRoot; PathPrefix, ControlEvents, SubjectId and ExperimentGo (ExperimentControl's) never come, so nothing is logged.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
+        <ConfigRoot>CONFIG_ROOT</ConfigRoot>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:String">
+        <rx:Name>PathPrefix</rx:Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Blocks:DomeHardware.bonsai" />
+      <Expression xsi:type="rx:PublishSubject" TypeArguments="ctl:ControlEvent">
+        <rx:Name>ControlEvents</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="sys:String">
+        <rx:Name>SubjectId</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="ctl:ControlEvent">
+        <rx:Name>ExperimentGo</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:ReplaySubject" TypeArguments="harp:Timestamped(orl:EventRow)">
+        <rx:Name>Events</rx:Name>
+      </Expression>
+    </Nodes>
+    <Edges>
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

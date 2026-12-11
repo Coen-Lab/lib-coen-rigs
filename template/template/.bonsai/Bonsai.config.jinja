@@ -29,8 +29,6 @@
     <Package id="Harp.OutputExpander" version="0.2.0" />
     <Package id="Harp.TimestampGeneratorGen3" version="0.1.0" />
     <Package id="jacobslusser.ScintillaNET" version="3.6.3" />
-    <Package id="LibGit2Sharp" version="0.31.0" />
-    <Package id="LibGit2Sharp.NativeBinaries" version="2.0.323" />
     <Package id="Markdig" version="0.41.1" />
     <Package id="Microsoft.Web.WebView2" version="1.0.2792.45" />
     <Package id="NaCl.Net" version="0.1.13" />
@@ -54,10 +52,11 @@
     <Package id="System.Threading.Tasks.Extensions" version="4.5.4" />
     <Package id="System.ValueTuple" version="4.5.0" />
     <Package id="TensorFlowSharp-Lite" version="2.8.0" />
-    <Package id="OpenRigs.Core" version="{{ rigs_version }}" />
-    <Package id="OpenRigs.Devices" version="{{ rigs_version }}" />
-    <Package id="OpenRigs.Logging" version="{{ rigs_version }}" />
-    <Package id="OpenRigs.Video" version="{{ rigs_version }}" />
+    <Package id="CoenRigs.Core" version="{{ rigs_version }}" />
+    <Package id="CoenRigs.Devices" version="{{ rigs_version }}" />
+    <Package id="CoenRigs.Logging" version="{{ rigs_version }}" />
+    <Package id="CoenRigs.Rigs" version="{{ rigs_version }}" />
+    <Package id="CoenRigs.Video" version="{{ rigs_version }}" />
     <Package id="YamlDotNet" version="16.3.0" />
   </Packages>
   <AssemblyReferences>
@@ -85,10 +84,11 @@
     <AssemblyReference assemblyName="Harp.ClockSynchronizer" />
     <AssemblyReference assemblyName="Harp.OutputExpander" />
     <AssemblyReference assemblyName="Harp.TimestampGeneratorGen3" />
-    <AssemblyReference assemblyName="OpenRigs.Core" />
-    <AssemblyReference assemblyName="OpenRigs.Devices" />
-    <AssemblyReference assemblyName="OpenRigs.Logging" />
-    <AssemblyReference assemblyName="OpenRigs.Video" />
+    <AssemblyReference assemblyName="CoenRigs.Core" />
+    <AssemblyReference assemblyName="CoenRigs.Devices" />
+    <AssemblyReference assemblyName="CoenRigs.Logging" />
+    <AssemblyReference assemblyName="CoenRigs.Rigs" />
+    <AssemblyReference assemblyName="CoenRigs.Video" />
   </AssemblyReferences>
   <AssemblyLocations>
     <AssemblyLocation assemblyName="AllenNeuralDynamics.LicketySplit" processorArchitecture="MSIL" location="Packages/AllenNeuralDynamics.LicketySplit.0.2.0/lib/net462/AllenNeuralDynamics.LicketySplit.dll" />
@@ -118,7 +118,6 @@
     <AssemblyLocation assemblyName="Harp.ClockSynchronizer" processorArchitecture="MSIL" location="Packages/Harp.ClockSynchronizer.0.2.0/lib/net462/Harp.ClockSynchronizer.dll" />
     <AssemblyLocation assemblyName="Harp.OutputExpander" processorArchitecture="MSIL" location="Packages/Harp.OutputExpander.0.2.0/lib/net462/Harp.OutputExpander.dll" />
     <AssemblyLocation assemblyName="Harp.TimestampGeneratorGen3" processorArchitecture="MSIL" location="Packages/Harp.TimestampGeneratorGen3.0.1.0/lib/net462/Harp.TimestampGeneratorGen3.dll" />
-    <AssemblyLocation assemblyName="LibGit2Sharp" processorArchitecture="MSIL" location="Packages/LibGit2Sharp.0.31.0/lib/net472/LibGit2Sharp.dll" />
     <AssemblyLocation assemblyName="Markdig" processorArchitecture="MSIL" location="Packages/Markdig.0.41.1/lib/net462/Markdig.dll" />
     <AssemblyLocation assemblyName="Microsoft.Web.WebView2.Core" processorArchitecture="MSIL" location="Packages/Microsoft.Web.WebView2.1.0.2792.45/lib/net462/Microsoft.Web.WebView2.Core.dll" />
     <AssemblyLocation assemblyName="Microsoft.Web.WebView2.WinForms" processorArchitecture="MSIL" location="Packages/Microsoft.Web.WebView2.1.0.2792.45/lib/net462/Microsoft.Web.WebView2.WinForms.dll" />
@@ -146,18 +145,16 @@
     <AssemblyLocation assemblyName="System.Threading.Tasks.Extensions" processorArchitecture="MSIL" location="Packages/System.Threading.Tasks.Extensions.4.5.4/lib/net461/System.Threading.Tasks.Extensions.dll" />
     <AssemblyLocation assemblyName="System.ValueTuple" processorArchitecture="MSIL" location="Packages/System.ValueTuple.4.5.0/lib/net47/System.ValueTuple.dll" />
     <AssemblyLocation assemblyName="TensorFlowSharp" processorArchitecture="MSIL" location="Packages/TensorFlowSharp-Lite.2.8.0/lib/net472/TensorFlowSharp.dll" />
-    <AssemblyLocation assemblyName="OpenRigs.Core" processorArchitecture="MSIL" location="Packages/OpenRigs.Core.{{ rigs_version }}/lib/net472/OpenRigs.Core.dll" />
-    <AssemblyLocation assemblyName="OpenRigs.Devices" processorArchitecture="MSIL" location="Packages/OpenRigs.Devices.{{ rigs_version }}/lib/net472/OpenRigs.Devices.dll" />
-    <AssemblyLocation assemblyName="OpenRigs.Logging" processorArchitecture="MSIL" location="Packages/OpenRigs.Logging.{{ rigs_version }}/lib/net472/OpenRigs.Logging.dll" />
-    <AssemblyLocation assemblyName="OpenRigs.Video" processorArchitecture="MSIL" location="Packages/OpenRigs.Video.{{ rigs_version }}/lib/net472/OpenRigs.Video.dll" />
+    <AssemblyLocation assemblyName="CoenRigs.Core" processorArchitecture="MSIL" location="Packages/CoenRigs.Core.{{ rigs_version }}/lib/net472/CoenRigs.Core.dll" />
+    <AssemblyLocation assemblyName="CoenRigs.Devices" processorArchitecture="MSIL" location="Packages/CoenRigs.Devices.{{ rigs_version }}/lib/net472/CoenRigs.Devices.dll" />
+    <AssemblyLocation assemblyName="CoenRigs.Logging" processorArchitecture="MSIL" location="Packages/CoenRigs.Logging.{{ rigs_version }}/lib/net472/CoenRigs.Logging.dll" />
+    <AssemblyLocation assemblyName="CoenRigs.Rigs" processorArchitecture="MSIL" location="Packages/CoenRigs.Rigs.{{ rigs_version }}/lib/net472/CoenRigs.Rigs.dll" />
+    <AssemblyLocation assemblyName="CoenRigs.Video" processorArchitecture="MSIL" location="Packages/CoenRigs.Video.{{ rigs_version }}/lib/net472/CoenRigs.Video.dll" />
     <AssemblyLocation assemblyName="WeifenLuo.WinFormsUI.Docking" processorArchitecture="MSIL" location="Packages/DockPanelSuite.3.1.1/lib/net40/WeifenLuo.WinFormsUI.Docking.dll" />
     <AssemblyLocation assemblyName="WeifenLuo.WinFormsUI.Docking.ThemeVS2015" processorArchitecture="MSIL" location="Packages/DockPanelSuite.ThemeVS2015.3.1.1/lib/net40/WeifenLuo.WinFormsUI.Docking.ThemeVS2015.dll" />
     <AssemblyLocation assemblyName="YamlDotNet" processorArchitecture="MSIL" location="Packages/YamlDotNet.16.3.0/lib/net47/YamlDotNet.dll" />
   </AssemblyLocations>
   <LibraryFolders>
-    <LibraryFolder path="Packages/LibGit2Sharp.NativeBinaries.2.0.323/runtimes/win-arm64/native" platform="arm64" />
-    <LibraryFolder path="Packages/LibGit2Sharp.NativeBinaries.2.0.323/runtimes/win-x64/native" platform="x64" />
-    <LibraryFolder path="Packages/LibGit2Sharp.NativeBinaries.2.0.323/runtimes/win-x86/native" platform="x86" />
     <LibraryFolder path="Packages/Microsoft.Web.WebView2.1.0.2792.45/runtimes/win-arm64/native" platform="arm64" />
     <LibraryFolder path="Packages/Microsoft.Web.WebView2.1.0.2792.45/runtimes/win-arm64/native_uap" platform="arm64" />
     <LibraryFolder path="Packages/Microsoft.Web.WebView2.1.0.2792.45/runtimes/win-x64/native" platform="x64" />

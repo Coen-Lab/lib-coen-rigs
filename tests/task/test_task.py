@@ -1,6 +1,6 @@
 import pytest
 from pydantic import Field
-from open_rigs.core.task import TaskParameters
+from coen_rigs.core.task import TaskParameters
 
 
 class TaskParametersImplementation(TaskParameters):

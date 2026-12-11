@@ -1,12 +1,12 @@
-# Create a new repository from the `open-rigs/open-rigs` template using Copier
+# Create a new repository from the `Coen-Lab/lib-coen-rigs` template using Copier
 
 This guide explains how to initialize and create a new open-ucl repository from the template
-in `open-rigs/open-rigs` using the **Copier** CLI. This tool allows you to recreate the base components of an open-ucl project, including the base Bonsai and Python environments required to get started.
+in `Coen-Lab/lib-coen-rigs` using the **Copier** CLI. This tool allows you to recreate the base components of an open-ucl project, including the base Bonsai and Python environments required to get started.
 
 All powershell commands can be run from the command line or from a terminal in VSCode.
 
 Template source:  
-https://github.com/open-rigs/open-rigs (subdirectory: `template/`)
+https://github.com/Coen-Lab/lib-coen-rigs (the root `copier.yml`; the files are in `template/template/`)
 
 Copier documentation:  
 https://copier.readthedocs.io/en/stable/
@@ -68,7 +68,7 @@ Run Copier from the directory where you want the new project folder created:
 Example:
 
 ```powershell
-copier copy --vcs-ref HEAD gh:open-rigs/open-rigs --subdirectory template ./my-new-project
+copier copy --vcs-ref HEAD gh:Coen-Lab/lib-coen-rigs ./my-new-project
 ```
 The `--vcs-ref` flag specifies a branch or tag. Use a specific release tag (e.g. `v0.1.0`) to pin to a known-good version, or `HEAD` to use the latest commit on the default branch.
 Copier will prompt you for some basic template variables and then generate the files and directory structure.
@@ -93,12 +93,12 @@ git init -b main
 4. Add the remote:
 
 ```powershell
-git remote add origin https://github.com/open-rigs/my-new-project.git
+git remote add origin https://github.com/Coen-Lab/my-new-project.git
 ```
 5. Commit
 ```
 git add .
-git commit -m "Deploy new open-rigs rig"
+git commit -m "Deploy new coen-rigs rig"
 ```
 6. Push
 ```

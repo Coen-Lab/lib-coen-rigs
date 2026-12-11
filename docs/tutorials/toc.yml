@@ -6,7 +6,7 @@
   href: quickstart.md
 - name: Building and Deploying
   href: building-deploying.md
-- name: Writing an Experiment Under open-rigs
+- name: Writing an Experiment Under coen-rigs
   href: reaction-time/
 - name: Adding a Hardware Module
   href: hardware-modules.md

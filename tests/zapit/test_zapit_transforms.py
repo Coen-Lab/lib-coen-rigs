@@ -1,6 +1,6 @@
 import numpy as np
 
-from open_rigs.zapit.transforms import ScannerMapping, Similarity, rotate_and_scale
+from coen_rigs.zapit.transforms import ScannerMapping, Similarity, rotate_and_scale
 
 
 def test_rotate_and_scale_identity():

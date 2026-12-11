@@ -1,0 +1,172 @@
+param(
+    # Everything but the release itself: the checks (a refusal is said, not thrown), the build, every test, the wheel
+    # and its check, and the version commit in the throwaway worktree. No tag, no push, no GitHub release, no workflow update.
+    [switch]$DryRun,
+    # Lets this release out within 90 minutes of the last one: skips the 90-minute rule here and, passed on, the same rule
+    # in update-workflows (its -Force means just that). Only on the release owner's word.
+    [switch]$Force,
+    # One-off, for the first CoenRigs release: passed to update-workflows, which runs its restructure of the workflow repos
+    # (its workflows\to-coen-rigs.ps1, driven by this repo's scripts\to-coen-rigs.json).
+    [switch]$ToCoenRigs,
+    # Publishes without the workflow update: no check of update-workflows before the build and no call after the publish.
+    # The run ends by printing the update-workflows line to run later, with -Force and -ToCoenRigs as passed here. For the
+    # cut-over, where the consumer apps are relocked against the published wheel before the workflows move.
+    [switch]$PublishOnly,
+    # The workflow update that takes the release to the workflows. Empty for the one in the setup tool's sibling clone.
+    [string]$UpdateWorkflows = ''
+)
+# One release of coen-rigs, Python and C# together, at the next 1.N.0 (plan section 1.4). From a clean main equal to
+# origin/main, at most once every 90 minutes:
+#   1. the checks; 2. in a fresh worktree, VERSION set, one build, every test; 3. the packages packed into the wheel;
+#   4. the wheel's contents checked and the version committed there, the tree removed; 5. the commit tagged v1.N.0
+#   (the wheel's sha256 in the tag's message), main and the tag pushed atomically;
+#   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run (-PublishOnly: its line printed).
+# Everything that can fail before the publish happens before the push; a failed push leaves the checkout as it was.
+# A run reads the last release's GitHub state first. Pushed but with no GitHub release, or published without its wheel:
+# this run finishes it with dist\'s wheel when its sha256 is the tag's, then checks the digest and runs update-workflows.
+# A leftover draft, or an asset whose digest is not the tag's: refused, with what to do. Published with the tag's digest
+# and HEAD at its tag: nothing to release (the refusal names the update-workflows line to rerun).
+# The commit goes straight to main, so it needs the ruleset bypass (the release owner). Windows PowerShell 5.1:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 [-DryRun] [-Force] [-ToCoenRigs] [-PublishOnly]
+$ErrorActionPreference = 'Stop'
+. (Join-Path $PSScriptRoot 'build-steps.ps1')
+(Get-Process -Id $PID).PriorityClass = 'BelowNormal'  # the builds and tests inherit it
+$repo = Split-Path -Parent $PSScriptRoot
+$GitHubRepo = 'Coen-Lab/lib-coen-rigs'  # every gh call names it: the clone also has upstream, and no gh default repo
+# Tests only (tests\test_release_scripts.py): COEN_RIGS_RELEASE_TEST_STUB names a script, dot-sourced here, that stands
+# in for the build. Taken only when origin pushes to a path that is not GitHub and the gh first on the PATH sits beside
+# the script, so a stub build can never reach GitHub.
+if ($env:COEN_RIGS_RELEASE_TEST_STUB) {
+    $stub = $env:COEN_RIGS_RELEASE_TEST_STUB
+    $pushUrl = Get-Native git -C $repo remote get-url --push origin
+    $gh = (Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if ($pushUrl -match 'github\.com' -or -not $gh -or (Split-Path -Parent $gh) -ne (Split-Path -Parent $stub)) {
+        throw "COEN_RIGS_RELEASE_TEST_STUB is set (origin pushes to $pushUrl, gh is $gh): it is for the tests only; unset it"
+    }
+    . $stub
+}
+$updateWorkflows = if ($UpdateWorkflows) { $UpdateWorkflows } else { Join-Path (Split-Path -Parent $repo) 'app-rig-setup\workflows\update-workflows.ps1' }
+$flags = @(); if ($Force) { $flags += '-Force' }; if ($ToCoenRigs) { $flags += '-ToCoenRigs' }  # passed to update-workflows
+$updateLine = (@('powershell -NoProfile -ExecutionPolicy Bypass -File', $updateWorkflows) + $flags) -join ' '
+$update = if ($PublishOnly) { 'print the workflow update line' } else { "run $updateWorkflows $($flags -join ' ')" }
+function Stop-Release([string]$why) { if ($DryRun) { "Dry run: a release would stop here: $why" } else { throw $why } }
+# GitHub's release $tag (Get-GitHubRelease); $null, said, when gh cannot tell in a dry run.
+function Get-Release([string]$tag) { try { Get-GitHubRelease $GitHubRepo $tag (Get-WheelName $tag.Substring(1)) } catch { Stop-Release "$_" | Out-Host; $null } }
+
+# 1. The checks, the local ones first.
+Invoke-Native git -C $repo fetch --tags origin
+if (Get-Native git -C $repo status --porcelain) { throw "$repo has changes or untracked files: release from a clean checkout" }
+$branch = Get-Native git -C $repo rev-parse --abbrev-ref HEAD
+if ($branch -ne 'main') { Stop-Release "$repo is on $branch, not main" }
+$head = Get-Native git -C $repo rev-parse HEAD
+if ($head -ne (Get-Native git -C $repo rev-parse origin/main)) { Stop-Release "HEAD is not origin/main: pull or push first" }
+$origin = Get-Native git -C $repo config --get remote.origin.url
+if (-not (Test-OriginIs $origin $GitHubRepo)) { Stop-Release "origin is $origin, not $($GitHubRepo): the repo must be renamed first, then git remote set-url origin https://github.com/$GitHubRepo" }
+if (-not $PublishOnly) {
+    if (-not (Test-Path $updateWorkflows)) { Stop-Release "no $updateWorkflows to take the release to the workflows" }
+    else { foreach ($why in Get-UpdateWorkflowsRefusals $updateWorkflows -ToCoenRigs:$ToCoenRigs) { Stop-Release $why } }
+}
+foreach ($tag in Get-LocalOnlyTags -Repo $repo) { Stop-Release "$tag is a tag here but not on origin, left by a release stopped before its push: git tag -d $tag" }
+# The active account only: without --active, any bad stored account fails the check.
+$auth = Get-NativeResult gh auth status --active --hostname github.com
+if ($auth.Exit -ne 0) { Stop-Release "gh's active account is not signed in to github.com (gh auth login): $($auth.Said)" }
+# The last release's GitHub state first: one pushed but not fully published is finished (create or upload), a draft or a
+# wrong asset stops the run, and a published one with its tag's digest is done.
+$last = Get-LastRelease $repo
+$finish = ''
+$state = if ($last) { Get-Release $last }
+if ($state) {
+    $tagDigest = Get-TagDigest -Repo $repo -Tag $last
+    $lastName = Get-WheelName $last.Substring(1)
+    $never = "never run update-workflows for $last"
+    if ($state.State -eq 'none') { $finish = 'create'; "$last is on origin's main with no GitHub release: finishing it" }
+    elseif ($state.State -eq 'draft') {
+        Stop-Release "GitHub has a draft release $last, left by a failed publish: delete it with gh release delete $last --repo $GitHubRepo --yes (not --cleanup-tag: the tag stays), then run this again"
+        $finish = 'create'
+    } elseif (-not $state.Digest -and $state.Immutable) {
+        Stop-Release "$last is published without $lastName and is immutable; GitHub's docs do not say an immutable release takes a new asset. Try gh release upload $last dist\$lastName --repo $GitHubRepo by hand, then run this again. If GitHub refuses, $last cannot carry its wheel: $never"
+    } elseif (-not $state.Digest) { $finish = 'upload'; "$last is published without $($lastName): finishing it" }
+    elseif ($state.Digest -ne $tagDigest) {
+        Stop-Release "$last's asset $lastName has digest $($state.Digest), not the $tagDigest its tag records: $never; delete nothing and find out why"
+    } elseif ((Get-Native git -C $repo rev-parse "$last^{commit}") -eq $head) {
+        Stop-Release "HEAD is $last, released with its tag's digest: nothing new to release (to take it to the workflows, run on its own: $updateLine)"
+    }
+}
+if ($finish) {
+    # Only the wheel the release built may finish it (a rebuild is not the same bytes).
+    $next = $last.Substring(1)
+    $wheel = Join-Path $repo "dist\$lastName"
+    $digest = $tagDigest
+    if (-not (Test-Path $wheel)) { Stop-Release "no $wheel, the wheel $last built ($digest): put it there; a rebuild is not the same bytes" }
+    elseif ((Get-FileDigest $wheel) -ne $digest) { Stop-Release "$wheel is $(Get-FileDigest $wheel), not the $digest $last's tag records: put the wheel $last built there; a rebuild is not the same bytes" }
+} else {
+    $refusal = Get-ReleaseRefusal -Repo $repo
+    if ($refusal -and $Force) { "-Force: $refusal" } elseif ($refusal) { Stop-Release $refusal }
+    $released = Get-Native git -C $repo show HEAD:VERSION
+    $next = Get-NextVersion $released
+    $tags = @((Get-Native git -C $repo tag --list --sort=-v:refname 'v[1-9]*') -split "`n" | Where-Object { $_ })
+    if ($released -eq '0.0.0') {
+        if ($tags.Count) { throw "VERSION is 0.0.0, yet release tags exist ($($tags -join ', ')): re-landing the restructure after a rollback sets VERSION to the newest release tag's version, $($tags[0].Substring(1))" }
+    } else {
+        if ($tags -contains "v$released") { & git -C $repo merge-base --is-ancestor "v$released" HEAD }
+        if (-not ($tags -contains "v$released") -or $LASTEXITCODE -ne 0) { throw "VERSION is $released, and v$released is not a tag HEAD comes from" }
+    }
+    if (($tags -contains "v$next") -or (Get-Native git -C $repo ls-remote --tags origin "refs/tags/v$next")) { throw "v$next already exists" }
+    $taken = Get-Release "v$next"
+    if ($taken -and $taken.State -ne 'none') { Stop-Release "$GitHubRepo already has a GitHub release v$next ($($taken.State))" }
+    "Releasing coen-rigs $next (after $released) from $head"
+
+    # 2 to 4. Build, test, pack, wheel and its check, in a fresh worktree, and the version committed there. The wheel goes
+    # to the checkout's dist\ and the commit is in the shared object store, so the tree goes before anything is pushed.
+    $tree = New-BuildTree $repo $head -Bonsai
+    try {
+        $wheel = Build-Wheel -Tree $tree -Version $next -Out (Join-Path $repo 'dist') -Test
+        Assert-OnlyVersionChanged $tree
+        Invoke-Native git -C $tree commit -q -m "Release $next" -- VERSION copier.yml
+        $commit = Get-Native git -C $tree rev-parse HEAD
+    } finally {
+        try { Remove-BuildTree $repo $tree } catch { Write-Warning "the build worktree stays ($_): git worktree remove --force $tree once nothing holds it" }
+    }
+    $digest = Get-FileDigest $wheel
+}
+$name = Split-Path -Leaf $wheel
+$url = "https://github.com/$GitHubRepo/releases/download/v$next/$name"
+if ($DryRun) {
+    if ($finish) { "Dry run: a release would now $(if ($finish -eq 'create') { 'create the GitHub release' } else { 'upload to the GitHub release' }) $last with $wheel ($digest), check its digest and $update." }
+    else {
+        "Dry run: built, tested and checked $wheel ($digest); committed VERSION $next as $commit in the worktree, now removed."
+        "Dry run: a release would now tag v$next, push main and the tag, create the GitHub release with $name, and $update."
+    }
+    return
+}
+
+# 5. The version tagged with the wheel's digest, main and the tag pushed atomically from the checkout. A failed push
+# deletes the tag, so the checkout is as it started. After the push only the GitHub release, its digest check and the
+# workflow update remain; anything else warns and goes on.
+if (-not $finish) {
+    Invoke-Native git -C $repo tag -a "v$next" -m (Get-TagMessage $next $name $digest) $commit
+    try { Invoke-Native git -C $repo push --atomic origin "$($commit):refs/heads/main" "refs/tags/v$next" }
+    catch {
+        Invoke-Native git -C $repo tag -d "v$next"
+        throw "the push failed ($_); v$next is deleted here and main is untouched: run this again. If the push reached GitHub after all, git pull --ff-only first: the run then finishes v$next."
+    }
+    $merge = Get-NativeResult git -C $repo merge -q --ff-only $commit
+    if ($merge.Exit -ne 0) { Write-Warning "the checkout stays behind the release commit ($($merge.Said)): git pull --ff-only" }
+}
+
+# 6. The GitHub release (gh makes a draft, uploads, then publishes), its asset checked against the tag's digest.
+try {
+    if ($finish -eq 'upload') { Invoke-Native gh release upload "v$next" $wheel --repo $GitHubRepo }
+    else { Invoke-Native gh release create "v$next" $wheel --repo $GitHubRepo --verify-tag --title "coen-rigs $next" --notes "Pin it under [tool.uv.sources]: coen-rigs = { url = '$url' }. Wheel $digest" }
+} catch { throw "the publish failed ($_): run this again; it reads v$next's GitHub state and finishes it or says what to do" }
+$published = Get-GitHubRelease $GitHubRepo "v$next" $name
+$digest = Get-TagDigest -Repo $repo -Tag "v$next"
+if ($published.State -ne 'published' -or $published.Digest -ne $digest) {
+    throw "v$next on GitHub is $($published.State) with $name at digest '$($published.Digest)', not the $digest its tag records: never run update-workflows for v$next; delete nothing and find out why"
+}
+"Released coen-rigs $next, its digest checked: $url"
+
+# 7. The workflows, or with -PublishOnly the line that takes the release to them later.
+if ($PublishOnly) { "-PublishOnly: the workflows are not updated. To take v$next to them, run: $updateLine"; return }
+& powershell -NoProfile -ExecutionPolicy Bypass -File $updateWorkflows @flags
+if ($LASTEXITCODE -ne 0) { throw "update-workflows exited $LASTEXITCODE; v$next is out: run it again on its own: $updateLine" }

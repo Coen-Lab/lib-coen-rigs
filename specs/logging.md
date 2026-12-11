@@ -1,8 +1,8 @@
-# Open Rigs data logging specification
+# CoenRigs data logging specification
 
 Status: draft. Source of decisions: [open-rigs/roadmap#37](https://github.com/open-rigs/roadmap/issues/37).
 
-This document defines how a standard Open Rigs experiment lays out its data on disk.
+This document defines how a standard CoenRigs experiment lays out its data on disk.
 
 Requirement keywords (MUST, SHOULD, MAY) are used in the RFC 2119 sense.
 
@@ -31,9 +31,9 @@ All data for one experiment MUST be written under a single experiment directory:
 
 The experiment directory is the unit of a dataset. Everything needed to interpret the data MUST live inside it (see sections 5 and 6).
 
-`<DateTime>`, here and in every file name (section 2), is the rig's local wall-clock time plus its UTC offset at that instant, ISO 8601 with `:` replaced by `-`, seconds resolution: `yyyy-MM-ddTHH-mm-ss±HH-MM` (for example `2026-11-20T14-32-56+00-00`, `2026-07-20T15-32-56+01-00`, `2026-11-20T07-32-56-07-00`). Local means the machine's Windows time zone (`TimeZoneInfo.Local`). `OpenRigs.Core`'s `FormatDate` writes it from a UTC instant and `FormatDate.Parse` reads it back. The offset makes every name an exact instant, so names from rigs in different zones, or either side of a clock change, compare correctly.
+`<DateTime>`, here and in every file name (section 2), is the rig's local wall-clock time plus its UTC offset at that instant, ISO 8601 with `:` replaced by `-`, seconds resolution: `yyyy-MM-ddTHH-mm-ss±HH-MM` (for example `2026-11-20T14-32-56+00-00`, `2026-07-20T15-32-56+01-00`, `2026-11-20T07-32-56-07-00`). Local means the machine's Windows time zone (`TimeZoneInfo.Local`). `CoenRigs.Core`'s `FormatDate` writes it from a UTC instant and `FormatDate.Parse` reads it back. The offset makes every name an exact instant, so names from rigs in different zones, or either side of a clock change, compare correctly.
 
-Older names have no offset (`yyyy-MM-ddTHH-mm-ss`) and are UTC; every reader MUST still read them. One pattern matches both: `\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:[+-]\d{2}-\d{2})?` (`open_rigs.chunks.TIME`, with `parse_time` giving the instant). Readers MUST sort and compare names by the parsed instant, never by the text: around the October clock change, and between old and new names, the text order is wrong.
+Older names have no offset (`yyyy-MM-ddTHH-mm-ss`) and are UTC; every reader MUST still read them. One pattern matches both: `\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}(?:[+-]\d{2}-\d{2})?` (`coen_rigs.chunks.TIME`, with `parse_time` giving the instant). Readers MUST sort and compare names by the parsed instant, never by the text: around the October clock change, and between old and new names, the text order is wrong.
 
 Exception in this fork: before it names anything, `LogController` checks the clock and stops the workflow, saying what is wrong and how to fix it, when the check fails. `LabClockReady`, which every workflow with `ExperimentLogs` includes after its hardware, makes the same check at Start (`LabClockAgrees`) and announces `LabClockChecked` into `ReadyStages`, which the workflow names in `ReadyGate`'s `WorkflowStages`, so a clock fault stops the workflow before Ready, not at Go. With `ConfigRoot` set (`ExperimentLogs` passes `ReadLabRig`'s), it reads the lab's settings from `<ConfigRoot>\shared\lab.yml`, beside each machine's `<ConfigRoot>\<MACHINE-NAME>\` folder: `timeZone` (a Windows time zone id) and `maxSyncAgeDays` (a whole number of days, at least 1), as two plain top-level lines with comments and blank lines allowed; any other line (indented, quoted, a list or map, another key, a key twice) is refused, naming the line (fixtures/lab-settings/v1). The machine's zone MUST be `timeZone`, automatic daylight saving MUST be on, and Windows' last successful time sync MUST be within `maxSyncAgeDays` and not after the clock's present time. With no `ConfigRoot` nothing is checked.
 
@@ -70,7 +70,7 @@ sub-Algernon/ses-001_2026-09-10T13-27-15+01-00/LickSpout/LickSpout_2026-09-10T14
 
 Every logger MUST split its output into time chunks using `GroupByTime`. The default chunk size is one hour. Chunks count from the experiment start, the experiment directory's time: chunk k starts at start + k × `ChunkSize` hours, by the record's timestamp. A new file is opened for each chunk and named after the chunk start (section 2), so the first chunk's name equals the experiment directory's time. A record timed before the start (such as a Harp register dump at port open) goes into chunk 0, never a chunk before it. Each chunk's name carries the offset in force at its own start: a chunk starting after the October clock change carries `+00-00` where the directory carries `+01-00`. `GroupByTime` reads the start from `PathPrefix`, the experiment directory, its last input.
 
-Rationale: a single file per device per experiment does not scale to video or electrophysiology. The cost of working with split files is paid once, in the Open Rigs analysis API.
+Rationale: a single file per device per experiment does not scale to video or electrophysiology. The cost of working with split files is paid once, in the CoenRigs analysis API.
 
 Loggers MAY expose `ChunkSize` so that a rig can choose a different whole-hour chunk size. They MUST NOT offer an option to disable chunking.
 
@@ -94,7 +94,7 @@ For every multi-channel device (section 2), Harp or otherwise, the logger MUST s
 
 Every complete dataset MUST include the settings the workflow ran with, saved as JSON inside the experiment directory. Settings files are written once per experiment and are not chunked.
 
-For a standard OpenRigs experiment there are usually three settings files, one per configuration passed to the workflow at start:
+For a standard CoenRigs experiment there are usually three settings files, one per configuration passed to the workflow at start:
 
 | Settings | Content |
 |---|---|

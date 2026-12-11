@@ -1,9 +1,9 @@
 # Experiment Schemas
 
-> **Lab workflows differ.** This page teaches the generic open-rigs template, where a project has its own rig model in `rig.py`. A lab workflow has none: what it uses instead is in [Project Structure](../../articles/project-structure.md).
+> **Lab workflows differ.** This page teaches the generic coen-rigs template, where a project has its own rig model in `rig.py`. A lab workflow has none: what it uses instead is in [Project Structure](../../articles/project-structure.md).
 
 ### Approach
-Under the open-rigs framework, we aim to have clear separation between our experiment **parameters** and **implementation**.
+Under the coen-rigs framework, we aim to have clear separation between our experiment **parameters** and **implementation**.
 
 1. Parameters are defined by [pydantic](https://docs.pydantic.dev/latest/) schemas which allow us to model and validate the inputs to our experiment.
 2. Bonsai loads these parameters and acts as the **engine** of our experiment, taking care of interfacing with hardware and running the task logic in real time.
@@ -11,7 +11,7 @@ Under the open-rigs framework, we aim to have clear separation between our exper
 The end goal of this separation is to allow us to flexibly change experiment parameters: trial structure; hardware settings; stimulus definition etc., without changing between Bonsai workflows or manually editing parameters in the Bonsai editor.
 
 ### Schemas
-Within the open-rigs schemas, we also aim to separate by:
+Within the coen-rigs schemas, we also aim to separate by:
 1. Experiment - parameters like subject I.D., git repo status
 2. Rig - hardware parameters like COM port, screen calibrations
 3. Task - parameters controlling the task logic, e.g. inter-trial interval times, stimulus definitions
@@ -29,20 +29,20 @@ In the project folder we created from the template, a Python module named for yo
 from typing import Literal
 from pydantic import Field
 
-from open_rigs.core.rig import Rig
-from open_rigs.devices.harp import HarpHobgoblin
-from open_rigs.vision import Screen
+from coen_rigs.core.rig import Rig
+from coen_rigs.devices.harp import HarpHobgoblin
+from coen_rigs.vision import Screen
 
-from open_rigs_reaction_time import __semver__
+from coen_rigs_reaction_time import __semver__
 
 
-class OpenRigsReactionTimeRig(Rig):
+class CoenRigsReactionTimeRig(Rig):
     version: Literal[__semver__] = __semver__
     harp_hobgoblin: HarpHobgoblin = Field(description="Harp Hobgoblin device")
     screen: Screen = Field(description="The main display for visual stimuli")
 ```
 
-All we did here is to import some pre-defined definitions from the `open_rigs` package, and add them as members of the main rig class. The `open_rigs` package defines a number of reusable device definitions so that for common devices we don't need to rewrite their definitions for each experiment, and they are consistent across experiments. For the first iteration of this experiment this will be sufficient, later we will see how to implement custom device definitions for devices that are not defined in the main `open_rigs` schemas (e.g. Arduinos specific to a single rig or experiment).
+All we did here is to import some pre-defined definitions from the `coen_rigs` package, and add them as members of the main rig class. The `coen_rigs` package defines a number of reusable device definitions so that for common devices we don't need to rewrite their definitions for each experiment, and they are consistent across experiments. For the first iteration of this experiment this will be sufficient, later we will see how to implement custom device definitions for devices that are not defined in the main `coen_rigs` schemas (e.g. Arduinos specific to a single rig or experiment).
 
 ### Task Schema
 Next we'll write our task schema with the parameters required for the task logic in the experiment design. We'll start very simple, initially our visual stimuli will be drifting gratings that vary only in temporal frequency. For each stimulus we also need an associated target reaction delay time. Inside `src\<your_project_name>\task.py` let's add a class to represent a stimulus:
@@ -60,34 +60,34 @@ from pydantic import Field
 
 from swc.aeon.schema import BaseSchema
 
-from open_rigs_reaction_time import __semver__
+from coen_rigs_reaction_time import __semver__
 
 class Trial(BaseSchema):
     temporal_frequency: float = Field(ge=0, description="Temporal frequency of the gratings in this stimulus")
     target_delay: float = Field(ge=0, description="Target response time (seconds) delay for the subject after this stimulus is presented")
 
 
-class OpenRigsReactionTimeTaskParameters(BaseSchema):
+class CoenRigsReactionTimeTaskParameters(BaseSchema):
     trials: List[Trial] = Field(description="The sequence of trials that will be delivered in the experiment")
     max_trial_time: float = Field(description="The maximum amount of time (seconds) allowed for a response in any trial. Exceeding this time should result in the trial aborting and moving to the next trial in the sequence")
     initial_delay_time: float = Field(description="Time (in seconds) between initiation of a new trial and onset of presentation of the trial stimulus")
     rng_seed: Optional[float] = Field(default=None, description="Seed of the random number generator for these task parameters")
 
 
-class OpenRigsReactionTimeTaskLogic(BaseSchema):
+class CoenRigsReactionTimeTaskLogic(BaseSchema):
     version: Literal[__semver__] = __semver__
-    name: Literal["OpenRigsReactionTime"] = Field(default="OpenRigsReactionTime", description="Name of the task logic", frozen=True)
-    task_parameters: OpenRigsReactionTimeTaskParameters = Field(description="Parameters of the task logic")
+    name: Literal["CoenRigsReactionTime"] = Field(default="CoenRigsReactionTime", description="Name of the task logic", frozen=True)
+    task_parameters: CoenRigsReactionTimeTaskParameters = Field(description="Parameters of the task logic")
 ```
 
 ### Generation
 We now have a complete schematic description of our small experiment example. We will expand on this later, but for now we can start on the Bonsai implementation that will actually run the experiment using these parameters.
 
-The first step is to compile our separate pydantic schemas into a single unified schema, and from this generate C# classes that can be parsed by Bonsai. The `open-rigs` template provides a method for doing the with the `regenerate.py` script. This can be run with:
+The first step is to compile our separate pydantic schemas into a single unified schema, and from this generate C# classes that can be parsed by Bonsai. The `coen-rigs` template provides a method for doing the with the `regenerate.py` script. This can be run with:
 ```
-uv run .\src\open_rigs_implementation_example\regenerate.py
+uv run .\src\coen_rigs_implementation_example\regenerate.py
 ```
 
 After this has run, you should see two new files created:
-1. `src\DataSchemas\open_rigs_implementation_example.json` - the combined pydantic schemas dumped into a single .json schema
-2. `src\Extensions\OpenRigsImplementationExample.Generated.cs` - equivalent C# classes representing the schema components, as a Bonsai compatible extension.
+1. `src\DataSchemas\coen_rigs_implementation_example.json` - the combined pydantic schemas dumped into a single .json schema
+2. `src\Extensions\CoenRigsImplementationExample.Generated.cs` - equivalent C# classes representing the schema components, as a Bonsai compatible extension.

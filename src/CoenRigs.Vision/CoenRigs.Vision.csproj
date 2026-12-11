@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>A package providing common visual stimulus functionality for every CoenRigs experiment.</Description>
+    <PackageTags>$(PackageTags) Vision</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BonVision" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- CopyDisplayTests: the copy's OpenGL steps, in a hidden window -->
+    <InternalsVisibleTo Include="CoenRigs.Devices.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Core\CoenRigs.Core.csproj" />
+  </ItemGroup>
+
+</Project>

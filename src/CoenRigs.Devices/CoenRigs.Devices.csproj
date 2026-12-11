@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>A package providing common hardware and control functionality for every CoenRigs experiment.</Description>
+    <PackageTags>$(PackageTags) Devices</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bonsai.Arduino" />
+    <!-- Microphone.bonsai's LogAudio writes its WAV with Bonsai.Audio's AudioWriter. -->
+    <PackageReference Include="Bonsai.Audio" />
+    <PackageReference Include="Bonsai.Core" />
+    <PackageReference Include="Harp.Behavior" />
+    <PackageReference Include="Harp.StepperDriver" />
+    <PackageReference Include="Harp.TimestampGeneratorGen3" />
+    <!-- MicrophoneCapture: WASAPI exclusive capture. Its native portaudio.dll comes with PortAudioNet (Bonsai.Mixer brings it too). -->
+    <PackageReference Include="PortAudioNet" />
+    <PackageReference Include="AllenNeuralDynamics.LicketySplit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Core\CoenRigs.Core.csproj" />
+    <!-- Each piece takes its rig.yml entry from the rig model. -->
+    <ProjectReference Include="..\CoenRigs.Rigs\CoenRigs.Rigs.csproj" />
+    <!-- The pieces declare their controls and ready stages with CoenRigs.Control. -->
+    <ProjectReference Include="..\CoenRigs.Control\CoenRigs.Control.csproj" />
+    <!-- The device pieces log through CoenRigs.Logging's includes (LogHarpDevice, LogDataSchema, ...). -->
+    <ProjectReference Include="..\CoenRigs.Logging\CoenRigs.Logging.csproj" />
+    <!-- The camera pieces' writers and triggers. -->
+    <ProjectReference Include="..\CoenRigs.Video\CoenRigs.Video.csproj" />
+    <PackageReference Include="Harp.Hobgoblin" />
+  </ItemGroup>
+
+</Project>

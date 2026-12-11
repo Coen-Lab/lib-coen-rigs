@@ -2,7 +2,7 @@
 
 import pytest
 
-from open_rigs.rigs import workflow_checks
+from coen_rigs.rigs import workflow_checks
 
 
 def test_each_shared_check_is_a_test_named_as_the_repositories_copies(tmp_path):

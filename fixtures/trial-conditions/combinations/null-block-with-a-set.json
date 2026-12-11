@@ -1,0 +1,34 @@
+{
+  "rows": [
+    {
+      "trialCombinationId": 0,
+      "trialConditionId": 0,
+      "trialType": "any",
+      "conditionWeight": 1,
+      "values": {
+        "contrast": 1.0,
+        "penalty.incorrect.timeoutSeconds": 4.0
+      }
+    },
+    {
+      "trialCombinationId": 1,
+      "trialConditionId": 0,
+      "trialType": "any",
+      "conditionWeight": 1,
+      "values": {
+        "contrast": 1.0,
+        "penalty.incorrect.timeoutSeconds": 6.0
+      }
+    },
+    {
+      "trialCombinationId": 2,
+      "trialConditionId": 1,
+      "trialType": "any",
+      "conditionWeight": 1,
+      "values": {
+        "contrast": 0.5,
+        "penalty.incorrect.timeoutSeconds": 8.0
+      }
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Writing a New Article
 
-This guide explains how to add new content to the open-rigs documentation site, which is built with [DocFX](https://dotnet.github.io/docfx/).
+This guide explains how to add new content to this repository's documentation site, which is built with [DocFX](https://dotnet.github.io/docfx/).
 
 ## Prerequisites
 
@@ -79,7 +79,7 @@ For example:
 
 ```markdown
 See the [Project Structure](project-structure.md) page.
-See the [open-rigs](https://github.com/open-rigs) website.
+See the [lib-coen-rigs](https://coen-lab.github.io/lib-coen-rigs) website.
 ```
 
 ### Alerts
@@ -106,7 +106,7 @@ For example:
 
 ```` markdown
 ```python
-from open_rigs.rigs.base import BaseSchema
+from coen_rigs.rigs.base import BaseSchema
 ```
 ````
 

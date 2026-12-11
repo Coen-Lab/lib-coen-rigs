@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from open_rigs.core import yaml as rig_yaml
-from open_rigs.devices.behavior_board import (
+from coen_rigs.core import yaml as rig_yaml
+from coen_rigs.devices.behavior_board import (
     BehaviorBoard,
     CalibratedPulse,
     FixedPulse,

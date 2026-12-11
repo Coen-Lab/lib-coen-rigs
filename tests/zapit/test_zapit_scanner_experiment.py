@@ -5,10 +5,10 @@ import json
 import numpy as np
 import pytest
 
-from open_rigs.zapit import calibration as calib, scanner as sc
-from open_rigs.zapit.laser import LaserCalibration
-from open_rigs.zapit.safety import laser_volts, max_control_volts
-from open_rigs.zapit.transforms import Affine
+from coen_rigs.zapit import calibration as calib, scanner as sc
+from coen_rigs.zapit.laser import LaserCalibration
+from coen_rigs.zapit.safety import laser_volts, max_control_volts
+from coen_rigs.zapit.transforms import Affine
 
 TRUE = Affine(np.array([[1.04, 0.02, 0.25], [-0.015, 0.97, -0.2], [0, 0, 1]]))
 SETTINGS = sc.ScannerSettings(microns_per_pixel=12.0, volts_per_pixel=0.0015, image_size=(900, 700), invert_x=True)
@@ -115,8 +115,8 @@ def test_frame_folder_round_trip(tmp_path, plan, run):
 
 @pytest.mark.parametrize("model", ["affine", "polynomial2"])
 def test_the_filed_record_is_strict_json_and_rebuilds_the_mapping_the_bank_hashed(plan, run, model):
-    from open_rigs.zapit.bank import scanner_fit_hash
-    from open_rigs.zapit.transforms import Polynomial
+    from coen_rigs.zapit.bank import scanner_fit_hash
+    from coen_rigs.zapit.transforms import Polynomial
     frames, off = run
     fit = sc.fit_scanner(plan, frames, off, SETTINGS)
     if model == "polynomial2":  # a polynomial's coefficients are arrays: the record was not JSON (round 3 audit)
@@ -147,9 +147,9 @@ def test_accuracy_plan_needs_an_accepted_fit(plan):
 
 
 def test_settings_from_the_rig_block():
-    from open_rigs.zapit.rig_config import ZapitRig
+    from coen_rigs.zapit.rig_config import ZapitRigConfig
     from test_zapit_rig_config import DOC
-    s = sc.ScannerSettings.from_rig(ZapitRig.from_rig(DOC), (900, 700), calibration_power_mw=5.0)
+    s = sc.ScannerSettings.from_rig(ZapitRigConfig.from_rig(DOC), (900, 700), calibration_power_mw=5.0)
     assert s.invert_x and not s.invert_y and s.microns_per_pixel == 11.7 and s.calibration_power_mw == 5.0
 
 
@@ -158,7 +158,7 @@ def test_a_record_without_a_residual_is_strict_json():
     fit = sc.ScannerFit(True, "nominal", SETTINGS.nominal_mapping())
     record = json.loads(json.dumps(fit.to_dict(), allow_nan=False))
     assert record["mean_residual_um"] is None
-    from open_rigs.zapit.bank import scanner_fit_hash
+    from coen_rigs.zapit.bank import scanner_fit_hash
     assert scanner_fit_hash(sc.mapping_from_record(record)) == record["scanner_fit_hash"]
     empty = sc.Accuracy(0, 4, np.array([]), {}, calib.CalibrationMap(np.empty((0, 2)), np.empty(0), np.empty((0, 2))))
     assert json.loads(json.dumps(empty.to_dict(), allow_nan=False))["mean_um"] is None

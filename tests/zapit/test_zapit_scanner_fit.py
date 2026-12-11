@@ -3,7 +3,7 @@ fix (zapit.utils.fitScannerTransform) does. On the rig (2026-10-27) a similarity
 the calibration was refused; the galvos have unequal gains, which only an affine fit follows."""
 import numpy as np
 
-from open_rigs.zapit.transforms import Affine, Polynomial, Similarity, select_scanner_transform
+from coen_rigs.zapit.transforms import Affine, Polynomial, Similarity, select_scanner_transform
 
 RNG = np.random.default_rng(1)
 

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net472</TargetFrameworks>
+    <Nullable>disable</Nullable>
+    <!-- Pulls in the native OpenCV binaries the test frames are made with -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <!-- Workflows run from disk by headless Bonsai, with this output directory as its lib path -->
+  <ItemGroup>
+    <None Update="**\*.bonsai" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="MSTest.TestAdapter" />
+    <PackageReference Include="MSTest.TestFramework" />
+    <!-- Win32_Process, to find the workflow's Bonsai.exe under the launcher and kill it -->
+    <Reference Include="System.Management" />
+    <!-- The ExpressionTransform CoenRigs.Devices' TriggeredSpinnaker include makes its frames with -->
+    <PackageReference Include="Bonsai.Scripting.Expressions" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Video\CoenRigs.Video.csproj" />
+    <!-- LogVideoFfmpeg.bonsai, built here with the writer -->
+    <ProjectReference Include="..\CoenRigs.Logging\CoenRigs.Logging.csproj" />
+    <!-- BonsaiWorkflowRunner, for the headless runs -->
+    <ProjectReference Include="..\CoenRigs.Tests\CoenRigs.Tests.csproj" />
+  </ItemGroup>
+
+</Project>

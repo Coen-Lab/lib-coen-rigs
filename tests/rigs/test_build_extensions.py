@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).parents[2] / "src" / "open_rigs" / "scripts" / "build-extensions.ps1"
+SCRIPT = Path(__file__).parents[2] / "src" / "coen_rigs" / "scripts" / "build-extensions.ps1"
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Bonsai runs on Windows")
 

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from open_rigs.zapit.laser import LaserCalibration, LaserFit
+from coen_rigs.zapit.laser import LaserCalibration, LaserFit
 
 
 def test_laser_fit_prefers_sigmoid_for_saturating_data(tmp_path):

@@ -1,71 +1,71 @@
-- name: OpenRigs.Audio
+- name: CoenRigs.Audio
   items:
   - name: Speakers and Sounds
-    href: OpenRigs.Audio/speakers.md
-- name: OpenRigs.Core
+    href: CoenRigs.Audio/speakers.md
+- name: CoenRigs.Core
   items:
   - name: Rig Configuration
-    href: OpenRigs.Core/rig-config.md
-- name: OpenRigs.Devices
+    href: CoenRigs.Core/rig-config.md
+- name: CoenRigs.Devices
   items:
   - name: Behavior Board
-    href: OpenRigs.Devices/behavior-board.md
+    href: CoenRigs.Devices/behavior-board.md
     items:
     - name: PulseOutputs
-      href: OpenRigs.Devices/behavior-board.md#pulseoutputs
+      href: CoenRigs.Devices/behavior-board.md#pulseoutputs
     - name: CameraTriggerController
-      href: OpenRigs.Devices/behavior-board.md#cameratriggercontroller
+      href: CoenRigs.Devices/behavior-board.md#cameratriggercontroller
     - name: RunningWheel
-      href: OpenRigs.Devices/behavior-board.md#runningwheel
+      href: CoenRigs.Devices/behavior-board.md#runningwheel
     - name: ZapitTriggerLine
-      href: OpenRigs.Devices/behavior-board.md#zapittriggerline
+      href: CoenRigs.Devices/behavior-board.md#zapittriggerline
     - name: ClockFromBoard
-      href: OpenRigs.Devices/behavior-board.md#clockfromboard
+      href: CoenRigs.Devices/behavior-board.md#clockfromboard
   - name: Harp Timestamp Generator Gen3
-    href: OpenRigs.Devices/harp-timestamp-generator-gen3.md
+    href: CoenRigs.Devices/harp-timestamp-generator-gen3.md
   - name: Lick Spout Stage
-    href: OpenRigs.Devices/lick-spout-stage.md
+    href: CoenRigs.Devices/lick-spout-stage.md
   - name: LicketySplit
-    href: OpenRigs.Devices/lickety-split.md
+    href: CoenRigs.Devices/lickety-split.md
   - name: Serial Device
-    href: OpenRigs.Devices/serial-device.md
+    href: CoenRigs.Devices/serial-device.md
   - name: Triggered Spinnaker
-    href: OpenRigs.Devices/triggered-spinnaker.md
-- name: OpenRigs.Trials
+    href: CoenRigs.Devices/triggered-spinnaker.md
+- name: CoenRigs.Trials
   items:
   - name: Trial Loop
-    href: OpenRigs.Trials/trial-loop.md
-- name: OpenRigs.Logging
+    href: CoenRigs.Trials/trial-loop.md
+- name: CoenRigs.Logging
   items:
   - name: Log Controller
-    href: OpenRigs.Logging/log-controller.md
+    href: CoenRigs.Logging/log-controller.md
   - name: Log Data
-    href: OpenRigs.Logging/log-data.md
+    href: CoenRigs.Logging/log-data.md
   - name: Log Trials
-    href: OpenRigs.Logging/log-trials.md
+    href: CoenRigs.Logging/log-trials.md
   - name: Log Events
-    href: OpenRigs.Logging/log-events.md
+    href: CoenRigs.Logging/log-events.md
   - name: Log Harp Device
-    href: OpenRigs.Logging/log-harp-device.md
+    href: CoenRigs.Logging/log-harp-device.md
   - name: Log Video
-    href: OpenRigs.Logging/log-video.md
+    href: CoenRigs.Logging/log-video.md
   - name: Log Video (FFmpeg)
-    href: OpenRigs.Logging/log-video-ffmpeg.md
-- name: OpenRigs.Streaming
+    href: CoenRigs.Logging/log-video-ffmpeg.md
+- name: CoenRigs.Streaming
   items:
   - name: Overview
-    href: OpenRigs.Streaming/streaming.md
+    href: CoenRigs.Streaming/streaming.md
   - name: Stream Controller
-    href: OpenRigs.Streaming/stream-controller.md
+    href: CoenRigs.Streaming/stream-controller.md
   - name: Pack Data Message
-    href: OpenRigs.Streaming/pack-data-message.md
+    href: CoenRigs.Streaming/pack-data-message.md
   - name: Pack Video Message
-    href: OpenRigs.Streaming/pack-video-message.md
+    href: CoenRigs.Streaming/pack-video-message.md
   - name: Receive Stream
-    href: OpenRigs.Streaming/receive-stream.md
+    href: CoenRigs.Streaming/receive-stream.md
   - name: Receive Video
-    href: OpenRigs.Streaming/receive-video.md
-- name: OpenRigs.Vision
+    href: CoenRigs.Streaming/receive-video.md
+- name: CoenRigs.Vision
   items:
   - name: Sync Quad
-    href: OpenRigs.Vision/sync-quad.md
+    href: CoenRigs.Vision/sync-quad.md

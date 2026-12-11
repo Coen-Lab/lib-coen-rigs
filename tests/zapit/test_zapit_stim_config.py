@@ -1,7 +1,7 @@
 import pytest
 
-from open_rigs.zapit.atlas import load_atlas
-from open_rigs.zapit.stim_config import StimConfig, StimConfigError, malformed_key_report, pattern_conditions
+from coen_rigs.zapit.atlas import load_atlas
+from coen_rigs.zapit.stim_config import StimConfig, StimConfigError, malformed_key_report, pattern_conditions
 
 
 def test_load_and_roundtrip(data_dir, tmp_path):

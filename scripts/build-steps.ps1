@@ -1,0 +1,256 @@
+# The steps scripts\build.ps1 and scripts\release.ps1 share: the version, a clean worktree, one build, the tests, the
+# packages packed into the wheel and its check, the 90-minute rule and a dev wheel's install. Dot-source it; every
+# function throws on a failure. Windows PowerShell 5.1.
+$ErrorActionPreference = 'Stop'
+
+# A native command, its output shown, throwing when it exits non-zero.
+function Invoke-Native {
+    $command, $arguments = $args
+    & $command @arguments | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "$command $($arguments -join ' ') exited $LASTEXITCODE" }
+}
+
+# A native command's output, trimmed, throwing when it exits non-zero.
+function Get-Native {
+    $command, $arguments = $args
+    $out = & $command @arguments
+    if ($LASTEXITCODE -ne 0) { throw "$command $($arguments -join ' ') exited $LASTEXITCODE" }
+    ($out -join "`n").Trim()
+}
+
+# A native command's exit code and all it said, stdout and stderr together, never throwing.
+function Get-NativeResult {
+    $ErrorActionPreference = 'Continue'  # Windows PowerShell 5.1 turns redirected stderr into errors
+    $command, $arguments = $args
+    $said = (& $command @arguments 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    [pscustomobject]@{ Exit = $LASTEXITCODE; Said = $said.Trim() }
+}
+
+# Whether a git remote URL, https or ssh, names the GitHub repo $GitHubRepo (owner/name, any case).
+function Test-OriginIs([string]$Url, [string]$GitHubRepo) {
+    $Url -match ('^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)' + [regex]::Escape($GitHubRepo) + '(\.git)?/?$')
+}
+
+# A release's wheel's file name.
+function Get-WheelName([string]$Version) { "coen_rigs-$Version-py3-none-any.whl" }
+
+# $GitHubRepo's GitHub release $Tag: State none, draft or published; Immutable; Digest, its uploaded asset $Name's
+# digest ('' when it has none). Throws when gh cannot tell (not signed in, no such repo, offline).
+function Get-GitHubRelease([string]$GitHubRepo, [string]$Tag, [string]$Name) {
+    $view = Get-NativeResult gh release view $Tag --repo $GitHubRepo --json 'isDraft,isImmutable,assets'
+    if ($view.Exit -ne 0) {
+        if ($view.Said -match 'release not found') { return [pscustomobject]@{ State = 'none'; Immutable = $false; Digest = '' } }
+        throw "gh release view $Tag --repo $GitHubRepo exited $($view.Exit): $($view.Said)"
+    }
+    $release = $view.Said | ConvertFrom-Json
+    $asset = @($release.assets | Where-Object { $_.name -eq $Name -and $_.state -eq 'uploaded' })
+    [pscustomobject]@{
+        State = $(if ($release.isDraft) { 'draft' } else { 'published' })
+        Immutable = [bool]$release.isImmutable
+        Digest = $(if ($asset.Count -eq 1 -and $asset[0].digest) { $asset[0].digest } else { '' })
+    }
+}
+
+# The release after $Released (VERSION on main): 0.0.0, before the first, is followed by 1.0.0, and 1.N.0 by 1.N+1.0.
+function Get-NextVersion([string]$Released) {
+    if ($Released -notmatch '^(\d+)\.(\d+)\.0$') { throw "VERSION holds '$Released', not a released 1.N.0 (0.0.0 before the first)" }
+    if ($Matches[1] -eq '0') { return '1.0.0' }
+    "$($Matches[1]).$([int]$Matches[2] + 1).0"
+}
+
+# NuGet's form of a Python version, as Directory.Build.props and scripts\wheel_check.py write it: a release's 1.N.0 as it
+# is, a dev build's 1.N.0.dev0+g<sha> as 1.N.0-dev.g<sha>.
+function ConvertTo-NuGetVersion([string]$Version) {
+    if ($Version -notmatch '^(\d+\.\d+\.\d+)(\.dev0\+(g[0-9a-f]+))?$') { throw "'$Version' is neither a release's 1.N.0 nor a dev build's 1.N.0.dev0+g<sha>" }
+    $Matches[1] + $(if ($Matches[3]) { '-dev.' + $Matches[3] } else { '' })
+}
+
+# The release rule: a release at most every 90 minutes, counted from the newest release tag v1.N.0 (its tag
+# time, set just before its push). Returns '' when this release may go, else why not and when it may, in UK time.
+# Reads the tags as they are: fetch first. -NowUtc is the tests' clock.
+function Get-ReleaseRefusal {
+    param([Parameter(Mandatory)][string]$Repo, [datetime]$NowUtc = [datetime]::UtcNow, [int]$Minutes = 90)
+    $last = Get-Native git -C $Repo for-each-ref --sort=-creatordate --count=1 '--format=%(refname:short) %(creatordate:unix)' 'refs/tags/v[1-9]*'
+    if (-not $last) { return '' }
+    $tag, $unix = $last -split ' '
+    $mayGo = [DateTimeOffset]::FromUnixTimeSeconds([long]$unix).UtcDateTime.AddMinutes($Minutes)
+    if ($NowUtc.ToUniversalTime() -ge $mayGo) { return '' }
+    $uk = [TimeZoneInfo]::ConvertTimeFromUtc($mayGo, [TimeZoneInfo]::FindSystemTimeZoneById('GMT Standard Time'))
+    "$tag went out less than $Minutes minutes ago: the next release may go at $($uk.ToString('HH:mm')) UK time (-Force only on the release owner's word)"
+}
+
+# The release tags (v1.N.0) here that origin does not have: what a release stopped between its tag and its push leaves.
+# Fetch first.
+function Get-LocalOnlyTags([string]$Repo) {
+    $remote = @((Get-Native git -C $Repo ls-remote --tags --refs origin) -split "`n" | ForEach-Object { ($_ -split '\s+')[-1] -replace '^refs/tags/', '' })
+    @((Get-Native git -C $Repo tag --list 'v[1-9]*') -split "`n" | Where-Object { $_ -and $remote -notcontains $_ })
+}
+
+# The last release, else '': the newest release tag when it is on origin/main and VERSION at it is its version. A run
+# reads its GitHub state first, to finish it or to stop. Fetch first.
+function Get-LastRelease([string]$Repo) {
+    $tag = @((Get-Native git -C $Repo tag --list --sort=-v:refname 'v[1-9]*') -split "`n" | Where-Object { $_ })[0]
+    if (-not $tag) { return '' }
+    & git -C $Repo merge-base --is-ancestor $tag origin/main
+    if ($LASTEXITCODE -ne 0) { return '' }
+    $version = Get-NativeResult git -C $Repo show "$($tag):VERSION"
+    if ($version.Exit -ne 0 -or $version.Said -ne $tag.Substring(1)) { return '' }
+    $tag
+}
+
+# A release tag's message: the version, and the wheel it built with its sha256, which a resumed release checks.
+function Get-TagMessage([string]$Version, [string]$Name, [string]$Digest) { "coen-rigs $Version`n`n$Name $Digest" }
+
+# The wheel's sha256:<hex> a release tag's message records; throws when it records none.
+function Get-TagDigest([string]$Repo, [string]$Tag) {
+    $message = Get-Native git -C $Repo for-each-ref "refs/tags/$Tag" '--format=%(contents)'
+    if ($message -notmatch '\bsha256:[0-9a-f]{64}\b') { throw "$Tag's message records no wheel sha256: '$message'" }
+    $Matches[0]
+}
+
+# Why the workflow update $Script cannot take a release, one line each, or nothing: its param block must have -Force,
+# and -ToCoenRigs when that is passed, as switches; its clone, fetched here, must be clean and at origin/main.
+function Get-UpdateWorkflowsRefusals([string]$Script, [switch]$ToCoenRigs) {
+    $tokens = $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$tokens, [ref]$errors)
+    if ($errors) { return "$Script does not parse: $($errors[0].Message)" }
+    $switches = @(if ($ast.ParamBlock) { $ast.ParamBlock.Parameters | Where-Object { $_.StaticType -eq [switch] } | ForEach-Object { $_.Name.VariablePath.UserPath } })
+    foreach ($need in @('Force') + @(if ($ToCoenRigs) { 'ToCoenRigs' })) {
+        if ($switches -notcontains $need) { "$Script has no -$need switch for this release to pass it" }
+    }
+    $clone = Get-NativeResult git -C (Split-Path -Parent $Script) rev-parse --show-toplevel
+    if ($clone.Exit -ne 0) { return "$Script is not in a git clone" }
+    $fetch = Get-NativeResult git -C $clone.Said fetch -q origin
+    if ($fetch.Exit -ne 0) { return "$($clone.Said) could not fetch origin: $($fetch.Said)" }
+    if (Get-Native git -C $clone.Said status --porcelain) { "$($clone.Said) has changes or untracked files" }
+    if ((Get-Native git -C $clone.Said rev-parse HEAD) -ne (Get-Native git -C $clone.Said rev-parse origin/main)) {
+        "$($clone.Said) is not at origin/main: git pull --ff-only on its main"
+    }
+}
+
+# A file's sha256 as GitHub gives a release asset's digest: sha256:<hex>.
+function Get-FileDigest([string]$Path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { 'sha256:' + -join ($sha.ComputeHash([IO.File]::ReadAllBytes($Path)) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+}
+
+# A fresh worktree of $Commit in the temp folder, so nothing untracked or stale in the checkout reaches a build. With
+# -Bonsai, the tree's .bonsai gets the checkout's Bonsai.exe and, as a junction, its Packages: the tests start workflows
+# headless from it.
+function New-BuildTree([string]$Repo, [string]$Commit, [switch]$Bonsai) {
+    $tree = Join-Path ([IO.Path]::GetTempPath()) ('coen-rigs-build-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    Invoke-Native git -C $Repo worktree add --detach $tree $Commit
+    if ($Bonsai) { try { Set-BuildTreeBonsai $Repo $Commit $tree } catch { Remove-BuildTree $Repo $tree; throw } }
+    $tree
+}
+
+# The checkout's Bonsai in the tree: Bonsai.exe copied, Packages a junction, when both have the same Bonsai.config.
+function Set-BuildTreeBonsai([string]$Repo, [string]$Commit, [string]$Tree) {
+    $from = Join-Path $Repo '.bonsai'
+    foreach ($need in 'Bonsai.exe', 'Packages') {
+        if (-not (Test-Path (Join-Path $from $need))) { throw "$from has no $($need): run $from\Setup.ps1 first" }
+    }
+    if ([IO.File]::ReadAllText((Join-Path $from 'Bonsai.config')) -ne [IO.File]::ReadAllText((Join-Path $Tree '.bonsai\Bonsai.config'))) {
+        throw "$from\Bonsai.config differs from $Commit's: run $from\Setup.ps1 on a clean checkout first"
+    }
+    Copy-Item (Join-Path $from 'Bonsai.exe') (Join-Path $Tree '.bonsai')
+    $null = New-Item -ItemType Junction -Path (Join-Path $Tree '.bonsai\Packages') -Target (Join-Path $from 'Packages')
+}
+
+# The worktree gone: its Packages junction first, alone, so the checkout's packages are never deleted through it.
+function Remove-BuildTree([string]$Repo, [string]$Tree) {
+    $packages = Join-Path $Tree '.bonsai\Packages'
+    if (Test-Path $packages) { [IO.Directory]::Delete($packages, $false) }
+    Invoke-Native git -C $Repo worktree remove --force $Tree
+}
+
+# Every test: the C# test projects and console checks on the Release build, ruff, pyright and pytest.
+function Invoke-Tests {
+    Invoke-Native dotnet test CoenRigs.sln -c Release --no-build -nologo --disable-build-servers
+    # The console checks are not in the solution, so each builds here (Release, on the solution's build).
+    foreach ($harness in 'Records', 'Control', 'LiveView') {
+        Invoke-Native dotnet run --project "src\CoenRigs.$harness.Tests" -c Release --disable-build-servers
+    }
+    Invoke-Native dotnet tool restore
+    Invoke-Native uv sync --locked --all-extras
+    Invoke-Native uv run ruff check .
+    Invoke-Native uv run pyright --level error --project ./pyproject.toml .
+    Invoke-Native uv run --all-extras pytest -n auto -q -p no:cacheprovider
+}
+
+# $Tree's version: VERSION, and the coen-rigs release the project template pins by default (copier.yml's
+# rigs_version), which follows it.
+function Set-Version([string]$Tree, [string]$Version) {
+    [IO.File]::WriteAllText((Join-Path $Tree 'VERSION'), "$Version`n")
+    $copier = Join-Path $Tree 'copier.yml'
+    $text = [IO.File]::ReadAllText($copier)
+    $default = '(?m)^(rigs_version:\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+default: )"[^"]*"'
+    if (-not [regex]::IsMatch($text, $default)) { throw "$copier has no rigs_version default" }
+    Set-Text $copier ([regex]::Replace($text, $default, "`${1}`"$Version`""))
+}
+
+# In $Tree: VERSION set to $Version (Set-Version), the solution built once (Release), the tests with -Test, every package packed into
+# src\coen_rigs\packages with the props file, the wheel built into $Out and checked (scripts\wheel_check.py). Returns
+# the wheel's path.
+function Build-Wheel([string]$Tree, [string]$Version, [string]$Out, [switch]$Test) {
+    Set-Version $Tree $Version
+    $packages = Join-Path $Tree 'src\coen_rigs\packages'
+    Push-Location $Tree
+    try {
+        Invoke-Native dotnet build CoenRigs.sln -c Release -nologo -v q --disable-build-servers
+        if ($Test) { Invoke-Tests }
+        if (Test-Path $packages) { Remove-Item $packages -Recurse -Force }
+        Invoke-Native dotnet pack CoenRigs.sln -c Release --no-build -nologo -v q --disable-build-servers "-p:PackageOutputPath=$packages"
+        Copy-Item 'src\Directory.Packages.props' $packages
+        Invoke-Native uv build --wheel --no-config --out-dir $Out
+        $wheel = Join-Path $Out "coen_rigs-$Version-py3-none-any.whl"
+        Invoke-Native uv run --no-project python scripts\wheel_check.py $wheel $Version
+    } finally { Pop-Location }
+    $wheel
+}
+
+# Throws unless git status in $Tree lists exactly VERSION and copier.yml: a build or test that rewrote a
+# tracked file, or left an unignored one, made a wheel the release commit does not hold.
+function Assert-OnlyVersionChanged([string]$Tree) {
+    $status = @(& git -C $Tree status --porcelain --untracked-files=all)
+    if ($LASTEXITCODE -ne 0) { throw "git status in $Tree exited $LASTEXITCODE" }
+    $paths = @($status | ForEach-Object { $_.Substring(3) })
+    $stray = @($paths | Where-Object { $_ -notin 'VERSION', 'copier.yml' })
+    if ($stray) { throw "the build or its tests changed $($stray -join ', ') in $($Tree): the wheel would not be the release commit's; fix that first" }
+    if ($paths.Count -ne 2) { throw "the build left $($paths -join ', ') changed in $Tree, not VERSION and copier.yml" }
+}
+
+# A file's text replaced, keeping whether it had a UTF-8 byte order mark.
+function Set-Text([string]$Path, [string]$Text) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+    [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $bom))
+}
+
+# A workflow repo set to a dev wheel: pyproject's [tool.uv.sources] coen-rigs line a path source to $Wheel, and every
+# CoenRigs package Bonsai.config and its csproj files pin (with Bonsai.config's package folders) at the wheel's version.
+# Its NuGet.config must already name the coen-rigs package folder in .venv.
+function Set-DevPins([string]$Workflow, [string]$Wheel, [string]$Version) {
+    $nuget = ConvertTo-NuGetVersion $Version
+    $pyproject = Join-Path $Workflow 'pyproject.toml'
+    $text = [IO.File]::ReadAllText($pyproject)
+    $source = '(?m)^coen-rigs\s*=\s*\{[^}\r\n]*\}'
+    if (-not [regex]::IsMatch($text, $source)) { throw "$pyproject has no 'coen-rigs = { ... }' line under [tool.uv.sources]" }
+    Set-Text $pyproject ([regex]::Replace($text, $source, "coen-rigs = { path = `"$($Wheel -replace '\\', '/')`" }"))
+    $nugetConfig = Join-Path $Workflow '.bonsai\NuGet.config'
+    if (-not ((Test-Path $nugetConfig) -and [IO.File]::ReadAllText($nugetConfig) -match 'coen_rigs[\\/]packages')) {
+        throw "$nugetConfig does not name ../.venv/Lib/site-packages/coen_rigs/packages/, where the wheel's packages are"
+    }
+    $config = Join-Path $Workflow '.bonsai\Bonsai.config'
+    $text = [IO.File]::ReadAllText($config)
+    foreach ($m in [regex]::Matches($text, '<Package id="(CoenRigs\.[A-Za-z]+)" version="([^"]+)"')) {
+        $id, $old = $m.Groups[1].Value, $m.Groups[2].Value
+        $text = $text.Replace("id=`"$id`" version=`"$old`"", "id=`"$id`" version=`"$nuget`"").Replace("$id.$old/", "$id.$nuget/").Replace("$id.$old\", "$id.$nuget\")
+    }
+    Set-Text $config $text
+    $skip = '\\(\.bonsai|\.venv|\.git|bin|obj)\\'
+    foreach ($project in Get-ChildItem $Workflow -Recurse -Filter '*.csproj' -File | Where-Object { $_.FullName.Substring($Workflow.Length) -notmatch $skip }) {
+        $text = [IO.File]::ReadAllText($project.FullName)
+        Set-Text $project.FullName ([regex]::Replace($text, '(<PackageReference\s+Include="CoenRigs\.[A-Za-z]+"\s+Version=")[^"]*', "`${1}$nuget"))
+    }
+}

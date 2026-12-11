@@ -1,4 +1,5 @@
-"""setup-bonsai.ps1 removes package folders Bonsai.config no longer names, after a good restore only."""
+"""setup-bonsai.ps1 refuses an installed coen-rigs without its 15 packages at its own version, and removes package
+folders Bonsai.config no longer names, after a good restore only. It runs from a stand-in installed coen-rigs."""
 
 import shutil
 import subprocess
@@ -8,21 +9,39 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).parents[2] / "src" / "open_rigs" / "scripts" / "setup-bonsai.ps1"
+SCRIPTS = Path(__file__).parents[2] / "src" / "coen_rigs" / "scripts"
+VERSION = "1.2.0"
+LAB = ["Audio", "Blocks", "Control", "Core", "Devices", "LiveView", "Logging", "Opto", "Records", "Rigs", "Streaming", "Trials", "Video",
+       "Vision", "Zapit"]
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Bonsai setup runs on Windows")
 
 CONFIG = """<?xml version="1.0" encoding="utf-8"?>
 <PackageConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Packages>
-    <Package id="OpenRigs.Core" version="0.1.1-local.17" />
+    <Package id="CoenRigs.Core" version="1.2.0" />
     <Package id="openal.redist" version="2.0.7" />
   </Packages>
 </PackageConfiguration>
 """
 
-FOLDERS = ["OpenRigs.Core.0.1.1-local.17", "OpenRigs.Core.0.1.1-local.8", "openal.redist.2.0.7.0",
+FOLDERS = ["CoenRigs.Core.1.2.0", "CoenRigs.Core.1.1.0", "openal.redist.2.0.7.0",
            "Bonsai.FFmpeg.0.2.0-uniquepipe", "not-a-package"]
+
+
+def installed(tmp_path: Path, version: str = VERSION, python_version: str = VERSION) -> Path:
+    """A stand-in for coen-rigs installed in a workflow's .venv: its scripts, its 15 packages and its dist-info."""
+    site = tmp_path / "site"
+    (site / "coen_rigs" / "packages").mkdir(parents=True, exist_ok=True)
+    shutil.copytree(SCRIPTS, site / "coen_rigs" / "scripts", dirs_exist_ok=True)
+    for name in LAB:
+        (site / "coen_rigs" / "packages" / f"CoenRigs.{name}.{version}.nupkg").write_bytes(b"")
+    info = site / f"coen_rigs-{python_version}.dist-info"
+    info.mkdir(exist_ok=True)
+    (info / "METADATA").write_text(f"Metadata-Version: 2.4\r\nName: coen-rigs\r\nVersion: {python_version}\r\n", encoding="utf-8", newline="")
+    (info / "RECORD").write_text("coen_rigs/__init__.py,sha256=x,1\n" + "".join(f"coen_rigs/packages/CoenRigs.{name}.{version}.nupkg,sha256=x,0\n" for name in LAB)
+                                 + "coen_rigs/packages/Directory.Packages.props,sha256=x,1\n", encoding="utf-8")
+    return site / "coen_rigs" / "scripts" / "setup-bonsai.ps1"
 
 
 def run_setup(tmp_path: Path, restore_exit: int, locked: str = "") -> tuple[subprocess.CompletedProcess, set[str]]:
@@ -37,7 +56,7 @@ def run_setup(tmp_path: Path, restore_exit: int, locked: str = "") -> tuple[subp
     shutil.copy(Path(r"C:\Windows\System32") / stand_in, env / "Bonsai.exe")
     # A file held open in a folder, as a running Bonsai holds its assemblies: Windows refuses to delete it.
     with open(env / "Packages" / locked / "x.dll") if locked else nullcontext():
-        run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT),
+        run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(installed(tmp_path)),
                               "-Environment", str(env)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     return run, {p.name for p in (env / "Packages").iterdir()}
 
@@ -45,14 +64,14 @@ def run_setup(tmp_path: Path, restore_exit: int, locked: str = "") -> tuple[subp
 def test_a_good_restore_removes_the_folders_bonsai_config_no_longer_names(tmp_path):
     run, left = run_setup(tmp_path, 0)
     assert run.returncode == 0, run.stdout + run.stderr
-    assert left == {"OpenRigs.Core.0.1.1-local.17", "openal.redist.2.0.7.0", "not-a-package"}
-    assert "Removed OpenRigs.Core.0.1.1-local.8" in run.stdout
+    assert left == {"CoenRigs.Core.1.2.0", "openal.redist.2.0.7.0", "not-a-package"}
+    assert "Removed CoenRigs.Core.1.1.0" in run.stdout
 
 
 def test_a_folder_that_cannot_be_removed_is_said_and_does_not_fail_the_setup(tmp_path):
-    run, left = run_setup(tmp_path, 0, locked="OpenRigs.Core.0.1.1-local.8")
+    run, left = run_setup(tmp_path, 0, locked="CoenRigs.Core.1.1.0")
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "Could not remove OpenRigs.Core.0.1.1-local.8" in run.stderr
+    assert "Could not remove CoenRigs.Core.1.1.0" in run.stderr
     assert "Bonsai.FFmpeg.0.2.0-uniquepipe" not in left
 
 
@@ -66,7 +85,7 @@ def test_a_different_layout_is_kept_as_main_saved_layout(tmp_path):
     assert run.returncode == 0, run.stdout + run.stderr
     assert (settings / "main.saved.layout").read_text(encoding="utf-8") == "the person's"
     assert (settings / "main.layout").read_text(encoding="utf-8") == "tracked"
-    assert "Get-FileHash" not in SCRIPT.read_text(encoding="utf-8")
+    assert "Get-FileHash" not in (SCRIPTS / "setup-bonsai.ps1").read_text(encoding="utf-8")
 
 
 def test_a_failed_restore_removes_no_package_but_the_old_build(tmp_path):
@@ -113,7 +132,7 @@ def run_dropping_restore(tmp_path: Path, exe: Path, always: bool, adds: bool = F
     if always:
         (env / "always").write_text("")
     shutil.copy(exe, env / "Bonsai.exe")
-    run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPT),
+    run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(installed(tmp_path)),
                           "-Environment", str(env)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
     # The committed file, whatever happened; a rewrite that only adds is kept.
     assert (env / "Bonsai.config").read_text(encoding="utf-8") == (rewrite if adds else committed)
@@ -138,3 +157,53 @@ def test_a_package_the_restore_adds_to_bonsai_config_keeps_its_folder(tmp_path, 
     run, packages = run_dropping_restore(tmp_path, restore_exe, always=False, adds=True)
     assert run.returncode == 0, run.stdout + run.stderr
     assert (packages / "Bonsai.DAQmx.0.5.0").is_dir()  # Bonsai.config names it: removing it broke the workflow
+
+
+def check(tmp_path: Path, config: str = CONFIG) -> subprocess.CompletedProcess:
+    """setup-bonsai.ps1 from the stand-in install, its restore a Bonsai.exe that fails (where.exe): only the check passes."""
+    env = tmp_path / ".bonsai"
+    env.mkdir(exist_ok=True)
+    (env / "Bonsai.config").write_text(config, encoding="utf-8")
+    shutil.copy(Path(r"C:\Windows\System32\where.exe"), env / "Bonsai.exe")
+    return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(tmp_path / "site" / "coen_rigs" / "scripts" / "setup-bonsai.ps1"),
+                           "-Environment", str(env)], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+
+
+def test_the_installed_packages_at_the_installed_version_pass_the_check(tmp_path):
+    installed(tmp_path)
+    run = check(tmp_path)
+    assert "setup-bonsai:" not in run.stderr, run.stderr
+    installed(tmp_path / "dev", "1.3.0-dev.gab12cd3", "1.3.0.dev0+gab12cd3")
+    run = check(tmp_path / "dev", CONFIG.replace('"1.2.0"', '"1.3.0-dev.gab12cd3"'))
+    assert "setup-bonsai:" not in run.stderr, run.stderr
+
+
+def test_a_missing_or_stray_package_fails_loudly_before_the_restore(tmp_path):
+    packages = installed(tmp_path).parents[1] / "packages"
+    (packages / "CoenRigs.Zapit.1.2.0.nupkg").unlink()
+    (packages / "CoenRigs.Core.1.1.0.nupkg").write_bytes(b"")
+    run = check(tmp_path)
+    assert run.returncode == 1
+    assert "does not hold the 15 lab packages at 1.2.0; missing: CoenRigs.Zapit.1.2.0.nupkg; not expected: CoenRigs.Core.1.1.0.nupkg" in run.stderr
+    assert not (tmp_path / ".bonsai" / "Packages").exists()
+
+
+def test_a_record_listing_no_package_or_one_at_another_version_fails_loudly(tmp_path):
+    record = installed(tmp_path).parents[1].parent / f"coen_rigs-{VERSION}.dist-info" / "RECORD"
+    text = record.read_text(encoding="utf-8")
+    record.write_text(text.replace("CoenRigs.Zapit.1.2.0.nupkg", "CoenRigs.Zapit.1.1.0.nupkg"), encoding="utf-8")
+    run = check(tmp_path)
+    assert run.returncode == 1 and "RECORD lists CoenRigs.Zapit.1.1.0.nupkg, not the lab packages at 1.2.0" in run.stderr, run.stderr
+    record.write_text("coen_rigs/__init__.py,sha256=x,1\n", encoding="utf-8")
+    run = check(tmp_path)
+    assert run.returncode == 1 and "RECORD lists no coen_rigs/packages/*.nupkg" in run.stderr, run.stderr
+
+
+def test_a_bonsai_config_pinning_another_version_or_no_install_fails_loudly(tmp_path):
+    installed(tmp_path)
+    run = check(tmp_path, CONFIG.replace('"1.2.0"', '"1.1.0"'))
+    assert run.returncode == 1 and "Bonsai.config pins CoenRigs.Core 1.1.0, and the installed coen-rigs is 1.2.0" in run.stderr
+    # Run from lib's source: no dist-info beside it.
+    run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(SCRIPTS / "setup-bonsai.ps1"),
+                          "-Environment", str(tmp_path / ".bonsai")], stdin=subprocess.DEVNULL, capture_output=True, text=True)
+    assert run.returncode == 1 and "coen_rigs-*.dist-info" in run.stderr

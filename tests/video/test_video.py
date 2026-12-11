@@ -1,9 +1,9 @@
 import pytest
 from pydantic import Field, ValidationError
 from typing import Dict, List
-from open_rigs.video import Camera, ArducamOV9180, SpinnakerCamera
-from open_rigs.core.rig import Rig
-from open_rigs.core import DiscriminatorTypeMixin
+from coen_rigs.video import Camera, ArducamOV9180, SpinnakerCamera
+from coen_rigs.core.rig import Rig
+from coen_rigs.core import DiscriminatorTypeMixin
 from swc.aeon.schema import BaseSchema
 
 

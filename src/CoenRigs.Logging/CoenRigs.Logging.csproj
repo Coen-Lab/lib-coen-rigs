@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <Description>CoenRigs Logging Bonsai library.</Description>
+    <PackageTags>$(PackageTags) Logging</PackageTags>
+    <TargetFrameworks>net472</TargetFrameworks>
+  </PropertyGroup>
+
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bonsai.System" />
+    <PackageReference Include="Newtonsoft.Json" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Core\CoenRigs.Core.csproj" />
+    <!-- LogVideoFfmpeg's writer. -->
+    <ProjectReference Include="..\CoenRigs.Video\CoenRigs.Video.csproj" />
+  </ItemGroup>
+
+</Project>

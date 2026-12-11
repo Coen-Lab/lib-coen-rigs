@@ -5,7 +5,7 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from open_rigs.rigs.lab_rig import LabRig
+from coen_rigs.rigs.lab_rig import LabRig
 
 HARP = {"portName": "COM1", "usbSerial": "X"}
 STAGE = {"baseTransverse": 0, "radialLeft": 0, "radialRight": 0, "elevationLeft": 0, "elevationRight": 0}
@@ -88,7 +88,7 @@ def test_lick_thresholds_the_board_cannot_take_are_refused(thresholds, message):
 
 def test_the_background_noise_is_a_rig_file_the_speaker_array_names():
     # The lab's one noise: RigConfigs\shared beside the rig's folder, listed with the rig's other files.
-    from open_rigs.core.artefacts import rig_artefacts
+    from coen_rigs.core.artefacts import rig_artefacts
 
     rig = copy.deepcopy(RIG)
     rig["speakerArray"]["backgroundNoise"] = "../shared/sounds/background_noise.wav"
@@ -105,7 +105,7 @@ def test_the_background_noise_is_a_rig_file_the_speaker_array_names():
                                        ("gammaPath", "/calibration/Projector-Gamma.bmp")])
 def test_projector_files_are_relative_to_rig_yml(key, path):
     # ProjectorDisplay resolves them against rig.yml's folder and refuses a full path at Start.
-    from open_rigs.core.artefacts import rig_artefacts
+    from coen_rigs.core.artefacts import rig_artefacts
 
     found = rig_artefacts(LabRig.model_validate(RIG))
     assert found["projector.meshPath"] == "calibration/Projector-Mesh.csv"
@@ -119,7 +119,7 @@ def test_projector_files_are_relative_to_rig_yml(key, path):
 
 
 def test_the_projector_s_live_view_copy_is_on_at_10_a_second_and_480_wide_unless_set():
-    # ProjectorDisplay's copy of the display for a controller's window (OpenRigs.Vision CopyDisplay), decided 4 Dec 2026.
+    # ProjectorDisplay's copy of the display for a controller's window (CoenRigs.Vision CopyDisplay), decided 4 Dec 2026.
     view = LabRig.model_validate(RIG).projector.live_view
     assert (view.enabled, view.rate, view.width) == (True, 10, 480)
     rig = copy.deepcopy(RIG)
@@ -180,7 +180,7 @@ def test_unknown_keys_refused(edit, keys):
     edit(rig)
     with pytest.raises(ValidationError, match=f"rig.yml has {keys}, which no lab workflow uses") as refused:
         LabRig.model_validate(rig)
-    assert "(lab rig model, open_rigs.rigs.lab_rig)" in str(refused.value)
+    assert "(lab rig model, coen_rigs.rigs.lab_rig)" in str(refused.value)
 
 
 def test_people_only_wiring_keys_kept():
@@ -201,8 +201,8 @@ def test_every_part_optional():
 
 def test_a_rig_built_by_field_name():
     # A workflow's rig template is built in Python, its parts named by field.
-    from open_rigs.components.harp_boards import BehaviorBoard
-    from open_rigs.components.video import VideoEncoder
+    from coen_rigs.components.harp_boards import BehaviorBoard
+    from coen_rigs.components.video import VideoEncoder
 
     rig = LabRig(root_path="C:/Data", rig_id="S1", behavior_board={"main": BehaviorBoard(port_name="COM3", usb_serial="X")},
                  video_encoder=VideoEncoder(codec="h264_qsv"))
@@ -305,7 +305,7 @@ def test_one_zapit_trigger_per_rig():
 def test_wiring_refused(wiring, message, example):
     with pytest.raises(ValidationError, match=message) as refused:
         LabRig.model_validate(rig_with(**wiring))
-    assert "(lab rig model, open_rigs.rigs.lab_rig)" in str(refused.value)
+    assert "(lab rig model, coen_rigs.rigs.lab_rig)" in str(refused.value)
     assert example in str(refused.value)
 
 
@@ -316,14 +316,14 @@ def test_zapit_line_pulsed(pulsed, added):
     rig["behaviorBoard"]["main"]["pulseController"]["outputPulseEnable"] = pulsed
     with pytest.raises(ValidationError, match="ZapitTrigger DO3 is not in pulseController.outputPulseEnable") as refused:
         LabRig.model_validate(rig)
-    assert "(lab rig model, open_rigs.rigs.lab_rig)" in str(refused.value)
+    assert "(lab rig model, coen_rigs.rigs.lab_rig)" in str(refused.value)
     assert f'`outputPulseEnable: "{added}"`' in str(refused.value)
 
 
 @pytest.mark.parametrize("output", [{"discriminatorType": "FixedPulse", "pulseWidthMs": 10000},
                                     {"discriminatorType": "CalibratedPulse", "artefact": "calibration/Zapit.json"}])
 def test_zapit_line_is_a_task_pulse(output):
-    # Its width is the task's, written at Go (open_rigs.rigs.opto trigger_pulse_width_ms), never rig.yml's.
+    # Its width is the task's, written at Go (coen_rigs.opto trigger_pulse_width_ms), never rig.yml's.
     rig = copy.deepcopy(RIG)
     rig["behaviorBoard"]["main"]["pulseController"]["outputs"]["DO3"] = output
     with pytest.raises(ValidationError, match="ZapitTrigger DO3 needs a TaskPulse") as refused:
@@ -357,7 +357,7 @@ def test_every_speaker_needs_a_filter():
 
 
 def test_speaker_channels_are_refused_as_the_workflow_refuses_them_at_start():
-    # OpenRigs.Audio SpeakerSet.Load stopped the workflow at Start; the model said nothing.
+    # CoenRigs.Audio SpeakerSet.Load stopped the workflow at Start; the model said nothing.
     rig = copy.deepcopy(RIG)
     array = rig["speakerArray"]
     array["device"]["channelCount"] = 4
@@ -373,7 +373,7 @@ def test_speaker_channels_are_refused_as_the_workflow_refuses_them_at_start():
 
 
 def test_the_sync_channel_has_no_speaker_on_it():
-    # OpenRigs.Audio SpeakerSet.AddSyncCopy stopped the workflow at the first stimulus.
+    # CoenRigs.Audio SpeakerSet.AddSyncCopy stopped the workflow at the first stimulus.
     rig = copy.deepcopy(RIG)
     rig["speakerArray"]["syncChannel"] = rig["speakerArray"]["speakers"]["centre"]["channel"]
     with pytest.raises(ValidationError, match="has speaker centre on it: the sync copy needs a channel of its own"):
@@ -411,7 +411,7 @@ def test_the_microphones_are_optional_named_and_their_names_full_or_cut():
 def test_the_microphone_piece_opens_each_buffer_at_rig_yml_s_length():
     # MicrophoneCapture's own BufferLength is only its default: the piece maps rig.yml's settings onto it, so a buffer, and
     # a row of the CSV, is bufferLengthMs (100 ms, 19200 samples at 192 kHz), not the node's default.
-    text = (Path(__file__).parents[2] / "src/OpenRigs.Devices/Microphone.bonsai").read_text(encoding="utf-8-sig")
+    text = (Path(__file__).parents[2] / "src/CoenRigs.Devices/Microphone.bonsai").read_text(encoding="utf-8-sig")
     capture = text[text.index("<Name>Capture</Name>"):]
     capture = capture[:capture.index("</Workflow>")]
     for mapping in ('Name="DeviceName" Selector="Settings.DeviceName"', 'Name="SampleRate" Selector="Settings.SampleRate"',
@@ -427,15 +427,15 @@ def test_a_microphone_given_directly_is_refused_naming_the_named_form():
 
 
 def test_the_lab_rig_template_validates_and_fits_the_committed_schema():
-    # Every lab workflow's rig.yml starts from this file and is read by OpenRigs.Devices.Rigs, generated
+    # Every lab workflow's rig.yml starts from this file and is read by CoenRigs.Rigs, generated
     # from schemas/lab_rig.json: regenerate both with `uv run regenerate-lab-rig`.
     import json
     from importlib import resources
 
 
-    from open_rigs._generators.lab_rig import build_schema
+    from coen_rigs._generators.lab_rig import build_schema
 
-    package = resources.files("open_rigs")
+    package = resources.files("coen_rigs")
     text = (package / "rigs" / "rig-template.yml").read_text(encoding="utf-8")
     rig = LabRig.model_validate(yaml.safe_load(text.replace("CHANGE-ME", "FILLED")))
     assert rig.behavior_board["main"].wiring.do3.device == "ZapitTrigger"
@@ -452,7 +452,7 @@ def test_the_committed_schema_refuses_a_camera_entry_that_does_not_state_its_kin
 
     import jsonschema
 
-    schema = json.loads((resources.files("open_rigs") / "schemas" / "lab_rig.json").read_text(encoding="utf-8"))
+    schema = json.loads((resources.files("coen_rigs") / "schemas" / "lab_rig.json").read_text(encoding="utf-8"))
     validator = jsonschema.Draft202012Validator(schema)
     b2 = yaml.safe_load((Path(__file__).parents[2] / "fixtures" / "rig-yml" / "B2-both.yml").read_text(encoding="utf-8"))
     assert not list(validator.iter_errors(b2))
@@ -466,9 +466,9 @@ def test_the_template_s_zapit_camera_lines_parse_uncommented():
     # A Zapit rig uncomments the camera: zapit: entry and the zapit lines; the camera before the NI card is a valid rig.
     from importlib import resources
 
-    from open_rigs.components.video import PylonCamera
+    from coen_rigs.components.video import PylonCamera
 
-    text = (resources.files("open_rigs") / "rigs" / "rig-template.yml").read_text(encoding="utf-8")
+    text = (resources.files("coen_rigs") / "rigs" / "rig-template.yml").read_text(encoding="utf-8")
     lines = text.splitlines()
     start = lines.index("  # zapit:")
     for i in range(start, start + 5):
@@ -506,9 +506,9 @@ def test_the_preflight_kinds_are_one_list_the_c_sharp_holds_too():
     # The preflight's kinds are listed once, here, and the C# holds the same; each is a rig.yml key.
     import re
 
-    from open_rigs.rigs.lab_rig import PREFLIGHT_DEVICE_KINDS, PREFLIGHT_SINGLE_SECTIONS
+    from coen_rigs.rigs.lab_rig import PREFLIGHT_DEVICE_KINDS, PREFLIGHT_SINGLE_SECTIONS
 
-    source = (Path(__file__).parents[2] / "src" / "OpenRigs.Devices" / "Preflight" / "PreflightChecks.cs").read_text(encoding="utf-8")
+    source = (Path(__file__).parents[2] / "src" / "CoenRigs.Devices" / "Preflight" / "PreflightChecks.cs").read_text(encoding="utf-8")
     found = re.search(r"string\[\] AllKinds = \{([^}]*)\}", source)
     assert found and tuple(re.findall(r'"(\w+)"', found.group(1))) == PREFLIGHT_DEVICE_KINDS + PREFLIGHT_SINGLE_SECTIONS
     keys = {info.alias for info in LabRig.model_fields.values()}

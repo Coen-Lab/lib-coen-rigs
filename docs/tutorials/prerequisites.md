@@ -1,6 +1,6 @@
 # Prerequisites
 
-To deploy open-rigs on a fresh Windows 10/11 machine, a set of prerequisites are required. These can be installed automatically by running the following script:
+To deploy coen-rigs on a fresh Windows 10/11 machine, a set of prerequisites are required. These can be installed automatically by running the following script:
 
 ```
 Write-Host "Installing dependencies..." -ForegroundColor White

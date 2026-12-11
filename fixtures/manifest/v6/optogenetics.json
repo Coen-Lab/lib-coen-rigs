@@ -6,7 +6,7 @@
     "example-extra"
   ],
   "writer": {
-    "package": "OpenRigs.Manifest",
+    "package": "CoenRigs.Records",
     "version": "0.1.1-example.1"
   },
   "rig": {

@@ -71,3 +71,7 @@ if (-not (Test-Path -Path src\DataSchemas)) {
 if (-not (Test-Path -Path src\TaskLogic)) {
     New-Item -ItemType Directory -Path src\TaskLogic | Out-Null
 }
+
+Write-Output "Setting up Bonsai (.bonsai\Setup.ps1)..."
+& powershell -NoProfile -ExecutionPolicy Bypass -File .\.bonsai\Setup.ps1
+if ($LASTEXITCODE -ne 0) { throw ".bonsai\Setup.ps1 exited $LASTEXITCODE" }

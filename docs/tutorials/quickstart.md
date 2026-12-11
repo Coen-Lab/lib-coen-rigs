@@ -1,8 +1,8 @@
 ## New Project
 
-> **Lab workflows differ.** This page teaches the generic open-rigs template, where a project has its own rig model in `rig.py`. A lab workflow has none: what it uses instead is in [Project Structure](../articles/project-structure.md).
+> **Lab workflows differ.** This page teaches the generic coen-rigs template, where a project has its own rig model in `rig.py`. A lab workflow has none: what it uses instead is in [Project Structure](../articles/project-structure.md).
 
-In order for open-rigs projects to have a somewhat standardised structure, a [copier](https://copier.readthedocs.io/en/stable/) template is [provided](https://github.com/open-rigs/rig-template) as part of the framework. 
+In order for coen-rigs projects to have a somewhat standardised structure, a [copier](https://copier.readthedocs.io/en/stable/) template is [provided](https://github.com/Coen-Lab/lib-coen-rigs/tree/main/template) as part of the framework. 
 
 First, install the `copier` tool from the command line (should only need to be done once per machine):
 
@@ -10,21 +10,21 @@ First, install the `copier` tool from the command line (should only need to be d
 uv tool install copier
 ```
 
-Next, run `copier` with the open-rigs [rig template](https://github.com/open-rigs/rig-template) in the directory where you want to create your new project:
+Next, run `copier` with the coen-rigs [rig template](https://github.com/Coen-Lab/lib-coen-rigs/tree/main/template) in the directory where you want to create your new project:
 
 ```
-copier copy --vcs-ref main https://github.com/open-rigs/rig-template.git ./my-new-project
+copier copy --vcs-ref main gh:Coen-Lab/lib-coen-rigs ./my-new-project
 ```
 `copier` will prompt you for some basic template variables and then generate required files and directory structure.
 
 ### Deploy Project
-The open-rigs template comes with a script to 'bootstrap' the Python and Bonsai development environments, run this with:
+The coen-rigs template comes with a script to 'bootstrap' the Python and Bonsai development environments, run this with:
 ```
 .\scripts\deploy.ps1
 ```
 
 ## Create a Schema
-Schemas are `pydantic` models of the parameters that control an experiment. They define the data types of an experiment **in abstract**, e.g. a USB device may have a `port_name` property expected to have type `string`. The open-rigs template provides skeletons for the `task` and `rig` schemas. 
+Schemas are `pydantic` models of the parameters that control an experiment. They define the data types of an experiment **in abstract**, e.g. a USB device may have a `port_name` property expected to have type `string`. The coen-rigs template provides skeletons for the `task` and `rig` schemas. 
 
 ### Rig
 To define a rig that contains a single Arduino device that writes data over serial, in `rig.py`:
@@ -33,8 +33,8 @@ To define a rig that contains a single Arduino device that writes data over seri
 from typing import Literal
 from pydantic import Field
 
-from open_rigs.rigs.base import BaseSchema
-from open_rigs.rigs.device import SerialDevice
+from coen_rigs.rigs.base import BaseSchema
+from coen_rigs.rigs.device import SerialDevice
 
 from <your_project_name> import __semver__
 
@@ -88,7 +88,7 @@ git init -b main
 Make an initial commit:
 ```
 git add .
-git commit -m "Deploy new open-rigs rig"
+git commit -m "Deploy new coen-rigs rig"
 ```
 
 ## Creating Configurations
@@ -102,7 +102,7 @@ import datetime
 import os
 import git
 
-from open_rigs.rigs.experiment import Experiment
+from coen_rigs.rigs.experiment import Experiment
 
 experiment = Experiment(
     subject_id="Plimbo",
@@ -136,11 +136,11 @@ Similarly, update the `rig.py` script in the `examples` folder to define the Ard
 ```
 import os
 
-from open_rigs_implementation_example.rig import (
+from coen_rigs_implementation_example.rig import (
     <YourProjectName>ExampleRig
 )
 
-from open_rigs.rigs.device import SerialDevice
+from coen_rigs.rigs.device import SerialDevice
 
 rig = <YourProjectName>ExampleRig(
     arduino=SerialDevice(port_name="COM4")
@@ -171,7 +171,7 @@ Repeating the process for the `task.py` script in the `examples` folder:
 ```
 import os
 
-from open_rigs_implementation_example.task import (
+from coen_rigs_implementation_example.task import (
     <YourProjectName>TaskLogic,
     <YourProjetcName>TaskParameters,
 )

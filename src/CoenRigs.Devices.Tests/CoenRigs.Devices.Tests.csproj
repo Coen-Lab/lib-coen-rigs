@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFrameworks>net472</TargetFrameworks>
+    <Nullable>disable</Nullable>
+    <!-- Pulls in the native OpenCV binaries ProjectorDisplay's gamma image loads with -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="MSTest.TestAdapter" />
+    <PackageReference Include="MSTest.TestFramework" />
+  </ItemGroup>
+
+  <!-- PiecesSubscribeTests: each piece built and subscribed here, so every assembly its workflow names -->
+  <ItemGroup>
+    <None Update="Pieces\**" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Bonsai.Scripting.Expressions" />
+    <PackageReference Include="Bonsai.Mixer" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoenRigs.Devices\CoenRigs.Devices.csproj" />
+    <!-- The pieces' rig and runner -->
+    <ProjectReference Include="..\CoenRigs.Tests\CoenRigs.Tests.csproj" />
+    <ProjectReference Include="..\CoenRigs.Video\CoenRigs.Video.csproj" />
+    <ProjectReference Include="..\CoenRigs.Logging\CoenRigs.Logging.csproj" />
+    <ProjectReference Include="..\CoenRigs.Audio\CoenRigs.Audio.csproj" />
+    <ProjectReference Include="..\CoenRigs.Vision\CoenRigs.Vision.csproj" />
+    <ProjectReference Include="..\CoenRigs.Control\CoenRigs.Control.csproj" />
+    <ProjectReference Include="..\CoenRigs.Streaming\CoenRigs.Streaming.csproj" />
+    <ProjectReference Include="..\CoenRigs.Records\CoenRigs.Records.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -2,9 +2,9 @@
 import numpy as np
 import pytest
 
-from open_rigs.zapit import waveforms as wf
-from open_rigs.zapit.stim_config import StimConfig
-from open_rigs.zapit.transforms import ScannerMapping, rotate_and_scale
+from coen_rigs.zapit import waveforms as wf
+from coen_rigs.zapit.stim_config import StimConfig
+from coen_rigs.zapit.transforms import ScannerMapping, rotate_and_scale
 
 
 @pytest.fixture
