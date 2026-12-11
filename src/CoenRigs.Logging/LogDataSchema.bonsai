@@ -3,7 +3,6 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:p1="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
-                 xmlns:io="clr-namespace:Bonsai.IO;assembly=Bonsai.System"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>Writes serialized text, such as a configuration snapshot from SerializeToJson, to its own file in the experiment folder: Name\Name_date.json under PathPrefix. The write waits for both the text and the experiment folder, so the file name is resolved before the file is opened.</Description>
   <Workflow>
@@ -65,10 +64,10 @@
             </Expression>
             <Expression xsi:type="Combinator">
               <Combinator xsi:type="p1:JsonWriter">
-                <io:FileName>Schema.json</io:FileName>
-                <io:Suffix>None</io:Suffix>
-                <io:Buffered>false</io:Buffered>
-                <io:Overwrite>false</io:Overwrite>
+                <p1:FileName>Schema.json</p1:FileName>
+                <p1:Suffix>None</p1:Suffix>
+                <p1:Buffered>false</p1:Buffered>
+                <p1:Overwrite>false</p1:Overwrite>
               </Combinator>
             </Expression>
             <Expression xsi:type="WorkflowOutput" />

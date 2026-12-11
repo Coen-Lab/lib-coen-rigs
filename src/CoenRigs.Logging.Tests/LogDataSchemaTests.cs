@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
@@ -51,6 +52,28 @@ namespace CoenRigs.Logging.Tests
                 JToken.DeepEquals(expected, logged),
                 $"Expected '{logFile}' to hold the JSON written in, '{expected.ToString(Formatting.None)}', " +
                 $"but found '{logged.ToString(Formatting.None)}'.{result.Describe()}");
+        }
+
+        // Buffered, the writer creates and writes the file on a thread of its own, and headless Bonsai exits as the
+        // workflow completes, so a run that ends right after the write can leave the file empty. A property element in
+        // a namespace other than the one Bonsai writes it in is skipped without a word, so this reads the piece back.
+        [TestMethod]
+        public void LogDataSchema_ItsWriterIsUnbuffered()
+        {
+            Bonsai.WorkflowBuilder builder;
+            using (var stream = typeof(JsonWriter).Assembly.GetManifestResourceStream("CoenRigs.Logging.LogDataSchema.bonsai"))
+            using (var reader = System.Xml.XmlReader.Create(stream))
+            {
+                builder = (Bonsai.WorkflowBuilder)Bonsai.WorkflowBuilder.Serializer.Deserialize(reader);
+            }
+
+            var writer = builder.Workflow
+                .SelectMany(node => node.Value is Bonsai.Expressions.WorkflowExpressionBuilder nested ? nested.Workflow : Enumerable.Empty<Bonsai.Dag.Node<Bonsai.Expressions.ExpressionBuilder, Bonsai.Expressions.ExpressionBuilderArgument>>())
+                .Select(node => Bonsai.Expressions.ExpressionBuilder.GetWorkflowElement(node.Value))
+                .OfType<JsonWriter>()
+                .Single();
+            Assert.IsFalse(writer.Buffered);
+            Assert.AreEqual("Schema.json", writer.FileName);
         }
 
         [TestMethod]

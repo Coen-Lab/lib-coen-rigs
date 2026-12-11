@@ -1,9 +1,11 @@
 """Every property element of a workflow element is in the XML namespace of the class that declares the property.
 
 Bonsai's XmlSerializer writes a property in its declaring class's namespace (`clr-namespace:N;assembly=A`) and
-silently skips one in any other, so `<core:Manual>` under `dev:PlanReward` leaves Manual at its default. Our
-classes are read from the C# sources (their namespace, base class and read/write properties); a property inherited
-from a class outside this repo must be in one of the two tables below.
+silently skips one in any other, so `<core:Manual>` under `dev:PlanReward` leaves Manual at its default. A class
+with no namespace of its own ([XmlType], or Bonsai's for an element type) takes the namespace of the class deriving
+from it: Bonsai.IO.FileSink has none, so JsonWriter's Buffered is `<p1:Buffered>`, as Bonsai writes it, and
+`<io:Buffered>` is skipped. Our classes are read from the C# sources (their namespace, base class and read/write
+properties); a property inherited from a class outside this repo must be in one of the two tables below.
 """
 
 import re
@@ -16,11 +18,12 @@ XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
 WORKFLOW_NS = "https://bonsai-rx.org/2018/workflow"
 HARP = "clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
 
-# Our classes that derive from a class outside this repo: the base, its namespace and the properties it declares.
-EXTERNAL_BASES = {
+# Our classes that derive from a class outside this repo: the base, its [XmlType] namespace (None: it has none, so
+# the deriving class's) and the properties it declares.
+EXTERNAL_BASES: dict[str, tuple[str | None, set[str]]] = {
     "Bonsai.IO.CsvWriter": ("clr-namespace:Bonsai.IO;assembly=Bonsai.System",
                             {"Append", "FileName", "IncludeHeader", "Overwrite", "Selector", "Suffix"}),
-    "FileSink": ("clr-namespace:Bonsai.IO;assembly=Bonsai.System", {"Buffered", "FileName", "Overwrite", "Suffix"}),
+    "FileSink": (None, {"Buffered", "FileName", "Overwrite", "Suffix"}),
     "Bonsai.Spinnaker.SpinnakerCapture": ("clr-namespace:Bonsai.Spinnaker;assembly=Bonsai.Spinnaker",
                                           {"ColorProcessing", "Index", "SerialNumber"}),
 }
@@ -79,7 +82,8 @@ def our_classes() -> Classes:
 
 
 def declaring_namespace(namespace: str, name: str, prop: str, classes: Classes) -> str | None:
-    """The XML namespace of the class declaring `prop` on our class `name`, walking its bases; None if none does."""
+    """The XML namespace of the class declaring `prop` on our class `name` (or deriving from it, for a base with no
+    namespace), walking its bases; None if none declares it."""
     while True:
         uri, base, properties = classes[(namespace, name)]
         if prop in properties:
@@ -87,8 +91,8 @@ def declaring_namespace(namespace: str, name: str, prop: str, classes: Classes) 
         if base is None:
             return None
         if base in EXTERNAL_BASES:
-            uri, inherited = EXTERNAL_BASES[base]
-            return uri if prop in inherited else None
+            base_uri, inherited = EXTERNAL_BASES[base]
+            return (base_uri or uri) if prop in inherited else None
         candidates = [key for key in classes if key[1] == base.rsplit(".", 1)[-1]
                       and (("." not in base and key[0] == namespace) or f"{key[0]}.{key[1]}" == base)]
         if not candidates:
