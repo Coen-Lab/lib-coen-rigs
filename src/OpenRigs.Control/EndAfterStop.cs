@@ -51,9 +51,22 @@ namespace OpenRigs.Control
                 Environment.GetCommandLineArgs().Contains("--no-editor") ? Start(grace, hold) : Disposable.Empty);
         }
 
-        /// <summary>The AppDomain data slot holding a ConcurrentQueue of (thread, UTC deadline): close waits registered by a
-        /// package that does not reference this one (OpenRigs.Zapit's camera), so the end waits for each, up to its deadline.</summary>
+        /// <summary>The AppDomain data slot holding a ConcurrentQueue of (thread, UTC deadline): close waits registered by
+        /// <see cref="AddCloseWait"/> (OpenRigs.Zapit's camera), so the end waits for each, up to its deadline.</summary>
         internal const string CloseWaitsSlot = "OpenRigs.CloseWaits";
+
+        /// <summary>Registers <paramref name="wait"/> in <see cref="CloseWaitsSlot"/>, to be joined up to <paramref name="deadline"/> (UTC).</summary>
+        internal static void AddCloseWait(Thread wait, DateTime deadline)
+        {
+            var domain = AppDomain.CurrentDomain;
+            ConcurrentQueue<Tuple<Thread, DateTime>> waits;
+            lock (domain)
+            {
+                waits = CloseWaits();
+                if (waits == null) domain.SetData(CloseWaitsSlot, waits = new ConcurrentQueue<Tuple<Thread, DateTime>>());
+            }
+            waits.Enqueue(Tuple.Create(wait, deadline));
+        }
 
         /// <summary>The seconds Bonsai is given to exit by itself once the close waits it was still running for have ended.</summary>
         internal const double AfterCloseWaitsSeconds = 1;

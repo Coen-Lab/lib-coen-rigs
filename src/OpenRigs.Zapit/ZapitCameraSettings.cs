@@ -208,7 +208,7 @@ namespace OpenRigs.Zapit
         /// ends, and nothing waits for it: headless Bonsai exiting mid-close crashed in Basler.Pylon's ScopedObjectStateLock
         /// finalizer (SynchronizationLockException). A foreground thread keeps the process until that thread ends, at most
         /// CloseLimit, and says so on stderr if it has not. It is registered in OpenRigs.Control's close waits
-        /// (<see cref="CloseWaitsSlot"/>), so EndAfterStop's grace does not end Bonsai mid-close either. A subscription that
+        /// (<see cref="OpenRigs.Control.EndAfterStop.AddCloseWait"/>), so EndAfterStop's grace does not end Bonsai mid-close either. A subscription that
         /// ends before Configure leaves the wait to it.
         /// </summary>
         void KeepUntilClosed()
@@ -235,19 +235,8 @@ namespace OpenRigs.Zapit
             wait.Start();
             CloseWait = wait;
             // Its deadline gives the warning half a second to be written.
-            var domain = AppDomain.CurrentDomain;
-            System.Collections.Concurrent.ConcurrentQueue<Tuple<System.Threading.Thread, DateTime>>? waits;
-            lock (domain)
-            {
-                waits = domain.GetData(CloseWaitsSlot) as System.Collections.Concurrent.ConcurrentQueue<Tuple<System.Threading.Thread, DateTime>>;
-                if (waits == null) domain.SetData(CloseWaitsSlot, waits = new System.Collections.Concurrent.ConcurrentQueue<Tuple<System.Threading.Thread, DateTime>>());
-            }
-            waits.Enqueue(Tuple.Create(wait, DateTime.UtcNow + limit + TimeSpan.FromSeconds(0.5)));
+            OpenRigs.Control.EndAfterStop.AddCloseWait(wait, DateTime.UtcNow + limit + TimeSpan.FromSeconds(0.5));
         }
-
-        /// <summary>OpenRigs.Control's EndAfterStop.CloseWaitsSlot (this package does not reference it): the AppDomain slot of
-        /// close waits that EndAfterStop joins, each up to its deadline, before it ends Bonsai.</summary>
-        internal const string CloseWaitsSlot = "OpenRigs.CloseWaits";
 
         /// <summary><paramref name="frames"/> subscribed only once the first of <paramref name="camera"/> (rig.yml's serial, .pfs
         /// and recordingWhiteCounts) has come and been applied, so the camera never opens before its settings, however the

@@ -932,7 +932,7 @@ namespace OpenRigs.Zapit.Tests
             subscription.Dispose();
             var after = DateTime.UtcNow;
             close.Set();
-            var waits = AppDomain.CurrentDomain.GetData("OpenRigs.CloseWaits") as System.Collections.Concurrent.ConcurrentQueue<Tuple<System.Threading.Thread, DateTime>>;
+            var waits = OpenRigs.Control.EndAfterStop.CloseWaits();
             Assert.IsNotNull(waits, "no close waits registered");
             var registered = System.Linq.Enumerable.LastOrDefault(waits!, wait => wait.Item1 == opening.CloseWait);
             Assert.IsNotNull(registered, "the camera's wait is not registered");

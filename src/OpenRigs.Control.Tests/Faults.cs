@@ -112,13 +112,7 @@ namespace OpenRigs.Control.Tests
                         Console.WriteLine("camera closed");
                     }) { IsBackground = false, Name = "Zapit camera close" };
                     wait.Start();
-                    var domain = AppDomain.CurrentDomain;
-                    lock (domain)
-                    {
-                        var waits = domain.GetData(EndAfterStop.CloseWaitsSlot) as System.Collections.Concurrent.ConcurrentQueue<Tuple<Thread, DateTime>>;
-                        if (waits == null) domain.SetData(EndAfterStop.CloseWaitsSlot, waits = new System.Collections.Concurrent.ConcurrentQueue<Tuple<Thread, DateTime>>());
-                        waits.Enqueue(Tuple.Create(wait, DateTime.UtcNow.AddSeconds(overrun ? 3 : 5)));
-                    }
+                    EndAfterStop.AddCloseWait(wait, DateTime.UtcNow.AddSeconds(overrun ? 3 : 5));
                 })));
             }
             // A device that fails during the stop's delay.

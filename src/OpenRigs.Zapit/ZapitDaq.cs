@@ -148,7 +148,7 @@ namespace OpenRigs.Zapit
         /// <summary>Zeroes the lines of every experiment not disposed, as Bonsai exits: a teardown held up, which ControlServer's
         /// watchdog or EndAfterStop ends with Environment.Exit, never reached it, and NI's AO lines hold their last value after
         /// the process, so the galvos and the laser would stay where the last Point (a grid run's) or trial put them. Run by
-        /// those watchdogs before Environment.Exit (<see cref="BeforeExitSlot"/>), where no time limit applies, and again
+        /// those watchdogs before Environment.Exit (<see cref="OpenRigs.Control.TeardownWatchdog.BeforeExitSlot"/>), where no time limit applies, and again
         /// at the process's exit, where .NET Framework gives every handler 2 s together: so the device gates are waited on
         /// 1 s in all, not per experiment. An experiment zeroed without its gate (a device call held it past the wait) is zeroed
         /// again under the gate, waited on <see cref="ExitRegateWait"/> more in all, once per exit: the call inside it may
@@ -175,9 +175,6 @@ namespace OpenRigs.Zapit
         // more: the exit goes on.
         static readonly TimeSpan ExitRegateWait = TimeSpan.FromSeconds(0.7);
 
-        /// <summary>The AppDomain data slot whose Action OpenRigs.Control's watchdogs (ControlServer's, EndAfterStop) run before
-        /// they end Bonsai with Environment.Exit (TeardownWatchdog.BeforeExitSlot there): ZeroUndisposed is added to it.</summary>
-        internal const string BeforeExitSlot = "OpenRigs.BeforeExit";
 
         // The bank stores float32 volts from open_rigs.zapit's float maths: some rows come out a few microvolts below 0 (-2e-6 V
         // in the contract bank), and a maximum such as 4.9 V reads back 1e-7 V above it. The laser limits allow that rounding and no more.
@@ -385,7 +382,7 @@ namespace OpenRigs.Zapit
                     {
                         var domain = AppDomain.CurrentDomain;
                         domain.ProcessExit += (sender, e) => ZeroUndisposed();
-                        lock (domain) domain.SetData(BeforeExitSlot, (Action)Delegate.Combine(domain.GetData(BeforeExitSlot) as Action, (Action)ZeroUndisposed));
+                        lock (domain) domain.SetData(OpenRigs.Control.TeardownWatchdog.BeforeExitSlot, (Action)Delegate.Combine(domain.GetData(OpenRigs.Control.TeardownWatchdog.BeforeExitSlot) as Action, (Action)ZeroUndisposed));
                     }
                     exitHooked = true;
                     Live.Add(this);

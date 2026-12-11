@@ -856,7 +856,7 @@ namespace OpenRigs.Zapit.Tests
             using var h = new Harness();
             h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 });
             h.Next(ZapitDaqEventKind.Pointed);
-            var beforeExit = AppDomain.CurrentDomain.GetData("OpenRigs.BeforeExit") as Action;
+            var beforeExit = AppDomain.CurrentDomain.GetData(OpenRigs.Control.TeardownWatchdog.BeforeExitSlot) as Action;
             Assert.IsNotNull(beforeExit, "ZapitDaq put nothing in the AppDomain's OpenRigs.BeforeExit slot");
             beforeExit();
             AssertZeros(h.Device.OnDemandWrites.Last());
@@ -995,7 +995,7 @@ namespace OpenRigs.Zapit.Tests
             var pointer = new Thread(() => h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, GalvoYVolts = 2, LaserVolts = 0.5 })) { IsBackground = true };
             pointer.Start();
             Assert.IsTrue(slow.Writing.Wait(5000), "the Point never reached its write");
-            var beforeExit = AppDomain.CurrentDomain.GetData("OpenRigs.BeforeExit") as Action;
+            var beforeExit = AppDomain.CurrentDomain.GetData(OpenRigs.Control.TeardownWatchdog.BeforeExitSlot) as Action;
             Assert.IsNotNull(beforeExit, "ZapitDaq put nothing in the AppDomain's OpenRigs.BeforeExit slot");
             var watch = System.Diagnostics.Stopwatch.StartNew();
             beforeExit();   // the watchdog's End, the gate held past both of its waits by the Point's own write
