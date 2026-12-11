@@ -25,5 +25,6 @@ docs/workflows/**/*.svg
 .vs/
 .vscode/
 .coverage
+.coverage.*
 
 *.lscache
