@@ -5,6 +5,7 @@ a build."""
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -149,7 +150,12 @@ def lib(tmp_path) -> Path:
     git(repo, "config", f"url.{origin.as_posix()}.insteadOf", GITHUB)
     git(repo, "config", "remote.origin.url", GITHUB)
     shutil.copytree(ROOT / "scripts", repo / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-    shutil.copy(ROOT / "copier.yml", repo / "copier.yml")
+    # The template's default at 0.0.0, as VERSION: ROOT's may already hold the version a test releases (a release's own
+    # build tree, or any checkout after v1.0.0), and then a release here would change only VERSION.
+    copier, n = re.subn(r'(?m)^(rigs_version:\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+default: )"[^"]*"', r'\g<1>"0.0.0"',
+                        (ROOT / "copier.yml").read_bytes().decode("utf-8"))
+    assert n == 1, "copier.yml has no rigs_version default"
+    (repo / "copier.yml").write_bytes(copier.encode("utf-8"))
     (repo / ".gitignore").write_text("dist/\n")
     (repo / "VERSION").write_text("0.0.0\n", encoding="utf-8")
     git(repo, "add", ".")
