@@ -32,7 +32,7 @@ function ConvertTo-NuGetVersion([string]$Version) {
     $Matches[1] + $(if ($Matches[3]) { '-dev.' + $Matches[3] } else { '' })
 }
 
-# The lab's release rule (Pip): a release at most every 90 minutes, counted from the newest release tag v1.N.0 (its tag
+# The release rule: a release at most every 90 minutes, counted from the newest release tag v1.N.0 (its tag
 # time, set just before its push). Returns '' when this release may go, else why not and when it may, in UK time.
 # Reads the tags as they are: fetch first. -NowUtc is the tests' clock.
 function Get-ReleaseRefusal {
@@ -43,7 +43,7 @@ function Get-ReleaseRefusal {
     $mayGo = [DateTimeOffset]::FromUnixTimeSeconds([long]$unix).UtcDateTime.AddMinutes($Minutes)
     if ($NowUtc.ToUniversalTime() -ge $mayGo) { return '' }
     $uk = [TimeZoneInfo]::ConvertTimeFromUtc($mayGo, [TimeZoneInfo]::FindSystemTimeZoneById('GMT Standard Time'))
-    "$tag went out less than $Minutes minutes ago: the next release may go at $($uk.ToString('HH:mm')) UK time (-Force only on Pip's word)"
+    "$tag went out less than $Minutes minutes ago: the next release may go at $($uk.ToString('HH:mm')) UK time (-Force only on the release owner's word)"
 }
 
 # A fresh worktree of $Commit in the temp folder, so nothing untracked or stale in the checkout reaches a build. With

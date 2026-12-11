@@ -1,5 +1,5 @@
 {
-  "about": "The pieces lib-open-rigs moved on becoming lib-coen-rigs, old to new, for app-rig-setup's one-off -ToCoenRigs restructure of the workflow repos (workflows/to-coen-rigs.ps1). Apply includes, types, namespaces, packages and python first, then the tokens in order; anything not named here is the token rewrite's. Types and namespaces are 'Namespace[.Type], Assembly'. Measured from fromCommit; tests/test_to_coen_rigs.py holds it to the source.",
+  "about": "The pieces lib-open-rigs moved on becoming lib-coen-rigs, old to new, for the workflow update's one-off -ToCoenRigs restructure of the workflow repos (its workflows/to-coen-rigs.ps1). Apply includes, types, namespaces, packages and python first, then the tokens in order; anything not named here is the token rewrite's. Types and namespaces are 'Namespace[.Type], Assembly'. Measured from fromCommit; tests/test_to_coen_rigs.py holds it to the source.",
   "fromCommit": "11dd53e20230bba9aa91a10d3ad92a4f49957e02",
   "includes": {
     "OpenRigs.Devices:DomeHardware.bonsai": "CoenRigs.Blocks:DomeHardware.bonsai",
@@ -57,7 +57,7 @@
   },
   "gone": {
     "OpenRigs.Core.CreateRepository, OpenRigs.Core": "deleted, unused",
-    "open_rigs.experiments": "moved to coen-dome-decision-making, its one user",
+    "open_rigs.experiments": "moved into the one workflow repo that used it",
     "open_rigs.zapit.laser_curve": "deleted, no user since 29 Nov 2026"
   },
   "tokens": [

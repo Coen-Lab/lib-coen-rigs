@@ -57,7 +57,7 @@ def test_a_release_within_90_minutes_of_the_last_is_refused_until_its_time(tmp_p
 
 
 def workflow_repo(tmp_path: Path) -> Path:
-    repo = tmp_path / "coen-dome-x"
+    repo = tmp_path / "workflow-x"
     (repo / ".bonsai").mkdir(parents=True)
     (repo / "pyproject.toml").write_text('[project]\nname = "x"\ndependencies = ["coen-rigs"]\n\n[tool.uv.sources]\n'
                                          "coen-rigs = { url = 'https://github.com/Coen-Lab/lib-coen-rigs/releases/download/v1.2.0/coen_rigs-1.2.0-py3-none-any.whl' }\n",
@@ -111,7 +111,7 @@ def release(repo: Path, *flags: str) -> subprocess.CompletedProcess:
 
 def test_a_release_refuses_before_building_off_a_clean_main_equal_to_origin(lib):
     run = release(lib)
-    assert run.returncode != 0 and "app-rig-setup" in run.stderr and "update-workflows.ps1" in run.stderr, run.stdout + run.stderr
+    assert run.returncode != 0 and "update-workflows.ps1 to take the release" in run.stderr, run.stdout + run.stderr
     (lib / "stray.txt").write_text("x")
     assert "has changes or untracked files" in release(lib).stderr
     (lib / "stray.txt").unlink()

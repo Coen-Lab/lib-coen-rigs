@@ -1,4 +1,4 @@
-"""scripts/to-coen-rigs.json, the moved pieces app-rig-setup's -ToCoenRigs restructure reads: each entry is a real move to
+"""scripts/to-coen-rigs.json, the moved pieces the workflow update's -ToCoenRigs restructure reads: each entry is a real move to
 something that exists, and, while fromCommit is in the clone's history, every include, public type, Python module and
 package of lib-open-rigs at that commit lands somewhere through the table or the token rewrite, or is listed as gone."""
 

@@ -2,27 +2,26 @@ param(
     # Everything but the release itself: the checks (a refusal is said, not thrown), the build, every test, the wheel
     # and its check, and the version commit in the throwaway worktree. No tag, no push, no GitHub release, no workflow update.
     [switch]$DryRun,
-    # Releases within 90 minutes of the last release, and is passed to update-workflows. Only on Pip's word.
+    # Releases within 90 minutes of the last release, and is passed to update-workflows. Only on the release owner's word.
     [switch]$Force,
-    # One-off, for the first CoenRigs release: passed to update-workflows, which runs its restructure (workflows\to-coen-rigs.ps1
-    # in app-rig-setup, driven by this repo's scripts\to-coen-rigs.json).
+    # One-off, for the first CoenRigs release: passed to update-workflows, which runs its restructure of the workflow repos
+    # (its workflows\to-coen-rigs.ps1, driven by this repo's scripts\to-coen-rigs.json).
     [switch]$ToCoenRigs,
-    # The app-rig-setup clone whose workflows\update-workflows.ps1 takes the release to the workflows. Empty for the sibling.
-    [string]$AppRigSetup = ''
+    # The workflow update that takes the release to the workflows. Empty for the one in the setup tool's sibling clone.
+    [string]$UpdateWorkflows = ''
 )
 # One release of coen-rigs, Python and C# together, at the next 1.N.0 (plan section 1.4). From a clean main equal to
 # origin/main, at most once every 90 minutes:
 #   1. the checks; 2. in a fresh worktree, VERSION set, one build, every test; 3. the packages packed into the wheel;
 #   4. the wheel's contents checked; 5. the version committed, tagged v1.N.0, main and the tag pushed atomically;
 #   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run.
-# The commit goes straight to main, so it needs the ruleset bypass (Pip). Windows PowerShell 5.1:
+# The commit goes straight to main, so it needs the ruleset bypass (the release owner). Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 [-DryRun] [-Force] [-ToCoenRigs]
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'build-steps.ps1')
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'  # the builds and tests inherit it
 $repo = Split-Path -Parent $PSScriptRoot
-if (-not $AppRigSetup) { $AppRigSetup = Join-Path (Split-Path -Parent $repo) 'app-rig-setup' }
-$updateWorkflows = Join-Path $AppRigSetup 'workflows\update-workflows.ps1'
+$updateWorkflows = if ($UpdateWorkflows) { $UpdateWorkflows } else { Join-Path (Split-Path -Parent $repo) 'app-rig-setup\workflows\update-workflows.ps1' }
 function Stop-Release([string]$why) { if ($DryRun) { "Dry run: a release would stop here: $why" } else { throw $why } }
 
 # 1. The checks.

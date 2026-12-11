@@ -2,8 +2,8 @@
 
 The repository and its packages are named for the lab (CoenRigs, coen_rigs), so the name itself is allowed. The files
 listed below are real records that name a lab app, person or rig, each with the number of its lines that do: the
-rig.yml, lab settings and version 3 manifest fixtures, kept byte for byte. A listed file may not gain a line. Every
-other tracked text file names none.
+rig.yml, lab settings and version 3 manifest fixtures, kept byte for byte, and the release script, which ends by running
+the lab's workflow update. A listed file may not gain a line. Every other tracked text file names none.
 """
 
 import re
@@ -39,6 +39,7 @@ NAMES_THE_LAB = {
     "fixtures/rig-yml/G2.yml": 6,
     "fixtures/lab-settings/v1/as-on-k.yml": 1,  # the share's lab.yml as it is, copied byte for byte from its other reader
     "fixtures/lab-settings/v1/extra-key.yml": 1,  # the same set's refused extra key, owner: <a lab member>
+    "scripts/release.ps1": 1,  # a release ends by running the lab's workflow update, from the setup tool's sibling clone by default
 }
 
 
