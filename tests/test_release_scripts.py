@@ -183,7 +183,10 @@ if args[:2] == ["auth", "status"]:
     code = state.get("auth", 0)
 elif args[:2] == ["release", "view"]:
     r = releases.get(args[2])
-    if r is None:
+    if args[3:] != ["--repo", "Coen-Lab/lib-coen-rigs", "--json", "isDraft,isImmutable,assets"]:
+        print("accepts at most 1 arg(s), received " + str(len(args) - 4), file=sys.stderr)
+        code = 1
+    elif r is None:
         print("release not found", file=sys.stderr)
         code = 1
     else:

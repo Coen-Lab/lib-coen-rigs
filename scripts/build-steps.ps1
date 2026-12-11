@@ -37,7 +37,7 @@ function Get-WheelName([string]$Version) { "coen_rigs-$Version-py3-none-any.whl"
 # $GitHubRepo's GitHub release $Tag: State none, draft or published; Immutable; Digest, its uploaded asset $Name's
 # digest ('' when it has none). Throws when gh cannot tell (not signed in, no such repo, offline).
 function Get-GitHubRelease([string]$GitHubRepo, [string]$Tag, [string]$Name) {
-    $view = Get-NativeResult gh release view $Tag --repo $GitHubRepo --json isDraft,isImmutable,assets
+    $view = Get-NativeResult gh release view $Tag --repo $GitHubRepo --json 'isDraft,isImmutable,assets'
     if ($view.Exit -ne 0) {
         if ($view.Said -match 'release not found') { return [pscustomobject]@{ State = 'none'; Immutable = $false; Digest = '' } }
         throw "gh release view $Tag --repo $GitHubRepo exited $($view.Exit): $($view.Said)"
