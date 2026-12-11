@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Reactive;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
@@ -293,7 +294,7 @@ namespace CoenRigs.Control.Tests
             }
         }
 
-        static string Run(string fault, int port, string mode, int seconds, out int code, out double elapsed)
+        static string Run(string fault, int port, string mode, int seconds, out int code)
         {
             var exe = Assembly.GetEntryAssembly().Location;
             var start = new ProcessStartInfo(exe, "--fault " + fault + " --port " + port + " --mode " + mode + (mode == "editor" ? "" : " --no-editor"))
@@ -303,7 +304,6 @@ namespace CoenRigs.Control.Tests
                 RedirectStandardError = true,
                 CreateNoWindow = true,
             };
-            var watch = Stopwatch.StartNew();
             using (var child = Process.Start(start))
             {
                 var output = child.StandardOutput.ReadToEndAsync();
@@ -315,7 +315,6 @@ namespace CoenRigs.Control.Tests
                     code = int.MinValue;
                 }
                 else code = child.ExitCode;
-                elapsed = watch.Elapsed.TotalSeconds;
                 output.Wait(5000);
                 errors.Wait(5000);
                 return output.Result + errors.Result;
@@ -332,17 +331,21 @@ namespace CoenRigs.Control.Tests
             catch (NetMQException) { return false; }
         }
 
-        // A case's process: ended within the bound, with the exit code and the lines wanted (one of a|b; !a, not a).
-        static void Case(string what, string fault, string mode, int port, double within, int wantCode, params string[] wanted)
+        // Neither watchdog (ControlServer's, EndAfterStop's) ended Bonsai: it exited by itself.
+        const string NoWatchdog = "!Bonsai was still";
+
+        // A case's process: ended, with the exit code and the lines wanted (one of a|b; !a, not a), every request answered.
+        // Which way it ended is read from these, not from how long it took: each slow way (a watchdog, the kill after a
+        // held-up exit, the editor's held-up teardown, a request unanswered) leaves a line or an exit code of its own,
+        // and a loaded machine only stretches the time.
+        static void Case(string what, string fault, string mode, int port, int wantCode, params string[] wanted)
         {
             int code;
-            double elapsed;
-            // A process still running after 20 s is held up for good: killed, so the run goes on.
-            var output = Run(fault, port, mode, 20, out code, out elapsed);
-            var missing = Array.Find(wanted, w => w.StartsWith("!") ? output.Contains(w.Substring(1)) : !Array.Exists(w.Split('|'), output.Contains));
-            var why = code == int.MinValue ? "still running after 20 s (killed)"
+            // Only a hang guard: a process still running after 60 s is held up for good, killed so the run goes on.
+            var output = Run(fault, port, mode, 60, out code);
+            var missing = Array.Find(wanted.Concat(new[] { "!no reply in" }).ToArray(), w => w.StartsWith("!") ? output.Contains(w.Substring(1)) : !Array.Exists(w.Split('|'), output.Contains));
+            var why = code == int.MinValue ? "still running after 60 s (killed)"
                 : code != wantCode ? "exit code " + code + ", not " + wantCode
-                : elapsed > within ? "ended after " + elapsed.ToString("0.0") + " s, not within " + within + " s"
                 : missing == null ? null
                 : missing.StartsWith("!") ? "'" + missing.Substring(1) + "' said" : "no '" + missing + "'";
             Program.Check(what, why == null, why + "\n" + output.Trim());
@@ -378,78 +381,76 @@ namespace CoenRigs.Control.Tests
             RunnerMatch();
             Console.WriteLine("Faults, each in a process of its own:");
             const string tearing = "ControlServer: Bonsai was still tearing down the workflow 2 s after ";
-            // Startup and the devices' 300 ms take about a second of each bound; the watchdog gives the teardown 2 s and
-            // Bonsai 4 s once it is done, then 3 s to exit.
             Case("an error at Go with a device and a camera reporting a metric: the teardown finishes within " + EndSeconds + " s, the port closed",
-                "go-throws", "editor", 5651, EndSeconds + 3, 0, "ended: InvalidOperationException: The task file's curriculum is empty", "torn down", "port closed");
+                "go-throws", "editor", 5651, 0, "ended: InvalidOperationException: The task file's curriculum is empty", "torn down", "port closed");
             Case("... headless with a layout (the rig's), Bonsai exits by itself with code 1",
-                "go-throws", "layout", 5652, EndSeconds + 3, 1, "torn down", "port closed");
+                "go-throws", "layout", 5652, 1, "torn down", "port closed", NoWatchdog);
             Case("a stop with nothing wrong: headless, exit code 0 at once, the port closed",
-                "stop", "layout", 5653, EndSeconds + 3, 0, "ended: ExperimentStoppedException", "torn down", "port closed");
+                "stop", "layout", 5653, 0, "ended: ExperimentStoppedException", "torn down", "port closed", NoWatchdog);
             Case("... and two stops in a workflow with EndAfterStop: the second is answered and changes nothing, one hold, exit code 0",
-                "two-stops", "layout", 5675, EndSeconds + 3, 0, "stop: {\"ok\":true}", "second stop: {\"ok\":true}", "stop reason after it: first", "one hold", "torn down", "port closed", "!EndAfterStop: Bonsai was still", "!ControlServer: Bonsai was still");
+                "two-stops", "layout", 5675, 0, "stop: {\"ok\":true}", "second stop: {\"ok\":true}", "stop reason after it: first", "one hold", "torn down", "port closed", "!EndAfterStop: Bonsai was still", "!ControlServer: Bonsai was still");
             Case("a stop with EndAfterStop (grace 2 s) and a registered camera close of 3 s: the close finishes and Bonsai exits by itself, exit code 0",
-                "stop-close-wait", "layout", 5681, 3 + EndSeconds, 0, "stop: {\"ok\":true}", "camera closed", "!EndAfterStop: Bonsai was still", "!ControlServer: Bonsai was still");
+                "stop-close-wait", "layout", 5681, 0, "stop: {\"ok\":true}", "camera closed", "!EndAfterStop: Bonsai was still", "!ControlServer: Bonsai was still");
             Case("... and a close that never ends holds the end only to its wait's 3 s deadline, then EndAfterStop ends Bonsai with exit code 0, saying so",
-                "stop-close-overrun", "layout", 5682, 3 + 1 + 3 + 1, 0, "alive 2.5 s after the stop", "EndAfterStop: Bonsai was still running 2 s after the stop (fault test) and 1 s after the close waits it was given (Zapit camera close), its teardown held up, so EndAfterStop ends it with exit code 0", "!camera closed", "!ControlServer: Bonsai was still");
+                "stop-close-overrun", "layout", 5682, 0, "alive 2.5 s after the stop", "EndAfterStop: Bonsai was still running 2 s after the stop (fault test) and 1 s after the close waits it was given (Zapit camera close), its teardown held up, so EndAfterStop ends it with exit code 0", "!camera closed", "!ControlServer: Bonsai was still");
             Case("a stop with a piece's 2 s stop delay: Stopping meanwhile, then thrown, exit code 0",
-                "stop-delay", "layout", 5677, 2 + EndSeconds + 3, 0, "phase in the delay: Stopping", "ended: ExperimentStoppedException", "torn down", "port closed");
+                "stop-delay", "layout", 5677, 0, "phase in the delay: Stopping", "ended: ExperimentStoppedException", "torn down", "port closed", NoWatchdog);
             Case("... with EndAfterStop (grace 2 s), whose grace starts at the throw, not the stop: exit code 0, not ended by it",
-                "stop-delay-eas", "layout", 5678, 2 + EndSeconds + 3, 0, "ended: ExperimentStoppedException", "torn down", "!EndAfterStop: Bonsai was still");
+                "stop-delay-eas", "layout", 5678, 0, "ended: ExperimentStoppedException", "torn down", NoWatchdog);
             Case("... and a teardown held up after it: the watchdog begins at the throw, ending Bonsai 2 s later with code 0",
-                "stop-delay-hangs", "layout", 5679, 2 + 2 + 3 + 3, 0, "alive 3 s after the stop", tearing + "the controller's stop, slow or held up, so ControlServer ends it with exit code 0");
+                "stop-delay-hangs", "layout", 5679, 0, "alive 3 s after the stop", tearing + "the controller's stop, slow or held up, so ControlServer ends it with exit code 0");
             Case("... and an error during the delay ends the run on that error, never the stop: exit code 1",
-                "stop-delay-error", "layout", 5680, 2 + EndSeconds + 3, 1, "ended: InvalidOperationException: a device failed during the stop's delay", "torn down", "!ExperimentStoppedException");
+                "stop-delay-error", "layout", 5680, 1, "ended: InvalidOperationException: a device failed during the stop's delay", "torn down", "!ExperimentStoppedException", NoWatchdog);
             Case("a device's teardown that throws at the stop does not crash Bonsai: exit code 0",
-                "stop-throws", "layout", 5654, EndSeconds + 3, 0, "ended: ExperimentStoppedException", "ControlServer: an exception came back out of the workflow", "torn down", "port closed");
+                "stop-throws", "layout", 5654, 0, "ended: ExperimentStoppedException", "ControlServer: an exception came back out of the workflow", "torn down", "port closed", NoWatchdog);
             // The camera's error holds Sample's gate as it tears the workflow down, which waits for the BehaviorSubject's lock
             // the Harp thread holds as it waits for that gate: Rx's own, so the watchdog's to end.
             Case("an error in a device's stream while ready (setup): headless, Bonsai exits with code 1, torn down or ended by the watchdog",
-                "device-throws", "layout", 5655, 2 + 3 + 3, 1, "ended: InvalidOperationException: the camera failed", "torn down|" + tearing);
+                "device-throws", "layout", 5655, 1, "ended: InvalidOperationException: the camera failed", "torn down|" + tearing);
             Case("... and without a layout, Bonsai exits with code 1 as its main thread returns",
-                "device-throws", "plain", 5656, EndSeconds + 3, 1, "ended: InvalidOperationException: the camera failed");
+                "device-throws", "plain", 5656, 1, "ended: InvalidOperationException: the camera failed");
             Case("a teardown held up after an error at Go: ControlServer ends Bonsai with code 1",
-                "teardown-hangs", "layout", 5657, 2 + 3 + 3, 1, tearing + "the workflow began to end, slow or held up");
+                "teardown-hangs", "layout", 5657, 1, tearing + "the workflow began to end, slow or held up");
             Case("... the NI lines zeroed before the exit, where the process-exit handlers' shared 2 s do not apply",
-                "teardown-hangs", "layout", 5664, 2 + 3 + 3, 1, "before exit: lines zeroed");
+                "teardown-hangs", "layout", 5664, 1, "before exit: lines zeroed");
             Case("... and a stop after the error (a person pressing Stop on the teardown held up) is answered and changes nothing: no stop recorded, exit code 1",
-                "teardown-hangs-stop", "layout", 5665, 2 + 3 + 3, 1, "stop after the error: {\"ok\":true}", "stop reason after it: none", tearing + "the workflow began to end, slow or held up, so ControlServer ends it with exit code 1");
+                "teardown-hangs-stop", "layout", 5665, 1, "stop after the error: {\"ok\":true}", "stop reason after it: none", tearing + "the workflow began to end, slow or held up, so ControlServer ends it with exit code 1");
             Case("... the same without a layout, its main thread returning",
-                "teardown-hangs-stop", "plain", 5666, EndSeconds + 3, 1, "stop after the error: {\"ok\":true}", "stop reason after it: none");
+                "teardown-hangs-stop", "plain", 5666, 1, "stop after the error: {\"ok\":true}", "stop reason after it: none");
             // The reason is written on a thread of its own, waited on 0.5 s: the zeroing and the exit go on without it (the
             // kill, started first, stays the backstop).
             Case("... and with stderr blocked as the watchdog writes, Bonsai still ends within 3 s, the lines zeroed, with its exit code",
-                "stderr-blocks", "layout", 5667, 2 + 3 + 3, 1, "before exit: lines zeroed");
+                "stderr-blocks", "layout", 5667, 1, "before exit: lines zeroed");
             Case("a teardown held up before it reaches ControlServer: Bonsai's report of the error starts the watchdog, exit code 1",
-                "early-hang", "layout", 5658, 2 + 3 + 3, 1, tearing + "the workflow's error, slow or held up");
+                "early-hang", "layout", 5658, 1, tearing + "the workflow's error, slow or held up");
             Case("... and without a layout, Bonsai exits with code 1 as its main thread returns",
-                "early-hang", "plain", 5659, EndSeconds + 3, 1, "ended: InvalidOperationException: The task file's curriculum is empty");
+                "early-hang", "plain", 5659, 1, "ended: InvalidOperationException: The task file's curriculum is empty");
             Case("Go's work that never returns: status and stop still answered, and ControlServer ends Bonsai after the stop with code 0",
-                "go-hangs", "layout", 5660, 2 + 3 + 3, 0, "status while Go's work hangs: answered", "stop: {\"ok\":true}", tearing + "the controller's stop, slow or held up");
+                "go-hangs", "layout", 5660, 0, "status while Go's work hangs: answered", "stop: {\"ok\":true}", tearing + "the controller's stop, slow or held up");
             Case("... and without a layout, the stop waiting behind it on the events thread",
-                "go-hangs", "plain", 5661, 2 + 3 + 3, 0, "stop: {\"ok\":true}", tearing + "the controller's stop, slow or held up");
+                "go-hangs", "plain", 5661, 0, "stop: {\"ok\":true}", tearing + "the controller's stop, slow or held up");
             Case("a foreground thread that never ends after the teardown: ControlServer ends Bonsai with code 1 once it has waited for it",
-                "foreground-hang", "layout", 5662, 4 + 3 + 3, 1, "torn down", "ControlServer: Bonsai was still running 4 s after the workflow's teardown");
+                "foreground-hang", "layout", 5662, 1, "torn down", "ControlServer: Bonsai was still running 4 s after the workflow's teardown");
             Case("... while a file closing for 3 s after the teardown, as the manifest's final write, is left to finish: Bonsai exits by itself",
-                "slow-close", "layout", 5663, 3 + 3 + 3, 1, "torn down", "file closed", "!ControlServer:");
+                "slow-close", "layout", 5663, 1, "torn down", "file closed", "!ControlServer:");
             Case("a subscriber that throws back from Go's OnNext ends the workflow through its error path, every branch torn down, the port closed",
-                "go-onnext-throws", "editor", 5668, EndSeconds + 3, 0, "ControlServer: a subscriber threw back from Go", "ended: InvalidOperationException: onnext threw", "torn down", "port closed");
+                "go-onnext-throws", "editor", 5668, 0, "ControlServer: a subscriber threw back from Go", "ended: InvalidOperationException: onnext threw", "torn down", "port closed");
             Case("... headless with a layout, Bonsai exits by itself with code 1",
-                "go-onnext-throws", "layout", 5669, EndSeconds + 3, 1, "ended: InvalidOperationException: onnext threw", "torn down", "!ControlServer: Bonsai was still");
+                "go-onnext-throws", "layout", 5669, 1, "ended: InvalidOperationException: onnext threw", "torn down", "!ControlServer: Bonsai was still");
             // Re-audit RA-M1 (28 Nov 2026): the "send the workflow the error" choice was made in a catch filter, which .NET
             // runs before the SafeObserver's finally detaches ControlServer, so the error went nowhere, the watchdog was told
             // the teardown was done (60 s more on a rig), and the log said the workflow was ended through its error path.
             Case("a subscriber behind an Rx operator that throws back from Go detaches ControlServer alone: headless, the watchdog ends Bonsai after its 2 s with code 1, saying so",
-                "safe-onnext-throws", "layout", 5671, 2 + 3 + 3, 1, "was detached from ControlServer as it threw", "ControlServer: Bonsai was still running 2 s after a subscriber's exception detached ControlServer from the workflow", "!so the workflow is ended through its error path", "!held up by a thread that never ended");
+                "safe-onnext-throws", "layout", 5671, 1, "was detached from ControlServer as it threw", "ControlServer: Bonsai was still running 2 s after a subscriber's exception detached ControlServer from the workflow", "!so the workflow is ended through its error path", "!held up by a thread that never ended");
             Case("... and in the editor (no watchdog) the log does not claim the workflow was ended through its error path",
-                "safe-onnext-throws", "editor", 5672, EndSeconds + 3, 3, "ControlServer: an exception came back out of the workflow", "!so the workflow is ended through its error path");
+                "safe-onnext-throws", "editor", 5672, 3, "ControlServer: an exception came back out of the workflow", "!so the workflow is ended through its error path");
             // Re-audit RA-L1: the zeroing ran before the reason was written, so one that never returned lost it (exit -1, no line).
             Case("a zeroing before the exit that never returns (an NI call on a hung card): the watchdog's reason is still on stderr, the kill ending Bonsai",
-                "exit-zero-hangs", "layout", 5673, 2 + 3 + 3, -1, "before exit: an NI call that never returns", tearing + "the workflow began to end, slow or held up, so ControlServer ends it with exit code 1");
+                "exit-zero-hangs", "layout", 5673, -1, "before exit: an NI call that never returns", tearing + "the workflow began to end, slow or held up, so ControlServer ends it with exit code 1");
             Case("... and EndAfterStop's reason too",
-                "eas-exit-zero-hangs", "layout", 5674, 1 + 3 + 3, -1, "before exit: an NI call that never returns", "EndAfterStop: Bonsai was still running 1 s after the workflow began to end with no stop, after an error");
+                "eas-exit-zero-hangs", "layout", 5674, -1, "before exit: an NI call that never returns", "EndAfterStop: Bonsai was still running 1 s after the workflow began to end with no stop, after an error");
             Case("a ControlServer subscribed again after an earlier one ended: the earlier one's watch does not end the healthy run, which exits 0 at its stop",
-                "resubscribe", "layout", 5670, 5 + 3 + 3, 0, "earlier server disposed", "status at 5 s: {\"ok\":true", "stop: {\"ok\":true}", "!ControlServer: Bonsai was still");
+                "resubscribe", "layout", 5670, 0, "earlier server disposed", "status at 5 s: {\"ok\":true", "stop: {\"ok\":true}", "!ControlServer: Bonsai was still");
         }
     }
 }

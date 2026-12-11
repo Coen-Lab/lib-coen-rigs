@@ -6,6 +6,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Reactive;
+using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Threading;
@@ -631,6 +632,9 @@ namespace CoenRigs.Control
         [Description("The task's commands a controller may send while ready or recording. A piece declares its own.")]
         public Collection<Command> Commands { get; set; } = new Collection<Command>();
 
+        /// <summary>The clock a piece's stop delay is counted on: Rx's default, the tests' virtual one.</summary>
+        internal IScheduler Scheduler = DefaultScheduler.Instance;
+
         /// <summary>Opens the reply socket and answers the controller until the workflow stops.</summary>
         /// <returns>Go, once, and each declared command as the controller sends it.</returns>
         public IObservable<ControlEvent> Generate()
@@ -680,7 +684,8 @@ namespace CoenRigs.Control
                     ControlState.End(state);
                 });
                 events.Detach = subscription.Dispose;
-                thread = new Thread(() => Serve(endpoint, state, events, watchdog, cancel.Token))
+                var clock = Scheduler;
+                thread = new Thread(() => Serve(endpoint, state, events, watchdog, clock, cancel.Token))
                 {
                     IsBackground = true,
                     Name = "CoenRigs.Control"
@@ -830,7 +835,7 @@ namespace CoenRigs.Control
             }
         }
 
-        static void Serve(string endpoint, ControlState state, Events events, TeardownWatchdog watchdog, CancellationToken cancel)
+        static void Serve(string endpoint, ControlState state, Events events, TeardownWatchdog watchdog, IScheduler clock, CancellationToken cancel)
         {
             ResponseSocket socket = null;
             try
@@ -857,7 +862,7 @@ namespace CoenRigs.Control
                 var stopAt = DateTime.MaxValue;
                 while (!cancel.IsCancellationRequested)
                 {
-                    if (delayedStop != null && DateTime.UtcNow >= stopAt)
+                    if (delayedStop != null && clock.Now.UtcDateTime >= stopAt)
                     {
                         ThrowStop(delayedStop, state, events, watchdog);
                         delayedStop = null;
@@ -895,7 +900,7 @@ namespace CoenRigs.Control
                     {
                         // The Stopping event first, so a piece makes its hardware safe while the workflow still runs.
                         delayedStop = stop;
-                        stopAt = DateTime.UtcNow.AddSeconds(delay);
+                        stopAt = clock.Now.UtcDateTime.AddSeconds(delay);
                         events.OnNext(new ControlEvent
                         {
                             Kind = ControlEventKind.Stopping,

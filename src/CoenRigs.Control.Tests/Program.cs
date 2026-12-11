@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using System.Threading;
 using NetMQ;
@@ -38,6 +39,14 @@ namespace CoenRigs.Control.Tests
         }
 
         static bool Ok(JObject reply) { return (bool)reply["ok"]; }
+
+        // Two requests answered: the second's turn of the server's loop began after the first's reply, so the server has
+        // looked at its clock (a stop delay's deadline) since this was called.
+        static void Turned(RequestSocket socket)
+        {
+            Ask(socket, new { cmd = "status" });
+            Ask(socket, new { cmd = "status" });
+        }
 
         // Polled, never a fixed sleep: an event from the server's thread is waited for up to a bound.
         static void WaitFor(Func<bool> done, int ms = 3000)
@@ -180,13 +189,14 @@ namespace CoenRigs.Control.Tests
                 Check("... and the experiment goes on", Ok(Ask(socket, new { cmd = "status" })) && ended == null, ended == null ? "no status" : ended.Message);
 
                 Console.WriteLine("Stop:");
-                var watch = Stopwatch.StartNew();
                 Check("stop is answered", Ok(Ask(socket, new { cmd = "stop", why = "mouse unwell", by = "Jo Bloggs" })), "refused");
                 stoppedAt.WaitOne(5000);
                 Check("... then ends the sequence with ExperimentStoppedException", ended is ExperimentStoppedException, ended == null ? "no error" : ended.GetType().Name);
+                // Timed from the sequence's end, so the request's round trip and the events thread's turn are not counted:
+                // what is left is the disposal, where a join on the server's own thread waited out its 2 s timeout.
+                var watch = Stopwatch.StartNew();
                 while (ControlState.Current != null && watch.ElapsedMilliseconds < 5000) Thread.Sleep(5);
-                // The server must not join its own thread here, which waited out the 2 s timeout.
-                Check("... and the server is gone within a second, not after a 2 s wait on itself", watch.ElapsedMilliseconds < 1000, watch.ElapsedMilliseconds + " ms");
+                Check("... and the server is gone within a second of it, not after a 2 s wait on itself", watch.ElapsedMilliseconds < 1000, watch.ElapsedMilliseconds + " ms");
                 Check("the stop's reason is kept", state.StopReason == "mouse unwell", state.StopReason);
                 Check("... and with no stop delay declared it is thrown at once, no Stopping event before it", state.StopThrown && !events.Exists(e => e.Kind == ControlEventKind.Stopping), state.StopThrown + " / " + string.Join("; ", events));
                 Check("... and who sent it, a name alone taken as a name", state.StoppedBy?.Name == "Jo Bloggs" && state.StoppedBy.Id == "", state.StoppedBy?.ToString());
@@ -199,27 +209,28 @@ namespace CoenRigs.Control.Tests
 
             Console.WriteLine("Work downstream of Go or a command:");
             {
-                // A subscriber that takes 3 s over each, as an experiment folder or file writer may. A port of
-                // its own: the last server's may not be released yet.
+                // A subscriber whose work on each event lasts until the check lets it end, as an experiment folder or
+                // file writer may take seconds; a reply that waited for it would come after Ask's 5 s, if at all. A port
+                // of its own: the last server's may not be released yet.
                 const string slowEndpoint = "tcp://127.0.0.1:5642";
-                var done = new AutoResetEvent(false);
+                var letEnd = new SemaphoreSlim(0);
+                var finished = 0;
                 var slow = Server(slowEndpoint).Generate().Subscribe(e =>
                 {
                     if (e.Kind == ControlEventKind.Set) return;
-                    Thread.Sleep(3000);
-                    done.Set();
+                    letEnd.Wait(10000);
+                    Interlocked.Increment(ref finished);
                 }, _ => { });
                 using (var socket = new RequestSocket(">" + slowEndpoint))
                 {
                     ControlState.Current.SetPhase(ExperimentPhase.Ready);
-                    var watch = Stopwatch.StartNew();
                     var go = Ask(socket, new { cmd = "go" });
-                    Check("Go is answered before the work downstream of it", Ok(go) && watch.ElapsedMilliseconds < 1000, go + " after " + watch.ElapsedMilliseconds + " ms");
-                    done.WaitOne(5000);
-                    watch.Restart();
+                    Check("Go is answered before the work downstream of it", Ok(go) && Volatile.Read(ref finished) == 0, go + ", " + finished + " finished");
+                    letEnd.Release();
                     var command = Ask(socket, new { cmd = "command", name = "reward" });
-                    Check("... and so is a command", Ok(command) && watch.ElapsedMilliseconds < 1000, command + " after " + watch.ElapsedMilliseconds + " ms");
-                    done.WaitOne(5000);
+                    Check("... and so is a command", Ok(command) && Volatile.Read(ref finished) < 2, command + ", " + finished + " finished");
+                    letEnd.Release();
+                    WaitFor(() => Volatile.Read(ref finished) == 2);
                 }
                 slow.Dispose();
             }
@@ -228,17 +239,24 @@ namespace CoenRigs.Control.Tests
             {
                 const string busyEndpoint = "tcp://127.0.0.1:5648";
                 var release = new ManualResetEventSlim(false);
+                var working = new ManualResetEventSlim(false);
                 var busyStopped = new ManualResetEventSlim(false);
                 Exception busyEnded = null;
-                var busy = Server(busyEndpoint).Generate().Subscribe(e => { if (e.Kind == ControlEventKind.Go) release.Wait(10000); }, e => { busyEnded = e; busyStopped.Set(); });
+                var busy = Server(busyEndpoint).Generate().Subscribe(e =>
+                {
+                    if (e.Kind != ControlEventKind.Go) return;
+                    working.Set();
+                    release.Wait(10000);
+                }, e => { busyEnded = e; busyStopped.Set(); });
                 using (var socket = new RequestSocket(">" + busyEndpoint))
                 {
                     var state = ControlState.Current;
                     state.SetPhase(ExperimentPhase.Ready);
                     Check("Go is answered", Ok(Ask(socket, new { cmd = "go" })), "refused");
-                    var watch = Stopwatch.StartNew();
+                    // Go's work holds until released below: a status queued behind it would come after Ask's 5 s, if at all.
+                    working.Wait(10000);
                     var status = Ask(socket, new { cmd = "status" });
-                    Check("status is answered while Go's work runs, not after it", Ok(status) && watch.ElapsedMilliseconds < 1000, status + " after " + watch.ElapsedMilliseconds + " ms");
+                    Check("status is answered while Go's work runs, not after it", working.IsSet && Ok(status), (working.IsSet ? "" : "Go's work never began; ") + status);
                     Check("... and so is the stop", Ok(Ask(socket, new { cmd = "stop", why = "first", by = "Jo Bloggs" })), "refused");
                     Check("... and a second stop, which changes nothing", Ok(Ask(socket, new { cmd = "stop", why = "second", by = "Ann Other" })) && state.StopReason == "first" && state.StoppedBy?.Name == "Jo Bloggs", state.StopReason + " / " + state.StoppedBy);
                     var stopping = Ask(socket, new { cmd = "status" });
@@ -401,16 +419,19 @@ namespace CoenRigs.Control.Tests
                 var delayed = new System.Collections.Generic.List<ControlEvent>();
                 Exception delayEnded = null;
                 var delayStopped = new ManualResetEventSlim(false);
-                var server = Server(delayEndpoint).Generate().Subscribe(e => { lock (delayed) delayed.Add(e); }, e => { delayEnded = e; delayStopped.Set(); });
+                // The delay on a virtual clock, moved only by the checks: a loaded machine can neither stretch it nor end it early.
+                var clock = new HistoricalScheduler();
+                var delayServer = Server(delayEndpoint);
+                delayServer.Scheduler = clock;
+                var server = delayServer.Generate().Subscribe(e => { lock (delayed) delayed.Add(e); }, e => { delayEnded = e; delayStopped.Set(); });
                 using (var socket = new RequestSocket(">" + delayEndpoint))
                 {
                     var state = ControlState.Current;
                     state.SetPhase(ExperimentPhase.Ready);
                     Check("the largest declared delay is taken, a removed piece's gone", state.StopDelaySeconds == 1, state.StopDelaySeconds.ToString());
-                    // A status first, so the stop's time below does not count NetMQ's connect.
-                    Ask(socket, new { cmd = "status" });
-                    var watch = Stopwatch.StartNew();
-                    Check("the stop is answered at once", Ok(Ask(socket, new { cmd = "stop", why = "first", by = "Jo Bloggs" })) && watch.ElapsedMilliseconds < 500, watch.ElapsedMilliseconds + " ms");
+                    // The clock stands still, so a stop answered only after its delay would get no reply at all.
+                    var stop = Ask(socket, new { cmd = "stop", why = "first", by = "Jo Bloggs" });
+                    Check("the stop is answered at once", Ok(stop) && !state.StopThrown, stop.ToString());
                     WaitFor(() => { lock (delayed) return delayed.Exists(e => e.Kind == ControlEventKind.Stopping); });
                     ControlEvent stopping;
                     lock (delayed) stopping = delayed.Find(e => e.Kind == ControlEventKind.Stopping);
@@ -419,9 +440,12 @@ namespace CoenRigs.Control.Tests
                     var command = Ask(socket, new { cmd = "command", name = "reward" });
                     Check("... status reads Stopping and requests are answered during the delay", (string)status["phase"] == "Stopping" && !Ok(command) && ((string)command["why"]).Contains("phase Stopping"), status["phase"] + " / " + command);
                     Check("... a second stop changes nothing", Ok(Ask(socket, new { cmd = "stop", why = "second" })) && state.StopReason == "first", state.StopReason);
-                    Check("... and nothing is thrown yet", delayEnded == null && !state.StopThrown && !state.EndedOnStop, delayEnded == null ? "thrown" : delayEnded.Message);
-                    delayStopped.Wait(5000);
-                    Check("the stop is thrown at the deadline", delayEnded is ExperimentStoppedException && state.StopThrown && watch.ElapsedMilliseconds >= 950 && watch.ElapsedMilliseconds < 2000, watch.ElapsedMilliseconds + " ms, " + (delayEnded == null ? "nothing thrown" : delayEnded.GetType().Name));
+                    clock.AdvanceBy(TimeSpan.FromSeconds(1) - TimeSpan.FromTicks(1));
+                    Turned(socket);
+                    Check("... and nothing is thrown before the deadline", delayEnded == null && !state.StopThrown && !state.EndedOnStop, delayEnded == null ? "thrown" : delayEnded.Message);
+                    clock.AdvanceBy(TimeSpan.FromTicks(1));
+                    delayStopped.Wait(10000);
+                    Check("the stop is thrown at the deadline", delayEnded is ExperimentStoppedException && state.StopThrown, delayEnded == null ? "nothing thrown" : delayEnded.GetType().Name);
                 }
                 server.Dispose();
 
@@ -432,7 +456,10 @@ namespace CoenRigs.Control.Tests
                 foreach (var teardown in new[] { true, false })
                 {
                     Exception thrown = null;
-                    var run = Server("tcp://127.0.0.1:" + (teardown ? "5685" : "5686")).Generate().Subscribe(_ => { }, e => thrown = e);
+                    var during = new HistoricalScheduler();
+                    var duringServer = Server("tcp://127.0.0.1:" + (teardown ? "5685" : "5686"));
+                    duringServer.Scheduler = during;
+                    var run = duringServer.Generate().Subscribe(_ => { }, e => thrown = e);
                     var state = ControlState.Current;
                     state.SetPhase(ExperimentPhase.Ready);
                     using (var socket = new RequestSocket(">tcp://127.0.0.1:" + (teardown ? "5685" : "5686")))
@@ -440,7 +467,10 @@ namespace CoenRigs.Control.Tests
                         Ask(socket, new { cmd = "stop", why = "during" });
                         if (teardown) run.Dispose();
                         else state.EndOnError();   // as an error reaching Bonsai's player (TeardownWatchdog.Errored)
-                        Thread.Sleep(1500);
+                        during.AdvanceBy(TimeSpan.FromSeconds(1));
+                        // The server still running after an error has looked at its clock past the deadline; after the
+                        // teardown it has ended.
+                        if (!teardown) Turned(socket);
                     }
                     Check((teardown ? "a teardown" : "an error") + " during the delay throws nothing, holds nothing, and the run ended on an error", thrown == null && !state.StopThrown && !state.EndedOnStop && state.EndedOnError && EndAfterStop.LastHold == lastHold,
                         (thrown == null ? "" : "thrown; ") + state.StopThrown + " " + state.EndedOnError + (EndAfterStop.LastHold == lastHold ? "" : " a new hold"));
