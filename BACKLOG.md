@@ -186,12 +186,10 @@ The real pair (`tests/zapit/data`, the two skull stills) registers on 33 to 36 O
 
 ## Opto port, 26 Nov 2026 (open)
 
-OpenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, and each system is an adapter package (`OpenRigs.Opto.ZapitBonsai`) that depends on Trials and its own driver. Left for later, each with its reason:
+OpenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, and each system's adapter is in `OpenRigs.Opto`, which depends on Trials and each driver (`OpenRigs.Zapit`). Left for later, each with its reason:
 - **Neutral `opto*` trial columns** (`optoSystem`, `optoCondition`, ..., `optoDetail`, a fixed block): deferred. The `laser*` columns, `TrialTimes.Laser*`, `LaserTiming` and the event names `Arm`, `Trigger`, `LaserCap`, `LaserOff`, `TriggerOff` keep their names until then, so no task's row, schema or workflow changed with the port.
-- **Per-adapter test projects**: the Zapit adapter's tests (`TrialLoopZapitDaqTests`, `ZapitDaqTrialTests`, the Zapit pieces) still run in `OpenRigs.Trials.Tests`, which references the adapter (test only); `OpenRigs.Zapit` keeps `InternalsVisibleTo OpenRigs.Trials.Tests` for them.
 - **Logging still forks by system** (`TaskLogs` vs the adapter's `TaskLogsZapitDaq`): a per-system log include passed to `TaskLogs` would end the fork.
-- **Hidden dependencies older than the check** (`tests/test_package_dependencies.py` `KNOWN_HIDDEN`): Devices -> Audio, Vision, Control, Video; Logging -> Devices, Control, HarpDevices, Manifest, Video. Devices -> Vision and Logging -> Devices would be cycles if declared, so they need the include moved, not a reference. `PlayPenaltyFlash` (Vision) now declares Trials and Audio rather than taking plain values, which would change its include's inputs.
-- **The lab task kit** (spouts, penalties, sounds, `ConditionedTrial`, `TrialOutcome`) is still in Trials, so Trials still depends on Devices and Audio; split it out when a second task family adopts the loop.
+- **The lab task kit** (spouts, penalties, sounds, `ConditionedTrial`, `TrialOutcome`) is still in Trials, so Trials still depends on Devices; split it out when a second task family adopts the loop.
 
 ## Audit rounds 1 to 3, 16 Nov 2026 (not recommended)
 
