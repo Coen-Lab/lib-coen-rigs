@@ -112,10 +112,13 @@ def _under_null(data: dict, dotted: str) -> bool:
 
 def cells(base: dict, values: dict[str, Any], pairs, list_fields) -> list[tuple[tuple[str, ...], list[tuple]]]:
     """A condition's cells (each pairs group, then each other path), each with its picks; none empty. A list field under a
-    null block is not drawn; a set giving a list field one value, not a list, is refused."""
+    null block is not drawn; a set giving a list field one value, not a list, is refused, and so is a set giving a block
+    (a map), whose lists would not be combined."""
     for path, value in values.items():
         if path in list_fields and not isinstance(value, list):
             raise ValueError(f"{path} is a list: give [{value if isinstance(value, str) else json.dumps(value)}]")
+        if isinstance(value, dict):
+            raise ValueError(f"{path} is set to a block: set a block's fields one by one by path; a block that is null in the task file cannot be set")
     list_fields = [path for path in list_fields if not _under_null(base, path)]
     found: list[tuple[tuple[str, ...], list[tuple]]] = []
     paired = [path for group in pairs for path in group]
@@ -136,6 +139,14 @@ def product(found) -> list[dict[str, Any]]:
     for paths, options in found:
         combos = [{**combo, **dict(zip(paths, option))} for option in options for combo in combos]
     return combos
+
+
+def uncombined(data: dict, list_fields) -> list[str]:
+    """The list fields of one combination's values (by alias, as JSON) that do not hold exactly one entry: a trial reads
+    [0] of each. A list field under a null block is not looked at (TrialConditions.Uncombined)."""
+    values = {path: get_path(data, path) for path in list_fields if not _under_null(data, path)}
+    return [f"{path} is {json.dumps(value, separators=(',', ':'))}, not one entry: a trial reads one entry of each list"
+            for path, value in values.items() if not (isinstance(value, list) and len(value) == 1)]
 
 
 def condition_combinations(base: dict, values: dict[str, Any], pairs, list_fields) -> list[dict[str, Any]]:
@@ -301,6 +312,8 @@ class ConditionedTask(TaskBlock):
             data = copy.deepcopy(base)
             for path, value in combo.items():
                 put_path(data, path, value)
+            if problems := uncombined(data, self.list_fields()):
+                raise ValueError(f"{where} with {combo}: {'; '.join(problems)}")
             data["trialConditions"] = [{"weight": 1}]
             try:
                 type(self).model_validate(data, context={**context, "condition": True})  # type: ignore[attr-defined]

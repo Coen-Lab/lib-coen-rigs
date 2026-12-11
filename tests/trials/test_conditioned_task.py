@@ -186,6 +186,43 @@ def test_a_list_under_a_null_block_is_not_drawn():
     assert "penalty.noResponse.timeoutSeconds" in Penalised.list_fields()
 
 
+def test_a_set_giving_a_block_is_refused_and_a_null_block_stays_null():
+    # The audit's input: penalty.noResponse null in the task file and a set giving the block whole would leave its lists
+    # uncombined (timeoutSeconds [2, 8]: every miss 2 s, 8 s never, the row recording [2, 8]).
+    from coen_rigs.core.task import Penalty
+
+    class Penalised(Params):
+        penalty: Penalty = Penalty()
+
+    block = {"timeoutSeconds": [2, 8], "sound": {"levelDbfs": [-30]}, "flash": {"brightness": [0], "rateHz": [10]}}
+    message = "trial_conditions[0] (visual): penalty.noResponse is set to a block: set a block's fields one by one by path; a block that is null in the task file cannot be set"
+    with pytest.raises(ValidationError, match=re.escape(message)):
+        Penalised.model_validate({**task(set={"penalty.noResponse": block}), "penalty": {"noResponse": None}})
+    with pytest.raises(ValueError, match="penalty.noResponse is set to a block"):
+        ct.condition_combinations({"penalty": {"noResponse": None}}, {"penalty.noResponse": block}, [], [])
+    # go/no-go: a field under the null block is no task field, so a condition cannot set it.
+    with pytest.raises(ValidationError, match="sets or pairs penalty.noResponse.timeoutSeconds, which is not a task field"):
+        Penalised.model_validate({**task(set={"penalty.noResponse.timeoutSeconds": [2, 8]}), "penalty": {"noResponse": None}})
+
+
+def test_a_combination_whose_list_field_is_not_one_entry_is_named():
+    # A trial reads [0] of a list field: no combination is a task whose list field holds none, several or no list.
+    lists = ["a.x", "b.y", "c"]
+    assert ct.uncombined({"a": {"x": [1]}, "b": None, "c": [2.0]}, lists) == []
+    assert ct.uncombined({"a": {"x": [2, 8]}, "b": {"y": None}, "c": []}, lists) == [
+        "a.x is [2,8], not one entry: a trial reads one entry of each list",
+        "b.y is null, not one entry: a trial reads one entry of each list",
+        "c is [], not one entry: a trial reads one entry of each list"]
+
+    class Uncombined(Params):
+        @classmethod
+        def list_fields(cls):
+            return (*super().list_fields(), "delaySeconds")  # a list field the cells never draw
+
+    with pytest.raises(ValidationError, match=re.escape("delaySeconds is 0.0, not one entry: a trial reads one entry of each list")):
+        Uncombined.model_validate(task())
+
+
 def test_the_validation_s_context_reaches_each_combination_and_between_trials():
     # check_task's Zapit ramp-down (RAMP_DOWN_CONTEXT): a combination is a task validated with it, as is the hook.
     from pydantic import ValidationInfo, model_validator

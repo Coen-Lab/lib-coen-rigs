@@ -264,6 +264,52 @@ namespace CoenRigs.Trials.Tests
             Assert.IsTrue(built[0].Combinations.All(m => m.Task.Penalty.NoResponse == null));
         }
 
+        // The audit's input: penalty.noResponse null in the task file and a set giving the block whole would leave its lists
+        // uncombined (timeoutSeconds [2, 8]: every miss 2 s, 8 s never, the row recording [2, 8]).
+        [TestMethod]
+        public void ASetGivingABlockIsRefused()
+        {
+            var schema = new ConditionsSchema(new[] { "trialConditions" }, new[] { "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds" }, 8, @"[{""trialType"":""any""}]");
+            var text = "taskParameters:\n  penalty:\n    incorrect: {timeoutSeconds: [4]}\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n  - {weight: 1, set: {penalty.noResponse: {timeoutSeconds: [2, 8]}}}\n";
+            var problems = new List<string>();
+            Assert.IsNull(TrialConditions.Build(text, TaskYaml.Read<ListPenaltyLogic>(text).TaskParameters, t => TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters, schema, problems));
+            CollectionAssert.AreEqual(new[] { "trialConditions[1] (any): penalty.noResponse is set to a block: set a block's fields one by one by path; a block that is null in the task file cannot be set" }, problems);
+        }
+
+        // go/no-go: a field under the null block is no task field, so a condition cannot set it; the block stays null.
+        [TestMethod]
+        public void ASetUnderANullBlockIsRefused()
+        {
+            var schema = new ConditionsSchema(new[] { "trialConditions" }, new[] { "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds" }, 8, @"[{""trialType"":""any""}]");
+            var text = "taskParameters:\n  penalty:\n    incorrect: {timeoutSeconds: [4]}\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n  - {weight: 1, set: {penalty.noResponse.timeoutSeconds: [2, 8]}}\n";
+            var problems = new List<string>();
+            Assert.IsNull(TrialConditions.Build(text, TaskYaml.Read<ListPenaltyLogic>(text).TaskParameters, t => TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters, schema, problems));
+            CollectionAssert.AreEqual(new[] { "trialConditions[1] (any) sets or pairs penalty.noResponse.timeoutSeconds, which is not a task field" }, problems);
+        }
+
+        // A trial reads [0] of a list field: no combination is built whose list field holds none, several or no list.
+        [TestMethod]
+        public void ACombinationWhoseListFieldIsNotOneEntryIsRefused()
+        {
+            var schema = new ConditionsSchema(new[] { "trialConditions" }, new[] { "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds" }, 8, @"[{""trialType"":""any""}]");
+            var text = "taskParameters:\n  penalty:\n    incorrect: {timeoutSeconds: [4, 6]}\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n";
+            var problems = new List<string>();
+            Func<string, ListPenaltyParams> uncombined = t =>
+            {
+                var read = TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters;
+                read.Penalty.Incorrect.TimeoutSeconds = new List<double> { 2, 8 };
+                return read;
+            };
+            Assert.IsNull(TrialConditions.Build(text, TaskYaml.Read<ListPenaltyLogic>(text).TaskParameters, uncombined, schema, problems));
+            CollectionAssert.AreEqual(new[] { "trialConditions[0] (any) with penalty.incorrect.timeoutSeconds [4]: penalty.incorrect.timeoutSeconds is [2.0,8.0], not one entry: a trial reads one entry of each list" }, problems);
+
+            // A list field the task file leaves out has no entry to draw.
+            var left = "taskParameters:\n  penalty:\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n";
+            problems = new List<string>();
+            Assert.IsNull(TrialConditions.Build(left, TaskYaml.Read<ListPenaltyLogic>(left).TaskParameters, t => TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters, schema, problems));
+            CollectionAssert.AreEqual(new[] { "trialConditions[0] (any): penalty.incorrect.timeoutSeconds is null, not one entry: a trial reads one entry of each list" }, problems);
+        }
+
         // A condition sets a penalised miss's level by its three-level path; a task file whose misses are never penalised has no noResponse.
         [TestMethod]
         public void AConditionSetsAPenalisedMisssLevelAndTheMaxCountsIt()

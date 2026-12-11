@@ -141,7 +141,8 @@ namespace CoenRigs.Trials
         /// condition's trialType is derived from its set over the task's values (TrialTypes.Derive). Refused, each named: a
         /// condition no x-trial-types entry names, an experiment field, a path that is not a task field, an optogenetics path with optogenetics off, a missing
         /// weight, a YAML merge key, a set that is not a map or a key that is not a path, a bad pairs group, a set giving a list
-        /// field one value instead of a list. Adds a problem for
+        /// field one value instead of a list, a set giving a block (a map: its lists would not be combined), a combination
+        /// whose list field does not hold exactly one entry (a trial reads [0]). Adds a problem for
         /// each condition that cannot be built, and returns null then.</summary>
         public static List<BuiltTrialCondition<TTask>> Build<TTask>(string taskText, IConditionedTask task, Func<string, TTask> read, ConditionsSchema schema, List<string> problems)
         {
@@ -216,6 +217,8 @@ namespace CoenRigs.Trials
                 if (paired.Distinct().Count() < paired.Count || pairs.Any(g => g == null || g.Count < 2)) problems.Add(where + ": each pairs group needs two paths or more, each path in one group");
                 foreach (var cell in values.Where(v => schema.ListFields.Contains(v.Key) && !(v.Value is YamlSequenceNode)))
                     problems.Add(string.Format("{0}: {1} is a list: give [{2}]", where, cell.Key, cell.Value is YamlScalarNode && string.IsNullOrEmpty(((YamlScalarNode)cell.Value).Value) ? "null" : cell.Value.ToString()));
+                foreach (var cell in values.Where(v => v.Value is YamlMappingNode))
+                    problems.Add(string.Format("{0}: {1} is set to a block: set a block's fields one by one by path; a block that is null in the task file cannot be set", where, cell.Key));
                 if (problems.Count > before) continue;
                 var cells = new List<KeyValuePair<string[], List<YamlNode[]>>>();
                 foreach (var group in pairs)
@@ -257,15 +260,21 @@ namespace CoenRigs.Trials
                     }
                     writer = new StringWriter();
                     stream.Save(writer, false);
+                    var picks = named.Count == 0 ? "" : " with " + string.Join(", ", named);
+                    TTask combination;
                     try
                     {
-                        condition.Combinations.Add(new TrialConditionCombination<TTask> { Task = read(writer.ToString()), Picks = string.Join(", ", named), Id = id++ });
+                        combination = read(writer.ToString());
                     }
                     catch (YamlDotNet.Core.YamlException e)
                     {
-                        problems.Add(string.Format("{0}{1}: its values do not read as the task's fields ({2})", where, named.Count == 0 ? "" : " with " + string.Join(", ", named), e.InnerException != null ? e.InnerException.Message : e.Message));
+                        problems.Add(string.Format("{0}{1}: its values do not read as the task's fields ({2})", where, picks, e.InnerException != null ? e.InnerException.Message : e.Message));
                         break;
                     }
+                    var uncombined = Uncombined(combination, schema.ListFields);
+                    problems.AddRange(uncombined.Select(problem => where + picks + ": " + problem));
+                    if (uncombined.Count > 0) break;
+                    condition.Combinations.Add(new TrialConditionCombination<TTask> { Task = combination, Picks = string.Join(", ", named), Id = id++ });
                 }
                 built.Add(condition);
             }
@@ -308,6 +317,23 @@ namespace CoenRigs.Trials
             new Newtonsoft.Json.Linq.JObject(new Newtonsoft.Json.Linq.JProperty("rows", rows)).WriteTo(json);
             json.Flush();
             return text.ToString();
+        }
+
+        // The list fields of a combination that do not hold exactly one entry (conditioned_task.uncombined): a trial reads
+        // [0] of each. A list field under a null block is no leaf of the task, so is not looked at.
+        static List<string> Uncombined(object task, string[] listFields)
+        {
+            var leaves = TaskYaml.Flatten(task, new string[0]);
+            var found = new List<string>();
+            foreach (var path in listFields)
+            {
+                Newtonsoft.Json.Linq.JToken value;
+                if (!leaves.TryGetValue(path, out value)) continue;
+                var list = value as Newtonsoft.Json.Linq.JArray;
+                if (list == null || list.Count != 1)
+                    found.Add(string.Format("{0} is {1}, not one entry: a trial reads one entry of each list", path, value.ToString(Newtonsoft.Json.Formatting.None)));
+            }
+            return found;
         }
 
         // Whether a parent of the dotted path is there but not a map: a null block (conditioned_task._under_null).
