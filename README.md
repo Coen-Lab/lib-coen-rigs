@@ -57,10 +57,10 @@ Where each project in `src/` came from, compared with open-rigs/open-rigs `main`
 | `CoenRigs.Control` | Ready state and commands from a controller app | Added by the lab | Candidate |
 | `CoenRigs.LiveView` | Streams each rig.yml device | Added by the lab | Candidate, with Streaming |
 | `CoenRigs.Records` | `manifest.json`, Harp device checks and register records in each experiment folder | Added by the lab | Candidate; its readers (sync, ingest) are the lab's |
-| `CoenRigs.Trials` | The trial loop every task runs | Added by the lab | Candidate |
+| `CoenRigs.Trials` | The trial loop every task runs, and the opto task contract every opto system shares | Added by the lab | Candidate |
 | `CoenRigs.Blocks` | Blocks that wire several devices or records together: rig lists, experiment logs and records, outcome effects | Added by the lab | Candidate, with what it wires |
 | `CoenRigs.Zapit` | Zapit on an NI DAQ | Added by the lab | Candidate |
-| `CoenRigs.Opto` | A conditioned task's trial optogenetics over every adapter: the task-file device, Go rules, laser timing, draw and includes | Added by the lab | Candidate, with Trials |
+| `CoenRigs.Opto` | Zapit's adapter to the trial loop: a conditioned task's Go rules, laser timing, draw and includes on ZapitDaq | Added by the lab | Candidate, with Trials |
 | `CoenRigs.Core/Shared` | Internal C# the lab packages share through Core (rig devices, workflow file, Harp register maps) | Added by the lab | Goes with Core |
 
 The table is a record of that comparison: the repo no longer follows upstream.

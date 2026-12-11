@@ -1,8 +1,7 @@
 using CoenRigs.Devices;
-using CoenRigs.Trials;
 using System;
 
-namespace CoenRigs.Opto
+namespace CoenRigs.Trials
 {
     /// <summary>The task file's optogenetics.device: which opto system runs the experiment's trials, or none.</summary>
     public enum OptoDevice

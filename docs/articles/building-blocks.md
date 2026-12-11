@@ -20,9 +20,9 @@ Fourteen packages on six layers, one version for all (`VERSION`). A package refe
 | 2 | `CoenRigs.Logging` | log writers |
 | 3 | `CoenRigs.Devices` | one piece per device, the generated rig model, balances and reward lines |
 | 4 | `CoenRigs.Zapit` | the Zapit scanner, its DAQ and camera |
-| 4 | `CoenRigs.Trials` | the trial loop and the lab task kit |
+| 4 | `CoenRigs.Trials` | the trial loop, the lab task kit and the opto task contract every opto system shares |
 | 4 | `CoenRigs.LiveView` | the live view |
-| 5 | `CoenRigs.Opto` | the trial loop's opto adapters |
+| 5 | `CoenRigs.Opto` | Zapit's adapter to the trial loop, and nothing device-neutral |
 | 5 | `CoenRigs.Blocks` | rig lists and experiment blocks built from several packages |
 
 Where a new thing goes: a device piece in Devices (it may use layers 0 to 2); a trial rule in the task first, then in Trials once a second task needs it; a block that wires several devices or records together in Blocks.
@@ -206,11 +206,11 @@ When the stimulus ends is the lab's `stimulus` timing (`coen_rigs.core.task` `St
 
 ## Opto systems
 
-`TrialLoop` names no opto (inactivation) system. It knows the **Opto port** in CoenRigs.Trials, and each system's adapter is in CoenRigs.Opto, which depends on Trials and on each driver, never the reverse:
+`TrialLoop` names no opto (inactivation) system. It knows the **Opto port** in CoenRigs.Trials, beside the opto task contract every system shares (`OptoDevice`, `LaserEndMode`, `OptoChoices`, `OptoTaskFile`, `IOptogenetics`, `IOptoTask`, `IOptoRules`). Zapit's adapter is CoenRigs.Opto, which depends on Trials and on Zapit's driver, never the reverse:
 
 ```
-CoenRigs.Trials (TrialLoop, the Opto port) -> CoenRigs.Devices
-CoenRigs.Opto (each adapter)  -> CoenRigs.Trials, CoenRigs.Zapit (ZapitDaq on the NI DAQ), CoenRigs.Devices, CoenRigs.Logging, CoenRigs.Control
+CoenRigs.Trials (TrialLoop, the Opto port, the opto task contract) -> CoenRigs.Devices
+CoenRigs.Opto (Zapit's adapter) -> CoenRigs.Trials, CoenRigs.Zapit (ZapitDaq on the NI DAQ), CoenRigs.Devices, CoenRigs.Logging, CoenRigs.Control
 ```
 
 The port:

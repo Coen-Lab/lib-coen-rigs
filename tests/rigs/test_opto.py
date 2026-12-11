@@ -191,7 +191,7 @@ def test_the_constants_are_csharp_s():
     assert f"ZapitSetupPulseWidthMs = {int((opto.LONGEST_TRIAL_SECONDS + opto.TRIGGER_PULSE_MARGIN_SECONDS) * 1000)};" in devices
     assert opto.LONGEST_TRIAL_SECONDS == _cs("LongestTrialSeconds", "src/CoenRigs.Zapit/ZapitBank.cs")
     assert opto.EARLY_STOP_LEAD_SECONDS == _cs("EarlyStopLeadSeconds", "src/CoenRigs.Zapit/ZapitDaq.cs")
-    task = (ROOT / "src/CoenRigs.Opto/OptoTask.cs").read_text(encoding="utf-8")
+    task = (ROOT / "src/CoenRigs.Trials/OptoTask.cs").read_text(encoding="utf-8")
     assert f'ZapitMatlabRecord = "{opto.ZAPIT_MATLAB_RECORD}";' in task and f'ZapitMatlabRetired = "{opto.ZAPIT_MATLAB_RETIRED}";' in task
 
 

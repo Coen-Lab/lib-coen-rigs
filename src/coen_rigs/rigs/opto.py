@@ -30,7 +30,7 @@ MAX_PULSE_WIDTH_MS = 65535  # CoenRigs.Devices PulseLines.MaxPulseWidthMs: a Beh
 LONGEST_TRIAL_SECONDS = 60.0  # CoenRigs.Zapit ZapitBank.LongestTrialSeconds: a memory bound, not a rig setting
 EARLY_STOP_LEAD_SECONDS = 0.1  # CoenRigs.Zapit ZapitDaq.EarlyStopLeadSeconds
 
-# The device a record of a MATLAB Zapit run holds (retired 2026): a record label, never a device (CoenRigs.Opto OptoTaskFile).
+# The device a record of a MATLAB Zapit run holds (retired 2026): a record label, never a device (CoenRigs.Trials OptoTaskFile).
 ZAPIT_MATLAB_RECORD = "zapitMatlab"
 ZAPIT_MATLAB_RETIRED = "MATLAB Zapit is retired: set the device to zapitBonsai or none"
 

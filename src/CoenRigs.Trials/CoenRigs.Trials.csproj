@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>A package providing the trial loop every CoenRigs task runs: its rules, timing, outcome, the trial row's shared columns, and the Opto port an opto system's adapter package (CoenRigs.Opto.*) implements.</Description>
+    <Description>A package providing the trial loop every CoenRigs task runs: its rules, timing, outcome, the trial row's shared columns, the Opto port an opto system's adapter package implements (Zapit's is CoenRigs.Opto), and the opto task contract every system shares (the task file's device and laser end, IOptogenetics, IOptoTask, IOptoRules).</Description>
     <PackageTags>$(PackageTags) Trials</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
   </PropertyGroup>
@@ -11,7 +11,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- No opto system: each is an adapter (CoenRigs.Opto.*) that depends on Trials. -->
+    <!-- No opto system: each is an adapter (Zapit's is CoenRigs.Opto) that depends on Trials. -->
     <ProjectReference Include="..\CoenRigs.Devices\CoenRigs.Devices.csproj" />
   </ItemGroup>
 

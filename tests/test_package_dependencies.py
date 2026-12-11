@@ -31,9 +31,9 @@ LAYERS: dict[str, tuple[int, str]] = {
     "Logging": (2, "log writers"),
     "Devices": (3, "one piece per device, the generated rig model, balances and reward lines"),
     "Zapit": (4, "the Zapit scanner, its DAQ and camera"),
-    "Trials": (4, "the trial loop and the lab task kit"),
+    "Trials": (4, "the trial loop, the lab task kit and the opto task contract every opto system shares"),
     "LiveView": (4, "the live view"),
-    "Opto": (5, "the trial loop's opto adapters"),
+    "Opto": (5, "Zapit's adapter to the trial loop, and nothing device-neutral"),
     "Blocks": (5, "rig lists and experiment blocks built from several packages"),
 }
 

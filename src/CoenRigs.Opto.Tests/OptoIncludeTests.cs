@@ -9,6 +9,7 @@ using System.Security;
 using System.Xml;
 using CoenRigs.Devices;
 using CoenRigs.Tests;
+using CoenRigs.Trials;
 
 namespace CoenRigs.Opto.Tests
 {
