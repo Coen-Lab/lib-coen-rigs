@@ -2,6 +2,7 @@
 VERSION only; no csproj under src pins or sets one."""
 
 import re
+import subprocess
 from pathlib import Path
 
 from test_package_dependencies import LAYERS, PREFIX
@@ -36,8 +37,9 @@ VERSION = Path(__file__).parents[1] / "VERSION"
 
 
 def test_the_committed_version_is_a_release_number():
-    # A dev build writes 1.N.0.dev0+g<sha> only into its own worktree (scripts/build.ps1).
-    assert re.fullmatch(r"\d+\.\d+\.\d+\n", VERSION.read_text(encoding="utf-8")), "VERSION holds the last released 1.N.0"
+    # A dev build writes 1.N.0.dev0+g<sha> into its own worktree only, uncommitted (scripts/build.ps1), and tests it there.
+    committed = subprocess.run(["git", "-C", str(VERSION.parent), "show", "HEAD:VERSION"], capture_output=True, text=True, check=True).stdout
+    assert re.fullmatch(r"\d+\.\d+\.\d+\n", committed), "VERSION holds the last released 1.N.0"
 
 
 def test_no_csproj_sets_a_version():
