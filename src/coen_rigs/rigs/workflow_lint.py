@@ -82,12 +82,12 @@ NO_EXPERIMENT_FOLDER = "CoenRigs.Logging:NoExperimentFolder.bonsai"
 # The subject every NoExperimentFolder workflow's pieces see: no mouse's, one name for them all.
 NO_EXPERIMENT_SUBJECT = "_no-experiment_"
 EXPERIMENT_CONTROL = "CoenRigs.Control:ExperimentControl.bonsai"
-PLAY_PENALTY_SOUND = "CoenRigs.Audio:PlayPenaltySound.bonsai"
+PLAY_PENALTY_SOUND = "CoenRigs.Blocks:PlayPenaltySound.bonsai"
 SET_ZAPIT_TRIGGER_LINE = "CoenRigs.Devices:SetZapitTriggerLine.bonsai"
 LOG_RNG_SEED = "CoenRigs.Logging:LogRngSeed.bonsai"
-TASK_LOGS = "CoenRigs.Logging:TaskLogs.bonsai"
+TASK_LOGS = "CoenRigs.Blocks:TaskLogs.bonsai"
 # TaskLogs with Settings_Combinations, its one writer: a conditioned task includes it in place of TaskLogs.
-CONDITIONED_TASK_LOGS = "CoenRigs.Logging:ConditionedTaskLogs.bonsai"
+CONDITIONED_TASK_LOGS = "CoenRigs.Blocks:ConditionedTaskLogs.bonsai"
 TRIAL_OUTCOME_EFFECTS = "CoenRigs.Blocks:TrialOutcomeEffects.bonsai"  # includes PlayPenaltySound, sends into RewardRequests
 # The device pieces and the core (see hardware_problems). A piece's own subjects are named by its properties.
 DEVICES = "CoenRigs.Devices:"
@@ -1094,7 +1094,7 @@ def include_count(wf: Workflow, path: str) -> int:
 
 
 def penalty_sound_problems(wf: Workflow) -> list[str]:
-    """The penalty sound is CoenRigs.Audio's PlayPenaltySound, included once (itself or through CoenRigs.Trials'
+    """The penalty sound is CoenRigs.Blocks' PlayPenaltySound, included once (itself or through CoenRigs.Blocks'
     TrialOutcomeEffects): the workflow makes no PenaltySoundBuffer, sends nothing into PenaltySounds and reads no penalty
     sound file itself."""
     count = include_count(wf, PLAY_PENALTY_SOUND)
@@ -1216,7 +1216,7 @@ def rng_seed_problems(wf: Workflow) -> list[str]:
 
 
 def task_logs_problems(wf: Workflow) -> list[str]:
-    """A task's trial log and Settings_Task are CoenRigs.Logging's TaskLogs (or ConditionedTaskLogs, which includes it
+    """A task's trial log and Settings_Task are CoenRigs.Blocks' TaskLogs (or ConditionedTaskLogs, which includes it
     and writes Settings_Combinations), included once and given the task file as JSON; the workflow includes no LogTrials
     and logs no Settings_Task (nor, with ConditionedTaskLogs, Settings_Combinations) itself."""
     conditioned = sum(wf.text.count(f'Path="{path}"') for path in (CONDITIONED_TASK_LOGS, CONDITIONED_TASK_LOGS_ZAPIT_DAQ, CONDITIONED_TASK_LOGS_OPTO))

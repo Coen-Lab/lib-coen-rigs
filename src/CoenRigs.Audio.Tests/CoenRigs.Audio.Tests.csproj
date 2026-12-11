@@ -15,10 +15,6 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Update="Pieces\**" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\CoenRigs.Audio\CoenRigs.Audio.csproj" />
     <ProjectReference Include="..\CoenRigs.Tests\CoenRigs.Tests.csproj" />
   </ItemGroup>

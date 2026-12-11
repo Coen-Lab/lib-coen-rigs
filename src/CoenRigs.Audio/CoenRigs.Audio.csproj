@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>A rig's speakers: rig.yml's speakerArray and their filters, the shared speaker mixer, sounds at their levels in dBFS RMS equalised for each speaker, and the lab's penalty sound.</Description>
+    <Description>A rig's speakers: rig.yml's speakerArray and their filters, the shared speaker mixer, sounds at their levels in dBFS RMS equalised for each speaker, and the lab's penalty sound's buffer.</Description>
     <PackageTags>$(PackageTags) Audio</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
   </PropertyGroup>

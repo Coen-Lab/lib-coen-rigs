@@ -13,7 +13,7 @@
     <PackageReference Include="MSTest.TestFramework" />
   </ItemGroup>
 
-  <!-- BlocksPiecesTests, OutcomePiecesTests, WorkflowConfigRootTests: each piece built and run here, so every assembly its workflow names -->
+  <!-- BlocksPiecesTests, OutcomePiecesTests, PlayRewardToneTests, WorkflowConfigRootTests: each piece built and run here, so every assembly its workflow names; TaskLogsTests' pieces run by the Bonsai CLI from the output folder -->
   <ItemGroup>
     <None Update="Pieces\**" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Bonsai.Scripting.Expressions" />

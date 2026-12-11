@@ -64,7 +64,7 @@
       <Expression xsi:type="MemberSelector">
         <Selector>PenaltyLevelDbfs</Selector>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Audio:PlayPenaltySound.bonsai" />
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Blocks:PlayPenaltySound.bonsai" />
       <Expression xsi:type="WorkflowOutput" />
     </Nodes>
     <Edges>

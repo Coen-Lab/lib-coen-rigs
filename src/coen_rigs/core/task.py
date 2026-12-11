@@ -238,7 +238,7 @@ def level_dbfs(default: float | str, sound: str) -> Any:
 
 
 class RewardTone(TaskBlock):
-    """A task's reward tone, played at each rewarded trial's levelDbfs (CoenRigs.Audio PlayRewardTone): reward.tone."""
+    """A task's reward tone, played at each rewarded trial's levelDbfs (CoenRigs.Blocks PlayRewardTone): reward.tone."""
 
     level_dbfs: SoundLevelDbfs = level_dbfs(MUTE, "The reward tone")
 
@@ -256,7 +256,7 @@ class Reward(TaskBlock):
 
 
 class PenaltySound(TaskBlock):
-    """The lab's penalty sound (CoenRigs.Audio PlayPenaltySound, the same in every task), on rig.yml's speakerArray.penaltySoundChannel alone,
+    """The lab's penalty sound (CoenRigs.Blocks PlayPenaltySound, the same in every task), on rig.yml's speakerArray.penaltySoundChannel alone,
     equalised for that speaker, at each penalised trial's levelDbfs."""
 
     level_dbfs: SoundLevelDbfs = level_dbfs(PENALTY_LEVEL_DBFS, "The penalty sound")

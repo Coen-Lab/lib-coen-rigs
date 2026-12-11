@@ -7,9 +7,10 @@ using System.Security;
 using Bonsai;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
+using CoenRigs.Audio;
 using CoenRigs.Tests;
 
-namespace CoenRigs.Audio.Tests
+namespace CoenRigs.Blocks.Tests
 {
     /// <summary>A task's trial rules as PlayRewardTone reads them: the highest reward tone level any trial draws (MaxRewardToneLevelDbfs).</summary>
     public class ToneRules

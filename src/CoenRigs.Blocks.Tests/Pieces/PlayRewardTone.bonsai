@@ -3,7 +3,7 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:cv="clr-namespace:OpenCV.Net;assembly=OpenCV.Net"
-                 xmlns:test="clr-namespace:CoenRigs.Audio.Tests;assembly=CoenRigs.Audio.Tests"
+                 xmlns:test="clr-namespace:CoenRigs.Blocks.Tests;assembly=CoenRigs.Blocks.Tests"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>PlayRewardTone: the task file (reward tone at -20 dBFS) and the speakers of RIG_FILE at Start, TONE_FILE the tone; two rewarded trials at 0.5 s and 0.7 s. The output describes each buffer sent into RewardToneSounds.</Description>
   <Workflow>
@@ -35,7 +35,7 @@
           <rx:Count>3</rx:Count>
         </Combinator>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Audio:PlayRewardTone.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Blocks:PlayRewardTone.bonsai">
         <RewardToneFile>TONE_FILE</RewardToneFile>
       </Expression>
       <Expression xsi:type="SubscribeSubject">

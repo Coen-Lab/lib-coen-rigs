@@ -201,7 +201,7 @@ def play_penalty_sound_problems(root: ET.Element) -> list[str]:
     """PlayPenaltySound makes the PenaltySoundBuffer once the rules' max penalty level is in (TrialRules'
     MaxPenaltyLevelDbfs, Zip with Speakers, InputMapping LevelDbfs from Item1), never at the default level from the
     speakers alone, and sends it into PenaltySounds at each input's level (SoundAtLevel, its BufferLevelDbfs mapped from
-    the same max level). `root` is CoenRigs.Audio's PlayPenaltySound.bonsai."""
+    the same max level). `root` is CoenRigs.Blocks' PlayPenaltySound.bonsai."""
     nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
     buffers = [i for i, n in enumerate(nodes) if kind(n) == "aud:PenaltySoundBuffer"]
     if len(buffers) != 1:
