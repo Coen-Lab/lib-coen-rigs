@@ -77,8 +77,9 @@ function Remove-BuildTree([string]$Repo, [string]$Tree) {
 # Every test: the C# test projects and console checks on the Release build, ruff, pyright and pytest.
 function Invoke-Tests {
     Invoke-Native dotnet test CoenRigs.sln -c Release --no-build -nologo --disable-build-servers
+    # The console checks are not in the solution, so each builds here (Release, on the solution's build).
     foreach ($harness in 'Records', 'Control', 'LiveView') {
-        Invoke-Native dotnet run --project "src\CoenRigs.$harness.Tests" -c Release --no-build
+        Invoke-Native dotnet run --project "src\CoenRigs.$harness.Tests" -c Release --disable-build-servers
     }
     Invoke-Native dotnet tool restore
     Invoke-Native uv sync --locked --all-extras
