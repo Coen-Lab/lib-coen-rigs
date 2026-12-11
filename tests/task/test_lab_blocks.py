@@ -148,8 +148,8 @@ def test_reward_holds_its_tone_and_no_consumption():
             Reward.model_validate({"sizeUl": 3, **refused})
 
 def test_sound_levels_have_the_lab_defaults_in_dbfs_rms():
-    # The lab's defaults: stimuli -30, penalty -35, reward tone mute; the background a lab constant, -60 (P15).
-    assert (task.STIMULUS_LEVEL_DBFS, Penalty().incorrect.sound.level_dbfs, RewardTone().level_dbfs, task.BACKGROUND_LEVEL_DBFS) == (-30, -35, "mute", -60)
+    # The lab's defaults: stimuli -30, penalty -35, reward tone mute; the background is rig.yml's, no task setting (P15).
+    assert (task.STIMULUS_LEVEL_DBFS, Penalty().incorrect.sound.level_dbfs, RewardTone().level_dbfs) == (-30, -35, "mute")
     assert not hasattr(task, "BackgroundNoise") and not hasattr(task, "StimulusSound")
 
 
@@ -166,7 +166,6 @@ def test_the_levels_are_open_rigs_audio_s():
     assert consts == {
         "StimulusDbfs": task.STIMULUS_LEVEL_DBFS,
         "PenaltyDbfs": task.PENALTY_LEVEL_DBFS,
-        "BackgroundDbfs": task.BACKGROUND_LEVEL_DBFS,
         "PeakLimitDbfs": task.PEAK_LIMIT_DBFS,
     }
 
