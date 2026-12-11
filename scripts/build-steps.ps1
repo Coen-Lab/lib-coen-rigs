@@ -1,0 +1,143 @@
+# The steps scripts\build.ps1 and scripts\release.ps1 share: the version, a clean worktree, one build, the tests, the
+# packages packed into the wheel and its check, the 90-minute rule and a dev wheel's install. Dot-source it; every
+# function throws on a failure. Windows PowerShell 5.1.
+$ErrorActionPreference = 'Stop'
+
+# A native command, its output shown, throwing when it exits non-zero.
+function Invoke-Native {
+    $command, $arguments = $args
+    & $command @arguments | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "$command $($arguments -join ' ') exited $LASTEXITCODE" }
+}
+
+# A native command's output, trimmed, throwing when it exits non-zero.
+function Get-Native {
+    $command, $arguments = $args
+    $out = & $command @arguments
+    if ($LASTEXITCODE -ne 0) { throw "$command $($arguments -join ' ') exited $LASTEXITCODE" }
+    ($out -join "`n").Trim()
+}
+
+# The release after $Released (VERSION on main): 0.0.0, before the first, is followed by 1.0.0, and 1.N.0 by 1.N+1.0.
+function Get-NextVersion([string]$Released) {
+    if ($Released -notmatch '^(\d+)\.(\d+)\.0$') { throw "VERSION holds '$Released', not a released 1.N.0 (0.0.0 before the first)" }
+    if ($Matches[1] -eq '0') { return '1.0.0' }
+    "$($Matches[1]).$([int]$Matches[2] + 1).0"
+}
+
+# NuGet's form of a Python version, as Directory.Build.props and scripts\wheel_check.py write it: a release's 1.N.0 as it
+# is, a dev build's 1.N.0.dev0+g<sha> as 1.N.0-dev.g<sha>.
+function ConvertTo-NuGetVersion([string]$Version) {
+    if ($Version -notmatch '^(\d+\.\d+\.\d+)(\.dev0\+(g[0-9a-f]+))?$') { throw "'$Version' is neither a release's 1.N.0 nor a dev build's 1.N.0.dev0+g<sha>" }
+    $Matches[1] + $(if ($Matches[3]) { '-dev.' + $Matches[3] } else { '' })
+}
+
+# The lab's release rule (Pip): a release at most every 90 minutes, counted from the newest release tag v1.N.0 (its tag
+# time, set just before its push). Returns '' when this release may go, else why not and when it may, in UK time.
+# Reads the tags as they are: fetch first. -NowUtc is the tests' clock.
+function Get-ReleaseRefusal {
+    param([Parameter(Mandatory)][string]$Repo, [datetime]$NowUtc = [datetime]::UtcNow, [int]$Minutes = 90)
+    $last = Get-Native git -C $Repo for-each-ref --sort=-creatordate --count=1 '--format=%(refname:short) %(creatordate:unix)' 'refs/tags/v[1-9]*'
+    if (-not $last) { return '' }
+    $tag, $unix = $last -split ' '
+    $mayGo = [DateTimeOffset]::FromUnixTimeSeconds([long]$unix).UtcDateTime.AddMinutes($Minutes)
+    if ($NowUtc.ToUniversalTime() -ge $mayGo) { return '' }
+    $uk = [TimeZoneInfo]::ConvertTimeFromUtc($mayGo, [TimeZoneInfo]::FindSystemTimeZoneById('GMT Standard Time'))
+    "$tag went out less than $Minutes minutes ago: the next release may go at $($uk.ToString('HH:mm')) UK time (-Force only on Pip's word)"
+}
+
+# A fresh worktree of $Commit in the temp folder, so nothing untracked or stale in the checkout reaches a build. With
+# -Bonsai, the tree's .bonsai gets the checkout's Bonsai.exe and, as a junction, its Packages: the tests start workflows
+# headless from it.
+function New-BuildTree([string]$Repo, [string]$Commit, [switch]$Bonsai) {
+    $tree = Join-Path ([IO.Path]::GetTempPath()) ('coen-rigs-build-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+    Invoke-Native git -C $Repo worktree add --detach $tree $Commit
+    if ($Bonsai) {
+        $from = Join-Path $Repo '.bonsai'
+        foreach ($need in 'Bonsai.exe', 'Packages') {
+            if (-not (Test-Path (Join-Path $from $need))) { throw "$from has no $($need): run $from\Setup.ps1 first" }
+        }
+        $config = 'Bonsai.config'
+        if ([IO.File]::ReadAllText((Join-Path $from $config)) -ne [IO.File]::ReadAllText((Join-Path $tree ".bonsai\$config"))) {
+            throw "$from\$config differs from $Commit's: run $from\Setup.ps1 on a clean checkout first"
+        }
+        Copy-Item (Join-Path $from 'Bonsai.exe') (Join-Path $tree '.bonsai')
+        $null = New-Item -ItemType Junction -Path (Join-Path $tree '.bonsai\Packages') -Target (Join-Path $from 'Packages')
+    }
+    $tree
+}
+
+# The worktree gone: its Packages junction first, alone, so the checkout's packages are never deleted through it.
+function Remove-BuildTree([string]$Repo, [string]$Tree) {
+    $packages = Join-Path $Tree '.bonsai\Packages'
+    if (Test-Path $packages) { [IO.Directory]::Delete($packages, $false) }
+    Invoke-Native git -C $Repo worktree remove --force $Tree
+}
+
+# Every test: the C# test projects and console checks on the Release build, ruff, pyright and pytest.
+function Invoke-Tests {
+    Invoke-Native dotnet test CoenRigs.sln -c Release --no-build -nologo --disable-build-servers
+    foreach ($harness in 'Records', 'Control', 'LiveView') {
+        Invoke-Native dotnet run --project "src\CoenRigs.$harness.Tests" -c Release --no-build
+    }
+    Invoke-Native dotnet tool restore
+    Invoke-Native uv sync --locked --all-extras
+    Invoke-Native uv run ruff check .
+    Invoke-Native uv run pyright --level error --project ./pyproject.toml .
+    Invoke-Native uv run --all-extras pytest -n auto -q -p no:cacheprovider
+}
+
+# In $Tree: VERSION set to $Version, the solution built once (Release), the tests with -Test, every package packed into
+# src\coen_rigs\packages with the props file, the wheel built into $Out and checked (scripts\wheel_check.py). Returns
+# the wheel's path.
+function Build-Wheel([string]$Tree, [string]$Version, [string]$Out, [switch]$Test) {
+    [IO.File]::WriteAllText((Join-Path $Tree 'VERSION'), "$Version`n")
+    $packages = Join-Path $Tree 'src\coen_rigs\packages'
+    Push-Location $Tree
+    try {
+        Invoke-Native dotnet build CoenRigs.sln -c Release -nologo -v q --disable-build-servers
+        if ($Test) { Invoke-Tests }
+        if (Test-Path $packages) { Remove-Item $packages -Recurse -Force }
+        Invoke-Native dotnet pack CoenRigs.sln -c Release --no-build -nologo -v q --disable-build-servers "-p:PackageOutputPath=$packages"
+        Copy-Item 'src\Directory.Packages.props' $packages
+        Invoke-Native uv build --wheel --no-config --out-dir $Out
+        $wheel = Join-Path $Out "coen_rigs-$Version-py3-none-any.whl"
+        Invoke-Native uv run --no-project python scripts\wheel_check.py $wheel $Version
+    } finally { Pop-Location }
+    $wheel
+}
+
+# A file's text replaced, keeping whether it had a UTF-8 byte order mark.
+function Set-Text([string]$Path, [string]$Text) {
+    $bytes = [IO.File]::ReadAllBytes($Path)
+    $bom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+    [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding $bom))
+}
+
+# A workflow repo set to a dev wheel: pyproject's [tool.uv.sources] coen-rigs line a path source to $Wheel, and every
+# CoenRigs package Bonsai.config and its csproj files pin (with Bonsai.config's package folders) at the wheel's version.
+# Its NuGet.config must already name the coen-rigs package folder in .venv.
+function Set-DevPins([string]$Workflow, [string]$Wheel, [string]$Version) {
+    $nuget = ConvertTo-NuGetVersion $Version
+    $pyproject = Join-Path $Workflow 'pyproject.toml'
+    $text = [IO.File]::ReadAllText($pyproject)
+    $source = '(?m)^coen-rigs\s*=\s*\{[^}\r\n]*\}'
+    if (-not [regex]::IsMatch($text, $source)) { throw "$pyproject has no 'coen-rigs = { ... }' line under [tool.uv.sources]" }
+    Set-Text $pyproject ([regex]::Replace($text, $source, "coen-rigs = { path = `"$($Wheel -replace '\\', '/')`" }"))
+    $nugetConfig = Join-Path $Workflow '.bonsai\NuGet.config'
+    if (-not ((Test-Path $nugetConfig) -and [IO.File]::ReadAllText($nugetConfig) -match 'coen_rigs[\\/]packages')) {
+        throw "$nugetConfig does not name ../.venv/Lib/site-packages/coen_rigs/packages/, where the wheel's packages are"
+    }
+    $config = Join-Path $Workflow '.bonsai\Bonsai.config'
+    $text = [IO.File]::ReadAllText($config)
+    foreach ($m in [regex]::Matches($text, '<Package id="(CoenRigs\.[A-Za-z]+)" version="([^"]+)"')) {
+        $id, $old = $m.Groups[1].Value, $m.Groups[2].Value
+        $text = $text.Replace("id=`"$id`" version=`"$old`"", "id=`"$id`" version=`"$nuget`"").Replace("$id.$old/", "$id.$nuget/").Replace("$id.$old\", "$id.$nuget\")
+    }
+    Set-Text $config $text
+    $skip = '\\(\.bonsai|\.venv|\.git|bin|obj)\\'
+    foreach ($project in Get-ChildItem $Workflow -Recurse -Filter '*.csproj' -File | Where-Object { $_.FullName.Substring($Workflow.Length) -notmatch $skip }) {
+        $text = [IO.File]::ReadAllText($project.FullName)
+        Set-Text $project.FullName ([regex]::Replace($text, '(<PackageReference\s+Include="CoenRigs\.[A-Za-z]+"\s+Version=")[^"]*', "`${1}$nuget"))
+    }
+}
