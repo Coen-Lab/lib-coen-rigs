@@ -1,6 +1,6 @@
 # Zapit setup protocol
 
-Zapit's setup phase runs inside the experiment workflow, between launch and Go, on a rig whose rig.yml `zapit` block names ZapitDaq's NI device (`zapit.device`). The workflow side is the Zapit-Bonsai adapter's `ConnectForTaskZapitDaq` (`OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai`; `OpenRigs.Devices:` until .26), which includes `ZapitSetup` and `ZapitCamera` (the adapter's too). The agent is the launching app. Both use only the existing channels: ControlServer commands and status (port 5561), and StreamDevices (data port 5556, video port 5558).
+Zapit's setup phase runs inside the experiment workflow, between launch and Go, on a rig whose rig.yml `zapit` block names ZapitDaq's NI device (`zapit.device`). The workflow side is OpenRigs.Zapit's `ConnectForTaskZapitDaq` (`OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai`; `OpenRigs.Devices:` until .26), which includes `ZapitSetup` and `ZapitCamera` (the adapter's too). The agent is the launching app. Both use only the existing channels: ControlServer commands and status (port 5561), and StreamDevices (data port 5556, video port 5558).
 
 ## Channels
 

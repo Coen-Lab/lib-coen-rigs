@@ -60,7 +60,6 @@ Where each project in `src/` came from, compared with open-rigs/open-rigs `main`
 | `OpenRigs.Trials` | The trial loop every task runs | Added by the lab | Candidate |
 | `OpenRigs.Blocks` | Blocks that wire several devices or records together: rig lists, experiment logs and records, outcome effects | Added by the lab | Candidate, with what it wires |
 | `OpenRigs.Zapit` | Zapit on an NI DAQ | Added by the lab | Candidate |
-| `OpenRigs.Opto.ZapitBonsai` | The trial loop's adapter for Zapit-Bonsai | Added by the lab | Candidate, with Trials and Zapit |
 | `OpenRigs.Opto` | A conditioned task's trial optogenetics over every adapter: the task-file device, Go rules, laser timing, draw and includes | Added by the lab | Candidate, with Trials |
 | `OpenRigs.Core/Shared` | Internal C# the lab packages share through Core (rig devices, workflow file, Harp register maps) | Added by the lab | Goes with Core |
 

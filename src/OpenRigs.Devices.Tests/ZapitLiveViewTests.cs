@@ -76,7 +76,7 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var include = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai");
+            var include = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
             var properties = System.ComponentModel.TypeDescriptor.GetProperties(include);
             var daq = Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Zapit.ZapitDaq>().Single();
             var ceiling = Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<DoubleProperty>().Single();
@@ -86,7 +86,7 @@ namespace OpenRigs.Devices.Tests
             properties["LaserCeilingVolts"].SetValue(include, 1.25);
             Assert.IsTrue(daq.Simulated);
             Assert.AreEqual(1.25, ceiling.Value);
-            Included(include.Workflow, "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai");
+            Included(include.Workflow, "OpenRigs.Zapit:ZapitSetup.bonsai");
             Assert.IsTrue(MappedFrom(include.Workflow, typeof(OpenRigs.Zapit.ZapitDaq), "LaserCeilingVolts", "Zapit.LaserCeilingVolts"));
             Assert.IsTrue(MappedFrom(include.Workflow, typeof(OpenRigs.Zapit.ZapitSetupCapture), "LaserCeilingVolts", "Zapit.LaserCeilingVolts"));
         }
@@ -102,8 +102,8 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var include = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai");
-            Included(include.Workflow, "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai");
+            var include = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
+            Included(include.Workflow, "OpenRigs.Zapit:ZapitSetup.bonsai");
             Assert.IsTrue(MappedFrom(include.Workflow, typeof(OpenRigs.Zapit.ZapitPlay), "CeilingMw", "ZapitRig"));
             var declared = Nested(include.Workflow).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
                 .OfType<OpenRigs.Control.DeclareDeviceControls>().Single(d => d.Name == "Zapit-Main");
@@ -121,8 +121,8 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var connect = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow;
-            var setup = Included(connect, "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai").Workflow;
+            var connect = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var setup = Included(connect, "OpenRigs.Zapit:ZapitSetup.bonsai").Workflow;
             var declared = setup.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator).OfType<OpenRigs.Control.DeclareDeviceControls>().ToArray();
             CollectionAssert.Contains(declared.Single(d => d.Name == "Zapit-Main").Commands.Select(c => c.Name).ToArray(), "ViewWhiteMargin");
             Assert.IsFalse(declared.Any(d => d.Name == "Camera-Zapit"), "the camera's exposure is the .pfs's, not set live");
@@ -144,8 +144,8 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var connect = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow;
-            var camera = Included(connect, "OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai").Workflow;
+            var connect = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var camera = Included(connect, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
             var graph = ((Bonsai.Reactive.SelectMany)camera.Select(n => ExpressionBuilder.Unwrap(n.Value)).Single(b => b is Bonsai.Reactive.SelectMany)).Workflow;
             Func<ExpressionBuilder, string> kind = b => (ExpressionBuilder.Unwrap(b) is CombinatorBuilder c ? c.Combinator.GetType() : ExpressionBuilder.Unwrap(b).GetType()).Name;
             var pylon = graph.Single(n => kind(n.Value) == "ZapitPylonCapture");
@@ -175,7 +175,7 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var connect = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var connect = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
             var declared = Nested(connect).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<SubjectExpressionBuilder>().Single(s => s.Name == "Camera-Zapit.ViewWhiteMargin");
             var create = declared.GetType().GetMethod("CreateSubject", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public, null, Type.EmptyTypes, null);
             var subject = (System.Reactive.Subjects.ISubject<double>)create.Invoke(declared, null);
@@ -199,9 +199,9 @@ namespace OpenRigs.Devices.Tests
             {
                 builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             }
-            var connect = Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow;
+            var connect = Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow;
             Assert.IsTrue(connect.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<Bonsai.Reactive.AsyncSubject>().Any(s => s.Name == "ZapitRig"));
-            var camera = Included(connect, "OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai").Workflow;
+            var camera = Included(connect, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
             var selectMany = camera.Single(n => ExpressionBuilder.Unwrap(n.Value) is Bonsai.Reactive.SelectMany);
             Assert.IsTrue(Nested(((Bonsai.Reactive.SelectMany)ExpressionBuilder.Unwrap(selectMany.Value)).Workflow)
                 .Any(n => ExpressionBuilder.Unwrap(n.Value) is CombinatorBuilder c && c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture"));
@@ -210,7 +210,7 @@ namespace OpenRigs.Devices.Tests
                 .Where(name => name.StartsWith("Repeat", StringComparison.Ordinal) || name.StartsWith("Retry", StringComparison.Ordinal) || name.StartsWith("Catch", StringComparison.Ordinal));
             CollectionAssert.AreEqual(new string[0], resubscribing.ToArray());
 
-            var setup = Included(connect, "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai").Workflow;
+            var setup = Included(connect, "OpenRigs.Zapit:ZapitSetup.bonsai").Workflow;
             var declared = Nested(setup).Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Select(c => c.Combinator)
                 .OfType<OpenRigs.Control.DeclareDeviceControls>().Single(d => d.Name == "Zapit-Main");
             CollectionAssert.IsSubsetOf(new[] { "Crop", "VideoCrop" }, declared.Commands.Select(c => c.Name).ToArray());
@@ -256,7 +256,7 @@ namespace OpenRigs.Devices.Tests
                 {
                     builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
                 }
-                var camera = Included(Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai").Workflow, "OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai").Workflow;
+                var camera = Included(Included(builder.Workflow, "OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai").Workflow, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
                 var pylon = Nested(camera).Select(n => n.Value).OfType<CombinatorBuilder>().Single(c => c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture");
                 pylon.Combinator = new StandInPylonCapture();
                 builder.Workflow.Build();

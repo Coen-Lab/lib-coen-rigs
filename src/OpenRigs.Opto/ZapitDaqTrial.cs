@@ -5,7 +5,7 @@ using System;
 using System.ComponentModel;
 using System.Reactive.Linq;
 
-namespace OpenRigs.Opto.ZapitBonsai
+namespace OpenRigs.Opto
 {
     /// <summary>The rules every task's laser trials share with ZapitDaq, and the checks ZapitBonsaiOptoSystem makes of its Armed events for the loop.</summary>
     public static class ZapitDaqTrial
@@ -129,19 +129,6 @@ namespace OpenRigs.Opto.ZapitBonsai
                 var untilStopped = UntilStopped;
                 return source.Select(e => ZapitDaqTrial.Arm(e.Trial, untilStopped, e.LaserSeconds));
             });
-        }
-    }
-
-    /// <summary>ZapitDaq's Trigger with each trigger the loop raises: the simulated twin's edge (it has no line); the NI DAQ starts on the line and ignores it.</summary>
-    [Combinator]
-    [Description("A ZapitDaq Trigger for each input (the loop's Trigger events): the simulated twin's trigger edge, as the line's on a rig, where the NI DAQ ignores it.")]
-    [WorkflowElementCategory(ElementCategory.Transform)]
-    public class ZapitTwinTrigger
-    {
-        /// <summary>Each input's Trigger.</summary>
-        public IObservable<ZapitDaqCommand> Process<TSource>(IObservable<TSource> source)
-        {
-            return source.Select(_ => new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Trigger });
         }
     }
 

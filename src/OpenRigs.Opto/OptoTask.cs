@@ -9,7 +9,7 @@ namespace OpenRigs.Opto
     {
         /// <summary>No optogenetics: no trial is armed and the trigger line never rises.</summary>
         None,
-        /// <summary>Zapit-Bonsai: ZapitDaq (OpenRigs.Zapit) on the rig's NI card, through OpenRigs.Opto.ZapitBonsai.</summary>
+        /// <summary>Zapit-Bonsai: ZapitDaq (OpenRigs.Zapit) on the rig's NI card, through ZapitBonsaiOptoSystem.</summary>
         ZapitBonsai
     }
 

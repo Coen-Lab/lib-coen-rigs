@@ -54,7 +54,7 @@
       <Expression xsi:type="rx:AsyncSubject">
         <Name>Optogenetics</Name>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai" />
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Zapit:ZapitCamera.bonsai" />
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="zap:ZapitCameraErrors" />
       </Expression>

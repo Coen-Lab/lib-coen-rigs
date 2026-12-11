@@ -4,7 +4,7 @@
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:opto="clr-namespace:OpenRigs.Opto;assembly=OpenRigs.Opto"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>A conditioned task's opto trials: the task's rules (TrialRules, an IOptoRules, published once at Go) to ZapitDaqTrials (OpenRigs.Opto.ZapitBonsai) when their OptoDevice is ZapitBonsai, so the device arms each trial and writes the trigger line; with no device it is not given them. At Go, with a device, writes the ZapitTrigger line's pulse width the rules derive (ZapitTriggerPulseWidth: the task's longest trial and its ramp-down, at most 60 s, plus 1 s) into BehaviorBoard-Main.Commands, so the board ends the line should the workflow die. Needs TrialRules, TrialEvents, Zapit.Commands, ZapitTriggerLine and BehaviorBoard-Main.Commands from the workflow.</Description>
+  <Description>A conditioned task's opto trials: the task's rules (TrialRules, an IOptoRules, published once at Go) to ZapitDaqTrials when their OptoDevice is ZapitBonsai, so the device arms each trial and writes the trigger line; with no device it is not given them. At Go, with a device, writes the ZapitTrigger line's pulse width the rules derive (ZapitTriggerPulseWidth: the task's longest trial and its ramp-down, at most 60 s, plus 1 s) into BehaviorBoard-Main.Commands, so the board ends the line should the workflow die. Needs TrialRules, TrialEvents, Zapit.Commands, ZapitTriggerLine and BehaviorBoard-Main.Commands from the workflow.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="SubscribeSubject">
@@ -15,7 +15,7 @@
           <opto:Device>ZapitBonsai</opto:Device>
         </Combinator>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto.ZapitBonsai:ZapitDaqTrials.bonsai" />
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto:ZapitDaqTrials.bonsai" />
       <Expression xsi:type="SubscribeSubject">
         <Name>TrialRules</Name>
       </Expression>

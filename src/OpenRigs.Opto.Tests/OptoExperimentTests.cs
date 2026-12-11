@@ -5,7 +5,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenRigs.Devices.Rigs;
-using OpenRigs.Opto.ZapitBonsai;
+using OpenRigs.Opto;
 using OpenRigs.Trials;
 using OpenRigs.Zapit;
 

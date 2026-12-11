@@ -37,21 +37,21 @@ PER_ELEMENT = {"rx:SelectMany", "rx:CreateObservable", "rx:Concat", "rx:Switch"}
 # The subjects a lab block declares for the workflow, and their kind: a multicast into them is not seen in the workflow's XML.
 SPEAKER_MIXER = "OpenRigs.Audio:SpeakerMixer.bonsai"
 SPEAKER_MIXER_SOUNDS = ("StimulusSounds", "RewardToneSounds", "PenaltySounds", "BackgroundNoise")
-# ZapitDaq's blocks (OpenRigs.Zapit), all in its opto adapter package OpenRigs.Opto.ZapitBonsai.
-ZAPIT_DAQ = "OpenRigs.Opto.ZapitBonsai:"
-ZAPIT_DAQ_FOR_TASK = ZAPIT_DAQ + "ConnectForTaskZapitDaq.bonsai"  # includes ZapitCamera and ZapitSetup
-ZAPIT_CAMERA = ZAPIT_DAQ + "ZapitCamera.bonsai"
-ZAPIT_CAMERA_VIEW = ZAPIT_DAQ + "ZapitCameraView.bonsai"  # the camera alone, for a workflow without ConnectForTaskZapitDaq (a preflight)
-ZAPIT_SETUP = ZAPIT_DAQ + "ZapitSetup.bonsai"
+# ZapitDaq's blocks: the connect, setup and camera in OpenRigs.Zapit, the trials and task logs in OpenRigs.Opto.
+ZAPIT = "OpenRigs.Zapit:"
+OPTO = "OpenRigs.Opto:"
+ZAPIT_DAQ_FOR_TASK = ZAPIT + "ConnectForTaskZapitDaq.bonsai"  # includes ZapitCamera and ZapitSetup
+ZAPIT_CAMERA = ZAPIT + "ZapitCamera.bonsai"
+ZAPIT_CAMERA_VIEW = ZAPIT + "ZapitCameraView.bonsai"  # the camera alone, for a workflow without ConnectForTaskZapitDaq (a preflight)
+ZAPIT_SETUP = ZAPIT + "ZapitSetup.bonsai"
 ZAPIT_CAMERA_NAME = video.ZAPIT_CAMERA  # rig.yml's camera: zapit:, a PylonCamera, opened by ZapitCamera only
 ZAPIT_VIEW = ZAPIT_CAMERA_NAME + ".Data"  # the camera's frames brightened, published by ConnectForTaskZapitDaq and ZapitCameraView only
-ZAPIT_DAQ_TRIALS = ZAPIT_DAQ + "ZapitDaqTrials.bonsai"  # includes SetZapitTriggerLine
-TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "TaskLogsZapitDaq.bonsai"
-CONDITIONED_TASK_LOGS_ZAPIT_DAQ = ZAPIT_DAQ + "ConditionedTaskLogsZapitDaq.bonsai"
+ZAPIT_DAQ_TRIALS = OPTO + "ZapitDaqTrials.bonsai"  # includes SetZapitTriggerLine
+TASK_LOGS_ZAPIT_DAQ = OPTO + "TaskLogsZapitDaq.bonsai"
+CONDITIONED_TASK_LOGS_ZAPIT_DAQ = OPTO + "ConditionedTaskLogsZapitDaq.bonsai"
 # A conditioned task's trial optogenetics (OpenRigs.Opto): three includes, the device chosen per experiment by the task
 # file's optogenetics.device. ConnectOptoForTask carries ConnectForTaskZapitDaq, OptoTrials ZapitDaqTrials,
 # ConditionedTaskLogsOpto ConditionedTaskLogsZapitDaq.
-OPTO = "OpenRigs.Opto:"
 CONNECT_OPTO_FOR_TASK = OPTO + "ConnectOptoForTask.bonsai"
 OPTO_TRIALS = OPTO + "OptoTrials.bonsai"
 CONDITIONED_TASK_LOGS_OPTO = OPTO + "ConditionedTaskLogsOpto.bonsai"

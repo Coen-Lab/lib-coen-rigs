@@ -36,9 +36,8 @@
     <ProjectReference Include="..\OpenRigs.Audio\OpenRigs.Audio.csproj" />
     <ProjectReference Include="..\OpenRigs.Vision\OpenRigs.Vision.csproj" />
     <ProjectReference Include="..\OpenRigs.Control\OpenRigs.Control.csproj" />
+    <!-- ZapitLiveViewTests, ZapitSetupTests: ConnectForTaskZapitDaq, ZapitSetup and ZapitCamera -->
     <ProjectReference Include="..\OpenRigs.Zapit\OpenRigs.Zapit.csproj" />
-    <!-- ZapitLiveViewTests, ZapitSetupTests: ConnectForTaskZapitDaq, ZapitSetup and ZapitCamera are the Zapit-Bonsai adapter's -->
-    <ProjectReference Include="..\OpenRigs.Opto.ZapitBonsai\OpenRigs.Opto.ZapitBonsai.csproj" />
     <!-- WorkflowConfigRootTests: the nodes that read rig.yml when the workflow is built -->
     <ProjectReference Include="..\OpenRigs.LiveView\OpenRigs.LiveView.csproj" />
     <ProjectReference Include="..\OpenRigs.Streaming\OpenRigs.Streaming.csproj" />

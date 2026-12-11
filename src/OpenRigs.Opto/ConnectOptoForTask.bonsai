@@ -20,7 +20,7 @@
         <Property Name="LaserCeilingVolts" Description="The laser ceiling as control volts: rig.yml's zapit.ceilingMw through the rig's laser curve (lib_zapit's max_control_volts), a launch property. ZapitDaq and the Zapit setup refuse any laser volts above it; 0, the default, refuses any laser." />
         <Property Name="Simulated" Description="Whether ZapitDaq runs its simulated twin instead of the NI DAQ: false on a rig; true for a desk run of the workflow's Zapit wiring." />
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai">
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Zapit:ConnectForTaskZapitDaq.bonsai">
         <OpenedBy>taskParameters.optogenetics.device=zapitBonsai</OpenedBy>
         <OptogeneticsSwitch>TaskParameters.Optogenetics.ZapitBonsai</OptogeneticsSwitch>
         <NoZapitDaqMessage>optogenetics.device is zapitBonsai, but this rig's rig.yml has no Zapit-Bonsai fields (zapit.device, its lines and the rest), so the workflow has no ZapitDaq: choose none, or fill in rig.yml's zapit block</NoZapitDaqMessage>

@@ -25,9 +25,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Logging\OpenRigs.Logging.csproj" />
-    <!-- TaskLogsZapitDaq and ConditionedTaskLogsZapitDaq (the Zapit-Bonsai adapter's) log ZapitDaq's events (OpenRigs.Zapit) -->
-    <ProjectReference Include="..\OpenRigs.Zapit\OpenRigs.Zapit.csproj" />
-    <ProjectReference Include="..\OpenRigs.Opto.ZapitBonsai\OpenRigs.Opto.ZapitBonsai.csproj" />
+    <!-- TaskLogsZapitDaq and ConditionedTaskLogsZapitDaq (OpenRigs.Opto's) log ZapitDaq's events (OpenRigs.Zapit) -->
+    <ProjectReference Include="..\OpenRigs.Opto\OpenRigs.Opto.csproj" />
     <ProjectReference Include="..\OpenRigs.Tests\OpenRigs.Tests.csproj" />
   </ItemGroup>
 

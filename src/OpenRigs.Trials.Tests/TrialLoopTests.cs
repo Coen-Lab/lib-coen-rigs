@@ -4,7 +4,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using OpenRigs.Opto.ZapitBonsai;
+using OpenRigs.Opto;
 
 namespace OpenRigs.Trials.Tests
 {

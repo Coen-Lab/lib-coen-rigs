@@ -2,8 +2,8 @@
 through another OpenRigs package, as NuGet installs them). An include path (`Path="OpenRigs.X:Y.bonsai"`) or an XML type
 (`assembly=OpenRigs.X`) of an undeclared package works only because every lab workflow installs every OpenRigs package.
 
-The opto layering is held here too: OpenRigs.Trials (the trial loop and its Opto port) depends on no opto system, an opto
-adapter (OpenRigs.Opto.*) on Trials and its own driver, never on another adapter, and no driver depends on Trials.
+The opto layering is held here too: OpenRigs.Trials (the trial loop and its Opto port) depends on no opto system,
+OpenRigs.Opto (every adapter) on Trials and each driver, and no driver depends on Trials or OpenRigs.Opto.
 """
 
 import re
@@ -69,16 +69,11 @@ def test_the_known_hidden_dependencies_are_still_hidden():
 
 def test_the_trial_loop_depends_on_no_opto_system_and_no_driver_on_the_loop():
     projects = packages()
-    adapters = sorted(name for name in projects if name.startswith("OpenRigs.Opto."))
-    assert adapters == ["OpenRigs.Opto.ZapitBonsai"]
     trials = closure("OpenRigs.Trials", projects)
-    assert not trials & {"OpenRigs.Zapit", *adapters}, f"OpenRigs.Trials depends on an opto system: {sorted(trials)}"
+    assert not trials & {"OpenRigs.Zapit", "OpenRigs.Opto"}, f"OpenRigs.Trials depends on an opto system: {sorted(trials)}"
     vendor = {"Bonsai.DAQmx", "Bonsai.Pylon"}
     for name in trials | {"OpenRigs.Trials"}:
         assert not vendor & set(PACKAGE_REFERENCE.findall(projects[name])), f"OpenRigs.Trials gets a vendor wrapper through {name}"
     for driver in ("OpenRigs.Zapit", "OpenRigs.Devices"):
-        assert not closure(driver, projects) & {"OpenRigs.Trials", *adapters}, f"{driver} (a driver) depends on the trial loop or an adapter"
-    for adapter in adapters:
-        assert "OpenRigs.Trials" in closure(adapter, projects), f"{adapter} does not depend on the trial loop"
-        assert not closure(adapter, projects) & (set(adapters) - {adapter}), f"{adapter} depends on another adapter"
-    assert "OpenRigs.Zapit" in closure("OpenRigs.Opto.ZapitBonsai", projects)
+        assert not closure(driver, projects) & {"OpenRigs.Trials", "OpenRigs.Opto"}, f"{driver} (a driver) depends on the trial loop or OpenRigs.Opto"
+    assert {"OpenRigs.Trials", "OpenRigs.Zapit"} <= closure("OpenRigs.Opto", projects)

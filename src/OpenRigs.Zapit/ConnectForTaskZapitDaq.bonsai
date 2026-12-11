@@ -68,7 +68,7 @@
       <Expression xsi:type="rx:AsyncSubject">
         <Name>ZapitRig</Name>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai" />
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Zapit:ZapitCamera.bonsai" />
       <Expression xsi:type="SubscribeSubject">
         <Name>ZapitRig</Name>
       </Expression>
@@ -123,7 +123,7 @@
               <Name>Zapit.Events</Name>
             </Expression>
             <Expression xsi:type="WorkflowOutput" />
-            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai" />
+            <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Zapit:ZapitSetup.bonsai" />
             <Expression xsi:type="ExternalizedMapping">
               <Property Name="Simulated" />
             </Expression>

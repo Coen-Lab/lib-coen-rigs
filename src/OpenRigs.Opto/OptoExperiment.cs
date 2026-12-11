@@ -1,6 +1,5 @@
 using OpenRigs.Devices;
 using OpenRigs.Devices.Rigs;
-using OpenRigs.Opto.ZapitBonsai;
 using OpenRigs.Trials;
 using OpenRigs.Zapit;
 using System;

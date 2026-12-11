@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using OpenRigs.Opto.ZapitBonsai;
+using OpenRigs.Opto;
 using OpenRigs.Zapit;
 
 namespace OpenRigs.Trials.Tests

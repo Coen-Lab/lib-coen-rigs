@@ -125,7 +125,7 @@ namespace OpenRigs.Devices.Tests
         [TestMethod]
         public void OptogeneticsIsFalse()
         {
-            var view = ZapitLiveViewTests.Included(Load(Path.GetTempPath()).Workflow, "OpenRigs.Opto.ZapitBonsai:ZapitCameraView.bonsai").Workflow;
+            var view = ZapitLiveViewTests.Included(Load(Path.GetTempPath()).Workflow, "OpenRigs.Zapit:ZapitCameraView.bonsai").Workflow;
             var flag = view.Single(n => ExpressionBuilder.Unwrap(n.Value) is Bonsai.Reactive.AsyncSubject s && s.Name == "Optogenetics");
             var source = view.Single(n => n.Successors.Any(s => s.Target.Successors.Any(t => t.Target == flag)));
             Assert.IsFalse(((BooleanProperty)((CombinatorBuilder)ExpressionBuilder.Unwrap(source.Value)).Combinator).Value);
@@ -176,8 +176,8 @@ namespace OpenRigs.Devices.Tests
             File.WriteAllText(Path.Combine(rigFolder, "rig.yml"), "rootPath: " + Path.Combine(root, "data") + "\nrigId: D1\nbehaviorBoard:\n  main:\n    portName: COM97\n" + zapit);
             File.WriteAllText(Path.Combine(rigFolder, "Camera-Zapit.pfs"), Pfs);
             var builder = Load(root);
-            var view = ZapitLiveViewTests.Included(builder.Workflow, "OpenRigs.Opto.ZapitBonsai:ZapitCameraView.bonsai").Workflow;
-            var camera = ZapitLiveViewTests.Included(view, "OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai").Workflow;
+            var view = ZapitLiveViewTests.Included(builder.Workflow, "OpenRigs.Zapit:ZapitCameraView.bonsai").Workflow;
+            var camera = ZapitLiveViewTests.Included(view, "OpenRigs.Zapit:ZapitCamera.bonsai").Workflow;
             ZapitLiveViewTests.Nested(camera).Select(n => n.Value).OfType<CombinatorBuilder>()
                 .Single(c => c.Combinator.GetType().FullName == "OpenRigs.Zapit.ZapitPylonCapture").Combinator = new ScriptedZapitCamera { Error = cameraError };
             return builder;

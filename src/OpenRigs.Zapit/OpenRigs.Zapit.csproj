@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>Zapit optostimulation on an NI DAQ: trials concatenated from open_rigs.zapit's bank and armed as finite AO on a trigger line, the scanner and laser calibration steps, and a simulated twin.</Description>
+    <Description>Zapit optostimulation on an NI DAQ: trials concatenated from open_rigs.zapit's bank and armed as finite AO on a trigger line, the scanner and laser calibration steps, a simulated twin, and the task's Zapit connect, setup and camera includes.</Description>
     <PackageTags>$(PackageTags) Zapit</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
     <Version>0.1.1-coen-lab.33</Version>
@@ -23,6 +23,19 @@
       <HintPath>$(PkgBonsai_DAQmx)\build\net462\bin\x64\NationalInstruments.DAQmx.dll</HintPath>
       <Private>false</Private>
     </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="**\*.bonsai" />
+  </ItemGroup>
+
+  <!-- The Zapit pieces: the camera logs through OpenRigs.Logging, the setup's controls are OpenRigs.Control's, the connect reads
+       rig.yml through OpenRigs.Devices. -->
+  <ItemGroup>
+    <ProjectReference Include="..\OpenRigs.Core\OpenRigs.Core.csproj" />
+    <ProjectReference Include="..\OpenRigs.Control\OpenRigs.Control.csproj" />
+    <ProjectReference Include="..\OpenRigs.Devices\OpenRigs.Devices.csproj" />
+    <ProjectReference Include="..\OpenRigs.Logging\OpenRigs.Logging.csproj" />
   </ItemGroup>
 
   <ItemGroup>

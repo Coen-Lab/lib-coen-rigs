@@ -41,7 +41,7 @@
       <Expression xsi:type="rx:AsyncSubject">
         <Name>BehaviorBoard-Main</Name>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Opto.ZapitBonsai:ZapitCameraView.bonsai" />
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Zapit:ZapitCameraView.bonsai" />
       <Expression xsi:type="SubscribeSubject">
         <Name>Camera-Zapit.Data</Name>
       </Expression>

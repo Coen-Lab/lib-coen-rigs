@@ -14,10 +14,10 @@ from open_rigs.components.video import ZAPIT_CAMERA, ZAPIT_CAMERA_INSTANCE
 from open_rigs.core.artefacts import ArtefactPath
 
 # The most ZapitDaq's Arm may take, in seconds: building the trial's buffer, writing it and starting the task (its Armed
-# event's ArmSeconds; OpenRigs.Opto.ZapitBonsai ZapitDaqTrial.ArmSeconds). Every task on ZapitDaq arms at least this long before its
+# event's ArmSeconds; OpenRigs.Opto ZapitDaqTrial.ArmSeconds). Every task on ZapitDaq arms at least this long before its
 # trigger. To be measured on a rig (a 2.8 s trial at 100 kS/s).
 ZAPIT_ARM_SECONDS = 0.2
-# How long after a timed ZapitDaq trial's last sample is due the next is armed, in seconds (OpenRigs.Opto.ZapitBonsai
+# How long after a timed ZapitDaq trial's last sample is due the next is armed, in seconds (OpenRigs.Opto
 # ZapitDaqTrial.FreeMarginSeconds): the trigger line's edge comes after the loop's trigger tick. The loop frees ZapitDaq at
 # the trigger plus the trial's whole length (whole scan cycles and the ramp) plus this, so a laserDurationSeconds limit
 # subtracts this, the ramp and one scan cycle.

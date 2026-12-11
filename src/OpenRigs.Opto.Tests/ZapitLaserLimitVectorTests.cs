@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json.Linq;
-using OpenRigs.Opto.ZapitBonsai;
+using OpenRigs.Opto;
 using OpenRigs.Trials;
 using OpenRigs.Zapit;
 

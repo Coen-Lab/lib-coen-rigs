@@ -2,7 +2,6 @@ using Bonsai;
 using Bonsai.Harp;
 using Harp.Behavior;
 using OpenRigs.Devices;
-using OpenRigs.Opto.ZapitBonsai;
 using OpenRigs.Trials;
 using OpenRigs.Zapit;
 using System;

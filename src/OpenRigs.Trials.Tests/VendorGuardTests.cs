@@ -1,16 +1,16 @@
 using System.Linq;
 using System.Reflection;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using OpenRigs.Opto.ZapitBonsai;
+using OpenRigs.Opto;
 using OpenRigs.VendorGuard;
 
 namespace OpenRigs.Trials.Tests
 {
     /// <summary>
     /// The trial loop names no opto system: OpenRigs.Trials references no OpenRigs.Zapit type (nor an adapter's, nor a vendor's),
-    /// so a workflow that takes Trials never gets the NI-DAQmx and pylon wrappers. Each opto system is an adapter package that
-    /// depends on Trials and its own driver (OpenRigs.Opto.ZapitBonsai on OpenRigs.Zapit); the drivers never depend on Trials or an
-    /// adapter. An adapter may name its driver's types, never a
+    /// so a workflow that takes Trials never gets the NI-DAQmx and pylon wrappers. Each opto system's adapter is in OpenRigs.Opto, which
+    /// depends on Trials and each driver (OpenRigs.Zapit); the drivers never depend on Trials or
+    /// OpenRigs.Opto. An adapter may name its driver's types, never a
     /// vendor's (OpenRigs.Zapit keeps those in its two vendor types, its own guard tests).
     /// </summary>
     [TestClass]
@@ -51,7 +51,7 @@ namespace OpenRigs.Trials.Tests
             var assembly = typeof(ZapitBonsaiOptoSystem).Assembly;
             var found = VendorReferences.Find(assembly.Location);
             Assert.AreEqual(0, found.Count, assembly.GetName().Name + " names a vendor type:\n" + string.Join("\n", found.Select(h => "  " + h.Owner + ": " + h)));
-            CollectionAssert.Contains(References(assembly), "OpenRigs.Zapit", "the Zapit-Bonsai adapter no longer names its driver: the checks here would pass vacuously");
+            CollectionAssert.Contains(References(assembly), "OpenRigs.Zapit", "OpenRigs.Opto no longer names ZapitDaq's driver: the checks here would pass vacuously");
         }
 
         // The arrows point from an adapter to the loop and its driver, never back.
@@ -63,10 +63,10 @@ namespace OpenRigs.Trials.Tests
             var devices = typeof(OpenRigs.Devices.Zapit.ZapitTrial).Assembly;
             foreach (var assembly in new[] { zapit, devices })
             {
-                var back = References(assembly).Where(r => r == "OpenRigs.Trials" || r.StartsWith("OpenRigs.Opto.")).ToList();
-                Assert.AreEqual(0, back.Count, assembly.GetName().Name + " references " + string.Join(", ", back) + ": a driver never depends on the trial loop or an adapter.");
+                var back = References(assembly).Where(r => r == "OpenRigs.Trials" || r == "OpenRigs.Opto").ToList();
+                Assert.AreEqual(0, back.Count, assembly.GetName().Name + " references " + string.Join(", ", back) + ": a driver never depends on the trial loop or OpenRigs.Opto.");
             }
-            Assert.IsFalse(References(devices).Contains("OpenRigs.Zapit"), "OpenRigs.Devices references OpenRigs.Zapit: ZapitDaq's pieces belong in OpenRigs.Opto.ZapitBonsai.");
+            Assert.IsFalse(References(devices).Contains("OpenRigs.Zapit"), "OpenRigs.Devices references OpenRigs.Zapit: ZapitDaq's pieces belong in OpenRigs.Zapit.");
             CollectionAssert.Contains(References(typeof(ZapitBonsaiOptoSystem).Assembly), trials.GetName().Name);
         }
     }

@@ -4,7 +4,7 @@ using OpenRigs.Zapit;
 using System;
 using System.Reactive.Linq;
 
-namespace OpenRigs.Opto.ZapitBonsai
+namespace OpenRigs.Opto
 {
     /// <summary>
     /// ZapitDaq (Zapit-Bonsai, OpenRigs.Zapit) as the trial loop's opto system: it arms every trial before its trigger
