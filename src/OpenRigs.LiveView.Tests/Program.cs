@@ -255,6 +255,21 @@ namespace OpenRigs.LiveView.Tests
                 Check("fitted, a frame of the tile's shape is whole", FrameTrim.Fit(1024, 768, 320, 240).IsWhole, rect(FrameTrim.Fit(1024, 768, 320, 240)));
                 Check("a tile of extreme shape still leaves at least 1 pixel a side", flat.Width == 1 && thin.Height == 1, rect(flat) + " / " + rect(thin));
 
+                Console.WriteLine("The live view's JPEG:");
+                var picture = new OpenCV.Net.IplImage(new OpenCV.Net.Size(320, 240), OpenCV.Net.IplDepth.U8, 1);
+                picture.SetZero();  // the tables are the quality's alone, whatever the picture
+                foreach (var quality in new[] { 95, 10 })
+                {
+                    var encoded = new EncodeJpeg { Quality = quality }.Process(Observable.Return(picture)).Wait();
+                    var jpeg = new byte[encoded.Cols];
+                    System.Runtime.InteropServices.Marshal.Copy(encoded.Data, jpeg, 0, jpeg.Length);
+                    // The first quantisation table's DC step, after the DQT marker (FF DB), its length and table id.
+                    var dqt = Enumerable.Range(0, jpeg.Length - 1).First(i => jpeg[i] == 0xFF && jpeg[i + 1] == 0xDB);
+                    var step = jpeg[dqt + 5];
+                    var expected = quality == 95 ? 2 : 80;
+                    Check("EncodeJpeg at quality " + quality + " writes its quantisation table", step == expected, "DC step " + step + ", expected " + expected);
+                }
+
                 Console.WriteLine("The workflow's path, as the manifest has it:");
                 var repo = Path.Combine(root, "repo");
                 var src = Path.Combine(repo, "src");
