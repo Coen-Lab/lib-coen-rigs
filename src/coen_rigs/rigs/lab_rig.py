@@ -20,7 +20,7 @@ from coen_rigs.components.harp_boards import BehaviorBoard, HarpStepperDriver
 from coen_rigs.components.speakers import EqualisedSpeakerArray
 from coen_rigs.components.video import PYLON_CAMERA, SPINNAKER_CAMERA, ZAPIT_CAMERA_INSTANCE, RigCamera, VideoEncoder
 from coen_rigs.components.wiring import BoardWiring
-from coen_rigs.components.zapit import M1, M3, M4, M7, Zapit
+from coen_rigs.components.zapit import M1, M3, M4, M7, ZapitRig
 from coen_rigs.core.rig import Rig
 from coen_rigs.devices import CalibratedPulse, HarpTimestampGeneratorGen3, TaskPulse, LicketySplit, SpoutPositions
 from coen_rigs.devices.behavior_board import PulseOutputs
@@ -77,7 +77,7 @@ class LabRig(Rig):
     lick_spout_default_position: Optional[SpoutPositions] = Field(
         default=None, description="The lick spout stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside rig.yml."
     )
-    zapit: Optional[Zapit] = Field(
+    zapit: Optional[ZapitRig] = Field(
         default=None, description="Zapit: ZapitDaq's NI DAQ, laser limits and camera; a rig without Zapit has none."
     )
     video_encoder: Optional[VideoEncoder] = Field(default=None, description="How the cameras' video is encoded; left out: libx264 and the ffmpeg.exe on PATH.")

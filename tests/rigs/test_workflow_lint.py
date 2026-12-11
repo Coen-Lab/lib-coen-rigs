@@ -690,7 +690,7 @@ def test_the_zapit_trigger_line_is_set_and_cleared_by_the_lab_s_include(tmp_path
     line = include(lint.SET_ZAPIT_TRIGGER_LINE, "<Set>true</Set><BoardCommandsSubjectName>BehaviorBoard-Main.Commands</BoardCommandsSubjectName>")
     assert lint.zapit_include_problems(workflow(tmp_path, board + line)) == []
     # A chain of its own, an Optogenetics flag of its own, and a write sent anywhere but a board's commands.
-    own = ('<Expression xsi:type="Combinator"><Combinator xsi:type="zap:ZapitLineMessage" xmlns:zap="clr-namespace:CoenRigs.Devices.Zapit;assembly=CoenRigs.Devices" /></Expression>'
+    own = ('<Expression xsi:type="Combinator"><Combinator xsi:type="dev:ZapitLineMessage" xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices" /></Expression>'
            '<Expression xsi:type="rx:AsyncSubject"><Name>Optogenetics</Name></Expression>' + include(lint.SET_ZAPIT_TRIGGER_LINE)
            + line.replace("BehaviorBoard-Main.Commands", "BehaviorBoard-Main.Data"))
     assert lint.zapit_include_problems(workflow(tmp_path / "b", board + own)) == [

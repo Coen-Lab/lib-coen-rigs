@@ -35,7 +35,7 @@ namespace CoenRigs.Opto.Tests
         {
             var trials = typeof(TrialLoop).Assembly;
             var zapit = typeof(CoenRigs.Zapit.ZapitBank).Assembly;
-            var devices = typeof(CoenRigs.Devices.Zapit.ZapitTrial).Assembly;
+            var devices = typeof(CoenRigs.Devices.ZapitTriggerLineWrites).Assembly;
             foreach (var assembly in new[] { zapit, devices })
             {
                 var back = References(assembly).Where(r => r == "CoenRigs.Trials" || r == "CoenRigs.Opto").ToList();

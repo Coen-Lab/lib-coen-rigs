@@ -1,7 +1,6 @@
 using System;
 using System.Reactive.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using CoenRigs.Devices.Zapit;
 
 namespace CoenRigs.Devices.Tests
 {
@@ -11,7 +10,7 @@ namespace CoenRigs.Devices.Tests
         [TestMethod]
         public void LineMessagesSetAndClearTheLine()
         {
-            var set = ZapitTrial.LineMessage(Harp.Behavior.DigitalOutputs.DO3, true);
+            var set = ZapitTriggerLineWrites.LineMessage(Harp.Behavior.DigitalOutputs.DO3, true);
             Assert.AreEqual(Harp.Behavior.OutputSet.Address, set.Address);
             Assert.AreEqual(Harp.Behavior.DigitalOutputs.DO3, Harp.Behavior.OutputSet.GetPayload(set));
             var clear = new ZapitLineMessage().Process(Observable.Return(Harp.Behavior.DigitalOutputs.DO3)).Wait();
@@ -23,7 +22,7 @@ namespace CoenRigs.Devices.Tests
         [TestMethod]
         public void NoLineIsRefused()
         {
-            var ex = Assert.ThrowsException<InvalidOperationException>(() => ZapitTrial.LineMessage(default(Harp.Behavior.DigitalOutputs), true));
+            var ex = Assert.ThrowsException<InvalidOperationException>(() => ZapitTriggerLineWrites.LineMessage(default(Harp.Behavior.DigitalOutputs), true));
             StringAssert.Contains(ex.Message, "DO3: { device: ZapitTrigger }");
         }
     }

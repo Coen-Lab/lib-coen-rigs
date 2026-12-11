@@ -105,7 +105,7 @@ namespace CoenRigs.Zapit
         [Description("The highest laser control volts (rig.yml's laserMinMaxControlVolts[1]). Any laser sample above it or below LaserOffVolts is refused.")]
         public double LaserMaxVolts { get; set; }
 
-        /// <summary>The laser's off level (Rigs.Zapit's LaserOffControlVolts: 0 mW on rig.yml's linear line, within
+        /// <summary>The laser's off level (Rigs.ZapitRig's LaserOffControlVolts: 0 mW on rig.yml's linear line, within
         /// laserMinMaxControlVolts and never above 0 V; one rig's -0.04 V), 0 V or below. Every line is zeroed with the laser at
         /// the off level: this, or once a bank is loaded the bank's own (<see cref="ZapitBank.LaserOffVolts"/>, the laser
         /// curve's 0 mW volts), which may not be below this. ZapitDaq refuses any laser sample below it. The default, 0,

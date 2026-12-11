@@ -96,10 +96,10 @@ M7 = ("camera: {}: has no discriminatorType: write discriminatorType: SpinnakerC
       "the Zapit camera")
 
 
-class Zapit(BaseSchema):
+class ZapitRig(BaseSchema):
     """Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the
     trigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,
-    PFI0) beside the device; CoenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
+    PFI0) beside the device; CoenRigs.Devices Rigs.ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
     camera may be given before the device: the camera is then listed and judged, and no task opens it."""
 
     device: Optional[str] = Field(default=None, pattern=r"^\S+$", examples=["Dev1"], description="ZapitDaq's NI device, as NI MAX names it; with it, every Zapit-Bonsai field below is given.")
@@ -144,7 +144,7 @@ class Zapit(BaseSchema):
         return value
 
     @model_validator(mode="after")
-    def _zapit_bonsai_fields_together(self) -> "Zapit":
+    def _zapit_bonsai_fields_together(self) -> "ZapitRig":
         if self.has_daq and self.camera is None:
             raise ValueError(M6)
         given = [name for name in ZAPIT_DAQ_REQUIRED if getattr(self, name) is not None]

@@ -97,7 +97,7 @@ def mixer_replay_problems(root: ET.Element) -> list[str]:
 
 
 def zapit_daq_for_task_problems(root: ET.Element) -> list[str]:
-    """ConnectForTaskZapitDaq opens ZapitDaq, with every channel mapped from rig.yml's zapit block through Rigs.Zapit's full
+    """ConnectForTaskZapitDaq opens ZapitDaq, with every channel mapped from rig.yml's zapit block through Rigs.ZapitRig's full
     paths, and ZapitSetup, in one SelectMany fed from ZapitRig (rig.yml's Zapit behind a Condition on its device, once
     completed); ZapitCamera at its top
     level, where its Camera-Zapit.Frames reaches the task (a SelectMany is a subject scope of its own); and

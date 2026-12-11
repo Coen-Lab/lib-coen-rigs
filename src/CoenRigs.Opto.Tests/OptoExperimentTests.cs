@@ -26,7 +26,7 @@ namespace CoenRigs.Opto.Tests
 
         static LabRig Rig(bool device = true)
         {
-            return new LabRig { Zapit = new CoenRigs.Devices.Rigs.Zapit { Device = device ? "Dev1" : null } };
+            return new LabRig { Zapit = new ZapitRig { Device = device ? "Dev1" : null } };
         }
 
         static OptoExperiment Create(FakeOptoTask task, OptoDevice device, LaserEndMode end, LabRig rig = null, bool? daqOpen = null, params FakeOptoTask[] more)

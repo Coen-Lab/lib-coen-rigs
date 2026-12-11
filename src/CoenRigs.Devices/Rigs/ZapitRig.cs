@@ -5,7 +5,7 @@ namespace CoenRigs.Devices.Rigs
 {
     // rig.yml's zapit block names each channel on its own beside the device, as coen_rigs.zapit reads it; ZapitDaq takes NI's
     // full paths. The one place they are joined: map ZapitDaq's channels from these.
-    public partial class Zapit
+    public partial class ZapitRig
     {
         /// <summary>Gets the X galvo's AO channel as ZapitDaq takes it, such as Dev1/ao0.</summary>
         [JsonIgnore, YamlIgnore]

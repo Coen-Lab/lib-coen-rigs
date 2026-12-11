@@ -27,7 +27,7 @@ namespace CoenRigs.Devices.Tests
             }
         }
 
-        // ZapitDaq's channels joined from the device and each line in one place (Rigs.Zapit).
+        // ZapitDaq's channels joined from the device and each line in one place (Rigs.ZapitRig).
         [TestMethod]
         public void ABlueRigGivesZapitDaqsChannelPaths()
         {

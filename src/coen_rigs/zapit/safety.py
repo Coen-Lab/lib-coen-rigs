@@ -18,7 +18,7 @@ def max_control_volts(laser: LaserCalibration, ceiling_mw: float) -> float:
 def laser_off_volts(laser: LaserCalibration) -> float:
     """The laser's off level: its 0 mW control volts (rig.yml's linear line, or the laser curve), within the control
     range and never above 0 V (a line whose 0 mW lies above 0 V keeps 0 V, below its 0 mW). One rig's line, 0 to 50.1 mW
-    over -0.04 to 5 V, gives -0.04 V, where 0 V would be about +0.4 mW. lib-coen-rigs' Rigs.Zapit.LaserOffControlVolts
+    over -0.04 to 5 V, gives -0.04 V, where 0 V would be about +0.4 mW. lib-coen-rigs' Rigs.ZapitRig.LaserOffControlVolts
     is the same rule on the linear line, ZapitDaq's off level before a bank is loaded. With a measured curve, the lower
     of the curve's and the line's: a curve flat at 0 mW below its threshold maps 0 mW to the knee, above the line's
     (ClaudioVisual, lib #18), and the bank's off level then matches ZapitDaq's before a bank loads."""

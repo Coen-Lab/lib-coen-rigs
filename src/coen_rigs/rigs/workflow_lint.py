@@ -222,7 +222,7 @@ SETUP_BONSAI_RUN = "coen_rigs\\scripts\\setup-bonsai.ps1"
 # The prefix each check names a type by ("core:HarpDelay"), by CLR namespace. A workflow's own prefix can differ: a Bonsai
 # save numbers those of packages that fix none (CoenRigs.Core as p1:), and a workflow may name it orc:.
 PREFIXES = {"Bonsai.Reactive": "rx", "Bonsai.Dsp": "dsp", "Bonsai.Shaders": "gl", "Bonsai.Mixer": "mix", "CoenRigs.Core": "core",
-            "CoenRigs.Audio": "aud", "CoenRigs.Control": "orcl", "CoenRigs.Devices.Zapit": "zap", "CoenRigs.Zapit": "ozap"}
+            "CoenRigs.Audio": "aud", "CoenRigs.Control": "orcl", "CoenRigs.Devices": "dev", "CoenRigs.Zapit": "ozap"}
 
 
 class Workflow:
@@ -772,7 +772,7 @@ def zapit_include_problems(wf: Workflow) -> list[str]:
     if f'Path="{CONNECT_OPTO_FOR_TASK}"' in wf.text:
         problems += [f"the workflow declares {name} itself (ConnectOptoForTask does)" for name in OPTO_SWITCHES
                      if name not in ("Optogenetics", "OptogeneticsExperiment") and _order(wf.root, _declares(name)) is not None]
-    if "zap:ZapitLineMessage" in kinds:
+    if "dev:ZapitLineMessage" in kinds:
         problems.append("the workflow writes the ZapitTrigger line itself (SetZapitTriggerLine does)")
     commands = {props.get("Name", "") + ".Commands" for p, props in hardware(wf) if p == BOARD}
     for n in wf.root.iter(W + "Expression"):

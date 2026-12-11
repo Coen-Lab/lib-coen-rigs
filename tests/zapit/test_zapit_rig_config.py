@@ -7,7 +7,8 @@ import yaml
 from pydantic import ValidationError
 
 from coen_rigs.components.video import SERIAL_IS_A_NUMBER
-from coen_rigs.components.zapit import M1, M2, M3, M4, M5, M6, M7, Zapit
+from coen_rigs.components import zapit as model
+from coen_rigs.components.zapit import M1, M2, M3, M4, M5, M6, M7
 from coen_rigs.rigs.lab_rig import LabRig
 from coen_rigs.zapit.rig_config import ZapitConfigError, ZapitRig, read_rig_zapit
 
@@ -222,7 +223,7 @@ def test_a_number_that_is_not_finite_is_refused_by_both_validators(key, value):
     with pytest.raises(ZapitConfigError, match=key):
         ZapitRig.from_rig(rig({key: value}))
     with pytest.raises(ValidationError):
-        Zapit.model_validate({**BLOCK, key: value})
+        model.ZapitRig.model_validate({**BLOCK, key: value})
 
 
 def test_a_laser_pair_that_is_not_finite_is_refused():

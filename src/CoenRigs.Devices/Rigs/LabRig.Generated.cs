@@ -44,7 +44,7 @@ namespace CoenRigs.Devices.Rigs
     
         private SpoutPositions _lickSpoutDefaultPosition;
     
-        private Zapit _zapit;
+        private ZapitRig _zapit;
     
         private VideoEncoder _videoEncoder;
     
@@ -292,7 +292,7 @@ namespace CoenRigs.Devices.Rigs
         [Newtonsoft.Json.JsonPropertyAttribute("zapit")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="zapit")]
         [System.ComponentModel.DescriptionAttribute("Zapit: ZapitDaq\'s NI DAQ, laser limits and camera; a rig without Zapit has none.")]
-        public Zapit Zapit
+        public ZapitRig Zapit
         {
             get
             {
@@ -4850,17 +4850,17 @@ namespace CoenRigs.Devices.Rigs
     /// <summary>
     /// Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the
     ///trigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,
-    ///PFI0) beside the device; CoenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
+    ///PFI0) beside the device; CoenRigs.Devices Rigs.ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
     ///camera may be given before the device: the camera is then listed and judged, and no task opens it.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
     [System.ComponentModel.DescriptionAttribute(@"Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the
     trigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,
-    PFI0) beside the device; CoenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
+    PFI0) beside the device; CoenRigs.Devices Rigs.ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
     camera may be given before the device: the camera is then listed and judged, and no task opens it.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
-    public partial class Zapit
+    public partial class ZapitRig
     {
     
         private string _device;
@@ -4903,7 +4903,7 @@ namespace CoenRigs.Devices.Rigs
     
         private double _viewWhiteMargin;
     
-        public Zapit()
+        public ZapitRig()
         {
             _invertXScanner = false;
             _invertYScanner = false;
@@ -4911,7 +4911,7 @@ namespace CoenRigs.Devices.Rigs
             _viewWhiteMargin = 1D;
         }
     
-        protected Zapit(Zapit other)
+        protected ZapitRig(ZapitRig other)
         {
             _device = other._device;
             _galvoXChannel = other._galvoXChannel;
@@ -5306,14 +5306,14 @@ namespace CoenRigs.Devices.Rigs
             }
         }
     
-        public System.IObservable<Zapit> Generate()
+        public System.IObservable<ZapitRig> Generate()
         {
-            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new Zapit(this)));
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new ZapitRig(this)));
         }
     
-        public System.IObservable<Zapit> Generate<TSource>(System.IObservable<TSource> source)
+        public System.IObservable<ZapitRig> Generate<TSource>(System.IObservable<TSource> source)
         {
-            return System.Reactive.Linq.Observable.Select(source, _ => new Zapit(this));
+            return System.Reactive.Linq.Observable.Select(source, _ => new ZapitRig(this));
         }
     
         protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
@@ -5946,9 +5946,9 @@ namespace CoenRigs.Devices.Rigs
             return Process<WiredLine>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<Zapit> source)
+        public System.IObservable<string> Process(System.IObservable<ZapitRig> source)
         {
-            return Process<Zapit>(source);
+            return Process<ZapitRig>(source);
         }
 
         public System.IObservable<string> Process(System.IObservable<DO2> source)
@@ -6000,7 +6000,7 @@ namespace CoenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<VideoEncoder>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<WiredLine>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Zapit>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ZapitRig>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DO2>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DO3>))]
     public partial class DeserializeFromJson : Bonsai.Expressions.SingleArgumentExpressionBuilder
@@ -6313,9 +6313,9 @@ namespace CoenRigs.Devices.Rigs
             return Process<WiredLine>(source);
         }
 
-        public System.IObservable<string> Process(System.IObservable<Zapit> source)
+        public System.IObservable<string> Process(System.IObservable<ZapitRig> source)
         {
-            return Process<Zapit>(source);
+            return Process<ZapitRig>(source);
         }
 
         public System.IObservable<string> Process(System.IObservable<DO2> source)
@@ -6367,7 +6367,7 @@ namespace CoenRigs.Devices.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<TaskPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<VideoEncoder>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<WiredLine>))]
-    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Zapit>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ZapitRig>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DO2>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<DO3>))]
     public partial class DeserializeFromYaml : Bonsai.Expressions.SingleArgumentExpressionBuilder

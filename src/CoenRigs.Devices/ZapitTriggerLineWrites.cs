@@ -5,10 +5,10 @@ using System;
 using System.ComponentModel;
 using System.Reactive.Linq;
 
-namespace CoenRigs.Devices.Zapit
+namespace CoenRigs.Devices
 {
     /// <summary>The Behavior board writes of the ZapitTrigger line.</summary>
-    public static class ZapitTrial
+    public static class ZapitTriggerLineWrites
     {
         /// <summary>A Behavior board write that sets (<paramref name="set"/> true) or clears <paramref name="line"/>, or an
         /// exception for no line (None: rig.yml's wiring has no ZapitTrigger).</summary>
@@ -38,7 +38,7 @@ namespace CoenRigs.Devices.Zapit
         public IObservable<HarpMessage> Process(IObservable<DigitalOutputs> source)
         {
             var set = Set;
-            return source.Select(line => ZapitTrial.LineMessage(line, set));
+            return source.Select(line => ZapitTriggerLineWrites.LineMessage(line, set));
         }
     }
 }
