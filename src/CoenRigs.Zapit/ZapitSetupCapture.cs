@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
@@ -571,22 +572,26 @@ namespace CoenRigs.Zapit
     /// <summary>The loaded bank, checked at Go against the task's conditions file and the trials' rules.</summary>
     [Combinator]
     [Description("Checks the bank ZapitDaq loaded before Go against the task: built from the task's conditions file (its SHA-256), " +
-        "and holding laserPowerMw for every condition. Input: (bank, conditions file path, laserPowerMw). Stops the workflow naming what differs; passes the bank on.")]
+        "and holding every laserPowerMw entry for every condition. Input: (bank, conditions file path, laserPowerMw, the task file's list). Stops the workflow naming what differs; passes the bank on.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class ZapitBankForTask
     {
-        /// <summary>Checks each (bank, conditions path, power).</summary>
-        public IObservable<ZapitBank> Process(IObservable<Tuple<ZapitBank, string, double>> source)
+        /// <summary>Checks each (bank, conditions path, the task's laserPowerMw list).</summary>
+        public IObservable<ZapitBank> Process(IObservable<Tuple<ZapitBank, string, List<double?>>> source)
         {
             return source.Select(input => Check(input.Item1, input.Item2, input.Item3));
         }
 
-        /// <summary>The bank, after checking it was built from <paramref name="conditionsPath"/> and holds <paramref name="laserPowerMw"/> for every condition.</summary>
-        public static ZapitBank Check(ZapitBank bank, string conditionsPath, double laserPowerMw)
+        /// <summary>The bank, after checking it was built from <paramref name="conditionsPath"/> and holds each of <paramref name="laserPowersMw"/>
+        /// (a null entry, no power, is the task check's to refuse) for every condition: a trial may draw any of them.</summary>
+        public static ZapitBank Check(ZapitBank bank, string conditionsPath, IEnumerable<double?> laserPowersMw)
         {
             if (bank == null) throw new InvalidOperationException("No Zapit bank was loaded before Go: Zapit's setup (Zapit-Main.LoadBank) must finish first.");
             bank.Verify(conditionsPath, null, null, null);
-            foreach (var condition in bank.Conditions) bank.Variant(condition.Condition, true, laserPowerMw);
+            foreach (var power in (laserPowersMw ?? new double?[0]).Where(p => p.HasValue).Distinct())
+            {
+                foreach (var condition in bank.Conditions) bank.Variant(condition.Condition, true, power.Value);
+            }
             return bank;
         }
     }

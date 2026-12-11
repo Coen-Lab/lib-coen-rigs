@@ -115,10 +115,10 @@ namespace CoenRigs.Opto.Tests
                 Assert.AreEqual(laserOn ? 2 : 0, power);
             }
             Assert.AreEqual(bank.Conditions.Count, conditions.Count, "every condition drawn");
-            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => ZapitBankForTask.Check(null, "x.yml", 2)).Message, "No Zapit bank was loaded before Go");
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => ZapitBankForTask.Check(null, "x.yml", new double?[] { 2 })).Message, "No Zapit bank was loaded before Go");
             var other = Path.GetTempFileName();
             File.WriteAllText(other, "stimLocations01: {}\n");
-            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => ZapitBankForTask.Check(bank, other, 2)).Message, "its conditions hash differs");
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => ZapitBankForTask.Check(bank, other, new double?[] { 2 })).Message, "its conditions hash differs");
             File.Delete(other);
         }
 

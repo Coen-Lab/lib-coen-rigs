@@ -76,7 +76,7 @@ namespace CoenRigs.Tests
         /// <summary>The Zapit conditions file.</summary>
         public string ZapitConditionsPath { get; set; }
 
-        /// <summary>The laser power, in mW.</summary>
-        public double LaserPowerMw { get; set; }
+        /// <summary>The laser power on laser-on trials, in mW, one entry per value a trial may draw.</summary>
+        public System.Collections.Generic.List<double?> LaserPowerMw { get; set; }
     }
 }

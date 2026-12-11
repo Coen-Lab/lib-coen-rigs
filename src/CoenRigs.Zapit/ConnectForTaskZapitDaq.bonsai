@@ -209,8 +209,8 @@
             <Expression xsi:type="MemberSelector">
               <Selector>TaskParameters.Optogenetics.ZapitConditionsPath</Selector>
             </Expression>
-            <Expression xsi:type="scr:ExpressionTransform">
-              <scr:Expression>Convert.ToDouble(TaskParameters.Optogenetics.LaserPowerMw)</scr:Expression>
+            <Expression xsi:type="MemberSelector">
+              <Selector>TaskParameters.Optogenetics.LaserPowerMw</Selector>
             </Expression>
             <Expression xsi:type="Combinator">
               <Combinator xsi:type="rx:Zip" />
