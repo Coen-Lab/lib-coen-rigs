@@ -121,12 +121,16 @@ def lib(tmp_path) -> Path:
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "lib")
     git(repo, "push", "-q", "origin", "HEAD:main")
+    # A stand-in gh, first on the PATH: signed in, and GitHub has no release.
+    (tmp_path / "bin").mkdir()
+    (tmp_path / "bin" / "gh.cmd").write_text('@echo off\r\nif "%1"=="auth" exit /b 0\r\necho release not found 1>&2\r\nexit /b 1\r\n')
     return repo
 
 
 def release(repo: Path, *flags: str) -> subprocess.CompletedProcess:
+    env = {**os.environ, "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}"}
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(repo / "scripts" / "release.ps1"), *flags],
-                          stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
 
 
 def test_a_release_refuses_before_building_off_a_clean_main_equal_to_origin(lib):
@@ -157,7 +161,71 @@ def test_a_release_refuses_before_building_off_a_clean_main_equal_to_origin(lib)
 def test_a_release_refuses_a_version_its_tags_do_not_back(lib):
     git(lib, "tag", "-a", "v1.0.0", "-m", "1.0.0")
     run = release(lib, "-DryRun")
-    assert "VERSION is 0.0.0, yet release tags exist (v1.0.0)" in run.stderr, run.stdout + run.stderr
+    assert "v1.0.0 is a tag here but not on origin" in run.stdout and "git tag -d v1.0.0" in run.stdout, run.stdout + run.stderr
+    git(lib, "push", "-q", "origin", "v1.0.0")
+    run = release(lib, "-DryRun")
+    assert ("VERSION is 0.0.0, yet release tags exist (v1.0.0): re-landing the restructure after a rollback sets VERSION to the "
+            "newest release tag's version, 1.0.0") in " ".join(run.stderr.split()), run.stdout + run.stderr
     (lib / "VERSION").write_text("1.1.0\n", encoding="utf-8")
     git(lib, "commit", "-q", "-am", "1.1.0 by hand")
     assert "VERSION is 1.1.0, and v1.1.0 is not a tag HEAD comes from" in release(lib, "-DryRun").stderr
+
+
+def released_lib(lib: Path, version: str = "1.0.0", digest: str = "sha256:" + "ab" * 32) -> Path:
+    """lib after a release's push: VERSION committed, tagged with its wheel's digest, main and the tag on origin."""
+    (lib / "VERSION").write_text(version + "\n", encoding="utf-8")
+    git(lib, "commit", "-q", "-am", f"Release {version}")
+    message = out(f"Get-TagMessage '{version}' 'coen_rigs-{version}-py3-none-any.whl' '{digest}'")
+    git(lib, "tag", "-a", f"v{version}", "-m", message)
+    git(lib, "push", "-q", "--atomic", "origin", "HEAD:main", f"v{version}")
+    return lib
+
+
+def test_a_release_s_tag_records_its_wheel_s_digest(lib):
+    digest = "sha256:" + "0123456789abcdef" * 4
+    released_lib(lib, digest=digest)
+    assert out(f"Get-TagDigest '{lib}' 'v1.0.0'") == digest
+    git(lib, "tag", "-a", "v1.0.1", "-m", "no digest")
+    run = ps(f"Get-TagDigest '{lib}' 'v1.0.1'")
+    assert run.returncode != 0 and "records no wheel sha256" in run.stderr
+
+
+def test_a_pushed_release_without_a_github_release_is_the_one_to_finish(lib):
+    resume = "Get-ResumeTag -Repo '{}' -Released {{ param($t) {} }}"
+    assert out(resume.format(lib, "$false")) == "", "no release tag"
+    git(lib, "tag", "-a", "v1.0.0", "-m", "VERSION is not 1.0.0 at it")
+    git(lib, "push", "-q", "origin", "v1.0.0")
+    assert out(resume.format(lib, "$false")) == ""
+    git(lib, "tag", "-d", "v1.0.0")
+    git(lib, "push", "-q", "origin", ":refs/tags/v1.0.0")
+    released_lib(lib)
+    assert out(resume.format(lib, "$false")) == "v1.0.0"
+    assert out(resume.format(lib, "$true")) == "" and out(resume.format(lib, "$null")) == "", "published, or gh cannot tell"
+    assert out(f"Get-LocalOnlyTags '{lib}'") == ""
+    # A newer tag that never reached origin: nothing to finish, and the tag is named.
+    (lib / "VERSION").write_text("1.1.0\n", encoding="utf-8")
+    git(lib, "commit", "-q", "-am", "Release 1.1.0")
+    git(lib, "tag", "-a", "v1.1.0", "-m", "unpushed")
+    assert out(resume.format(lib, "$false")) == ""
+    assert out(f"Get-LocalOnlyTags '{lib}'") == "v1.1.0"
+
+
+def test_a_release_run_again_after_its_push_publishes_only_the_wheel_it_built(lib):
+    (lib.parent / "update-workflows.ps1").write_text("param([switch]$Force, [switch]$ToCoenRigs)\n")
+    (lib / "dist").mkdir()
+    wheel = lib / "dist" / "coen_rigs-1.0.0-py3-none-any.whl"
+    wheel.write_bytes(b"the wheel v1.0.0 built")
+    digest = out(f"Get-FileDigest '{wheel}'")
+    git(lib, "config", "core.excludesFile", str(lib.parent / "ignore"))
+    (lib.parent / "ignore").write_text("dist/\n")
+    released_lib(lib, digest=digest)
+    flags = ("-DryRun", "-UpdateWorkflows", str(lib.parent / "update-workflows.ps1"))
+    run = release(lib, *flags)
+    assert "v1.0.0 is on origin's main with no GitHub release: finishing it" in run.stdout, run.stdout + run.stderr
+    assert f"a release would now create the GitHub release v1.0.0 with {wheel} ({digest})" in run.stdout
+    assert "would stop here" not in run.stdout and "went out less than" not in run.stdout
+    wheel.write_bytes(b"a rebuild")
+    run = release(lib, *flags)
+    assert f"not the {digest} v1.0.0's tag records" in run.stdout, run.stdout + run.stderr
+    wheel.unlink()
+    assert "a rebuild is not the same bytes" in release(lib, *flags).stdout

@@ -67,6 +67,38 @@ function Get-ReleaseRefusal {
     "$tag went out less than $Minutes minutes ago: the next release may go at $($uk.ToString('HH:mm')) UK time (-Force only on the release owner's word)"
 }
 
+# The release tags (v1.N.0) here that origin does not have: what a release stopped between its tag and its push leaves.
+# Fetch first.
+function Get-LocalOnlyTags([string]$Repo) {
+    $remote = @((Get-Native git -C $Repo ls-remote --tags --refs origin) -split "`n" | ForEach-Object { ($_ -split '\s+')[-1] -replace '^refs/tags/', '' })
+    @((Get-Native git -C $Repo tag --list 'v[1-9]*') -split "`n" | Where-Object { $_ -and $remote -notcontains $_ })
+}
+
+# The release to finish, else '': the newest release tag when it is on origin/main, VERSION at it is its version, and
+# GitHub has no release for it ($Released, given the tag, returns $false; $true or $null, unknown, mean no). That is a
+# release whose push went through and whose publish did not. Fetch first.
+function Get-ResumeTag {
+    param([Parameter(Mandatory)][string]$Repo, [Parameter(Mandatory)][scriptblock]$Released)
+    $tag = @((Get-Native git -C $Repo tag --list --sort=-v:refname 'v[1-9]*') -split "`n" | Where-Object { $_ })[0]
+    if (-not $tag) { return '' }
+    & git -C $Repo merge-base --is-ancestor $tag origin/main
+    if ($LASTEXITCODE -ne 0) { return '' }
+    $version = Get-NativeResult git -C $Repo show "$($tag):VERSION"
+    if ($version.Exit -ne 0 -or $version.Said -ne $tag.Substring(1)) { return '' }
+    if ((& $Released $tag) -eq $false) { return $tag }
+    ''
+}
+
+# A release tag's message: the version, and the wheel it built with its sha256, which a resumed release checks.
+function Get-TagMessage([string]$Version, [string]$Name, [string]$Digest) { "coen-rigs $Version`n`n$Name $Digest" }
+
+# The wheel's sha256:<hex> a release tag's message records; throws when it records none.
+function Get-TagDigest([string]$Repo, [string]$Tag) {
+    $message = Get-Native git -C $Repo for-each-ref "refs/tags/$Tag" '--format=%(contents)'
+    if ($message -notmatch '\bsha256:[0-9a-f]{64}\b') { throw "$Tag's message records no wheel sha256: '$message'" }
+    $Matches[0]
+}
+
 # A file's sha256 as GitHub gives a release asset's digest: sha256:<hex>.
 function Get-FileDigest([string]$Path) {
     $sha = [Security.Cryptography.SHA256]::Create()
