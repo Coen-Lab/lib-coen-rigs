@@ -29,11 +29,11 @@
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="dev:LoadRewardLine">
-          <core:RigFile>UNMAPPED</core:RigFile>
-          <core:Name>UNMAPPED</core:Name>
-          <core:Board>UNMAPPED</core:Board>
-          <core:CalibrationDirectory />
-          <core:MaxRewardUl>20</core:MaxRewardUl>
+          <dev:RigFile>UNMAPPED</dev:RigFile>
+          <dev:Name>UNMAPPED</dev:Name>
+          <dev:Board>UNMAPPED</dev:Board>
+          <dev:CalibrationDirectory />
+          <dev:MaxRewardUl>20</dev:MaxRewardUl>
         </Combinator>
       </Expression>
       <Expression xsi:type="rx:AsyncSubject">
@@ -159,7 +159,7 @@
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="dev:PlanReward">
-          <core:Manual>true</core:Manual>
+          <dev:Manual>true</dev:Manual>
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">

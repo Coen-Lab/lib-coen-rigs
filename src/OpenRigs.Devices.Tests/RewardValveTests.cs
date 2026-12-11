@@ -1,10 +1,11 @@
 using System;
-using System.IO;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Xml;
 using Bonsai;
+using Bonsai.Dag;
 using Bonsai.Expressions;
 using Bonsai.Harp;
 using Harp.Behavior;
@@ -93,18 +94,43 @@ namespace OpenRigs.Devices.Tests
             StringAssert.Contains(error.Message, "A reward from the valve 'centre', which no RewardValve piece in this workflow fires; its valves are left, right.");
         }
 
+        static WorkflowBuilder RewardValveWorkflow()
+        {
+            using (var stream = typeof(LoadRewardLine).Assembly.GetManifestResourceStream("OpenRigs.Devices.RewardValve.bonsai"))
+            using (var reader = XmlReader.Create(stream)) return (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+        }
+
+        // The manual drop's PlanReward, the one downstream of OnDeviceCommand, plans Manual; the trials' does not.
+        // A property element in another type's XML namespace is skipped without a word, so this reads it back.
+        [TestMethod]
+        public void OnlyTheManualDropPlansManual()
+        {
+            var workflow = RewardValveWorkflow().Workflow;
+            var parents = workflow.SelectMany(n => n.Successors.Select(s => Tuple.Create(s.Target, n))).ToLookup(e => e.Item1, e => e.Item2);
+            Func<Node<ExpressionBuilder, ExpressionBuilderArgument>, bool> fromCommand = node =>
+            {
+                var seen = new HashSet<object>();
+                var stack = new Stack<Node<ExpressionBuilder, ExpressionBuilderArgument>>(parents[node]);
+                while (stack.Count > 0)
+                {
+                    var n = stack.Pop();
+                    if (!seen.Add(n)) continue;
+                    if (ExpressionBuilder.GetWorkflowElement(n.Value) is OnDeviceCommand) return true;
+                    foreach (var p in parents[n]) stack.Push(p);
+                }
+                return false;
+            };
+            var plans = workflow.Where(n => ExpressionBuilder.GetWorkflowElement(n.Value) is PlanReward)
+                .Select(n => Tuple.Create(fromCommand(n), ((PlanReward)ExpressionBuilder.GetWorkflowElement(n.Value)).Manual)).ToList();
+            CollectionAssert.AreEquivalent(new[] { Tuple.Create(true, true), Tuple.Create(false, false) }, plans);
+        }
+
         // The manual drop is the valve's own command, RewardValve-Left.Reward: declared with DeclareDeviceControls and
         // heard with OnDeviceCommand, by the one externalized Name.
         [TestMethod]
         public void TheValveDeclaresTheCommandItHears()
         {
-            string text;
-            using (var stream = typeof(LoadRewardLine).Assembly.GetManifestResourceStream("OpenRigs.Devices.RewardValve.bonsai")
-                ?? typeof(RewardForValve).Assembly.GetManifestResourceStream("OpenRigs.Devices.RewardValve.bonsai"))
-            using (var reader = new StreamReader(stream)) text = reader.ReadToEnd();
-            WorkflowBuilder builder;
-            using (var reader = XmlReader.Create(new StringReader(text))) builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
-            var elements = builder.Workflow.Select(n => ExpressionBuilder.GetWorkflowElement(n.Value)).ToList();
+            var elements = RewardValveWorkflow().Workflow.Select(n => ExpressionBuilder.GetWorkflowElement(n.Value)).ToList();
             var declared = elements.OfType<DeclareDeviceControls>().Single();
             var heard = elements.OfType<OnDeviceCommand>().Single();
             CollectionAssert.AreEqual(new[] { heard.Command }, declared.Commands.Select(c => c.Name).ToArray());
