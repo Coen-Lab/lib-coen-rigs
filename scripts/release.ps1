@@ -13,7 +13,8 @@ param(
 # One release of coen-rigs, Python and C# together, at the next 1.N.0 (plan section 1.4). From a clean main equal to
 # origin/main, at most once every 90 minutes:
 #   1. the checks; 2. in a fresh worktree, VERSION set, one build, every test; 3. the packages packed into the wheel;
-#   4. the wheel's contents checked; 5. the version committed, tagged v1.N.0, main and the tag pushed atomically;
+#   4. the wheel's contents checked and the version committed there, the tree removed; 5. the commit tagged v1.N.0,
+#   main and the tag pushed atomically;
 #   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run.
 # The commit goes straight to main, so it needs the ruleset bypass (the release owner). Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 [-DryRun] [-Force] [-ToCoenRigs]
@@ -52,20 +53,19 @@ if ($auth.Exit -ne 0) { Stop-Release "gh is not signed in to github.com (gh auth
 try { if (Test-GitHubRelease $GitHubRepo "v$next") { Stop-Release "$GitHubRepo already has a GitHub release v$next" } } catch { Stop-Release "$_" }
 "Releasing coen-rigs $next (after $released) from $head"
 
-# 2 to 4. Build, test, pack, wheel and its check, in a fresh worktree; 5. the version commit there.
+# 2 to 4. Build, test, pack, wheel and its check, in a fresh worktree, and the version committed there. The wheel goes
+# to the checkout's dist\ and the commit is in the shared object store, so the tree goes before anything is pushed.
 $tree = New-BuildTree $repo $head -Bonsai
 try {
     $wheel = Build-Wheel -Tree $tree -Version $next -Out (Join-Path $repo 'dist') -Test
     Invoke-Native git -C $tree commit -q -m "Release $next" -- VERSION
     $commit = Get-Native git -C $tree rev-parse HEAD
-    if (-not $DryRun) {
-        Invoke-Native git -C $tree tag -a "v$next" -m "coen-rigs $next" $commit
-        Invoke-Native git -C $tree push --atomic origin "$($commit):refs/heads/main" "refs/tags/v$next"
-    }
-} finally { Remove-BuildTree $repo $tree }
-$sha = [Security.Cryptography.SHA256]::Create()
-try { $digest = 'sha256:' + -join ($sha.ComputeHash([IO.File]::ReadAllBytes($wheel)) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+} finally {
+    try { Remove-BuildTree $repo $tree } catch { Write-Warning "the build worktree stays ($_): git worktree remove --force $tree once nothing holds it" }
+}
+$digest = Get-FileDigest $wheel
 $name = Split-Path -Leaf $wheel
+$url = "https://github.com/$GitHubRepo/releases/download/v$next/$name"
 $flags = @(); if ($Force) { $flags += '-Force' }; if ($ToCoenRigs) { $flags += '-ToCoenRigs' }
 if ($DryRun) {
     "Dry run: built, tested and checked $wheel ($digest); committed VERSION $next as $commit in the worktree, now removed."
@@ -73,9 +73,14 @@ if ($DryRun) {
     return
 }
 
+# 5. The version tagged, main and the tag pushed atomically from the checkout. After the push only the GitHub release,
+# its digest check and the workflow update remain; anything else warns and goes on.
+Invoke-Native git -C $repo tag -a "v$next" -m "coen-rigs $next" $commit
+Invoke-Native git -C $repo push --atomic origin "$($commit):refs/heads/main" "refs/tags/v$next"
+$merge = Get-NativeResult git -C $repo merge -q --ff-only $commit
+if ($merge.Exit -ne 0) { Write-Warning "the checkout stays behind the release commit ($($merge.Said)): git pull --ff-only" }
+
 # 6. The GitHub release, its asset checked against the wheel built here.
-Invoke-Native git -C $repo pull --ff-only
-$url = "https://github.com/$GitHubRepo/releases/download/v$next/$name"
 Invoke-Native gh release create "v$next" $wheel --repo $GitHubRepo --verify-tag --title "coen-rigs $next" --notes "Pin it under [tool.uv.sources]: coen-rigs = { url = '$url' }. Wheel $digest"
 $published = @((Get-Native gh api "repos/$GitHubRepo/releases/tags/v$next" | ConvertFrom-Json).assets | Where-Object { $_.name -eq $name } | ForEach-Object { $_.digest })
 if ($published.Count -ne 1 -or $published[0] -ne $digest) { throw "v$next's asset $name has digest '$published', not the local $($digest): delete nothing; find out why" }

@@ -58,6 +58,11 @@ def test_a_release_within_90_minutes_of_the_last_is_refused_until_its_time(tmp_p
     assert "12:30 UK time" in out(refusal.format(tmp_path, "2027-06-30T10:01:00Z"))
 
 
+def test_a_file_s_digest_is_github_s_form_of_its_sha256(tmp_path):
+    (tmp_path / "w.whl").write_bytes(b"abc")
+    assert out(f"Get-FileDigest '{tmp_path / 'w.whl'}'") == "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+
+
 def workflow_repo(tmp_path: Path) -> Path:
     repo = tmp_path / "workflow-x"
     (repo / ".bonsai").mkdir(parents=True)

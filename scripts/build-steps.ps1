@@ -67,6 +67,12 @@ function Get-ReleaseRefusal {
     "$tag went out less than $Minutes minutes ago: the next release may go at $($uk.ToString('HH:mm')) UK time (-Force only on the release owner's word)"
 }
 
+# A file's sha256 as GitHub gives a release asset's digest: sha256:<hex>.
+function Get-FileDigest([string]$Path) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { 'sha256:' + -join ($sha.ComputeHash([IO.File]::ReadAllBytes($Path)) | ForEach-Object { $_.ToString('x2') }) } finally { $sha.Dispose() }
+}
+
 # A fresh worktree of $Commit in the temp folder, so nothing untracked or stale in the checkout reaches a build. With
 # -Bonsai, the tree's .bonsai gets the checkout's Bonsai.exe and, as a junction, its Packages: the tests start workflows
 # headless from it.
