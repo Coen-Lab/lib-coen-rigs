@@ -46,8 +46,8 @@ This repository grew from [open-rigs](https://github.com/open-rigs/open-rigs) an
 
 The consumer apps must lock the published wheel before the workflows move, so the release and the workflow update run apart:
 
-1. Publish 1.0.0 alone: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 -Force -PublishOnly -ToCoenRigs`. It ends with the update-workflows line to run in step 3, for example `powershell -NoProfile -ExecutionPolicy Bypass -File C:\Github\Coen-Lab\app-rig-setup\workflows\update-workflows.ps1 -Force -ToCoenRigs`.
-2. In app-rig-setup, app-rig-control and jacuzzi-ingest, drop the branch's temporary dev-wheel pin, `uv lock` against the published 1.0.0 wheel, run the tests, and merge.
+1. Publish 1.0.0 alone: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 -Force -PublishOnly -ToCoenRigs`. It ends with the update-workflows line to run in step 3: `powershell -NoProfile -ExecutionPolicy Bypass -File <setup tool's clone>\workflows\update-workflows.ps1 -Force -ToCoenRigs`, with the clone's full path.
+2. In the setup tool and the other apps that pin this library, drop the branch's temporary dev-wheel pin, `uv lock` against the published 1.0.0 wheel, run the tests, and merge.
 3. With the setup tool's clone on its latest `main`, run the line step 1 printed. Nothing remembers it: to see it again, `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 -Force -ToCoenRigs` refuses with "nothing new to release" and prints the same line. A failed update: run the line again.
 
 ## Commits
