@@ -10,18 +10,29 @@ except PackageNotFoundError:  # a source checkout that is not installed
     __version__ = "0.1.0"
 
 
-def _direct_url() -> dict | None:
-    """The install's PEP 610 ``direct_url.json`` ({} when it has none); None when the package is editable or not
+def _install_record(text: str | None) -> tuple[bool, str | None]:
+    """One PEP 610 ``direct_url.json`` as (editable, commit); an unreadable record counts as absent."""
+    import json
+
+    try:
+        record = json.loads(text) if text else {}
+        editable = bool(record.get("dir_info", {}).get("editable"))
+        commit = record.get("vcs_info", {}).get("commit_id")
+    except (ValueError, AttributeError):
+        return False, None
+    return editable, commit if isinstance(commit, str) and commit else None
+
+
+def _installed_commit() -> tuple[bool, str | None]:
+    """(installed, commit) from the install's PEP 610 record; installed is False when the package is editable or not
     installed. Every coen-rigs record on the path is read: with ``src`` first on it (pytest), the checkout's
     ``coen_rigs.egg-info`` comes before the editable install's record."""
-    import json
     from importlib.metadata import distributions
 
-    records = [json.loads(text) if text else {} for text in
-               (d.read_text("direct_url.json") for d in distributions(name="coen-rigs"))]
-    if not records or any(r.get("dir_info", {}).get("editable") for r in records):
-        return None
-    return records[0]
+    records = [_install_record(d.read_text("direct_url.json")) for d in distributions(name="coen-rigs")]
+    if not records or any(editable for editable, _ in records):
+        return False, None
+    return True, records[0][1]
 
 
 def source() -> str:
@@ -32,9 +43,8 @@ def source() -> str:
     import subprocess
     from pathlib import Path
 
-    url = _direct_url()
-    if url is not None:
-        commit = url.get("vcs_info", {}).get("commit_id")
+    installed, commit = _installed_commit()
+    if installed:
         return f"{__version__.split('+')[0]}+g{commit[:12]}" if commit else __version__
     base = __version__.split("+")[0]
 

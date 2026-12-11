@@ -258,6 +258,22 @@ def test_source_of_a_wheel_install_is_its_full_version_without_git(monkeypatch, 
     assert z.source() == version
 
 
+@pytest.mark.parametrize("record", ["{not json", "[1, 2]", json.dumps({"dir_info": "x", "vcs_info": 3})])
+def test_source_treats_an_unreadable_install_record_as_absent(monkeypatch, record):
+    """A corrupt or non-object direct_url.json must not stop a bank being written."""
+    from importlib import metadata
+
+    import coen_rigs.zapit as z
+
+    class Dist:
+        def read_text(self, name):
+            return record
+
+    monkeypatch.setattr(metadata, "distributions", lambda name: [Dist()])
+    monkeypatch.setattr(z, "__version__", "1.0.0")
+    assert z.source() == "1.0.0"
+
+
 def test_source_of_an_editable_install_falls_back_to_the_checkout(monkeypatch):
     from importlib import metadata
 
