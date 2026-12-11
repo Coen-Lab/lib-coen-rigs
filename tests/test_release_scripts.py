@@ -2,6 +2,7 @@
 version, NuGet's form of it, the 90-minute rule, a dev wheel's pins in a workflow, the origin check, and the refusals before
 a build."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -150,6 +151,9 @@ def lib(tmp_path) -> Path:
     git(repo, "config", f"url.{origin.as_posix()}.insteadOf", GITHUB)
     git(repo, "config", "remote.origin.url", GITHUB)
     shutil.copytree(ROOT / "scripts", repo / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
+    (repo / "template").mkdir()
+    shutil.copy(ROOT / "template" / "copier.yml", repo / "template" / "copier.yml")
+    (repo / ".gitignore").write_text("dist/\n")
     (repo / "VERSION").write_text("0.0.0\n", encoding="utf-8")
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "lib")
@@ -258,13 +262,16 @@ def test_a_release_refuses_a_version_its_tags_do_not_back(lib):
 
 
 def setup_clone(tmp_path: Path, params: str = "[switch]$Force, [switch]$ToCoenRigs") -> Path:
-    """The setup tool's clone, clean at origin/main, with a workflow update taking $params; returns the script."""
+    """The setup tool's clone, clean at origin/main, with a workflow update taking $params; returns the script. The
+    update writes the switches it was given to updated.txt beside the clone, and exits 3 when UPDATE_WORKFLOWS_FAIL is set."""
     origin, clone = tmp_path / "setup.git", tmp_path / "setup-tool"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     git(tmp_path, "clone", "-q", str(origin), str(clone))
     script = clone / "workflows" / "update-workflows.ps1"
     script.parent.mkdir()
-    script.write_text(f"param(\n    [string]$Work = '',\n    {params}\n)\n'updated'\n", encoding="utf-8")
+    script.write_text(f"param(\n    [string]$Work = '',\n    {params}\n)\n"
+                      f"\"Force=$Force ToCoenRigs=$ToCoenRigs\" | Set-Content '{tmp_path / 'updated.txt'}'\n"
+                      "if ($env:UPDATE_WORKFLOWS_FAIL) { exit 3 }\n", encoding="utf-8")
     git(clone, "add", ".")
     git(clone, "commit", "-q", "-m", "setup")
     git(clone, "push", "-q", "origin", "HEAD:main")
@@ -373,3 +380,152 @@ def test_a_release_with_nothing_new_since_the_last_is_refused(lib):
     run = release(lib, "-DryRun", "-Force")
     assert "HEAD is v1.0.0, released with its tag's digest: nothing new to release" in run.stdout, run.stdout + run.stderr
     assert "finishing it" not in run.stdout
+
+
+# Real releases, not dry runs, against the bare origin, the stand-in gh and the stand-in workflow update, with the build
+# swapped for STUB (COEN_RIGS_RELEASE_TEST_STUB): VERSION and the template's default set, a small wheel written.
+STUB = """
+function Set-BuildTreeBonsai { }
+function Build-Wheel([string]$Tree, [string]$Version, [string]$Out, [switch]$Test) {
+    Set-Version $Tree $Version
+    if ($env:STUB_TOUCH) { Add-Content (Join-Path $Tree $env:STUB_TOUCH) 'rewritten' }
+    $null = New-Item -ItemType Directory -Force $Out
+    $wheel = Join-Path $Out (Get-WheelName $Version)
+    [IO.File]::WriteAllText($wheel, "coen-rigs $Version, built in $Tree")
+    $wheel
+}
+"""
+
+
+@pytest.fixture
+def staged(lib) -> tuple[Path, Path]:
+    """lib with the build stub beside the stand-in gh, and the setup tool's clone; returns lib and the update's record."""
+    (lib.parent / "bin" / "build-stub.ps1").write_text(STUB, encoding="utf-8")
+    setup_clone(lib.parent)
+    return lib, lib.parent / "updated.txt"
+
+
+def ship(repo: Path, *flags: str, **env: str) -> subprocess.CompletedProcess:
+    update = repo.parent / "setup-tool" / "workflows" / "update-workflows.ps1"
+    return release(repo, "-UpdateWorkflows", str(update), *flags,
+                   COEN_RIGS_RELEASE_TEST_STUB=str(repo.parent / "bin" / "build-stub.ps1"), **env)
+
+
+def origin_ref(repo: Path, ref: str) -> str:
+    return git(repo.parent / "origin.git", "rev-parse", "-q", "--verify", ref) if ref else ""
+
+
+def wheel_digest(repo: Path, version: str) -> str:
+    return "sha256:" + hashlib.sha256((repo / "dist" / f"coen_rigs-{version}-py3-none-any.whl").read_bytes()).hexdigest()
+
+
+def test_the_build_stub_is_refused_unless_origin_is_local_and_gh_beside_it(staged):
+    lib, _ = staged
+    git(lib, "config", "--unset", f"url.{(lib.parent / 'origin.git').as_posix()}.insteadOf")
+    run = ship(lib)
+    assert "COEN_RIGS_RELEASE_TEST_STUB is set (origin pushes to https://github.com/Coen-Lab/lib-coen-rigs.git" in " ".join(run.stderr.split()), run.stderr
+    git(lib, "config", f"url.{(lib.parent / 'origin.git').as_posix()}.insteadOf", GITHUB)
+    (lib.parent / "stub-elsewhere.ps1").write_text(STUB, encoding="utf-8")
+    run = release(lib, COEN_RIGS_RELEASE_TEST_STUB=str(lib.parent / "stub-elsewhere.ps1"))
+    assert "it is for the tests only; unset it" in " ".join(run.stderr.split()), run.stderr
+
+
+def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(staged):
+    lib, updated = staged
+    run = ship(lib, "-ToCoenRigs", UPDATE_WORKFLOWS_FAIL="1")
+    said = " ".join((run.stdout + run.stderr).split())
+    assert run.returncode != 0 and "Released coen-rigs 1.0.0, its digest checked" in said and "update-workflows exited 3" in said, said
+    head = git(lib, "rev-parse", "HEAD")
+    assert origin_ref(lib, "refs/heads/main") == head == git(lib, "rev-parse", "v1.0.0^{commit}"), "main and the tag on origin, the checkout on them"
+    assert origin_ref(lib, "refs/tags/v1.0.0")
+    assert git(lib, "show", "HEAD:VERSION") == "1.0.0" and 'default: "1.0.0"' in git(lib, "show", "HEAD:template/copier.yml")
+    assert git(lib, "show", "-s", "--format=%s", "HEAD") == "Release 1.0.0"
+    state = gh_state(lib)
+    digest = wheel_digest(lib, "1.0.0")
+    assert state["releases"]["v1.0.0"] == {"draft": False, "assets": {"coen_rigs-1.0.0-py3-none-any.whl": digest}}
+    assert out(f"Get-TagDigest '{lib}' 'v1.0.0'") == digest
+    create = next(c for c in state["calls"] if c[:2] == ["release", "create"])
+    assert "--verify-tag" in create and create[create.index("--repo") + 1] == "Coen-Lab/lib-coen-rigs"
+    assert updated.read_text().strip() == "Force=False ToCoenRigs=True"
+    assert "coen-rigs-build-" not in git(lib, "worktree", "list")
+    # Run again, without -Force inside 90 minutes: the digest checked again, and the update's line, not the 90-minute rule.
+    updated.unlink()
+    gh_state(lib, calls=[])
+    said = " ".join(ship(lib, "-ToCoenRigs").stderr.split())
+    assert "HEAD is v1.0.0, released with its tag's digest: nothing new to release (after a failed workflow update, run" in said, said
+    assert "update-workflows.ps1 -ToCoenRigs on its own" in said and "went out less than" not in said
+    assert gh_state(lib)["calls"][-1][:3] == ["release", "view", "v1.0.0"] and not updated.exists()
+    # The published asset no longer the tag's: refused, and never the workflow update.
+    gh_state(lib, releases={"v1.0.0": {"draft": False, "assets": {"coen_rigs-1.0.0-py3-none-any.whl": "sha256:" + "1" * 64}}})
+    said = " ".join(ship(lib, "-ToCoenRigs").stderr.split())
+    assert "not the " + digest + " its tag records: never run update-workflows for v1.0.0" in said, said
+    gh_state(lib, releases={"v1.0.0": {"draft": False, "assets": {"coen_rigs-1.0.0-py3-none-any.whl": digest}}})
+    # Something new: refused inside 90 minutes, then 1.1.0 with -Force, which reaches the update.
+    (lib / "new.txt").write_text("new\n")
+    git(lib, "add", "new.txt")
+    git(lib, "commit", "-q", "-m", "new")
+    git(lib, "push", "-q", "origin", "HEAD:main")
+    said = " ".join(ship(lib).stderr.split())
+    assert "v1.0.0 went out less than 90 minutes ago" in said, said
+    run = ship(lib, "-Force")
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "Releasing coen-rigs 1.1.0 (after 1.0.0)" in run.stdout and origin_ref(lib, "refs/tags/v1.1.0")
+    assert gh_state(lib)["releases"]["v1.1.0"]["assets"] == {"coen_rigs-1.1.0-py3-none-any.whl": wheel_digest(lib, "1.1.0")}
+    assert updated.read_text().strip() == "Force=True ToCoenRigs=False"
+
+
+def test_a_rejected_push_leaves_the_checkout_as_it_was(staged):
+    lib, updated = staged
+    hook = lib.parent / "origin.git" / "hooks" / "pre-receive"
+    hook.write_text("#!/bin/sh\necho no direct push >&2\nexit 1\n", newline="\n")
+    before = git(lib, "rev-parse", "HEAD")
+    said = " ".join(ship(lib).stderr.split())
+    assert "the push failed" in said and "v1.0.0 is deleted here and main is untouched" in said, said
+    assert git(lib, "tag", "--list", "v1*") == "" and git(lib, "rev-parse", "HEAD") == before == origin_ref(lib, "refs/heads/main")
+    assert git(lib, "status", "--porcelain") == "" and not updated.exists() and not gh_state(lib)["releases"]
+    hook.unlink()
+    run = ship(lib)
+    assert run.returncode == 0 and origin_ref(lib, "refs/tags/v1.0.0") and updated.exists(), run.stdout + run.stderr
+
+
+def test_a_failed_publish_is_finished_by_running_again(staged):
+    lib, updated = staged
+    gh_state(lib, create="fail")
+    said = " ".join(ship(lib).stderr.split())
+    assert "the publish failed" in said and origin_ref(lib, "refs/tags/v1.0.0") and not gh_state(lib)["releases"], said
+    gh_state(lib, create="ok")
+    run = ship(lib)
+    assert run.returncode == 0 and "v1.0.0 is on origin's main with no GitHub release: finishing it" in run.stdout, run.stdout + run.stderr
+    assert gh_state(lib)["releases"]["v1.0.0"]["assets"] == {"coen_rigs-1.0.0-py3-none-any.whl": wheel_digest(lib, "1.0.0")}
+    assert updated.exists()
+    # Published without its wheel: uploaded on a rerun, unless the release is immutable.
+    updated.unlink()
+    gh_state(lib, releases={"v1.0.0": {"draft": False, "immutable": True, "assets": {}}})
+    said = " ".join(ship(lib).stderr.split())
+    assert "v1.0.0 is published without coen_rigs-1.0.0-py3-none-any.whl and is immutable" in said and "never run update-workflows for v1.0.0" in said, said
+    gh_state(lib, releases={"v1.0.0": {"draft": False, "assets": {}}})
+    run = ship(lib)
+    assert run.returncode == 0 and "v1.0.0 is published without coen_rigs-1.0.0-py3-none-any.whl: finishing it" in run.stdout, run.stdout + run.stderr
+    assert ["release", "upload", "v1.0.0"] == gh_state(lib)["calls"][-2][:3] and updated.exists()
+
+
+def test_a_leftover_draft_or_a_wrong_digest_is_refused_and_never_reaches_the_workflows(staged):
+    lib, updated = staged
+    gh_state(lib, create="draft")
+    assert "the publish failed" in ship(lib).stderr
+    said = " ".join(ship(lib).stderr.split())
+    assert ("GitHub has a draft release v1.0.0, left by a failed publish: delete it with gh release delete v1.0.0 --repo "
+            "Coen-Lab/lib-coen-rigs --yes (not --cleanup-tag: the tag stays), then run this again") in said, said
+    gh_state(lib, create="bad", releases={})
+    said = " ".join(ship(lib).stderr.split())
+    assert "never run update-workflows for v1.0.0" in said and "v1.0.0 on GitHub is published" in said, said
+    said = " ".join(ship(lib).stderr.split())
+    assert "has digest sha256:" + "0" * 64 + ", not the" in said and "never run update-workflows for v1.0.0" in said, said
+    assert not updated.exists()
+
+
+def test_a_build_that_rewrites_a_tracked_file_is_refused_before_the_commit(staged):
+    lib, _ = staged
+    said = " ".join(ship(lib, STUB_TOUCH=".gitignore").stderr.split())
+    assert "the build or its tests changed .gitignore in" in said, said
+    assert git(lib, "tag", "--list") == "" and not gh_state(lib)["releases"] and "coen-rigs-build-" not in git(lib, "worktree", "list")

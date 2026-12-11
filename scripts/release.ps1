@@ -28,6 +28,18 @@ $ErrorActionPreference = 'Stop'
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'  # the builds and tests inherit it
 $repo = Split-Path -Parent $PSScriptRoot
 $GitHubRepo = 'Coen-Lab/lib-coen-rigs'  # every gh call names it: the clone also has upstream, and no gh default repo
+# Tests only (tests\test_release_scripts.py): COEN_RIGS_RELEASE_TEST_STUB names a script, dot-sourced here, that stands
+# in for the build. Taken only when origin pushes to a path that is not GitHub and the gh first on the PATH sits beside
+# the script, so a stub build can never reach GitHub.
+if ($env:COEN_RIGS_RELEASE_TEST_STUB) {
+    $stub = $env:COEN_RIGS_RELEASE_TEST_STUB
+    $pushUrl = Get-Native git -C $repo remote get-url --push origin
+    $gh = (Get-Command gh -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if ($pushUrl -match 'github\.com' -or -not $gh -or (Split-Path -Parent $gh) -ne (Split-Path -Parent $stub)) {
+        throw "COEN_RIGS_RELEASE_TEST_STUB is set (origin pushes to $pushUrl, gh is $gh): it is for the tests only; unset it"
+    }
+    . $stub
+}
 $updateWorkflows = if ($UpdateWorkflows) { $UpdateWorkflows } else { Join-Path (Split-Path -Parent $repo) 'app-rig-setup\workflows\update-workflows.ps1' }
 $flags = @(); if ($Force) { $flags += '-Force' }; if ($ToCoenRigs) { $flags += '-ToCoenRigs' }  # passed to update-workflows
 function Stop-Release([string]$why) { if ($DryRun) { "Dry run: a release would stop here: $why" } else { throw $why } }
