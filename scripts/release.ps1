@@ -41,6 +41,7 @@ if ($head -ne (Get-Native git -C $repo rev-parse origin/main)) { Stop-Release "H
 $origin = Get-Native git -C $repo config --get remote.origin.url
 if (-not (Test-OriginIs $origin $GitHubRepo)) { Stop-Release "origin is $origin, not $($GitHubRepo): the repo must be renamed first, then git remote set-url origin https://github.com/$GitHubRepo" }
 if (-not (Test-Path $updateWorkflows)) { Stop-Release "no $updateWorkflows to take the release to the workflows" }
+else { foreach ($why in Get-UpdateWorkflowsRefusals $updateWorkflows -ToCoenRigs:$ToCoenRigs) { Stop-Release $why } }
 foreach ($tag in Get-LocalOnlyTags -Repo $repo) { Stop-Release "$tag is a tag here but not on origin, left by a release stopped before its push: git tag -d $tag" }
 $auth = Get-NativeResult gh auth status --hostname github.com
 if ($auth.Exit -ne 0) { Stop-Release "gh is not signed in to github.com (gh auth login): $($auth.Said)" }

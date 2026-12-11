@@ -99,6 +99,26 @@ function Get-TagDigest([string]$Repo, [string]$Tag) {
     $Matches[0]
 }
 
+# Why the workflow update $Script cannot take a release, one line each, or nothing: its param block must have -Force,
+# and -ToCoenRigs when that is passed, as switches; its clone, fetched here, must be clean and at origin/main.
+function Get-UpdateWorkflowsRefusals([string]$Script, [switch]$ToCoenRigs) {
+    $tokens = $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$tokens, [ref]$errors)
+    if ($errors) { return "$Script does not parse: $($errors[0].Message)" }
+    $switches = @(if ($ast.ParamBlock) { $ast.ParamBlock.Parameters | Where-Object { $_.StaticType -eq [switch] } | ForEach-Object { $_.Name.VariablePath.UserPath } })
+    foreach ($need in @('Force') + @(if ($ToCoenRigs) { 'ToCoenRigs' })) {
+        if ($switches -notcontains $need) { "$Script has no -$need switch for this release to pass it" }
+    }
+    $clone = Get-NativeResult git -C (Split-Path -Parent $Script) rev-parse --show-toplevel
+    if ($clone.Exit -ne 0) { return "$Script is not in a git clone" }
+    $fetch = Get-NativeResult git -C $clone.Said fetch -q origin
+    if ($fetch.Exit -ne 0) { return "$($clone.Said) could not fetch origin: $($fetch.Said)" }
+    if (Get-Native git -C $clone.Said status --porcelain) { "$($clone.Said) has changes or untracked files" }
+    if ((Get-Native git -C $clone.Said rev-parse HEAD) -ne (Get-Native git -C $clone.Said rev-parse origin/main)) {
+        "$($clone.Said) is not at origin/main: git pull --ff-only on its main"
+    }
+}
+
 # A file's sha256 as GitHub gives a release asset's digest: sha256:<hex>.
 function Get-FileDigest([string]$Path) {
     $sha = [Security.Cryptography.SHA256]::Create()

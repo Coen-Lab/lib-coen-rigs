@@ -171,6 +171,39 @@ def test_a_release_refuses_a_version_its_tags_do_not_back(lib):
     assert "VERSION is 1.1.0, and v1.1.0 is not a tag HEAD comes from" in release(lib, "-DryRun").stderr
 
 
+def setup_clone(tmp_path: Path, params: str = "[switch]$Force, [switch]$ToCoenRigs") -> Path:
+    """The setup tool's clone, clean at origin/main, with a workflow update taking $params; returns the script."""
+    origin, clone = tmp_path / "setup.git", tmp_path / "setup-tool"
+    git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
+    git(tmp_path, "clone", "-q", str(origin), str(clone))
+    script = clone / "workflows" / "update-workflows.ps1"
+    script.parent.mkdir()
+    script.write_text(f"param(\n    [string]$Work = '',\n    {params}\n)\n'updated'\n", encoding="utf-8")
+    git(clone, "add", ".")
+    git(clone, "commit", "-q", "-m", "setup")
+    git(clone, "push", "-q", "origin", "HEAD:main")
+    return script
+
+
+def test_the_workflow_update_must_take_the_switches_and_be_at_origin_main(tmp_path):
+    script = setup_clone(tmp_path)
+    refusals = "Get-UpdateWorkflowsRefusals '{}' {}"
+    assert out(refusals.format(script, "-ToCoenRigs")) == ""
+    script.write_text("param([switch]$Force, [string]$ToCoenRigs)\n", encoding="utf-8")
+    said = out(refusals.format(script, "-ToCoenRigs"))
+    assert f"{script} has no -ToCoenRigs switch" in said and "has changes or untracked files" in said, said
+    script.write_text("param([switch]$force)\n", encoding="utf-8")
+    git(script.parents[1], "commit", "-q", "-am", "no -ToCoenRigs, unpushed")
+    said = out(refusals.format(script, ""))
+    assert said.endswith("is not at origin/main: git pull --ff-only on its main") and "switch" not in said, said
+    git(script.parents[1], "push", "-q", "origin", "HEAD:main")
+    script.write_text("'no param block'\n", encoding="utf-8")
+    assert "has no -Force switch" in out(refusals.format(script, ""))
+    loose = tmp_path / "loose.ps1"
+    loose.write_text("param([switch]$Force)\n", encoding="utf-8")
+    assert out(refusals.format(loose, "")) == f"{loose} is not in a git clone"
+
+
 def released_lib(lib: Path, version: str = "1.0.0", digest: str = "sha256:" + "ab" * 32) -> Path:
     """lib after a release's push: VERSION committed, tagged with its wheel's digest, main and the tag on origin."""
     (lib / "VERSION").write_text(version + "\n", encoding="utf-8")
@@ -211,7 +244,7 @@ def test_a_pushed_release_without_a_github_release_is_the_one_to_finish(lib):
 
 
 def test_a_release_run_again_after_its_push_publishes_only_the_wheel_it_built(lib):
-    (lib.parent / "update-workflows.ps1").write_text("param([switch]$Force, [switch]$ToCoenRigs)\n")
+    update = setup_clone(lib.parent)
     (lib / "dist").mkdir()
     wheel = lib / "dist" / "coen_rigs-1.0.0-py3-none-any.whl"
     wheel.write_bytes(b"the wheel v1.0.0 built")
@@ -219,7 +252,7 @@ def test_a_release_run_again_after_its_push_publishes_only_the_wheel_it_built(li
     git(lib, "config", "core.excludesFile", str(lib.parent / "ignore"))
     (lib.parent / "ignore").write_text("dist/\n")
     released_lib(lib, digest=digest)
-    flags = ("-DryRun", "-UpdateWorkflows", str(lib.parent / "update-workflows.ps1"))
+    flags = ("-DryRun", "-ToCoenRigs", "-UpdateWorkflows", str(update))
     run = release(lib, *flags)
     assert "v1.0.0 is on origin's main with no GitHub release: finishing it" in run.stdout, run.stdout + run.stderr
     assert f"a release would now create the GitHub release v1.0.0 with {wheel} ({digest})" in run.stdout
