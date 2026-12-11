@@ -55,14 +55,13 @@ Where each project in `src/` came from, compared with open-rigs/open-rigs `main`
 | `OpenRigs.Vision` | Visual stimuli | Upstream, patched | Patches not yet offered |
 | `OpenRigs.Audio` | Speakers, mixer and equalised sounds | Added by the lab | Candidate, less the lab's penalty sound |
 | `OpenRigs.Control` | Ready state and commands from a controller app | Added by the lab | Candidate |
-| `OpenRigs.HarpDevices` | Harp device checks and register records | Added by the lab | Candidate |
 | `OpenRigs.LiveView` | Streams each rig.yml device | Added by the lab | Candidate, with Streaming |
-| `OpenRigs.Manifest` | `manifest.json` in each experiment folder | Added by the lab | Candidate; its readers (sync, ingest) are the lab's |
+| `OpenRigs.Records` | `manifest.json`, Harp device checks and register records in each experiment folder | Added by the lab | Candidate; its readers (sync, ingest) are the lab's |
 | `OpenRigs.Trials` | The trial loop every task runs | Added by the lab | Candidate |
 | `OpenRigs.Zapit` | Zapit on an NI DAQ | Added by the lab | Candidate |
 | `OpenRigs.Opto.ZapitBonsai` | The trial loop's adapter for Zapit-Bonsai | Added by the lab | Candidate, with Trials and Zapit |
 | `OpenRigs.Opto` | A conditioned task's trial optogenetics over every adapter: the task-file device, Go rules, laser timing, draw and includes | Added by the lab | Candidate, with Trials |
-| `Shared` | C# source compiled into several packages (rig devices, Harp register maps) | Added by the lab | Goes with whichever package moves |
+| `OpenRigs.Core/Shared` | Internal C# the lab packages share through Core (rig devices, workflow file, Harp register maps) | Added by the lab | Goes with Core |
 
 This table may change as projects move upstream or out of the fork; refresh it from `git diff upstream/main origin/main -- src/<project>`.
 

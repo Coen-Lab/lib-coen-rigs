@@ -9,7 +9,7 @@ using Bonsai;
 using Bonsai.Expressions;
 using OpenRigs.Shared;
 
-namespace OpenRigs.HarpDevices
+namespace OpenRigs.Records
 {
     /// <summary>
     /// Every Harp device on a rig checked and recorded, in one node, with nothing typed per

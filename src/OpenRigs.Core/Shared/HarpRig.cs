@@ -7,7 +7,7 @@ namespace OpenRigs.Shared
 {
     /// <summary>
     /// Which rig.yml entries are Harp devices, and what is known of each kind, decided one way for
-    /// every package here: OpenRigs.HarpDevices records the devices, OpenRigs.Manifest expects
+    /// every package here: OpenRigs.Records' RecordHarpDevices records the devices, its ExperimentManifest expects
     /// their files, and the two must agree on every entry or the overnight copy holds experiments back.
     /// </summary>
     internal static class HarpRig

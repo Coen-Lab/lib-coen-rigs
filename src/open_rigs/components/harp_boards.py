@@ -21,9 +21,9 @@ class HarpStepperDriver(_HarpStepperDriver):
 
 class BehaviorBoard(_BehaviorBoard):
     __doc__ = _BehaviorBoard.__doc__
-    # Required here, optional on open_rigs' HarpDevice: OpenRigs.HarpDevices checks every board by it.
+    # Required here, optional on open_rigs' HarpDevice: OpenRigs.Records checks every board by it.
     usb_serial: str = Field(  # pyright: ignore[reportIncompatibleVariableOverride]
-        description="The board's USB serial number, its FTDI chip's (AB0M7PLB): which board this is. OpenRigs.HarpDevices stops the workflow at Start if the board on portName has another. The rig's hardware scan lists each port's (serialPorts, usbSerial)."
+        description="The board's USB serial number, its FTDI chip's (AB0M7PLB): which board this is. OpenRigs.Records stops the workflow at Start if the board on portName has another. The rig's hardware scan lists each port's (serialPorts, usbSerial)."
     )
     live_view: Optional[LiveView] = Field(default=None, description="Live view settings for this board (OpenRigs.LiveView).")
     wiring: Optional[BoardWiring] = Field(

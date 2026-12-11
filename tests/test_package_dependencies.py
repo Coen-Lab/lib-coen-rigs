@@ -20,8 +20,7 @@ KNOWN_HIDDEN = {
     ("OpenRigs.Devices", "OpenRigs.Video"): "the camera pieces' writers and triggers",
     ("OpenRigs.Logging", "OpenRigs.Devices"): "ExperimentLogs names Devices types (a cycle if declared)",
     ("OpenRigs.Logging", "OpenRigs.Control"): "ExperimentLogs' controller",
-    ("OpenRigs.Logging", "OpenRigs.HarpDevices"): "ExperimentRecords' Harp devices",
-    ("OpenRigs.Logging", "OpenRigs.Manifest"): "ExperimentRecords' manifest",
+    ("OpenRigs.Logging", "OpenRigs.Records"): "ExperimentRecords' Harp devices and manifest",
     ("OpenRigs.Logging", "OpenRigs.Video"): "LogVideoFfmpeg's writer",
 }
 

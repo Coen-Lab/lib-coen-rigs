@@ -5,7 +5,7 @@ using System.Linq;
 using OpenRigs.Shared;
 using YamlDotNet.RepresentationModel;
 
-namespace OpenRigs.Manifest
+namespace OpenRigs.Records
 {
     /// <summary>
     /// A WorkflowData log's columns file (TrialColumns, such as schemas\trial-columns.yml, and each of

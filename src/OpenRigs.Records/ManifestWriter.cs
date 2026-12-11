@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 using Bonsai;
 using OpenRigs.Shared;
 
-namespace OpenRigs.Manifest
+namespace OpenRigs.Records
 {
     /// <summary>
     /// What is fixed at Start: the launch, the workflow's commit and the configuration files as
@@ -85,16 +85,16 @@ namespace OpenRigs.Manifest
             }
             if (!string.IsNullOrWhiteSpace(configRoot)) snapshot.SpoutPositions = SpoutPositionsSection(RigDevices.PathFor(configRoot), subject);
             string trialNote;
-            snapshot.TrialColumns = Manifest.TrialColumns.Read(trialColumns, root ?? workflowFolder, out trialNote);
+            snapshot.TrialColumns = Records.TrialColumns.Read(trialColumns, root ?? workflowFolder, out trialNote);
             if (trialNote != null) snapshot.Notes.Add(trialNote);
-            var streams = Manifest.TrialColumns.Streams(streamColumns);
+            var streams = Records.TrialColumns.Streams(streamColumns);
             if (streams.Count > 0)
             {
                 snapshot.StreamColumns = new JsonObject();
                 foreach (var stream in streams)
                 {
                     string streamNote;
-                    snapshot.StreamColumns.Add(stream.Key, Manifest.TrialColumns.Read(stream.Value, root ?? workflowFolder, out streamNote, stream.Key + " columns"));
+                    snapshot.StreamColumns.Add(stream.Key, Records.TrialColumns.Read(stream.Value, root ?? workflowFolder, out streamNote, stream.Key + " columns"));
                     if (streamNote != null) snapshot.Notes.Add(streamNote);
                 }
             }

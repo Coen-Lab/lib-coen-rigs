@@ -9,7 +9,7 @@ using Bonsai;
 using Bonsai.Expressions;
 using OpenRigs.Shared;
 
-namespace OpenRigs.Manifest
+namespace OpenRigs.Records
 {
     /// <summary>
     /// Writes manifest.json into each experiment folder, with nothing wired to it. At build it finds
@@ -84,7 +84,7 @@ namespace OpenRigs.Manifest
         }
 
         /// <summary>Gets or sets what the experiment must leave, separated by ;, or auto.</summary>
-        [Description("What the experiment must leave, separated by ;: a path in the experiment folder, a folder ending in /, or the start of a file's path ending in _ (Settings/Settings_Task_), met by any file whose path starts with it. auto: a folder for each device in rig.yml (from ConfigFiles) whose subject the workflow publishes before this node, as <Kind>-<Instance> or <Kind>-<Instance>.Data, which is where OpenRigs.Logging logs it. harp: for each Harp device in rig.yml (a portName, <Kind>-<Instance>.Data published as HarpMessage), the <Name>_device.json and <Name>.yml OpenRigs.HarpDevices' RecordHarpDevices writes in that folder. path?Subject: required only while Subject, a bool subject published before this node, is true (Settings/Settings_Laser_?Optogenetics). The overnight copy alarms on a required entry that left no file. Blank: nothing expected.")]
+        [Description("What the experiment must leave, separated by ;: a path in the experiment folder, a folder ending in /, or the start of a file's path ending in _ (Settings/Settings_Task_), met by any file whose path starts with it. auto: a folder for each device in rig.yml (from ConfigFiles) whose subject the workflow publishes before this node, as <Kind>-<Instance> or <Kind>-<Instance>.Data, which is where OpenRigs.Logging logs it. harp: for each Harp device in rig.yml (a portName, <Kind>-<Instance>.Data published as HarpMessage), the <Name>_device.json and <Name>.yml OpenRigs.Records' RecordHarpDevices writes in that folder. path?Subject: required only while Subject, a bool subject published before this node, is true (Settings/Settings_Laser_?Optogenetics). The overnight copy alarms on a required entry that left no file. Blank: nothing expected.")]
         public string ExpectedFiles
         {
             get { return Settings.ExpectedFiles; }
@@ -138,7 +138,7 @@ namespace OpenRigs.Manifest
                 throw new InvalidOperationException("ExperimentManifest needs " + PathSubject + " to be a string, the experiment folder's path; this workflow's is " + pathType + ".");
             }
             var configRoot = GroupNode.WorkflowConfigRoot(this, "ExperimentManifest");
-            Manifest.TrialColumns.Streams(StreamColumns);
+            Records.TrialColumns.Streams(StreamColumns);
             var expected = ExpectedPlan.Create(ExpectedFiles, ManifestWriter.RigConfigPath(ConfigFiles, configRoot), name => GroupNode.PublishedType(this, name));
             // Each condition (path?Subject) is a bool subject published before this node; one that is not is required always, with a note.
             var names = new List<string>();

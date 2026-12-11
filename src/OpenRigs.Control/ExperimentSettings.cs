@@ -14,7 +14,7 @@ namespace OpenRigs.Control
     /// The experiment's settings at Go, as JSON text for OpenRigs.Logging's LogDataSchema named
     /// Settings_Experiment, so the experiment folder holds them beside the rig's and the task's
     /// (Settings\Settings_Experiment_&lt;DateTime&gt;.json): the subject and session, the rig, the
-    /// workflow with its repository and commit as OpenRigs.Manifest reads them, who launched it and
+    /// workflow with its repository and commit as OpenRigs.Records reads them, who launched it and
     /// who sent Go, and every declared parameter as it stood at Go, ParameterDefault's included.
     /// The repository is read once, when the node is subscribed (the workflow's start), not at Go,
     /// so the Go reply never waits on it; the settings themselves are given at each Go.

@@ -5,7 +5,7 @@ using System.Linq;
 using System.Text;
 using OpenRigs.Shared;
 
-namespace OpenRigs.HarpDevices
+namespace OpenRigs.Records
 {
     /// <summary>One Harp device RecordHarpDevices records, as rig.yml names it.</summary>
     class PlannedHarpDevice
@@ -76,7 +76,7 @@ namespace OpenRigs.HarpDevices
             return plan;
         }
 
-        // Which entries are Harp devices is HarpRig's rule, shared with OpenRigs.Manifest, so the
+        // Which entries are Harp devices is HarpRig's rule, shared with OpenRigs.Records, so the
         // files it expects are the ones recorded here.
         void Consider(RigEntry device, Func<string, Type> publishedType)
         {

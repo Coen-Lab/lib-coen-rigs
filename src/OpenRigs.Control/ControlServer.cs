@@ -229,7 +229,7 @@ namespace OpenRigs.Control
     public sealed class ControlState
     {
         /// <summary>The running ControlServer's state, or null when none is running. Other
-        /// packages read it (OpenRigs.Manifest records the settings at Go and the stop's reason).</summary>
+        /// packages read it (OpenRigs.Records records the settings at Go and the stop's reason).</summary>
         public static ControlState Current { get; internal set; }
         readonly object gate = new object();
 

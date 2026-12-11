@@ -40,8 +40,7 @@
     <!-- WorkflowConfigRootTests: the nodes that read rig.yml when the workflow is built -->
     <ProjectReference Include="..\OpenRigs.LiveView\OpenRigs.LiveView.csproj" />
     <ProjectReference Include="..\OpenRigs.Streaming\OpenRigs.Streaming.csproj" />
-    <ProjectReference Include="..\OpenRigs.HarpDevices\OpenRigs.HarpDevices.csproj" />
-    <ProjectReference Include="..\OpenRigs.Manifest\OpenRigs.Manifest.csproj" />
+    <ProjectReference Include="..\OpenRigs.Records\OpenRigs.Records.csproj" />
   </ItemGroup>
 
 </Project>

@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 
-namespace OpenRigs.HarpDevices
+namespace OpenRigs.Records
 {
     /// <summary>
     /// Which board is on which serial port, by the USB serial number its chip was made with: an

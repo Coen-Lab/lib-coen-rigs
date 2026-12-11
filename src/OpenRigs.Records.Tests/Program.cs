@@ -10,12 +10,13 @@ using System.Xml;
 using Bonsai;
 using Bonsai.Expressions;
 using OpenRigs.Control;
-using OpenRigs.Manifest;
+using OpenRigs.Records;
 using OpenRigs.Shared;
 
-// Runs ExperimentManifest's writer and recorder against a temporary experiment folder, without Bonsai's
-// editor or hardware: exit 0 when every check passes. dotnet run --project src\OpenRigs.Manifest.Tests
-namespace OpenRigs.Manifest.Tests
+// Runs ExperimentManifest's writer and recorder against a temporary experiment folder, then RecordHarpDevices'
+// checks (HarpDeviceChecks), without Bonsai's editor or hardware: exit 0 when every check passes.
+// dotnet run --project src\OpenRigs.Records.Tests
+namespace OpenRigs.Records.Tests
 {
     static class Program
     {
@@ -235,7 +236,7 @@ namespace OpenRigs.Manifest.Tests
             Directory.CreateDirectory(folder);
 
             // Since version 4 the inputs name no lab (tests\test_lab_free.py): an example task on an example rig.
-            var writer = Object("package", "OpenRigs.Manifest", "version", "0.1.1-example.1");
+            var writer = Object("package", "OpenRigs.Records", "version", "0.1.1-example.1");
             var rig = Object("machine", "RIG-PC1", "user", "Lab", "os", "Microsoft Windows 10.0.26100");
             var workflow = @"D:\Rigs\example-task\src\main.bonsai";
             Func<bool, JsonObject> source = dirty => Object("workflow", @"src\main.bonsai", "repo", "https://github.com/example/example-task.git",
@@ -319,7 +320,7 @@ namespace OpenRigs.Manifest.Tests
                 if (write) File.WriteAllBytes(path, bytes);
                 var onDisk = File.Exists(path) ? File.ReadAllBytes(path) : null;
                 Check("fixtures\\manifest\\v" + ManifestWriter.Version + "\\" + record.Key + ".json is what the writer produces, byte for byte", onDisk != null && onDisk.SequenceEqual(bytes),
-                    onDisk == null ? "missing (dotnet run --project src\\OpenRigs.Manifest.Tests -- --write-fixtures)" : "differs");
+                    onDisk == null ? "missing (dotnet run --project src\\OpenRigs.Records.Tests -- --write-fixtures)" : "differs");
             }
             var completed = Json.Serialize(records["completed"]);
             var topKeys = string.Join(",", records["completed"].Select(p => p.Key));
@@ -516,25 +517,10 @@ namespace OpenRigs.Manifest.Tests
                 // The version the build stamped: open-rigs' build sets it (a package build
                 // passes the .csproj's <Version>; a plain build is 42.42.42-dev0).
                 var built = ((AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(ManifestWriter).Assembly, typeof(AssemblyInformationalVersionAttribute))).InformationalVersion.Split('+')[0];
-                Check("writer names the package and its version as built", Field(finished, "writer.package") == "OpenRigs.Manifest" && Field(finished, "writer.version") == built, Field(finished, "writer.version") + " vs " + built);
+                Check("writer names the package and its version as built", Field(finished, "writer.package") == "OpenRigs.Records" && Field(finished, "writer.version") == built, Field(finished, "writer.version") + " vs " + built);
                 DirtySource(root);
                 TrialColumnsFile(root, finished);
 
-                // The manifest reads OpenRigs.Control by name, so that it does not depend on it;
-                // the checks above run through that read, and a renamed member fails here too.
-                Check("every ControlState member the manifest reads is there", ControlExperiment.StateMembers.All(m => typeof(ControlState).GetProperty(m) != null),
-                    string.Join(", ", ControlExperiment.StateMembers.Where(m => typeof(ControlState).GetProperty(m) == null)));
-                Check("... and every Go event member", ControlExperiment.GoMembers.All(m => typeof(ControlEvent).GetProperty(m) != null),
-                    string.Join(", ", ControlExperiment.GoMembers.Where(m => typeof(ControlEvent).GetProperty(m) == null)));
-                Check("... and every Person member", ControlExperiment.PersonMembers.All(m => typeof(Person).GetProperty(m) != null),
-                    string.Join(", ", ControlExperiment.PersonMembers.Where(m => typeof(Person).GetProperty(m) == null)));
-                {
-                    // An older OpenRigs.Control has no StopThrown and throws its stop at once: its stop is thrown once it has a reason.
-                    var older = new ControlExperiment(new { StopReason = "mouse unwell" });
-                    var olderRunning = new ControlExperiment(new { StopReason = (string)null });
-                    Check("a control state without StopThrown counts its stop as thrown once it has a reason", older.StopThrown && !olderRunning.StopThrown && RunEnd.AtDisposal(older, older.StopThrown).Outcome == RunEnd.Stopped, older.StopThrown + " / " + olderRunning.StopThrown);
-                }
-                Check("the package does not reference OpenRigs.Control", !typeof(ManifestWriter).Assembly.GetReferencedAssemblies().Any(a => a.Name == "OpenRigs.Control"), "it does");
 
                 Console.WriteLine("The run input:");
                 {
@@ -887,7 +873,7 @@ namespace OpenRigs.Manifest.Tests
 
                 Console.WriteLine("The editor's copy:");
                 {
-                    var xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<WorkflowBuilder Version=\"2.9.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:mf=\"clr-namespace:OpenRigs.Manifest;assembly=OpenRigs.Manifest\" xmlns=\"https://bonsai-rx.org/2018/workflow\">\n" +
+                    var xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<WorkflowBuilder Version=\"2.9.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\" xmlns:mf=\"clr-namespace:OpenRigs.Records;assembly=OpenRigs.Records\" xmlns=\"https://bonsai-rx.org/2018/workflow\">\n" +
                         "  <Workflow><Nodes><Expression xsi:type=\"mf:ExperimentManifest\"><mf:IngestScripts>x, y</mf:IngestScripts><mf:ConfigFiles>a.yml</mf:ConfigFiles><mf:ExpectedFiles>b/</mf:ExpectedFiles></Expression></Nodes><Edges /></Workflow>\n</WorkflowBuilder>\n";
                     WorkflowBuilder builder;
                     using (var reader = XmlReader.Create(new StringReader(xml))) builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
@@ -920,6 +906,8 @@ namespace OpenRigs.Manifest.Tests
             {
                 try { Directory.Delete(root, true); } catch (Exception) { }
             }
+            // After the manifest's checks, which expect Harp.Behavior's register map only once it is loaded.
+            failed += HarpDeviceChecks.Run();
             Console.WriteLine(failed == 0 ? "All checks passed." : failed + " check(s) failed.");
             return failed == 0 ? 0 : 1;
         }

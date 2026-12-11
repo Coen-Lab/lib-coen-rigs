@@ -11,14 +11,14 @@ using System.Xml;
 using Bonsai;
 using Bonsai.Expressions;
 using Bonsai.Harp;
-using OpenRigs.HarpDevices;
+using OpenRigs.Records;
 
 // Runs RecordHarpDevices' plan, its record and its dump request against fake device messages and a
-// temporary experiment folder, and builds a workflow with it, without Bonsai's editor or hardware:
-// exit 0 when every check passes. dotnet run --project src\OpenRigs.HarpDevices.Tests
-namespace OpenRigs.HarpDevices.Tests
+// temporary experiment folder, and builds a workflow with it, without Bonsai's editor or hardware.
+// Program runs it after the manifest's checks, which expect Harp.Behavior's map only once it is loaded.
+namespace OpenRigs.Records.Tests
 {
-    static class Program
+    static class HarpDeviceChecks
     {
         static int failed;
 
@@ -103,7 +103,8 @@ namespace OpenRigs.HarpDevices.Tests
             return directory.FullName;
         }
 
-        static int Main()
+        /// <summary>Runs every check; the number that failed.</summary>
+        internal static int Run()
         {
             // Loaded before any record looks for a register map, as a workflow decoding the board has it.
             // The type, not its WhoAmI: a const is copied in at compile time and loads nothing.
@@ -394,7 +395,7 @@ namespace OpenRigs.HarpDevices.Tests
                 Check("a kind with no known WhoAmI is recorded unchecked, and noted", soundCard != null && soundCard.ExpectedWhoAmI == 0 && !soundCard.HasCommands && plan.Notes.Any(n => n.Contains("no WhoAmI is known for soundCard")), string.Join(" | ", plan.Notes));
                 Check("a device the workflow does not publish is noted", plan.Notes.Any(n => n.StartsWith("BehaviorBoard-Spare")), string.Join(" | ", plan.Notes));
                 Check("a camera is not a serial device and is passed over", !plan.Notes.Any(n => n.StartsWith("Camera-Overhead")), string.Join(" | ", plan.Notes));
-                // The same rule as OpenRigs.Manifest's (src\OpenRigs.Core\Shared\HarpRig.cs), whose tests hold the same entry.
+                // The same rule as OpenRigs.Records' (src\OpenRigs.Core\Shared\HarpRig.cs), whose tests hold the same entry.
                 Check("... as is a portName: null, though its data is HarpMessage", !plan.Recorded.Any(d => d.Name == "BehaviorBoard-Idle") && !plan.Notes.Any(n => n.StartsWith("BehaviorBoard-Idle")), string.Join(" | ", plan.Notes));
                 var wrongCommands = HarpDevicePlan.Create(config, n => n == "BehaviorBoard-Main.Commands" ? typeof(string) : published(n));
                 Check("Commands of another type asks for no dump, and is noted", !wrongCommands.Recorded.First(d => d.Name == "BehaviorBoard-Main").HasCommands
@@ -410,7 +411,7 @@ namespace OpenRigs.HarpDevices.Tests
                 {
                     var xml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<WorkflowBuilder Version=\"2.9.0\" xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"" +
                         " xmlns:rx=\"clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core\" xmlns:harp=\"clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp\" xmlns:sys=\"clr-namespace:System;assembly=mscorlib\"" +
-                        " xmlns:hd=\"clr-namespace:OpenRigs.HarpDevices;assembly=OpenRigs.HarpDevices\" xmlns:core=\"clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core\"" +
+                        " xmlns:hd=\"clr-namespace:OpenRigs.Records;assembly=OpenRigs.Records\" xmlns:core=\"clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core\"" +
                         " xmlns=\"https://bonsai-rx.org/2018/workflow\">\n<Workflow><Nodes>" +
                         "<Expression xsi:type=\"core:WorkflowConfigRoot\"><core:ConfigRoot>" + SecurityEscape(config) + "</core:ConfigRoot></Expression>" +
                         "<Expression xsi:type=\"GroupWorkflow\"><Name>Devices</Name><Workflow><Nodes>" +
@@ -466,8 +467,7 @@ namespace OpenRigs.HarpDevices.Tests
             {
                 try { Directory.Delete(root, true); } catch (Exception) { }
             }
-            Console.WriteLine(failed == 0 ? "All checks passed." : failed + " check(s) failed.");
-            return failed == 0 ? 0 : 1;
+            return failed;
         }
 
         static string SecurityEscape(string text)

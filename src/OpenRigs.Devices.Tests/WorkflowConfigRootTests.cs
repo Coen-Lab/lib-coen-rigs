@@ -26,7 +26,7 @@ namespace OpenRigs.Devices.Tests
     public class WorkflowConfigRootTests
     {
         static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(WorkflowConfigRootTests).Assembly.Location), "Pieces");
-        const string Readers = "hd:RecordHarpDevices|mf:ExperimentManifest|lv:StreamDevices";
+        const string Readers = "rec:RecordHarpDevices|rec:ExperimentManifest|lv:StreamDevices";
 
         string launchRoot;
         string decoyRoot;
@@ -83,8 +83,8 @@ namespace OpenRigs.Devices.Tests
 
         // A reader has no root of its own to fall back on: built with no ReadLabRig before it, the build stops, naming it.
         [DataTestMethod]
-        [DataRow("hd:RecordHarpDevices", "RecordHarpDevices")]
-        [DataRow("mf:ExperimentManifest", "ExperimentManifest")]
+        [DataRow("rec:RecordHarpDevices", "RecordHarpDevices")]
+        [DataRow("rec:ExperimentManifest", "ExperimentManifest")]
         [DataRow("lv:StreamDevices", "StreamDevices")]
         public void AReaderWithNoReadLabRigBeforeItStopsTheBuild(string type, string name)
         {
@@ -128,7 +128,7 @@ namespace OpenRigs.Devices.Tests
             Assert.IsNotNull(properties["IngestScript"], "ExperimentRecords' workflow did not load");
             Assert.IsNotNull(properties["IngestScripts"], "ExperimentRecords takes no IngestScripts");
             // The include above sets the old one-name IngestScript: it reaches ExperimentManifest as IngestScripts, which writes ingest_scripts.
-            var manifestNode = records.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<OpenRigs.Manifest.ExperimentManifest>().Single();
+            var manifestNode = records.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<OpenRigs.Records.ExperimentManifest>().Single();
             Assert.AreEqual("test", manifestNode.IngestScripts, "the old IngestScript on the include did not reach ExperimentManifest");
             Assert.IsNull(properties["ConfigRoot"], "ExperimentRecords has a ConfigRoot");
         }
@@ -162,11 +162,11 @@ namespace OpenRigs.Devices.Tests
             Assert.IsTrue(streamed.Contains("BehaviorBoard-Main.Data"), "StreamDevices streams the launch's rig.yml's board");
             Assert.IsFalse(streamed.Contains("BehaviorBoard-Decoy"), "StreamDevices read the written-in root's rig.yml");
 
-            var recorded = Serialize(Node<OpenRigs.HarpDevices.RecordHarpDevices>(builder).Workflow);
+            var recorded = Serialize(Node<OpenRigs.Records.RecordHarpDevices>(builder).Workflow);
             Assert.IsTrue(recorded.Contains("BehaviorBoard-Main.Data"), "RecordHarpDevices records the launch's rig.yml's board");
             Assert.IsFalse(recorded.Contains("BehaviorBoard-Decoy"), "RecordHarpDevices read the written-in root's rig.yml");
 
-            var recorder = Constants(built).Single(value => value != null && value.GetType().FullName == "OpenRigs.Manifest.ManifestRecorder");
+            var recorder = Constants(built).Single(value => value != null && value.GetType().FullName == "OpenRigs.Records.ManifestRecorder");
             Assert.AreEqual(launchRoot, Field(recorder, "configRoot"), "the manifest records the launch's rig.yml");
             var expected = ((System.Collections.IEnumerable)Field(Field(recorder, "expected"), "Entries")).Cast<object>().Select(e => (string)Field(e, "Path")).ToList();
             CollectionAssert.Contains(expected, "BehaviorBoard-Main/", "the manifest expects the launch's rig.yml's devices: " + string.Join(", ", expected));

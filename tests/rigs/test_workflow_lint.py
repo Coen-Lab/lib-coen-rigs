@@ -500,7 +500,7 @@ def test_a_fixed_width_pulse_on_a_reward_valve_is_refused_and_a_calibrated_one_i
     assert lint.fixed_width_pulses_on_reward_valves(pulse_workflow(tmp_path / "e", calibrated, edge), valves) == []
 
 
-MF = 'xmlns:mf="clr-namespace:OpenRigs.Manifest;assembly=OpenRigs.Manifest"'
+MF = 'xmlns:mf="clr-namespace:OpenRigs.Records;assembly=OpenRigs.Records"'
 
 
 def manifest_node(expected: str) -> str:
@@ -511,7 +511,7 @@ LOGS = (include("OpenRigs.Logging:LogTrials.bonsai") + include("OpenRigs.Logging
         + include("OpenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Rig</Name>")
         + include("OpenRigs.Logging:LogWorkflowData.bonsai", "<LogName>WorkflowData_StimulusState</LogName>")
         + include(lint.CONNECT_OPTO_FOR_TASK) + include("OpenRigs.Devices:BehaviorBoard.bonsai")
-        + '<Expression xsi:type="hd:RecordHarpDevices" xmlns:hd="clr-namespace:OpenRigs.HarpDevices;assembly=OpenRigs.HarpDevices" />')
+        + '<Expression xsi:type="hd:RecordHarpDevices" xmlns:hd="clr-namespace:OpenRigs.Records;assembly=OpenRigs.Records" />')
 EXPECTED = ("auto;harp;Settings/Settings_Rig_;WorkflowData/WorkflowData_Trials_;WorkflowData/WorkflowData_Events_;WorkflowData/WorkflowData_StimulusState_;"
             + lint.OPTO_EXPECTED_FILES)
 

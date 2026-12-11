@@ -13,7 +13,7 @@ namespace OpenRigs.Core
     /// <summary>
     /// The workflow's ConfigRoot, once per workflow (in OpenRigs.Devices' ReadLabRig): emits it once, and makes it
     /// known when the workflow is built to every node after it that reads rig.yml then (OpenRigs.LiveView's
-    /// StreamDevices, OpenRigs.HarpDevices' RecordHarpDevices, OpenRigs.Manifest's ExperimentManifest), their only root:
+    /// StreamDevices, OpenRigs.Records' RecordHarpDevices, OpenRigs.Records' ExperimentManifest), their only root:
     /// with none built before them, they stop the build. So a launch's ConfigRoot reaches every reader of rig.yml with no
     /// edge to any of them.
     /// </summary>

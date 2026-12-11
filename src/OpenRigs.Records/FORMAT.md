@@ -6,7 +6,7 @@ The workflow (`ExperimentManifest`, this package) is its only writer: when the e
 
 Every write is `manifest.json.<pid>.tmp`, then a rename over the old file, so no reader sees half a file. UTF-8 without a BOM, `\n` line ends; a reader decodes with `utf-8-sig`. Times are UTC, `YYYY-MM-DDTHH:MM:SSZ`. A field with no value is `null`, never absent. Paths in `files` and `expected` use `/`, relative to the experiment folder, no leading `./`, no `..`. No object has two keys differing only in case: Windows PowerShell 5.1 refuses to read one.
 
-The examples are [`fixtures/manifest/v6/`](../../fixtures/manifest/v6/): `src\OpenRigs.Manifest.Tests` builds each from fixed inputs and compares it with the file byte for byte, and readers in other repositories test themselves on them. `refuse/` holds records a reader must refuse.
+The examples are [`fixtures/manifest/v6/`](../../fixtures/manifest/v6/): `src\OpenRigs.Records.Tests` builds each from fixed inputs and compares it with the file byte for byte, and readers in other repositories test themselves on them. `refuse/` holds records a reader must refuse.
 
 ## Version
 

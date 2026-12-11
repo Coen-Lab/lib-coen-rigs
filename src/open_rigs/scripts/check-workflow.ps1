@@ -175,12 +175,12 @@ public class BuiltObjects : System.Linq.Expressions.ExpressionVisitor {
         "  ok    NoExperimentFolder: the workflow records nothing, so no RecordHarpDevices, ExperimentManifest or trial log to check"
         exit $(if ($failed) { 1 } else { 0 })
     }
-    $records = @($objects.Found | Where-Object { $_.GetType().FullName -eq 'OpenRigs.HarpDevices.RecordHarpDevice' })
+    $records = @($objects.Found | Where-Object { $_.GetType().FullName -eq 'OpenRigs.Records.RecordHarpDevice' })
     $got = @($records | ForEach-Object { "$($_.Name) $($_.PortName) $($_.UsbSerial) $($_.ExpectedWhoAmI)" } | Sort-Object)
     $want = @($script:plan.records | Sort-Object)
     if (($got -join '; ') -eq ($want -join '; ')) { "  ok    RecordHarpDevices records the workflow's $($want.Count) Harp devices from rig.yml" }
     else { "  FAIL  RecordHarpDevices made: $($got -join '; '); the workflow's pieces drive: $($want -join '; ')"; $failed++ }
-    $dumps = @($objects.Found | Where-Object { $_.GetType().FullName -eq 'OpenRigs.HarpDevices.RequestRegisterDump' }).Count
+    $dumps = @($objects.Found | Where-Object { $_.GetType().FullName -eq 'OpenRigs.Records.RequestRegisterDump' }).Count
     if ($dumps -eq $want.Count) { "  ok    ... and asks each for its dump on <Name>.Commands" } else { "  FAIL  $dumps dump request(s), not $($want.Count): is every board's command subject <Name>.Commands?"; $failed++ }
     $recorder = @($objects.Found | Where-Object { $_.GetType().Name -eq 'ManifestRecorder' })
     $planField = if ($recorder.Count) { $recorder[0].GetType().GetFields([Reflection.BindingFlags]'Instance,NonPublic,Public') | Where-Object { $_.FieldType.Name -eq 'ExpectedPlan' } | Select-Object -First 1 }

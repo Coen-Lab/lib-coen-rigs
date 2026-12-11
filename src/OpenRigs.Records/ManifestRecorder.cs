@@ -6,7 +6,7 @@ using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Threading;
 
-namespace OpenRigs.Manifest
+namespace OpenRigs.Records
 {
     /// <summary>
     /// The subscription ExperimentManifest builds: reads what is fixed at Start, writes the manifest
@@ -21,7 +21,7 @@ namespace OpenRigs.Manifest
         readonly string trialColumns;
         readonly string streamColumns;
 
-        // How often the controller's stop is looked for while the run goes on: ControlExperiment is read by name, with nothing to subscribe to.
+        // How often the controller's stop is looked for while the run goes on: ControlState has nothing to subscribe to.
         internal static TimeSpan StopPoll = TimeSpan.FromMilliseconds(250);
 
         // How long the final write at disposal waits for every file of the experiment to read closed:

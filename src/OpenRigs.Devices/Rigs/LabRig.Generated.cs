@@ -610,13 +610,13 @@ namespace OpenRigs.Devices.Rigs
         }
     
         /// <summary>
-        /// The board's USB serial number, its FTDI chip's (AB0M7PLB): which board this is. OpenRigs.HarpDevices stops the workflow at Start if the board on portName has another. The rig's hardware scan lists each port's (serialPorts, usbSerial).
+        /// The board's USB serial number, its FTDI chip's (AB0M7PLB): which board this is. OpenRigs.Records stops the workflow at Start if the board on portName has another. The rig's hardware scan lists each port's (serialPorts, usbSerial).
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("usbSerial", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="usbSerial")]
         [System.ComponentModel.DescriptionAttribute("The board\'s USB serial number, its FTDI chip\'s (AB0M7PLB): which board this is. O" +
-            "penRigs.HarpDevices stops the workflow at Start if the board on portName has ano" +
-            "ther. The rig\'s hardware scan lists each port\'s (serialPorts, usbSerial).")]
+            "penRigs.Records stops the workflow at Start if the board on portName has another" +
+            ". The rig\'s hardware scan lists each port\'s (serialPorts, usbSerial).")]
         public string UsbSerial
         {
             get

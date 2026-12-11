@@ -28,13 +28,11 @@
     <InternalsVisibleTo Include="OpenRigs.Audio" />
     <InternalsVisibleTo Include="OpenRigs.Control" />
     <InternalsVisibleTo Include="OpenRigs.Devices" />
-    <InternalsVisibleTo Include="OpenRigs.HarpDevices" />
     <InternalsVisibleTo Include="OpenRigs.LiveView" />
-    <InternalsVisibleTo Include="OpenRigs.Manifest" />
+    <InternalsVisibleTo Include="OpenRigs.Records" />
     <InternalsVisibleTo Include="OpenRigs.Video" />
-    <InternalsVisibleTo Include="OpenRigs.HarpDevices.Tests" />
     <InternalsVisibleTo Include="OpenRigs.LiveView.Tests" />
-    <InternalsVisibleTo Include="OpenRigs.Manifest.Tests" />
+    <InternalsVisibleTo Include="OpenRigs.Records.Tests" />
   </ItemGroup>
 
   <ItemGroup>

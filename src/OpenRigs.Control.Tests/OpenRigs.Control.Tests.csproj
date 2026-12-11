@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- A console harness, as src\OpenRigs.Manifest.Tests: dotnet run (two dashes)project src\OpenRigs.Control.Tests -->
+  <!-- A console harness, as src\OpenRigs.Records.Tests: dotnet run (two dashes)project src\OpenRigs.Control.Tests -->
   <!-- An XML comment cannot hold two dashes in a row, hence the words above. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>

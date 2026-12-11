@@ -4,7 +4,7 @@ using System.IO;
 using System.Linq;
 using OpenRigs.Shared;
 
-namespace OpenRigs.Manifest
+namespace OpenRigs.Records
 {
     /// <summary>One file or folder the experiment must leave: a path in the experiment folder, a folder ending in /,
     /// or a file name's start ending in _ (Settings/Settings_Task_), met by a file whose path starts with it.</summary>
@@ -29,7 +29,7 @@ namespace OpenRigs.Manifest
 
         /// <summary>
         /// ExpectedFiles' word for the Harp devices' records: for each Harp device in rig.yml (HarpRig:
-        /// a portName, its &lt;Name&gt;.Data published as HarpMessage), the files OpenRigs.HarpDevices'
+        /// a portName, its &lt;Name&gt;.Data published as HarpMessage), the files OpenRigs.Records'
         /// RecordHarpDevices writes beside its data: the record, and the register map
         /// when a loaded Harp package decodes the kind's WhoAmI. Decided by the same
         /// shared rule as RecordHarpDevices, from rig.yml and the devices' subjects, not from

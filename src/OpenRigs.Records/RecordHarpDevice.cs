@@ -13,7 +13,7 @@ using Bonsai;
 using Bonsai.Harp;
 using OpenRigs.Shared;
 
-namespace OpenRigs.HarpDevices
+namespace OpenRigs.Records
 {
     /// <summary>
     /// One Harp device's identity, checked at Start and recorded into each experiment. At Start: the

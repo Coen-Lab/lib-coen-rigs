@@ -4,7 +4,7 @@ using System.Reactive.Linq;
 using Bonsai;
 using Bonsai.Harp;
 
-namespace OpenRigs.HarpDevices
+namespace OpenRigs.Records
 {
     /// <summary>
     /// Asks a Harp device for a register dump each time an experiment folder appears, so the experiment
