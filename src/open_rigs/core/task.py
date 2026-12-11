@@ -7,7 +7,7 @@ from swc.aeon.schema import BaseSchema
 
 from open_rigs.core.base import Double
 
-# The most one reward may ask for, in ul (OpenRigs.Core LoadRewardLine.DefaultMaxRewardUl, a RewardValve piece's MaxRewardUl).
+# The most one reward may ask for, in ul (OpenRigs.Devices LoadRewardLine.DefaultMaxRewardUl, a RewardValve piece's MaxRewardUl).
 MAX_REWARD_UL = 20
 
 

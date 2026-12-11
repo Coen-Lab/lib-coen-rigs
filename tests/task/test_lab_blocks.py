@@ -230,7 +230,7 @@ def test_stimulus_timing_keys_default_and_rules():
 
 
 def test_max_reward_ul_is_the_csharp_default():
-    source = (Path(__file__).parents[2] / "src" / "OpenRigs.Core" / "RewardLine.cs").read_text(encoding="utf-8")
+    source = (Path(__file__).parents[2] / "src" / "OpenRigs.Devices" / "RewardLine.cs").read_text(encoding="utf-8")
     match = re.search(r"public const double DefaultMaxRewardUl = ([0-9.]+);", source)
     assert match, "RewardLine.cs has no DefaultMaxRewardUl"
     assert float(match.group(1)) == MAX_REWARD_UL

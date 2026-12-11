@@ -4,9 +4,10 @@ using System.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using OpenRigs.Core;
 using OpenRigs.Core.Calibration;
 
-namespace OpenRigs.Core.Tests
+namespace OpenRigs.Devices.Tests
 {
     [TestClass]
     public class RewardLineTests

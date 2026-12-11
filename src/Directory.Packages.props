@@ -22,7 +22,6 @@
     <PackageVersion Include="Harp.Hobgoblin" Version="0.1.2" />
     <PackageVersion Include="Harp.StepperDriver" Version="0.4.0" />
     <PackageVersion Include="Harp.TimestampGeneratorGen3" Version="0.1.1" />
-    <PackageVersion Include="LibGit2Sharp" Version="0.31.0" />
     <PackageVersion Include="MSTest.TestAdapter" Version="3.8.3" />
     <PackageVersion Include="MSTest.TestFramework" Version="3.8.3" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.13.0" />

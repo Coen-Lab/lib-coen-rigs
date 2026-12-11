@@ -41,7 +41,6 @@
     <PackageReference Include="Bonsai.System" />
     <PackageReference Include="Newtonsoft.Json" />
     <PackageReference Include="YamlDotNet" />
-    <PackageReference Include="LibGit2Sharp" />
   </ItemGroup>
 
 </Project>

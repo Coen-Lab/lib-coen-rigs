@@ -10,8 +10,9 @@ using System.IO;
 using System.Linq;
 using System.Reactive.Linq;
 using YamlDotNet.RepresentationModel;
+using OpenRigs.Core;
 
-namespace OpenRigs.Core
+namespace OpenRigs.Devices
 {
     /// <summary>One reward valve's line, as rig.yml wires it, and its valve calibration.</summary>
     public class RewardLine

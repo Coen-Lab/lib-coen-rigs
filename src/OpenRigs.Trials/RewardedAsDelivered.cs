@@ -1,6 +1,7 @@
 using Bonsai;
 using Bonsai.Harp;
 using OpenRigs.Core;
+using OpenRigs.Devices;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;

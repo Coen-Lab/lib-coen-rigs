@@ -28,7 +28,7 @@
         </PropertyMappings>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="core:LoadRewardLine">
+        <Combinator xsi:type="dev:LoadRewardLine">
           <core:RigFile>UNMAPPED</core:RigFile>
           <core:Name>UNMAPPED</core:Name>
           <core:Board>UNMAPPED</core:Board>
@@ -61,7 +61,7 @@
         <Combinator xsi:type="dev:RewardForValve" />
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="core:PlanReward" />
+        <Combinator xsi:type="dev:PlanReward" />
       </Expression>
       <Expression xsi:type="MulticastSubject">
         <Name>RewardDelivered</Name>
@@ -158,7 +158,7 @@
         <Combinator xsi:type="dev:RewardForValve" />
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="core:PlanReward">
+        <Combinator xsi:type="dev:PlanReward">
           <core:Manual>true</core:Manual>
         </Combinator>
       </Expression>

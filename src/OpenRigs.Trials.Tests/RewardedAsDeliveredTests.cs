@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenRigs.Core;
+using OpenRigs.Devices;
 
 namespace OpenRigs.Trials.Tests
 {

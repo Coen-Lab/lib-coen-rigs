@@ -4,7 +4,7 @@ using System.Reactive.Linq;
 using Bonsai;
 using OpenRigs.Core.Calibration;
 
-namespace OpenRigs.Core
+namespace OpenRigs.Devices
 {
     /// <summary>
     /// Produces the commands that drive a serial balance from its settings: a tare after the

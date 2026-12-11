@@ -6,8 +6,10 @@ using System.Globalization;
 using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
+using OpenRigs.Core;
+using OpenRigs.Core.Calibration;
 
-namespace OpenRigs.Core.Calibration
+namespace OpenRigs.Devices
 {
     /// <summary>
     /// The balance a dispense calibration uses, given at run time: a serial port for a balance the

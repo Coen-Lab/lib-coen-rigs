@@ -5,9 +5,10 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Threading;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OpenRigs.Core;
 using OpenRigs.Core.Calibration;
 
-namespace OpenRigs.Core.Tests
+namespace OpenRigs.Devices.Tests
 {
     [TestClass]
     public class ManualBalanceTests

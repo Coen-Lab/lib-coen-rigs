@@ -44,9 +44,9 @@ namespace OpenRigs.Trials.Tests
         /// <summary>When the board answers the valve's write after the request, as RewardDelivered comes on a rig.</summary>
         public int AnswerAfterMs { get; set; }
 
-        public IObservable<OpenRigs.Core.RewardPlan> Process(IObservable<Tuple<string, double>> source)
+        public IObservable<OpenRigs.Devices.RewardPlan> Process(IObservable<Tuple<string, double>> source)
         {
-            return source.Where(_ => Present).SelectMany(r => Observable.Return(new OpenRigs.Core.RewardPlan { RewardLine = new OpenRigs.Core.RewardLine { Instance = r.Item1 }, RequestedUl = r.Item2 })
+            return source.Where(_ => Present).SelectMany(r => Observable.Return(new OpenRigs.Devices.RewardPlan { RewardLine = new OpenRigs.Devices.RewardLine { Instance = r.Item1 }, RequestedUl = r.Item2 })
                 .Delay(TimeSpan.FromMilliseconds(AnswerAfterMs)));
         }
     }
