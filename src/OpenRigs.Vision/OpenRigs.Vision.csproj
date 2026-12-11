@@ -22,9 +22,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Core\OpenRigs.Core.csproj" />
-    <!-- PlayPenaltyFlash.bonsai checks the flashes (OpenRigs.Trials CheckPenaltyFlashes) against the penalty sound (OpenRigs.Audio PenaltySoundSeconds). -->
-    <ProjectReference Include="..\OpenRigs.Trials\OpenRigs.Trials.csproj" />
-    <ProjectReference Include="..\OpenRigs.Audio\OpenRigs.Audio.csproj" />
   </ItemGroup>
 
 </Project>

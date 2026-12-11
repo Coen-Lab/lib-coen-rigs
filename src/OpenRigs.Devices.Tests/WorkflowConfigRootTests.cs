@@ -121,7 +121,7 @@ namespace OpenRigs.Devices.Tests
             AssertEveryReaderTakesTheLaunchsRoot(builder);
 
             var records = (IncludeWorkflowBuilder)Deserialize(Regex.Replace(xml, "<Expression xsi:type=\"(" + Readers + ")\"( />|>.*?</Expression>)", "", RegexOptions.Singleline)
-                .Replace("</Nodes>", "<Expression xsi:type=\"IncludeWorkflow\" Path=\"OpenRigs.Logging:ExperimentRecords.bonsai\"><ConfigRoot>x</ConfigRoot><IngestScript>test</IngestScript></Expression></Nodes>"))
+                .Replace("</Nodes>", "<Expression xsi:type=\"IncludeWorkflow\" Path=\"OpenRigs.Blocks:ExperimentRecords.bonsai\"><ConfigRoot>x</ConfigRoot><IngestScript>test</IngestScript></Expression></Nodes>"))
                 .Workflow.Select(n => n.Value).OfType<IncludeWorkflowBuilder>().Single(b => b.Path.EndsWith("ExperimentRecords.bonsai"));
             Assert.IsNotNull(records.ArgumentRange);
             var properties = System.ComponentModel.TypeDescriptor.GetProperties(records);

@@ -23,7 +23,7 @@ namespace OpenRigs.Trials
     /// <summary>
     /// A penalty flash (open_rigs.core.task PenaltyFlash, a kind's penalty.&lt;kind&gt;.flash): the whole projector field at
     /// Brightness of full white (after gamma correction, 1 the projector's full white), on for the first half of each
-    /// 1/RateHz cycle and the normal display the other half, from the outcome for the penalty sound's length (OpenRigs.Vision
+    /// 1/RateHz cycle and the normal display the other half, from the outcome for the penalty sound's length (OpenRigs.Blocks
     /// PlayPenaltyFlash). Brightness 0: no flash, as the sound's mute.
     /// </summary>
     public class PenaltyFlash

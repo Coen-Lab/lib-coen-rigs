@@ -58,6 +58,7 @@ Where each project in `src/` came from, compared with open-rigs/open-rigs `main`
 | `OpenRigs.LiveView` | Streams each rig.yml device | Added by the lab | Candidate, with Streaming |
 | `OpenRigs.Records` | `manifest.json`, Harp device checks and register records in each experiment folder | Added by the lab | Candidate; its readers (sync, ingest) are the lab's |
 | `OpenRigs.Trials` | The trial loop every task runs | Added by the lab | Candidate |
+| `OpenRigs.Blocks` | Blocks that wire several devices or records together: rig lists, experiment logs and records, outcome effects | Added by the lab | Candidate, with what it wires |
 | `OpenRigs.Zapit` | Zapit on an NI DAQ | Added by the lab | Candidate |
 | `OpenRigs.Opto.ZapitBonsai` | The trial loop's adapter for Zapit-Bonsai | Added by the lab | Candidate, with Trials and Zapit |
 | `OpenRigs.Opto` | A conditioned task's trial optogenetics over every adapter: the task-file device, Go rules, laser timing, draw and includes | Added by the lab | Candidate, with Trials |

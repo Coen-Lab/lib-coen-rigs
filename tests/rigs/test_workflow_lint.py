@@ -199,7 +199,7 @@ def test_a_new_combination_of_the_lab_s_devices_needs_no_hardware_code(tmp_path)
 
 
 def test_the_dome_rig_list_is_expanded_with_the_workflow_s_settings(tmp_path):
-    rig_list = include(lint.DEVICES + "DomeHardware.bonsai", "<DisplayDevice>Second</DisplayDevice>")
+    rig_list = include(lint.BLOCKS + "DomeHardware.bonsai", "<DisplayDevice>Second</DisplayDevice>")
     wf = workflow(tmp_path, include(lint.READ_LAB_RIG) + rig_list)
     assert lint.hardware_problems(wf) == [] and lint.speaker_mixer_problems(wf) == []
     assert dict(lint.hardware(wf))[lint.PROJECTOR_DISPLAY]["DisplayDevice"] == "Second"
@@ -274,7 +274,7 @@ def test_a_piece_s_kind_board_and_camera_are_its_own(tmp_path):
 
 
 def test_a_rig_list_given_a_property_it_does_not_expose_is_refused(tmp_path):
-    wf = workflow(tmp_path, include(lint.READ_LAB_RIG) + include(lint.DEVICES + "BBoxHardware.bonsai", "<PieceStages>HarpClockSet</PieceStages>"))
+    wf = workflow(tmp_path, include(lint.READ_LAB_RIG) + include(lint.BLOCKS + "BBoxHardware.bonsai", "<PieceStages>HarpClockSet</PieceStages>"))
     assert lint.hardware_problems(wf) == ["BBoxHardware is given PieceStages, which it does not expose (Binning, WorkflowStages)"]
 
 
@@ -379,7 +379,7 @@ def thin_entry(tmp_path: Path, rig_list: str, settings: str = "") -> lint.Workfl
     own, which holds the job and the live view; the job's spouts, a file beside it, announce CalibrationReady."""
     own_file(tmp_path, "Extensions/Spouts.bonsai", CALIBRATION_READY, ANNOUNCED)
     own_file(tmp_path, "Extensions/Job.bonsai", include("Extensions\\Spouts.bonsai") + LIVE_VIEW)
-    return workflow(tmp_path, include(lint.READ_LAB_RIG) + include(lint.DEVICES + rig_list, settings) + include("Extensions\\Job.bonsai"))
+    return workflow(tmp_path, include(lint.READ_LAB_RIG) + include(lint.BLOCKS + rig_list, settings) + include("Extensions\\Job.bonsai"))
 
 
 def test_a_thin_entry_s_rig_list_waits_for_the_stage_its_shared_include_announces(tmp_path):
@@ -704,7 +704,7 @@ def test_the_zapit_trigger_line_is_set_and_cleared_by_the_lab_s_include(tmp_path
 
 
 def test_the_behaviour_box_rig_list_is_expanded_with_the_workflow_s_binning(tmp_path):
-    wf = workflow(tmp_path, include(lint.READ_LAB_RIG) + include(lint.DEVICES + "BBoxHardware.bonsai", "<Binning>2</Binning>"))
+    wf = workflow(tmp_path, include(lint.READ_LAB_RIG) + include(lint.BLOCKS + "BBoxHardware.bonsai", "<Binning>2</Binning>"))
     assert lint.hardware_problems(wf) == []
     assert lint.required_devices(wf) == [("BehaviorBoard-Main", "behaviorBoard"), ("Camera-Overhead", "camera")]
     assert dict(lint.hardware(wf))[lint.CAMERA]["Binning"] == "2"
@@ -715,15 +715,15 @@ def test_each_include_read_from_the_package_is_found_by_its_description(tmp_path
         package, resource = path.split(":")
         text = (ROOT / "src" / package / resource.replace(".", "/", resource.count(".") - 1)).read_text(encoding="utf-8-sig")
         assert f"<Description>{signature}" in text, path
-    # A workflow repo reads it from the OpenRigs.Devices package Bonsai.config pins, embedded in the DLL.
-    rig_list = (ROOT / "src" / "OpenRigs.Devices" / "DomeHardware.bonsai").read_bytes()
+    # A workflow repo reads it from the OpenRigs.Blocks package Bonsai.config pins, embedded in the DLL.
+    rig_list = (ROOT / "src" / "OpenRigs.Blocks" / "DomeHardware.bonsai").read_bytes()
     (tmp_path / ".bonsai").mkdir()
-    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Packages><Package id="OpenRigs.Devices" version="0.1.1-x.2" /></Packages>')
+    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Packages><Package id="OpenRigs.Blocks" version="0.1.1-x.2" /></Packages>')
     (tmp_path / "local_packages").mkdir()
-    with zipfile.ZipFile(tmp_path / "local_packages" / "OpenRigs.Devices.0.1.1-x.2.nupkg", "w") as z:
-        z.writestr("lib/net472/OpenRigs.Devices.dll", b"MZ\x00<WorkflowBuilder>other</WorkflowBuilder>\x00\x10" + rig_list + b"\x00\xff")
+    with zipfile.ZipFile(tmp_path / "local_packages" / "OpenRigs.Blocks.0.1.1-x.2.nupkg", "w") as z:
+        z.writestr("lib/net472/OpenRigs.Blocks.dll", b"MZ\x00<WorkflowBuilder>other</WorkflowBuilder>\x00\x10" + rig_list + b"\x00\xff")
     monkeypatch.setattr(lint, "LIB_SRC", tmp_path / "nowhere")
-    wf = workflow(tmp_path, include(lint.DEVICES + "DomeHardware.bonsai"))
+    wf = workflow(tmp_path, include(lint.BLOCKS + "DomeHardware.bonsai"))
     assert len(lint.required_devices(wf)) == 9
 
 def test_zapit_and_the_manual_rewards_are_the_lab_s_includes(tmp_path):
@@ -760,7 +760,7 @@ def test_zapit_and_the_manual_rewards_are_the_lab_s_includes(tmp_path):
 
 
 def test_the_shared_experiment_logs_are_the_lab_s_two_includes(tmp_path):
-    both = include("OpenRigs.Logging:ExperimentLogs.bonsai") + include("OpenRigs.Logging:LogControlEvents.bonsai")
+    both = include("OpenRigs.Blocks:ExperimentLogs.bonsai") + include("OpenRigs.Logging:LogControlEvents.bonsai")
     assert lint.experiment_log_problems(workflow(tmp_path, both)) == []
     own = include("OpenRigs.Logging:LogController.bonsai") + include("OpenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Rig</Name>")
     assert lint.experiment_log_problems(workflow(tmp_path / "b", own)) == [
@@ -786,7 +786,7 @@ def test_the_spout_step_size_is_the_lick_spout_stage_s_and_the_workflow_declares
     own = (include(lint.EXPERIMENT_CONTROL, STEP_SIZE) + '<Expression xsi:type="rx:BehaviorSubject"><Name>SpoutStepSize</Name></Expression>'
            f'<Expression xsi:type="Combinator"><Combinator xsi:type="orcl:OnParameterSet" {CONTROL}><orcl:Name>SpoutStepSize</orcl:Name></Combinator></Expression>'
            '<Expression xsi:type="PropertyMapping"><PropertyMappings><Property Name="SpoutStepSize" /></PropertyMappings></Expression>')
-    wf = workflow(tmp_path / "c", include(lint.READ_LAB_RIG) + include(lint.DEVICES + "DomeHardware.bonsai") + own)
+    wf = workflow(tmp_path / "c", include(lint.READ_LAB_RIG) + include(lint.BLOCKS + "DomeHardware.bonsai") + own)
     assert lint.spout_step_size_problems(wf) == [
         "the workflow handles SpoutStepSize itself (LickSpoutStage does)", "the workflow sets SpoutStepSize on an include, which takes it from the parameter"]
     assert lint.declared_twice(wf) == ["the parameter SpoutStepSize is declared by ExperimentControl and by LickSpoutStage"]
@@ -794,17 +794,19 @@ def test_the_spout_step_size_is_the_lick_spout_stage_s_and_the_workflow_declares
 
 
 def test_a_task_without_its_pieces_copies_passes_and_one_with_them_does_not(tmp_path, monkeypatch):
-    # As a workflow repo reads them: from the OpenRigs.Devices package Bonsai.config pins, the rig list's pieces inside it.
-    dll = b"MZ"
-    for resource in ("DomeHardware.bonsai", "LickSpoutStage.bonsai", "RewardValve.bonsai"):
-        dll += b"\x00\x10" + (ROOT / "src" / "OpenRigs.Devices" / resource).read_bytes()
+    # As a workflow repo reads them: from the packages Bonsai.config pins, the rig list in OpenRigs.Blocks, its pieces in OpenRigs.Devices.
     (tmp_path / ".bonsai").mkdir()
-    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Packages><Package id="OpenRigs.Devices" version="0.1.1-x.2" /></Packages>')
+    (tmp_path / ".bonsai" / "Bonsai.config").write_text(
+        '<Packages><Package id="OpenRigs.Devices" version="0.1.1-x.2" /><Package id="OpenRigs.Blocks" version="0.1.1-x.2" /></Packages>')
     (tmp_path / "local_packages").mkdir()
-    with zipfile.ZipFile(tmp_path / "local_packages" / "OpenRigs.Devices.0.1.1-x.2.nupkg", "w") as z:
-        z.writestr("lib/net472/OpenRigs.Devices.dll", dll + b"\x00")
+    for package, resources in (("OpenRigs.Blocks", ("DomeHardware.bonsai",)), ("OpenRigs.Devices", ("LickSpoutStage.bonsai", "RewardValve.bonsai"))):
+        dll = b"MZ"
+        for resource in resources:
+            dll += b"\x00\x10" + (ROOT / "src" / package / resource).read_bytes()
+        with zipfile.ZipFile(tmp_path / "local_packages" / f"{package}.0.1.1-x.2.nupkg", "w") as z:
+            z.writestr(f"lib/net472/{package}.dll", dll + b"\x00")
     monkeypatch.setattr(lint, "LIB_SRC", tmp_path / "nowhere")
-    pieces = include(lint.READ_LAB_RIG) + include(lint.DEVICES + "DomeHardware.bonsai") + VALVES
+    pieces = include(lint.READ_LAB_RIG) + include(lint.BLOCKS + "DomeHardware.bonsai") + VALVES
     task = "<Parameters><Parameter><Name>Speed</Name></Parameter></Parameters>"
     without = workflow(tmp_path, pieces + include(lint.EXPERIMENT_CONTROL, task))
     assert lint.undeclared_commands(without) == [] and lint.declared_twice(without) == [] and lint.spout_step_size_problems(without) == []
@@ -839,7 +841,7 @@ def task_files(nodes: str = "") -> str:
 
 
 def test_every_task_with_sound_has_the_lab_s_background_noise_once_after_its_task_files(tmp_path):
-    rig = include(lint.READ_LAB_RIG) + include(lint.DEVICES + "DomeHardware.bonsai")
+    rig = include(lint.READ_LAB_RIG) + include(lint.BLOCKS + "DomeHardware.bonsai")
     noise = include(lint.BACKGROUND_NOISE)
     assert lint.background_noise_problems(workflow(tmp_path, rig + task_files() + noise)) == []
     # The noise is rig.yml's speakerArray.backgroundNoise: a file named on the include, or a noise WAV kept in the task, is refused.
@@ -887,7 +889,7 @@ LIVE = '<Expression xsi:type="lv:StreamDevices" xmlns:lv="clr-namespace:OpenRigs
 
 
 def test_the_experiment_s_records_are_one_include_last_but_the_live_view(tmp_path):
-    logs = include("OpenRigs.Logging:ExperimentLogs.bonsai") + include(lint.BOARD)
+    logs = include("OpenRigs.Blocks:ExperimentLogs.bonsai") + include(lint.BOARD)
     wf = workflow(tmp_path, logs + RECORDS + LIVE)
     assert lint.experiment_records_problems(wf) == [] and lint.experiment_log_problems(wf) == [] and lint.expected_files_problems(wf) == []
     late = workflow(tmp_path / "b", logs + RECORDS + include(lint.REWARDS) + VALVES + LIVE)
@@ -1169,7 +1171,7 @@ def test_a_rig_list_s_description_says_what_rig_it_is_not_its_own_name():
     # DomeHardware's read "The hardware of a DomeHardware rig", worded round the lab-free test.
     for path, signature in lint.RIG_LISTS.items():
         stem = path.split(":")[1].removesuffix(".bonsai")
-        text = (ROOT / "src" / "OpenRigs.Devices" / f"{stem}.bonsai").read_text(encoding="utf-8-sig")
+        text = (ROOT / "src" / "OpenRigs.Blocks" / f"{stem}.bonsai").read_text(encoding="utf-8-sig")
         assert stem not in signature and f"<Description>{signature}" in text
 
 
@@ -1178,10 +1180,10 @@ def test_each_rig_list_s_taps_tap_its_devices(tmp_path, rig_list):
     # A preflight names no device; its rig list's taps include taps each one the rig list drives, in order.
     wf = workflow(tmp_path, include(rig_list))
     expected = [name for name, _ in lint.required_devices(wf)]
-    if "OpenRigs.Vision:ProjectorDisplay.bonsai" in (ROOT / "src" / "OpenRigs.Devices" / rig_list.split(":")[1]).read_text(encoding="utf-8-sig"):
+    if "OpenRigs.Vision:ProjectorDisplay.bonsai" in (ROOT / "src" / "OpenRigs.Blocks" / rig_list.split(":")[1]).read_text(encoding="utf-8-sig"):
         expected.append("Projector")
     expected += [props["Name"] for path, props in lint.hardware(wf) if path == lint.MICROPHONE]
-    text = (ROOT / "src" / "OpenRigs.Devices" / lint.RIG_LIST_TAPS[rig_list].split(":")[1]).read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "OpenRigs.Blocks" / lint.RIG_LIST_TAPS[rig_list].split(":")[1]).read_text(encoding="utf-8-sig")
     taps = re.findall(r"<Name>([\w.-]+)</Name>\s*</Expression>\s*<Expression xsi:type=\"Combinator\">\s*<Combinator xsi:type=\"dev:PreflightTap\">\s*<dev:Device>([\w-]+)</dev:Device>", text)
     assert [device for _, device in taps] == expected
     assert [source for source, _ in taps] == [f"{d}.Data" if d != "Projector" else "DrawStimuli" for d in expected]
@@ -1190,7 +1192,7 @@ def test_each_rig_list_s_taps_tap_its_devices(tmp_path, rig_list):
 
 def test_a_preflight_taps_through_its_rig_list_s_taps(tmp_path):
     checks = include(lint.PREFLIGHT_CHECKS)
-    box, taps = (include(lint.DEVICES + name) for name in ("BBoxHardware.bonsai", "BBoxHardwareTaps.bonsai"))
+    box, taps = (include(lint.BLOCKS + name) for name in ("BBoxHardware.bonsai", "BBoxHardwareTaps.bonsai"))
     own = '<Expression xsi:type="Combinator"><Combinator xsi:type="dev:PreflightTap" /></Expression>'
     assert lint.preflight_tap_problems(workflow(tmp_path, checks + box + taps)) == []
     assert lint.preflight_tap_problems(workflow(tmp_path / "b", box)) == [], "not a preflight"
@@ -1310,12 +1312,12 @@ def test_a_preflight_with_the_two_spout_rig_list_includes_zapit_camera_view_once
     # L3: rig.yml's Zapit camera is a camera the preflight lists, tapped inside ZapitCameraView; not for the boxes.
     l3 = "the hardware preflight does not include ZapitCameraView once: rig.yml's Zapit camera is a camera the preflight lists"
     checks = include(lint.PREFLIGHT_CHECKS)
-    rig_list = include(lint.DEVICES + "DomeHardware.bonsai") + include(lint.DEVICES + "DomeHardwareTaps.bonsai")
+    rig_list = include(lint.BLOCKS + "DomeHardware.bonsai") + include(lint.BLOCKS + "DomeHardwareTaps.bonsai")
     view = include(lint.ZAPIT_CAMERA_VIEW)
     assert lint.preflight_tap_problems(workflow(tmp_path, checks + rig_list + view)) == []
     assert lint.preflight_tap_problems(workflow(tmp_path / "none", checks + rig_list)) == [l3]
     assert lint.preflight_tap_problems(workflow(tmp_path / "twice", checks + rig_list + view + view)) == [l3]
-    box = include(lint.DEVICES + "BBoxHardware.bonsai") + include(lint.DEVICES + "BBoxHardwareTaps.bonsai")
+    box = include(lint.BLOCKS + "BBoxHardware.bonsai") + include(lint.BLOCKS + "BBoxHardwareTaps.bonsai")
     assert lint.preflight_tap_problems(workflow(tmp_path / "box", checks + box)) == []
 
 

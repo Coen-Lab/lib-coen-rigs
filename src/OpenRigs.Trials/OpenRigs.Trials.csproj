@@ -12,9 +12,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- No opto system: each is an adapter (OpenRigs.Opto.*) that depends on Trials. -->
     <ProjectReference Include="..\OpenRigs.Devices\OpenRigs.Devices.csproj" />
-    <!-- TrialOutcomeEffects.bonsai includes OpenRigs.Audio:PlayPenaltySound.bonsai. No opto system: each is an adapter (OpenRigs.Opto.*) that depends on Trials. -->
-    <ProjectReference Include="..\OpenRigs.Audio\OpenRigs.Audio.csproj" />
   </ItemGroup>
 
 </Project>

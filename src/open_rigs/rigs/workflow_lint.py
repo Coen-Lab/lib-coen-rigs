@@ -74,9 +74,10 @@ OPTO_EXPECTED_FILES = ";".join(
 REWARDS = "OpenRigs.Devices:Rewards.bonsai"
 MANUAL_PULSES = "OpenRigs.Devices:ManualPulses.bonsai"
 BACKGROUND_NOISE = "OpenRigs.Audio:BackgroundNoise.bonsai"
-EXPERIMENT_RECORDS = "OpenRigs.Logging:ExperimentRecords.bonsai"
+EXPERIMENT_RECORDS = "OpenRigs.Blocks:ExperimentRecords.bonsai"
 LAUNCH_SETTINGS = "OpenRigs.Control:LaunchSettings.bonsai"
-LOG_LAB_EXPERIMENT = "OpenRigs.Logging:ExperimentLogs.bonsai"
+LOG_LAB_EXPERIMENT = "OpenRigs.Blocks:ExperimentLogs.bonsai"
+LOG_CONTROL_EVENTS = "OpenRigs.Logging:LogControlEvents.bonsai"
 NO_EXPERIMENT_FOLDER = "OpenRigs.Logging:NoExperimentFolder.bonsai"
 # The subject every NoExperimentFolder workflow's pieces see: no mouse's, one name for them all.
 NO_EXPERIMENT_SUBJECT = "_no-experiment_"
@@ -87,7 +88,7 @@ LOG_RNG_SEED = "OpenRigs.Logging:LogRngSeed.bonsai"
 TASK_LOGS = "OpenRigs.Logging:TaskLogs.bonsai"
 # TaskLogs with Settings_Combinations, its one writer: a conditioned task includes it in place of TaskLogs.
 CONDITIONED_TASK_LOGS = "OpenRigs.Logging:ConditionedTaskLogs.bonsai"
-TRIAL_OUTCOME_EFFECTS = "OpenRigs.Trials:TrialOutcomeEffects.bonsai"  # includes PlayPenaltySound, sends into RewardRequests
+TRIAL_OUTCOME_EFFECTS = "OpenRigs.Blocks:TrialOutcomeEffects.bonsai"  # includes PlayPenaltySound, sends into RewardRequests
 # The device pieces and the core (see hardware_problems). A piece's own subjects are named by its properties.
 DEVICES = "OpenRigs.Devices:"
 READ_LAB_RIG = DEVICES + "ReadLabRig.bonsai"
@@ -165,9 +166,11 @@ LICK_SPOUT_DRIVERS = ("StepperDriver-A", "StepperDriver-B")  # fixed: the stage'
 # The Harp devices whose clock follows a clock device's (ClockFromTimestampGenerator) over its clock-sync cable: each needs
 # a HarpClockAgrees piece, as a device off that cable logs on its own time with nothing said.
 HARP_FOLLOWERS = (BOARD, LICKETY_SPLIT)
-# Lab includes read from the package (never from the workflow), found in OpenRigs.Devices.dll by the start of their
+# The blocks that wire several devices or records together.
+BLOCKS = "OpenRigs.Blocks:"
+# Lab includes read from the package (never from the workflow), found in its DLL by the start of their
 # Description: a rig list holds only pieces, and is expanded in place.
-RIG_LISTS = {DEVICES + "DomeHardware.bonsai": "The hardware of a two-spout rig with a lick spout stage, projector and speakers", DEVICES + "BBoxHardware.bonsai": "The behaviour boxes' hardware"}
+RIG_LISTS = {BLOCKS + "DomeHardware.bonsai": "The hardware of a two-spout rig with a lick spout stage, projector and speakers", BLOCKS + "BBoxHardware.bonsai": "The behaviour boxes' hardware"}
 # A preflight's check, the same for every rig kind: it declares the Confirm command (DeclareControls).
 PREFLIGHT_CHECKS = DEVICES + "PreflightChecks.bonsai"
 # Each rig list's taps: its devices' data as a preflight's ticks (PreflightTap into DeviceTicks), so a preflight names none.
@@ -721,12 +724,12 @@ def fixed_width_pulses_on_reward_valves(wf: Workflow, valve_lines: set[str]) -> 
 
 
 def experiment_log_problems(wf: Workflow) -> list[str]:
-    """The experiment's shared logs are OpenRigs.Logging's ExperimentLogs (folder, WorkflowData_Events, Settings_Rig,
+    """The experiment's shared logs are OpenRigs.Blocks' ExperimentLogs (folder, WorkflowData_Events, Settings_Rig,
     Settings_Experiment, Recording) and LogControlEvents (the controller's events, in ExperimentRecords or alone), each
     included once; the workflow builds none of them itself."""
     records = wf.text.count(f'Path="{EXPERIMENT_RECORDS}"')
-    problems = [f"the workflow does not include {name} once" for name in ("ExperimentLogs", "LogControlEvents")
-                if wf.text.count(f'Path="OpenRigs.Logging:{name}.bonsai"') + (records if name == "LogControlEvents" else 0) != 1]
+    problems = [f"the workflow does not include {name} once" for name, path in (("ExperimentLogs", LOG_LAB_EXPERIMENT), ("LogControlEvents", LOG_CONTROL_EVENTS))
+                if wf.text.count(f'Path="{path}"') + (records if name == "LogControlEvents" else 0) != 1]
     problems += [f"the workflow includes {name} itself (ExperimentLogs does)" for name in ("LogController", "LogEvents")
                  if f'Path="OpenRigs.Logging:{name}.bonsai"' in wf.text]
     problems += [f"the workflow logs {name} itself (ExperimentLogs does)" for name in ("Settings_Rig", "Settings_Experiment")
@@ -735,7 +738,7 @@ def experiment_log_problems(wf: Workflow) -> list[str]:
     # first: ExperimentLogs inside a group with a Timestamp reader, or after the pieces, is defined in terms of itself.
     top = _top(wf)[0]
     paths = [n.get("Path") for n in top]
-    log = "OpenRigs.Logging:ExperimentLogs.bonsai"
+    log = LOG_LAB_EXPERIMENT
     if log in wf.text and log not in paths:
         problems.append("ExperimentLogs is not a top-level node of its own")
     elif log in paths:
@@ -872,7 +875,7 @@ def background_noise_problems(wf: Workflow) -> list[str]:
 
 
 def experiment_records_problems(wf: Workflow) -> list[str]:
-    """The experiment's records are OpenRigs.Logging's ExperimentRecords (LogControlEvents, RecordHarpDevices,
+    """The experiment's records are OpenRigs.Blocks' ExperimentRecords (LogControlEvents, RecordHarpDevices,
     ExperimentManifest), included once with ExpectedFiles set (IngestScripts blank means none), as the last top-level node but
     StreamDevices: RecordHarpDevices and ExperimentManifest find each device by the subjects published before them. Their
     rig.yml is the workflow's, ReadLabRig's, so the include takes no ConfigRoot (Bonsai stops the build on one).
@@ -1037,7 +1040,7 @@ def launch_id_problems(wf: Workflow) -> list[str]:
 
 
 def no_experiment_folder_problems(wf: Workflow) -> list[str]:
-    """The workflow makes the experiment folder (OpenRigs.Logging's ExperimentLogs, with LaunchSettings) or makes none
+    """The workflow makes the experiment folder (OpenRigs.Blocks' ExperimentLogs, with LaunchSettings) or makes none
     (NoExperimentFolder: a calibration, a preflight), one of the two once, and stands in for neither itself: no own
     PathPrefix declared or published, and with NoExperimentFolder no LaunchSettings, no own SubjectId (in its own
     included files too), and its SubjectId left at NoExperimentFolder's own, NO_EXPERIMENT_SUBJECT."""
@@ -1067,7 +1070,7 @@ def preflight_tap_problems(wf: Workflow) -> list[str]:
     if f'Path="{PREFLIGHT_CHECKS}"' not in wf.text:
         return []
     problems = []
-    if f'Path="{DEVICES}DomeHardware.bonsai"' in wf.text and wf.text.count(f'Path="{ZAPIT_CAMERA_VIEW}"') != 1:
+    if f'Path="{BLOCKS}DomeHardware.bonsai"' in wf.text and wf.text.count(f'Path="{ZAPIT_CAMERA_VIEW}"') != 1:
         problems.append("the hardware preflight does not include ZapitCameraView once: rig.yml's Zapit camera is a camera the preflight lists")
     for rig_list, taps in RIG_LIST_TAPS.items():
         lists, tapped = wf.text.count(f'Path="{rig_list}"'), wf.text.count(f'Path="{taps}"')
@@ -1248,7 +1251,7 @@ NAMED_LOGS = ("OpenRigs.Logging:LogData.bonsai", "OpenRigs.Logging:LogWorkflowDa
 FIXED_LOGS = {  # block: [(log name, the bool subject that decides whether it is written, or None)]
     "OpenRigs.Logging:LogTrials.bonsai": [("WorkflowData_Trials", None)],
     "OpenRigs.Logging:LogEvents.bonsai": [("WorkflowData_Events", None)],
-    "OpenRigs.Logging:ExperimentLogs.bonsai": [("Settings_Rig", None), ("Settings_Experiment", None), ("WorkflowData_Events", None)],
+    "OpenRigs.Blocks:ExperimentLogs.bonsai": [("Settings_Rig", None), ("Settings_Experiment", None), ("WorkflowData_Events", None)],
 }
 FIXED_LOGS[TASK_LOGS] = [("Settings_Task", None), *FIXED_LOGS["OpenRigs.Logging:LogTrials.bonsai"]]
 FIXED_LOGS[CONDITIONED_TASK_LOGS] = [("Settings_Combinations", None), *FIXED_LOGS[TASK_LOGS]]

@@ -13,7 +13,7 @@ FIXTURE = ROOT / "src" / "OpenRigs.Devices.Tests" / "Pieces" / "rig.yml"
 RIG_LIST = ('<WorkflowBuilder Version="2.9.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
         'xmlns="https://bonsai-rx.org/2018/workflow"><Workflow><Nodes>'
         f'<Expression xsi:type="IncludeWorkflow" Path="{lint.READ_LAB_RIG}" />'
-        f'<Expression xsi:type="IncludeWorkflow" Path="{lint.DEVICES}DomeHardware.bonsai" />'
+        f'<Expression xsi:type="IncludeWorkflow" Path="{lint.BLOCKS}DomeHardware.bonsai" />'
         '</Nodes><Edges /></Workflow></WorkflowBuilder>')
 
 

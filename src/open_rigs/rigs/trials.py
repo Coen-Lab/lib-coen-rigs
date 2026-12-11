@@ -118,7 +118,7 @@ CORE_COLUMNS: List[Column] = [
      "The brightness of the penalty flash after this trial when it was penalised, else 0: the trial's "
      "penalty.incorrect.flash.brightness, or on a miss its penalty.noResponse.flash.brightness, 0 to 1 of the projector's "
      "full white after gamma correction; 0 when no flash played. A flash covers the whole projector field at its kind's "
-     "flash.rateHz (white the first half of each cycle) from the outcome for the penalty sound's length (OpenRigs.Vision "
+     "flash.rateHz (white the first half of each cycle) from the outcome for the penalty sound's length (OpenRigs.Blocks "
      "PlayPenaltyFlash)."),
     ("penalised", "bool", None,
      "True when the trial was penalised: the timeout (penaltyTimeoutSeconds) and the penalty sound at the trial's "

@@ -81,7 +81,7 @@ namespace OpenRigs.Audio
 
     /// <summary>The lab's penalty sound's length (<see cref="PenaltySound.Seconds"/>).</summary>
     [Combinator]
-    [Description("The lab's penalty sound's length in seconds, read from the file rig.yml's speakerArray.penaltySound names (NaN when it names none): how long OpenRigs.Vision PlayPenaltyFlash flashes. Stops the workflow, naming the file, when it is missing or not at the audio device's rate. Input: the speakers.")]
+    [Description("The lab's penalty sound's length in seconds, read from the file rig.yml's speakerArray.penaltySound names (NaN when it names none): how long OpenRigs.Blocks PlayPenaltyFlash flashes. Stops the workflow, naming the file, when it is missing or not at the audio device's rate. Input: the speakers.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class PenaltySoundSeconds
     {

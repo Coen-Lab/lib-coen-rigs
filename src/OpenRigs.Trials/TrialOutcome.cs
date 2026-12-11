@@ -77,7 +77,7 @@ namespace OpenRigs.Trials
         /// <summary>Gets the timeout after the trial, in seconds (the row's penaltyTimeoutSeconds).</summary>
         public double PenaltyTimeoutSeconds { get; private set; }
 
-        /// <summary>Gets the penalty flash OpenRigs.Vision PlayPenaltyFlash plays at the outcome (the row's penaltyFlashBrightness); <see cref="PenaltyFlash.None"/> when none plays, never null.</summary>
+        /// <summary>Gets the penalty flash OpenRigs.Blocks PlayPenaltyFlash plays at the outcome (the row's penaltyFlashBrightness); <see cref="PenaltyFlash.None"/> when none plays, never null.</summary>
         public PenaltyFlash PenaltyFlash { get; private set; }
 
         /// <summary>Gets where the spouts go at the outcome in a task whose spouts move (Spouts.AtOutcome): the rewarded valve's spout alone, else both out.</summary>

@@ -263,7 +263,7 @@ class PenaltySound(TaskBlock):
 
 
 class PenaltyFlash(TaskBlock):
-    """The penalty flash (OpenRigs.Vision PlayPenaltyFlash, the same in every task with a projector): the whole projector
+    """The penalty flash (OpenRigs.Blocks PlayPenaltyFlash, the same in every task with a projector): the whole projector
     field at brightness of full white, flashing at rateHz from the outcome for the penalty sound's length, which must fit in
     the kind's timeout (checked at Go against the sound file, OpenRigs.Trials PenaltyFlashRules, the same rules)."""
 

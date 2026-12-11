@@ -71,7 +71,7 @@ It needs `ReadLabRig` (`RigFile`, `RigConfigs`), `ReadyGate` (`ReadyStages`) and
 ## In a workflow
 
 ```
-IncludeWorkflow OpenRigs.Devices:DomeHardware.bonsai        (holds SpeakerMixer: Speakers, the mixer, its four sound subjects, MixerStarted)
+IncludeWorkflow OpenRigs.Blocks:DomeHardware.bonsai        (holds SpeakerMixer: Speakers, the mixer, its four sound subjects, MixerStarted)
 
 SubscribeSubject TaskConfig -> TaskParameters.<sound>.LevelDbfs ─┐
 SubscribeSubject Speakers ─┐                                       │

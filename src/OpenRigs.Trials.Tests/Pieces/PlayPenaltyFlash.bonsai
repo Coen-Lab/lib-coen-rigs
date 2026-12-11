@@ -30,7 +30,7 @@
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="test:PieceOutcomes" />
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Vision:PlayPenaltyFlash.bonsai" />
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Blocks:PlayPenaltyFlash.bonsai" />
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="test:PieceDescribe" />
       </Expression>

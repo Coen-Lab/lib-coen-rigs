@@ -36,7 +36,7 @@ namespace OpenRigs.Records
         }
 
         // Its settings, externalized in its inner workflow so an include can map a property onto them
-        // (OpenRigs.Logging's ExperimentRecords: IngestScripts, ExpectedFiles).
+        // (OpenRigs.Blocks' ExperimentRecords: IngestScripts, ExpectedFiles).
         static readonly string[] Externalized = { "IngestScripts", "IngestScript", "ConfigFiles", "ExpectedFiles", "TrialColumns", "StreamColumns" };
 
         /// <summary>

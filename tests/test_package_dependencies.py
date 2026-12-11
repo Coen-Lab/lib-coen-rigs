@@ -11,16 +11,10 @@ from pathlib import Path
 
 SRC = Path(__file__).parents[1] / "src"
 
-# Hidden dependencies older than this check, each to be declared or removed (BACKLOG.md). Declaring one that points back up
-# the graph would make a cycle: Devices -> Vision (Vision -> Trials -> Devices), Logging -> Devices (Devices -> Logging).
+# Hidden dependencies older than this check, each to be declared (BACKLOG.md).
 KNOWN_HIDDEN = {
-    ("OpenRigs.Devices", "OpenRigs.Audio"): "DomeHardware includes SpeakerMixer",
-    ("OpenRigs.Devices", "OpenRigs.Vision"): "DomeHardware includes ProjectorDisplay (a cycle if declared)",
     ("OpenRigs.Devices", "OpenRigs.Control"): "the pieces' DeclareDeviceControls and ready stages",
     ("OpenRigs.Devices", "OpenRigs.Video"): "the camera pieces' writers and triggers",
-    ("OpenRigs.Logging", "OpenRigs.Devices"): "ExperimentLogs names Devices types (a cycle if declared)",
-    ("OpenRigs.Logging", "OpenRigs.Control"): "ExperimentLogs' controller",
-    ("OpenRigs.Logging", "OpenRigs.Records"): "ExperimentRecords' Harp devices and manifest",
     ("OpenRigs.Logging", "OpenRigs.Video"): "LogVideoFfmpeg's writer",
 }
 

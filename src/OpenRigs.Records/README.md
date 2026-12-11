@@ -1,6 +1,6 @@
 # OpenRigs.Records
 
-The records every experiment folder gets, from two nodes that a workflow drops in once and wires to nothing (OpenRigs.Logging's `ExperimentRecords` include holds both): `ExperimentManifest`, which writes `manifest.json`, and `RecordHarpDevices`, which checks and records every Harp device.
+The records every experiment folder gets, from two nodes that a workflow drops in once and wires to nothing (OpenRigs.Blocks' `ExperimentRecords` include holds both): `ExperimentManifest`, which writes `manifest.json`, and `RecordHarpDevices`, which checks and records every Harp device.
 
 ## ExperimentManifest
 

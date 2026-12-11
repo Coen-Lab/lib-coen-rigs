@@ -230,7 +230,7 @@ namespace OpenRigs.Devices.Tests
         public void EachRigListPassesTheWorkflowStagesToItsReadyGate(string rigList)
         {
             RequireSpinnaker();
-            var path = "OpenRigs.Devices:" + rigList + ".bonsai";
+            var path = "OpenRigs.Blocks:" + rigList + ".bonsai";
             var xml = File.ReadAllText(Path.Combine(Folder, rigList + ".bonsai"));
             var given = xml.Replace("Path=\"" + path + "\" />", "Path=\"" + path + "\"><WorkflowStages>CalibrationReady</WorkflowStages></Expression>");
             Assert.AreNotEqual(xml, given);
@@ -250,7 +250,7 @@ namespace OpenRigs.Devices.Tests
         public void TheBehaviourBoxRigListPassesBinningToItsCamera()
         {
             RequireSpinnaker();
-            var path = "OpenRigs.Devices:BBoxHardware.bonsai";
+            var path = "OpenRigs.Blocks:BBoxHardware.bonsai";
             var xml = File.ReadAllText(Path.Combine(Folder, "BBoxHardware.bonsai"))
                 .Replace("Path=\"" + path + "\" />", "Path=\"" + path + "\"><Binning>2</Binning></Expression>");
             WorkflowBuilder builder;

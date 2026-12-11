@@ -54,7 +54,7 @@
           <test:GapSeconds>0.5</test:GapSeconds>
         </Combinator>
       </Expression>
-      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Trials:TrialOutcomeEffects.bonsai" />
+      <Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Blocks:TrialOutcomeEffects.bonsai" />
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="test:PieceDescribe" />
       </Expression>
