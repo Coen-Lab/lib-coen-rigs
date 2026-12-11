@@ -46,7 +46,7 @@ class CameraEntry:
 
 
 @dataclass(frozen=True)
-class ZapitRig:
+class ZapitRigConfig:
     camera: CameraEntry | None
     device: str | None = None                # NI device, e.g. "Dev1"; None before the NI card is in
     galvo_x_channel: str | None = None       # AO lines, e.g. "ao0"
@@ -74,7 +74,7 @@ class ZapitRig:
         return self.device is not None
 
     @classmethod
-    def from_rig(cls, doc: object) -> ZapitRig | None:
+    def from_rig(cls, doc: object) -> ZapitRigConfig | None:
         """The Zapit of a whole rig.yml (the loaded mapping); None when it has no zapit block."""
         if not isinstance(doc, dict):
             raise ZapitConfigError("rig.yml must be a mapping")
@@ -199,12 +199,12 @@ class ZapitRig:
         return LaserCalibration(self.laser_min_max_control_volts, self.laser_min_max_mw, fit)
 
 
-def read_rig_zapit(rig_yml, require: bool = True) -> ZapitRig | None:
+def read_rig_zapit(rig_yml, require: bool = True) -> ZapitRigConfig | None:
     """The Zapit of a rig.yml (path, or the loaded mapping). No zapit block: None when ``require`` is False
     (a desk or a rig without Zapit), otherwise refused."""
     if isinstance(rig_yml, (str, Path)):
         rig_yml = yaml.safe_load(Path(rig_yml).read_text(encoding="utf-8")) or {}
-    rig = ZapitRig.from_rig(rig_yml)
+    rig = ZapitRigConfig.from_rig(rig_yml)
     if rig is None and require:
         raise ZapitConfigError("rig.yml has no zapit block")
     return rig

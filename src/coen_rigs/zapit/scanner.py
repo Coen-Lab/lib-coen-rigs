@@ -53,7 +53,7 @@ class ScannerSettings:
 
     @classmethod
     def from_rig(cls, rig, image_size: tuple[int, int], roi_offset_mm=(0.0, 0.0), **grid) -> "ScannerSettings":
-        """The wiring from the rig.yml zapit block (``ZapitRig``); ``grid``: calibration_power_mw, point_spacing_mm,
+        """The wiring from the rig.yml zapit block (``ZapitRigConfig``); ``grid``: calibration_power_mw, point_spacing_mm,
         buffer_mm, area_threshold."""
         return cls(rig.microns_per_pixel, rig.volts_per_pixel, (image_size[0], image_size[1]), rig.invert_x_scanner,
                    rig.invert_y_scanner, tuple(roi_offset_mm), **grid)

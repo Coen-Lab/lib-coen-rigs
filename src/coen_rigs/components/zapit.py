@@ -24,7 +24,7 @@ ZAPIT_ARM_SECONDS = 0.2
 ZAPIT_FREE_MARGIN_SECONDS = 0.05
 # The longest Zapit ramp-down a task may ask for, in seconds.
 ZAPIT_MAX_RAMP_DOWN_SECONDS = 0.5
-# The validation context key a task model reads its conditions file's largest ramp-down from (coen_rigs.rigs.check_task
+# The validation context key a task model reads its conditions file's largest ramp-down from (coen_rigs.trials.check_task
 # puts it there on the rig, where the file is); without it the workflow checks the file at Go.
 RAMP_DOWN_CONTEXT = "zapit_ramp_down_seconds"
 
@@ -99,7 +99,7 @@ M7 = ("camera: {}: has no discriminatorType: write discriminatorType: SpinnakerC
 class ZapitRig(BaseSchema):
     """Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the
     trigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,
-    PFI0) beside the device; CoenRigs.Devices Rigs.ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
+    PFI0) beside the device; CoenRigs.Rigs ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
     camera may be given before the device: the camera is then listed and judged, and no task opens it."""
 
     device: Optional[str] = Field(default=None, pattern=r"^\S+$", examples=["Dev1"], description="ZapitDaq's NI device, as NI MAX names it; with it, every Zapit-Bonsai field below is given.")

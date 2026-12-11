@@ -14,7 +14,7 @@ SPINNAKER_CAMERA = "SpinnakerCamera"
 PYLON_CAMERA = "PylonCamera"
 ZAPIT_CAMERA_INSTANCE = "zapit"
 ZAPIT_CAMERA = "Camera-Zapit"
-# An unquoted serial is a YAML number, which the C# reader takes as text and this model and ZapitRig refuse.
+# An unquoted serial is a YAML number, which the C# reader takes as text and this model and ZapitRigConfig refuse.
 SERIAL_IS_A_NUMBER = 'serialNumber is a number: quote it as written on the camera, as serialNumber: "40123456"'
 
 
@@ -47,7 +47,7 @@ class PylonCamera(DiscriminatorTypeMixin, BaseSchema):
     @field_validator("serial_number", mode="before")
     @classmethod
     def _serial_number_is_text(cls, value: Any) -> Any:
-        # As ZapitRig and the C# PylonCameraEntry: a blank serial is refused, and a number is told to be quoted.
+        # As ZapitRigConfig and the C# PylonCameraEntry: a blank serial is refused, and a number is told to be quoted.
         if isinstance(value, (int, float)) and not isinstance(value, bool):
             raise ValueError(SERIAL_IS_A_NUMBER)
         if isinstance(value, str) and not value.strip():

@@ -4850,13 +4850,13 @@ namespace CoenRigs.Rigs
     /// <summary>
     /// Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the
     ///trigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,
-    ///PFI0) beside the device; CoenRigs.Devices Rigs.ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
+    ///PFI0) beside the device; CoenRigs.Rigs ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
     ///camera may be given before the device: the camera is then listed and judged, and no task opens it.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
     [System.ComponentModel.DescriptionAttribute(@"Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the
     trigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,
-    PFI0) beside the device; CoenRigs.Devices Rigs.ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
+    PFI0) beside the device; CoenRigs.Rigs ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The
     camera may be given before the device: the camera is then listed and judged, and no task opens it.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]

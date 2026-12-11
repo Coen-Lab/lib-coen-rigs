@@ -1918,7 +1918,7 @@
       "type": "object"
     },
     "ZapitRig": {
-      "description": "Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the\ntrigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,\nPFI0) beside the device; CoenRigs.Devices Rigs.ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The\ncamera may be given before the device: the camera is then listed and judged, and no task opens it.",
+      "description": "Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the\ntrigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,\nPFI0) beside the device; CoenRigs.Rigs ZapitRig gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The\ncamera may be given before the device: the camera is then listed and judged, and no task opens it.",
       "properties": {
         "device": {
           "anyOf": [
