@@ -15,7 +15,7 @@
     "prose": "Markdown, notice and licence files (files, a regex on the repo path with forward slashes): there only the always tokens are rewritten, the dottedOnly tokens only where a dot and a word follow (OpenRigs.Core, OpenRigs.Devices:Rewards.bonsai), and the other tokens (open-rigs) never. The bare names (bare, a regex), which name upstream as often as the fork, are left, and the gate lets them stand there.",
     "tokens": "The token rewrite, in order, after the explicit remaps: in code and config every pair, in prose as prose says."
   },
-  "fromCommit": "11dd53e20230bba9aa91a10d3ad92a4f49957e02",
+  "fromCommit": "823ea10c4f4c12bedddeb2809e5e9a319a755c2a",
   "includes": {
     "OpenRigs.Devices:DomeHardware.bonsai": "CoenRigs.Blocks:DomeHardware.bonsai",
     "OpenRigs.Devices:DomeHardwareTaps.bonsai": "CoenRigs.Blocks:DomeHardwareTaps.bonsai",

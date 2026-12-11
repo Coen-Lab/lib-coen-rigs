@@ -5,7 +5,6 @@
 <WorkflowBuilder Version="2.9.0"
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
-                 xmlns:cv="clr-namespace:Bonsai.Vision;assembly=Bonsai.Vision"
                  xmlns:dsp="clr-namespace:Bonsai.Dsp;assembly=Bonsai.Dsp"
                  xmlns:lv="clr-namespace:CoenRigs.LiveView;assembly=CoenRigs.LiveView"
                  xmlns="https://bonsai-rx.org/2018/workflow">
@@ -18,9 +17,8 @@
         <Combinator xsi:type="lv:IgnoreCompletion" />
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="cv:EncodeImage">
-          <cv:Extension>.jpg</cv:Extension>
-          <cv:CompressionParameters />
+        <Combinator xsi:type="lv:EncodeJpeg">
+          <lv:Quality>95</lv:Quality>
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">

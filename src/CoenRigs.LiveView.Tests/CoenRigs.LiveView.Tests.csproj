@@ -6,6 +6,8 @@
     <OutputType>Exe</OutputType>
     <TargetFramework>net472</TargetFramework>
     <IsPackable>false</IsPackable>
+    <!-- Pulls in the native OpenCV binaries EncodeJpeg's check loads -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
 
   <ItemGroup>

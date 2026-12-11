@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A camera: the image found in its data (by type), sampled, cut to the tile's shape keeping its centre
-     (TrimToTile), shrunk to the tile and JPEG-encoded as CoenRigs.Streaming's PackVideoMessage does, on the
-     video port. PackVideoMessage itself would stretch a frame of another shape to the tile, and sends its
+     (TrimToTile), shrunk to the tile and JPEG-encoded (EncodeJpeg: Bonsai.Vision's EncodeImage can run at
+     quality 0), on the video port. PackVideoMessage itself would stretch a frame of another shape to the tile, and sends its
      message before anything could be added to it; here the header also says where the frame was cut
      (AddTrimToHeader), so a viewer can map a point on the picture back to the frame. The data's end is not
      passed on (IgnoreCompletion), as it would close VideoMessage for every camera. -->
@@ -48,9 +48,8 @@
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="cv:EncodeImage">
-          <cv:Extension>.jpg</cv:Extension>
-          <cv:CompressionParameters />
+        <Combinator xsi:type="lv:EncodeJpeg">
+          <lv:Quality>95</lv:Quality>
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">

@@ -88,5 +88,29 @@ namespace CoenRigs.Devices.Tests
             Assert.IsInstanceOfType(element(input(input(stopping, "Source1"), "Source1")), typeof(OnStopping), "the stop is the controller's Stopping event, taken once");
             Assert.IsFalse(stopGate.Successors.Any(e => e.Target == stage), "the stop's gate is not an input of the stage");
         }
+
+        // Each driver's MoveLickSpoutDriver feeds its commands to the driver and its events (SpoutMotorsLeftPowered,
+        // SpoutMoveNotStopped) to the experiment's Events.
+        [TestMethod]
+        public void EachDriversMoverFeedsItsCommandsAndTheEvents()
+        {
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(new StringReader(Resource("LickSpoutStage.bonsai")))) builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            var movers = builder.Workflow.Where(n => ExpressionBuilder.GetWorkflowElement(n.Value) is MoveLickSpoutDriver).ToList();
+            Assert.AreEqual(2, movers.Count);
+            foreach (var mover in movers)
+            {
+                var reached = new System.Collections.Generic.HashSet<string>();
+                var next = new System.Collections.Generic.Queue<Node<ExpressionBuilder, ExpressionBuilderArgument>>(new[] { mover });
+                while (next.Count > 0)
+                {
+                    var node = next.Dequeue();
+                    if (node.Value is MulticastSubject) reached.Add(((MulticastSubject)node.Value).Name);
+                    foreach (var edge in node.Successors) next.Enqueue(edge.Target);
+                }
+                var driver = ((MoveLickSpoutDriver)ExpressionBuilder.GetWorkflowElement(mover.Value)).Driver;
+                CollectionAssert.AreEquivalent(new[] { "StepperDriver-" + driver + ".Commands", "Events" }, reached.ToArray());
+            }
+        }
     }
 }
