@@ -99,17 +99,21 @@ namespace OpenRigs.Audio.Tests
 
         // The lab's one background noise is rig.yml's speakerArray.backgroundNoise, relative to rig.yml's
         // folder (../shared/sounds/background_noise.wav on a rig), read as stored; refused, naming the file, when rig.yml
-        // names none, it is missing or it is at another rate.
+        // names none, it is missing or it is at another rate. Its level is rig.yml's backgroundNoiseLevelDbfs, required with it.
         [TestMethod]
         public void TheBackgroundNoiseIsTheFileRigYmlNamesAndIsRefusedNamingIt()
         {
             var shared = "shared-" + Guid.NewGuid().ToString("N");
-            var rig = Rig(extra: "  syncChannel: 31\n  penaltySoundChannel: 2\n  backgroundNoise: ../" + shared + "/sounds/background_noise.wav\n");
+            var rig = Rig(extra: "  syncChannel: 31\n  penaltySoundChannel: 2\n  backgroundNoise: ../" + shared + "/sounds/background_noise.wav\n  backgroundNoiseLevelDbfs: -50\n");
             var noise = Path.GetFullPath(Path.Combine(Path.GetDirectoryName(rig), "..", shared, "sounds", "background_noise.wav"));
             var read = new ReadBackgroundNoise();
 
             var set = SpeakerSet.Load(rig, "TEST-RIG");
             Assert.AreEqual(noise, set.BackgroundNoiseFile);
+            Assert.AreEqual(-50, set.BackgroundNoiseLevelDbfs);
+            var unlevelled = Assert.ThrowsException<InvalidOperationException>(() => SpeakerSet.Load(
+                Rig(extra: "  syncChannel: 31\n  penaltySoundChannel: 2\n  backgroundNoise: ../" + shared + "/sounds/background_noise.wav\n"), "TEST-RIG"));
+            StringAssert.Contains(unlevelled.Message, "names speakerArray.backgroundNoise but no backgroundNoiseLevelDbfs");
             var missing = Assert.ThrowsException<InvalidOperationException>(() => BackgroundNoiseSound.Read(set));
             StringAssert.Contains(missing.Message, "is missing: " + noise);
 
@@ -163,7 +167,7 @@ namespace OpenRigs.Audio.Tests
         }
 
         [TestMethod]
-        public void ABackgroundIsPlayedAsItIsOnEverySpeaker()
+        public void AnUnequalisedSoundIsPlayedAsItIsOnEverySpeaker()
         {
             var buffer = SpeakerSet.Load(Rig(), "TEST-RIG").Layout(Row(0, 4, 0), null, 0.5, equalise: false);
             foreach (var channel in new[] { 0, 1, 2 }) CollectionAssert.AreEqual(new float[] { 0, 2, 0 }, Values(buffer, channel));

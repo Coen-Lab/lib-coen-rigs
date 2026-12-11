@@ -637,6 +637,23 @@
             "../shared/sounds/background_noise.wav"
           ],
           "title": "BackgroundNoise"
+        },
+        "backgroundNoiseLevelDbfs": {
+          "anyOf": [
+            {
+              "maximum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The background noise's level in dBFS RMS: the RMS of the file over its whole length, before each speaker's equalisation (OpenRigs.Audio SoundLevel). Required with backgroundNoise; every task plays the noise at this level.",
+          "examples": [
+            -50
+          ],
+          "title": "BackgroundNoiseLevelDbfs"
         }
       },
       "required": [

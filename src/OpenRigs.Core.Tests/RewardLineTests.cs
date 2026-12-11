@@ -161,6 +161,26 @@ namespace OpenRigs.Core.Tests
             Assert.IsFalse(plan.Clamped);
         }
 
+        // The calibration writer adds acceptedChange to a curve the person chose past its change check; a rig ignores it
+        // (decided 9 Dec 2026), and the run's logged copy keeps it (audit C3-L3, 10 Dec 2026).
+        [TestMethod]
+        public void ACurveCarryingAcceptedChangeLoadsAndPlansAsTheFixtureDoes()
+        {
+            var accepted = Edit(Fixture, fields => fields.Add("acceptedChange", new JObject { ["was"] = 1.2, ["now"] = 2.0, ["at"] = 40.0 }));
+            var line = Load(Rig, accepted);
+            Assert.AreEqual(accepted, line.CalibrationJson);
+            Assert.AreEqual(100, line.PulseGapMs);
+            foreach (var ul in new[] { 0.5, 2.0, 6.5 })
+            {
+                var want = PlanReward.Plan(Calibrated(), ul);
+                var got = PlanReward.Plan(line, ul);
+                Assert.AreEqual(want.Pulses, got.Pulses, ul + " ul");
+                Assert.AreEqual(want.PulseWidthMs, got.PulseWidthMs, ul + " ul");
+                Assert.AreEqual(want.DeliveredUl, got.DeliveredUl, 1e-9, ul + " ul");
+                Assert.AreEqual(want.Clamped, got.Clamped, ul + " ul");
+            }
+        }
+
         [TestMethod]
         public void AVolumeAboveTheLargestPulseIsSplitIntoEqualPulses()
         {

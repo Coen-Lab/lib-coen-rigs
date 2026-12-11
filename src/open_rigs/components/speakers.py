@@ -19,6 +19,22 @@ class EqualisedSpeakerArray(SpeakerArray):
         description="The lab's background noise, one mono WAV at the device's rate, relative to rig.yml's folder: the server's config/shared copy, which the rig's upkeep keeps in shared/ beside the rig's folder. Every task with sound plays it (OpenRigs.Audio BackgroundNoise), which stops at Start when it is missing.",
     )
 
+    background_noise_level_dbfs: float | None = Field(
+        default=None,
+        le=-1,
+        examples=[-50],
+        description="The background noise's level in dBFS RMS: the RMS of the file over its whole length, before each speaker's "
+        "equalisation (OpenRigs.Audio SoundLevel). Required with backgroundNoise; every task plays the noise at this level.",
+    )
+
+    @model_validator(mode="after")
+    def _noise_has_a_level(self):
+        # OpenRigs.Audio SpeakerSet.Load refuses a noise without its level at Start; said here first.
+        if self.background_noise is not None and self.background_noise_level_dbfs is None:
+            raise ValueError("speakerArray: backgroundNoise has no backgroundNoiseLevelDbfs; give the noise's level in dBFS RMS, "
+                             "such as `backgroundNoiseLevelDbfs: -50`.")
+        return self
+
     @model_validator(mode="after")
     def _every_speaker_filtered(self):
         # Every speaker is played equalised; OpenRigs.Audio SpeakerSet.RequireFilters refuses at Start.

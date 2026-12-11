@@ -154,6 +154,7 @@ speakerArray:
   # the lab's one penalty sound and background noise, from this directory: the server's config\shared copies, kept by the rig's upkeep
   penaltySound: ../shared/sounds/penalty_tone.wav
   backgroundNoise: ../shared/sounds/background_noise.wav
+  backgroundNoiseLevelDbfs: -50   # dBFS RMS of the file before equalisation, every task
   # Speakers currently wired on this rig. Position is relative to the subject:
   # azimuth 0 = straight ahead, positive to the right; elevation 0 = horizontal.
   # filter: the speaker's SpeakerFilter artefact (FIR taps for the device's sample rate), relative

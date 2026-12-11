@@ -494,25 +494,30 @@ namespace OpenRigs.Control.Tests
                 var waits = new System.Collections.Concurrent.ConcurrentQueue<Tuple<Thread, DateTime>>();
                 domain.SetData(EndAfterStop.CloseWaitsSlot, waits);
                 Thread late = null, never = null;
+                var neverDeadline = DateTime.MaxValue;
                 var first = new Thread(() =>
                 {
                     Thread.Sleep(300);
                     late = new Thread(() => Thread.Sleep(1500)) { Name = "late close" };
                     late.Start();
-                    waits.Enqueue(Tuple.Create(late, DateTime.UtcNow.AddSeconds(5)));
+                    waits.Enqueue(Tuple.Create(late, DateTime.UtcNow.AddSeconds(10)));
                     never = new Thread(() => Thread.Sleep(Timeout.Infinite)) { Name = "never closes", IsBackground = true };
                     never.Start();
-                    waits.Enqueue(Tuple.Create(never, DateTime.UtcNow.AddSeconds(2)));
+                    neverDeadline = DateTime.UtcNow.AddSeconds(2);
+                    waits.Enqueue(Tuple.Create(never, neverDeadline));
                     Thread.Sleep(300);
                 }) { Name = "first close" };
                 first.Start();
-                waits.Enqueue(Tuple.Create(first, DateTime.UtcNow.AddSeconds(5)));
+                waits.Enqueue(Tuple.Create(first, DateTime.UtcNow.AddSeconds(10)));
                 var joining = Stopwatch.StartNew();
                 var names = EndAfterStop.JoinCloseWaits();
                 var took = joining.Elapsed.TotalSeconds;
+                var over = (DateTime.UtcNow - neverDeadline).TotalSeconds;
                 Check("a close wait registered while the first is joined is joined too", names == "first close, late close, never closes" && !late.IsAlive, names + (late != null && late.IsAlive ? "; the late close still running" : ""));
-                // never's deadline is 2.3 s from the start; 1 s of margin for a loaded machine.
-                Check("... and a wait that never ends holds the join only to its own deadline", never.IsAlive && took >= 2.2 && took < 3.3, took.ToString("0.00") + " s");
+                // never's deadline is 2.3 s from the start. The join ends within 2.5 s of never's own registered deadline (the
+                // Video tests' margin for a loaded machine's stall); first's and late's 10 s deadlines are far later, so a join to the wrong one misses by seconds.
+                Check("... and a wait that never ends holds the join only to its own deadline", never.IsAlive && took >= 2.2 && over < 2.5,
+                    took.ToString("0.00") + " s, " + over.ToString("0.00") + " s past never's deadline");
                 domain.SetData(EndAfterStop.CloseWaitsSlot, null);
 
                 // The slot is a contract with OpenRigs.Zapit, which does not reference this package: its name and element type
