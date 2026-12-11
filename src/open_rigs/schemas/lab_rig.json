@@ -747,6 +747,15 @@
           "default": null,
           "description": "What each motor and input is connected to. Not checked at Start.",
           "title": "Wiring"
+        },
+        "keepPowered": {
+          "default": null,
+          "description": "A lick spout stage driver's motors kept powered once moved, never unpowered between moves (OpenRigs.Devices MoveLickSpoutDriver). A powered motor holds with a 24.6 kHz whine. Left out, they are powered only while they move.",
+          "title": "KeepPowered",
+          "type": [
+            "boolean",
+            "null"
+          ]
         }
       },
       "required": [

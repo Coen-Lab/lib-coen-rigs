@@ -17,6 +17,10 @@ class HarpStepperDriver(_HarpStepperDriver):
         default=None,
         description="What each motor and input is connected to. Not checked at Start.",
     )
+    keep_powered: Optional[bool] = Field(
+        default=None,
+        description="A lick spout stage driver's motors kept powered once moved, never unpowered between moves (OpenRigs.Devices MoveLickSpoutDriver). A powered motor holds with a 24.6 kHz whine. Left out, they are powered only while they move.",
+    )
 
 
 class BehaviorBoard(_BehaviorBoard):

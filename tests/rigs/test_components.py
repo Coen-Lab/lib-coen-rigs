@@ -1,5 +1,10 @@
 """The lab's rig parts (open_rigs.components), read through the lab rig model."""
+import json
+import re
+from pathlib import Path
+
 import pytest
+import yaml
 from pydantic import ValidationError
 
 from open_rigs.components.harp_boards import HarpStepperDriver
@@ -91,6 +96,21 @@ def test_stepper_wiring_by_the_driver_s_names():
     assert HarpStepperDriver.model_validate({"portName": "COM3"}).wiring is None
     with pytest.raises(ValidationError):
         HarpStepperDriver.model_validate({**entry, "wiring": {"Motor1": {"device": "Radial", "side": "middle"}}})
+
+
+def test_rig_check_and_start_take_the_same_switches():
+    # The rig check reads rig.yml with PyYAML's safe_load against the schema's boolean; Start (LickSpoutWiring.Switch,
+    # test KeepPoweredPowersOnceAndNeverUnpowers) takes the unquoted words in its lists and refuses the rest.
+    source = (Path(__file__).parents[2] / "src/OpenRigs.Devices/LickSpoutStage/LickSpoutWiring.cs").read_text(encoding="utf-8")
+    words = {name: re.findall(r'"([^"]*)"', re.findall(rf"Yaml{name} = \{{([^}}]*)\}}", source)[0]) for name in ("True", "False", "Null")}
+    def read(text):
+        return yaml.safe_load(f"keepPowered: {text}")["keepPowered"]
+    assert [read(w) for w in words["True"]] == [True] * 9 and [read(w) for w in words["False"]] == [False] * 9
+    assert [read(w) for w in words["Null"]] == [None] * 5
+    assert [read(w) for w in ("y", "n", "yEs", '"true"', "1")] == ["y", "n", "yEs", "true", 1], "neither a boolean nor null"
+    defs = json.loads((Path(__file__).parents[2] / "src/open_rigs/schemas/lab_rig.json").read_text(encoding="utf-8"))["$defs"]
+    assert defs["HarpStepperDriver"]["properties"]["keepPowered"]["type"] == ["boolean", "null"]
+    assert defs["MotorLine"]["properties"]["reversed"]["type"] == ["boolean", "null"]
 
 
 def test_wiring_schema_lists_every_channel():

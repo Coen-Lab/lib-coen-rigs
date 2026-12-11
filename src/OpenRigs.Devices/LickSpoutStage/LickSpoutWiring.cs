@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using YamlDotNet.Core;
 using YamlDotNet.RepresentationModel;
 
 namespace OpenRigs.Devices
@@ -35,6 +36,14 @@ namespace OpenRigs.Devices
         /// <summary>Gets each axis's motor, in <see cref="SpoutPositions.AxisNames"/> order.</summary>
         public AxisMotor[] Axes { get; private set; }
 
+        readonly HashSet<LickSpoutDriver> keptPowered = new HashSet<LickSpoutDriver>();
+
+        /// <summary>Whether rig.yml's <c>stepperDriver</c> entry for <paramref name="driver"/> has <c>keepPowered: true</c>: its motors stay powered once moved, never unpowered.</summary>
+        public bool KeepPowered(LickSpoutDriver driver)
+        {
+            return keptPowered.Contains(driver);
+        }
+
         /// <summary>The axes' motors on <paramref name="driver"/>, with each axis's index.</summary>
         public IEnumerable<KeyValuePair<int, AxisMotor>> On(LickSpoutDriver driver)
         {
@@ -48,9 +57,11 @@ namespace OpenRigs.Devices
             using (var reader = new StreamReader(rigFile)) yaml.Load(reader);
             var root = yaml.Documents.Count > 0 ? yaml.Documents[0].RootNode as YamlMappingNode : null;
             var axes = new AxisMotor[Devices.Length];
+            var result = new LickSpoutWiring();
             foreach (var driver in new[] { LickSpoutDriver.A, LickSpoutDriver.B })
             {
                 var entry = driver.ToString().ToLowerInvariant();
+                if (Switch(Child(Child(root, "stepperDriver"), entry), "keepPowered", rigFile, string.Format("stepperDriver.{0}.keepPowered", entry))) result.keptPowered.Add(driver);
                 var wiring = Child(Child(Child(root, "stepperDriver"), entry), "wiring");
                 if (wiring == null) throw Wrong(rigFile, string.Format("stepperDriver.{0} has no wiring: which motor drives which spout axis", entry));
                 for (var motor = 0; motor < 4; motor++)
@@ -76,12 +87,7 @@ namespace OpenRigs.Devices
                         }
                         maxSteps = steps;
                     }
-                    var reversed = Text(line, "reversed");
-                    if (reversed != null && reversed != "true" && reversed != "false")
-                    {
-                        throw Wrong(rigFile, name + ".reversed must be true or false");
-                    }
-                    axes[axis] = new AxisMotor { Driver = driver, Motor = motor, MaxSteps = maxSteps, Reversed = reversed == "true" };
+                    axes[axis] = new AxisMotor { Driver = driver, Motor = motor, MaxSteps = maxSteps, Reversed = Switch(line, "reversed", rigFile, name + ".reversed") };
                 }
             }
             var missing = Enumerable.Range(0, Devices.Length).Where(i => axes[i] == null).ToList();
@@ -90,7 +96,8 @@ namespace OpenRigs.Devices
                 throw Wrong(rigFile, "no stepperDriver motor is wired to " + string.Join(", ", missing.Select(i =>
                     string.Format("{0} ({{ device: {1}{2} }})", SpoutPositions.AxisNames[i], Devices[i], Sides[i] == null ? "" : ", side: " + Sides[i]))));
             }
-            return new LickSpoutWiring { Axes = axes };
+            result.Axes = axes;
+            return result;
         }
 
         /// <summary>Each value held to its axis's limit.</summary>
@@ -109,6 +116,24 @@ namespace OpenRigs.Devices
         {
             YamlNode child = null;
             return node != null && node.Children.TryGetValue(new YamlScalarNode(key), out child) && child is YamlScalarNode ? ((YamlScalarNode)child).Value : null;
+        }
+
+        // The words the rig check (PyYAML's safe_load, YAML 1.1, against the rig schema's boolean) reads as true, false and
+        // null when unquoted; tests/rigs/test_components.py holds PyYAML to these lists.
+        static readonly string[] YamlTrue = { "true", "True", "TRUE", "yes", "Yes", "YES", "on", "On", "ON" };
+        static readonly string[] YamlFalse = { "false", "False", "FALSE", "no", "No", "NO", "off", "Off", "OFF" };
+        static readonly string[] YamlNull = { "", "~", "null", "Null", "NULL" };
+
+        // A rig.yml switch as the rig check takes it: an unquoted YAML 1.1 boolean, left out or null as false; anything else refused.
+        static bool Switch(YamlMappingNode node, string key, string rigFile, string name)
+        {
+            YamlNode child = null;
+            if (node == null || !node.Children.TryGetValue(new YamlScalarNode(key), out child)) return false;
+            var scalar = child as YamlScalarNode;
+            var plain = scalar != null && scalar.Style == ScalarStyle.Plain ? scalar.Value : null;
+            if (YamlTrue.Contains(plain)) return true;
+            if (YamlFalse.Contains(plain) || YamlNull.Contains(plain)) return false;
+            throw Wrong(rigFile, name + " must be true or false");
         }
 
         static InvalidDataException Wrong(string rigFile, string why)
