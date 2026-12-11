@@ -8,20 +8,20 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).parents[2] / "src" / "open_rigs" / "scripts" / "setup-bonsai.ps1"
+SCRIPT = Path(__file__).parents[2] / "src" / "coen_rigs" / "scripts" / "setup-bonsai.ps1"
 
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="Bonsai setup runs on Windows")
 
 CONFIG = """<?xml version="1.0" encoding="utf-8"?>
 <PackageConfiguration xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <Packages>
-    <Package id="OpenRigs.Core" version="0.1.1-local.17" />
+    <Package id="CoenRigs.Core" version="0.1.1-local.17" />
     <Package id="openal.redist" version="2.0.7" />
   </Packages>
 </PackageConfiguration>
 """
 
-FOLDERS = ["OpenRigs.Core.0.1.1-local.17", "OpenRigs.Core.0.1.1-local.8", "openal.redist.2.0.7.0",
+FOLDERS = ["CoenRigs.Core.0.1.1-local.17", "CoenRigs.Core.0.1.1-local.8", "openal.redist.2.0.7.0",
            "Bonsai.FFmpeg.0.2.0-uniquepipe", "not-a-package"]
 
 
@@ -45,14 +45,14 @@ def run_setup(tmp_path: Path, restore_exit: int, locked: str = "") -> tuple[subp
 def test_a_good_restore_removes_the_folders_bonsai_config_no_longer_names(tmp_path):
     run, left = run_setup(tmp_path, 0)
     assert run.returncode == 0, run.stdout + run.stderr
-    assert left == {"OpenRigs.Core.0.1.1-local.17", "openal.redist.2.0.7.0", "not-a-package"}
-    assert "Removed OpenRigs.Core.0.1.1-local.8" in run.stdout
+    assert left == {"CoenRigs.Core.0.1.1-local.17", "openal.redist.2.0.7.0", "not-a-package"}
+    assert "Removed CoenRigs.Core.0.1.1-local.8" in run.stdout
 
 
 def test_a_folder_that_cannot_be_removed_is_said_and_does_not_fail_the_setup(tmp_path):
-    run, left = run_setup(tmp_path, 0, locked="OpenRigs.Core.0.1.1-local.8")
+    run, left = run_setup(tmp_path, 0, locked="CoenRigs.Core.0.1.1-local.8")
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "Could not remove OpenRigs.Core.0.1.1-local.8" in run.stderr
+    assert "Could not remove CoenRigs.Core.0.1.1-local.8" in run.stderr
     assert "Bonsai.FFmpeg.0.2.0-uniquepipe" not in left
 
 

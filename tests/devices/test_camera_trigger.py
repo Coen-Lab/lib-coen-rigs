@@ -1,6 +1,6 @@
 import pytest
 from pydantic import ValidationError
-from open_rigs.devices.behavior_board import CameraTriggerController
+from coen_rigs.devices.behavior_board import CameraTriggerController
 
 
 def test_only_trigger0_is_enabled_by_default():

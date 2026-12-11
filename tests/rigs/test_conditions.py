@@ -1,6 +1,6 @@
 import pytest
 
-from open_rigs.rigs.conditions import derive_trial_type, flatten, pick_lists, required_problems, rule_problems, unused_paths
+from coen_rigs.rigs.conditions import derive_trial_type, flatten, pick_lists, required_problems, rule_problems, unused_paths
 
 V, A = "visual.azimuths", "sound.azimuths"
 SOME_ABOVE_0 = {"contains": {"exclusiveMinimum": 0}}

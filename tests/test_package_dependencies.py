@@ -1,7 +1,7 @@
 r"""The packages' layers. Each package sits on one layer and references only packages on lower ones; what it names
-(an include path `Path="OpenRigs.X:Y.bonsai"`, an XML type `assembly=OpenRigs.X` in a workflow, template or C#
-string, or in a C# string literal a type name `"OpenRigs.X.Type"`, a namespace `"clr-namespace:OpenRigs.X"` or an
-assembly-qualified name `"Type, OpenRigs.X"`; any case) is itself or a package it references. A reference reached
+(an include path `Path="CoenRigs.X:Y.bonsai"`, an XML type `assembly=CoenRigs.X` in a workflow, template or C#
+string, or in a C# string literal a type name `"CoenRigs.X.Type"`, a namespace `"clr-namespace:CoenRigs.X"` or an
+assembly-qualified name `"Type, CoenRigs.X"`; any case) is itself or a package it references. A reference reached
 through another package counts as declared, as NuGet installs it. A source file compiled into a project from
 another folder (`<Compile Include="..\Other\File.cs">`) is checked against the project that compiles it. A test
 project may reference any package, but names only what it references, not counting what it reaches through Tests (the
@@ -17,7 +17,7 @@ ROOT = Path(__file__).parents[1]
 SRC = ROOT / "src"
 
 # The one place the packages' name prefix is written.
-PREFIX = "OpenRigs."
+PREFIX = "CoenRigs."
 
 # Each package's layer and what belongs in it.
 LAYERS: dict[str, tuple[int, str]] = {
@@ -167,11 +167,11 @@ def test_the_trial_loop_depends_on_no_opto_system_and_no_driver_on_the_loop():
 # subpackages (the code generators) may import any.
 PYTHON_RANKS = {"core": 0, "devices": 1, "video": 1, "components": 2, "rigs": 3, "zapit": 3, "vision": 3}
 PYTHON_UNRANKED = {"_generators"}
-PYTHON_IMPORT = re.compile(r"^\s*(?:from|import)\s+open_rigs\.([a-z_]+)", re.M)
+PYTHON_IMPORT = re.compile(r"^\s*(?:from|import)\s+coen_rigs\.([a-z_]+)", re.M)
 
 
 def test_every_python_subpackage_has_a_rank():
-    package = SRC / "open_rigs"
+    package = SRC / "coen_rigs"
     subs = {path.parent.name for path in package.glob("*/*.py")}
     assert subs == set(PYTHON_RANKS) | PYTHON_UNRANKED, (
         f"give each subpackage a rank in PYTHON_RANKS (or list it in PYTHON_UNRANKED): missing "
@@ -179,11 +179,11 @@ def test_every_python_subpackage_has_a_rank():
 
 
 def test_a_python_subpackage_imports_only_lower_ranks():
-    package = SRC / "open_rigs"
+    package = SRC / "coen_rigs"
     wrong = []
     for sub, rank in sorted(PYTHON_RANKS.items()):
         for path in sorted((package / sub).rglob("*.py")):
             for used in sorted(set(PYTHON_IMPORT.findall(path.read_text(encoding="utf-8")))):
                 if used != sub and used in PYTHON_RANKS and PYTHON_RANKS[used] >= rank:
-                    wrong.append(f"  open_rigs.{sub} (rank {rank}) imports open_rigs.{used} (rank {PYTHON_RANKS[used]}) in {path.relative_to(ROOT).as_posix()}")
+                    wrong.append(f"  coen_rigs.{sub} (rank {rank}) imports coen_rigs.{used} (rank {PYTHON_RANKS[used]}) in {path.relative_to(ROOT).as_posix()}")
     assert not wrong, "a subpackage imports one on its own rank or above:\n" + "\n".join(wrong)

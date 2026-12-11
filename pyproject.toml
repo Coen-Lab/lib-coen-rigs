@@ -3,12 +3,12 @@ requires = ["setuptools>=77", "setuptools-scm>=8"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "open-rigs"
+name = "coen-rigs"
 dynamic = ["version"]
-description = "Environment to generate and extend shared and reuseable schemas and a DSL for open-rigs experiments"
+description = "Environment to generate and extend shared and reuseable schemas and a DSL for coen-rigs experiments"
 readme = "README.md"
 license = "BSD-3-Clause AND LGPL-2.1-only"
-license-files = ["LICENSE", "src/open_rigs/zapit/LICENSE", "THIRD-PARTY-NOTICES.md"]
+license-files = ["LICENSE", "src/coen_rigs/zapit/LICENSE", "THIRD-PARTY-NOTICES.md"]
 requires-python = ">=3.11"
 dependencies = [
     "jsonschema>=4.26.0",
@@ -22,9 +22,9 @@ dependencies = [
 zapit = ["numpy>=1.26", "scipy>=1.11", "opencv-python>=4.9"]
 
 [project.scripts]
-regenerate-calibration = "open_rigs._generators.calibration:main"
-regenerate-lab-rig = "open_rigs._generators.lab_rig:main"
-check-videos = "open_rigs.rigs.video_frames:main"
+regenerate-calibration = "coen_rigs._generators.calibration:main"
+regenerate-lab-rig = "coen_rigs._generators.lab_rig:main"
+check-videos = "coen_rigs.rigs.video_frames:main"
 
 [dependency-groups]
 dev = [
@@ -66,11 +66,11 @@ reportMatchNotExhaustive = "error"
 # *Note*: we may want to set all 'ReportOptional*' rules to "none", but leaving 'em default for now
 venvPath = "."
 venv = ".venv"
-exclude = [".venv/*", "docs/tutorials/reaction-time/project/*"]
+exclude = [".venv/*"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 addopts = [
-  "--cov=src/open_rigs",    # Enable pytest-cov for the open_rigs package
+  "--cov=src/coen_rigs",    # Enable pytest-cov for the coen_rigs package
 ]
 

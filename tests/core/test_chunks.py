@@ -1,4 +1,4 @@
-"""open_rigs.chunks: a reader takes only <Name>_<time><suffix>, the name matched exactly."""
+"""coen_rigs.chunks: a reader takes only <Name>_<time><suffix>, the name matched exactly."""
 
 import re
 from datetime import datetime
@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from open_rigs import chunks
+from coen_rigs import chunks
 
 
 def test_only_the_exact_name_and_a_time_are_chunks(tmp_path):
@@ -23,8 +23,8 @@ def test_only_the_exact_name_and_a_time_are_chunks(tmp_path):
 
 
 def test_the_time_is_formatdates():
-    # OpenRigs.Core's FormatDate: local time to the second, then the offset as ±HH-MM.
-    source = (Path(__file__).parents[2] / "src/OpenRigs.Core/FormatDate.cs").read_text(encoding="utf-8")
+    # CoenRigs.Core's FormatDate: local time to the second, then the offset as ±HH-MM.
+    source = (Path(__file__).parents[2] / "src/CoenRigs.Core/FormatDate.cs").read_text(encoding="utf-8")
     assert 'LocalFormat = "yyyy-MM-ddTHH-mm-ss"' in source and 'ToString("hh\\\\-mm"' in source
     for token in ("2026-11-14T10-00-00", "2026-11-20T14-32-56+00-00", "2026-11-20T07-32-56-07-00"):
         assert re.fullmatch(chunks.TIME, token)

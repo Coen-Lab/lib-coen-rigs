@@ -1,0 +1,2209 @@
+{
+  "$defs": {
+    "AudioDevice": {
+      "description": "A multi-channel audio output device driven through the mixer.",
+      "properties": {
+        "deviceName": {
+          "description": "The name of the audio output device.",
+          "examples": [
+            "Speakers (XMOS xCORE-200 MC (UAC2.0))"
+          ],
+          "title": "DeviceName",
+          "type": "string"
+        },
+        "hostApi": {
+          "default": "Windows WDM-KS",
+          "description": "The audio host API used to open the device.",
+          "title": "HostApi",
+          "type": "string"
+        },
+        "sampleRate": {
+          "default": 48000,
+          "description": "Output sampling rate, in Hz.",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "title": "SampleRate",
+          "type": "integer"
+        },
+        "channelCount": {
+          "default": 32,
+          "description": "Number of output channels.",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "title": "ChannelCount",
+          "type": "integer"
+        },
+        "suggestedLatency": {
+          "default": 0.002,
+          "description": "Suggested output latency, in seconds.",
+          "exclusiveMinimum": 0,
+          "title": "SuggestedLatency",
+          "type": "number"
+        },
+        "bootDelaySeconds": {
+          "default": 3.0,
+          "description": "Delay before starting the mixer, in seconds; the mixer never starts sooner than 3 s after Start, as a fault while the sound card boots can blue-screen the PC.",
+          "minimum": 0,
+          "title": "BootDelaySeconds",
+          "type": "number"
+        }
+      },
+      "required": [
+        "deviceName"
+      ],
+      "title": "AudioDevice",
+      "type": "object"
+    },
+    "BehaviorBoard": {
+      "description": "Represents a Harp Behavior Board device.",
+      "properties": {
+        "portName": {
+          "description": "The name of the device serial port.",
+          "examples": [
+            "COM"
+          ],
+          "title": "PortName",
+          "type": "string"
+        },
+        "usbSerial": {
+          "description": "The board's USB serial number, its FTDI chip's (AB0M7PLB): which board this is. CoenRigs.Records stops the workflow at Start if the board on portName has another. The rig's hardware scan lists each port's (serialPorts, usbSerial).",
+          "title": "UsbSerial",
+          "type": "string"
+        },
+        "pulseController": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PulseController"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional PulseController module for generating digital output pulses.",
+          "title": "PulseController"
+        },
+        "cameraTriggerController": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CameraTriggerController"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional CameraTriggerController module for emitting camera trigger pulses.",
+          "title": "CameraTriggerController"
+        },
+        "runningWheel": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RunningWheel"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Optional RunningWheelModule module to define wheel geometry.",
+          "title": "RunningWheel"
+        },
+        "liveView": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiveView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Live view settings for this board (CoenRigs.LiveView).",
+          "title": "LiveView"
+        },
+        "wiring": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/BoardWiring"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into each line. Reward valves and the Zapit trigger are read from here; nothing else is checked at Start against the workflow.",
+          "title": "Wiring"
+        }
+      },
+      "required": [
+        "portName",
+        "usbSerial"
+      ],
+      "title": "BehaviorBoard",
+      "type": "object"
+    },
+    "BoardWiring": {
+      "description": "What is plugged into each line of a Harp Behavior board, by the board's own channel names. A\nline left out is unknown.",
+      "properties": {
+        "DIPort0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DIPort0 (digital input, port 0); left out when unknown.",
+          "title": "DiPort0"
+        },
+        "DIPort1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DIPort1 (digital input, port 1); left out when unknown.",
+          "title": "DiPort1"
+        },
+        "DIPort2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DIPort2 (digital input, port 2); left out when unknown.",
+          "title": "DiPort2"
+        },
+        "DI3": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DI3 (digital input 3); left out when unknown.",
+          "title": "Di3"
+        },
+        "DIO0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DIO0 (port 0 digital input/output); left out when unknown.",
+          "title": "Dio0"
+        },
+        "DIO1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DIO1 (port 1 digital input/output); left out when unknown.",
+          "title": "Dio1"
+        },
+        "DIO2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DIO2 (port 2 digital input/output); left out when unknown.",
+          "title": "Dio2"
+        },
+        "DO0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DO0 (digital output 0, camera trigger 0's pin); left out when unknown.",
+          "title": "Do0"
+        },
+        "DO1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DO1 (digital output 1, camera trigger 1's pin); left out when unknown.",
+          "title": "Do1"
+        },
+        "DO2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DO2 (digital output 2); left out when unknown.",
+          "title": "Do2"
+        },
+        "DO3": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DO3 (digital output 3); left out when unknown.",
+          "title": "Do3"
+        },
+        "DOPort0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DOPort0 (digital output, port 0); left out when unknown.",
+          "title": "DoPort0"
+        },
+        "DOPort1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DOPort1 (digital output, port 1); left out when unknown.",
+          "title": "DoPort1"
+        },
+        "DOPort2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into DOPort2 (digital output, port 2); left out when unknown.",
+          "title": "DoPort2"
+        },
+        "SupplyPort0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into SupplyPort0 (port 0 supply); left out when unknown.",
+          "title": "SupplyPort0"
+        },
+        "SupplyPort1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into SupplyPort1 (port 1 supply); left out when unknown.",
+          "title": "SupplyPort1"
+        },
+        "SupplyPort2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into SupplyPort2 (port 2 supply); left out when unknown.",
+          "title": "SupplyPort2"
+        },
+        "Led0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Led0 (LED 0); left out when unknown.",
+          "title": "Led0"
+        },
+        "Led1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Led1 (LED 1); left out when unknown.",
+          "title": "Led1"
+        },
+        "Rgb0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Rgb0 (RGB LED 0); left out when unknown.",
+          "title": "Rgb0"
+        },
+        "Rgb1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Rgb1 (RGB LED 1); left out when unknown.",
+          "title": "Rgb1"
+        },
+        "AnalogInput0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into AnalogInput0 (analog input 0, ADC0); left out when unknown.",
+          "title": "AnalogInput0"
+        },
+        "AnalogInput1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into AnalogInput1 (analog input 1, ADC1); left out when unknown.",
+          "title": "AnalogInput1"
+        }
+      },
+      "title": "BoardWiring",
+      "type": "object"
+    },
+    "CalibratedPulse": {
+      "description": "A pulsed output whose width comes from a calibration curve's linear fit at run time, such as a reward valve.",
+      "properties": {
+        "artefact": {
+          "description": "Relative path of the CalibrationCurve that converts the requested quantity to a pulse width: a file in this machine's calibration folder holding the measured points and their linear fit.",
+          "examples": [
+            "calibration/RewardValve-Left.json"
+          ],
+          "title": "Artefact",
+          "type": "string",
+          "x-rig-artefact": true
+        },
+        "discriminatorType": {
+          "const": "CalibratedPulse",
+          "default": "CalibratedPulse",
+          "title": "DiscriminatorType",
+          "type": "string"
+        }
+      },
+      "required": [
+        "artefact"
+      ],
+      "title": "CalibratedPulse",
+      "type": "object"
+    },
+    "CameraTriggerController": {
+      "description": "Represents a CameraTriggerController module on a BehaviorBoard device.\n\nThe two camera trigger outputs share pins with digital outputs: Trigger0 is DO0 and Trigger1\nis DO1. A trigger that is not enabled is never started, which leaves its pin free for a pulse\noutput such as a reward valve.",
+      "properties": {
+        "trigger0Enabled": {
+          "default": true,
+          "description": "Start camera trigger 0 (CameraOutput0, the DO0 pin) when the rig starts.",
+          "title": "Trigger0Enabled",
+          "type": "boolean"
+        },
+        "trigger0Frequency": {
+          "description": "The frequency, in Hz, at which to emit camera triggers on Trigger0 (DO0, CameraOutput0)",
+          "examples": [
+            "50"
+          ],
+          "title": "Trigger0Frequency",
+          "type": "integer"
+        },
+        "trigger1Enabled": {
+          "default": false,
+          "description": "Start camera trigger 1 (CameraOutput1, the DO1 pin) when the rig starts. Leave off when DO1 drives a pulse output.",
+          "title": "Trigger1Enabled",
+          "type": "boolean"
+        },
+        "trigger1Frequency": {
+          "description": "The frequency, in Hz, at which to emit camera triggers on Trigger1 (DO1, CameraOutput1). Only matters when trigger 1 is enabled.",
+          "examples": [
+            "50"
+          ],
+          "title": "Trigger1Frequency",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "trigger0Frequency",
+        "trigger1Frequency"
+      ],
+      "title": "CameraTriggerController",
+      "type": "object"
+    },
+    "DigitalOutputs": {
+      "allOf": [
+        {
+          "type": "string"
+        }
+      ],
+      "description": "A set of behavior board digital output lines, written comma separated.",
+      "title": "DigitalOutputs",
+      "x-sgen-typename": "Harp.Behavior.DigitalOutputs"
+    },
+    "EqualisedSpeakerArray": {
+      "description": "A spatial speaker array driven by a single audio device.",
+      "properties": {
+        "device": {
+          "$ref": "#/$defs/AudioDevice",
+          "description": "The audio device driving the array.",
+          "title": "Device"
+        },
+        "speakers": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Speaker"
+          },
+          "description": "Speakers in the array, keyed by name.",
+          "examples": [
+            {
+              "centre": {
+                "channel": 2,
+                "position": {
+                  "azimuth": 0,
+                  "elevation": 15
+                }
+              },
+              "left": {
+                "channel": 0,
+                "position": {
+                  "azimuth": -90,
+                  "elevation": 15
+                }
+              },
+              "right": {
+                "channel": 1,
+                "position": {
+                  "azimuth": 90,
+                  "elevation": 15
+                }
+              }
+            }
+          ],
+          "title": "Speakers",
+          "type": "object"
+        },
+        "syncChannel": {
+          "anyOf": [
+            {
+              "maximum": 2147483647,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Channel carrying a sync copy of each stimulus, for alignment with acquisition.",
+          "title": "SyncChannel"
+        },
+        "syncGain": {
+          "default": 0.2,
+          "description": "Gain applied to the sync channel.",
+          "minimum": 0,
+          "title": "SyncGain",
+          "type": "number"
+        },
+        "unusedChannels": {
+          "description": "Output channels with nothing connected.",
+          "items": {
+            "maximum": 2147483647,
+            "minimum": -2147483648,
+            "type": "integer"
+          },
+          "title": "UnusedChannels",
+          "type": "array"
+        },
+        "penaltySoundChannel": {
+          "description": "Mixer output channel the penalty sound plays on.",
+          "minimum": 0,
+          "title": "PenaltySoundChannel",
+          "type": "integer"
+        },
+        "penaltySound": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-rig-artefact": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The lab's penalty sound, one mono WAV at the device's rate, relative to rig.yml's folder: the server's config/shared copy, which the rig's upkeep keeps in shared/ beside the rig's folder. Every task with a penalty sound plays it (CoenRigs.Audio PenaltySoundBuffer), which stops at Start when it is missing.",
+          "examples": [
+            "../shared/sounds/penalty_tone.wav"
+          ],
+          "title": "PenaltySound"
+        },
+        "backgroundNoise": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-rig-artefact": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The lab's background noise, one mono WAV at the device's rate, relative to rig.yml's folder: the server's config/shared copy, which the rig's upkeep keeps in shared/ beside the rig's folder. Every task with sound plays it (CoenRigs.Audio BackgroundNoise), which stops at Start when it is missing.",
+          "examples": [
+            "../shared/sounds/background_noise.wav"
+          ],
+          "title": "BackgroundNoise"
+        },
+        "backgroundNoiseLevelDbfs": {
+          "anyOf": [
+            {
+              "maximum": -1,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The background noise's level in dBFS RMS: the RMS of the file over its whole length, before each speaker's equalisation (CoenRigs.Audio SoundLevel). Required with backgroundNoise; every task plays the noise at this level.",
+          "examples": [
+            -50
+          ],
+          "title": "BackgroundNoiseLevelDbfs"
+        }
+      },
+      "required": [
+        "device",
+        "speakers",
+        "penaltySoundChannel"
+      ],
+      "title": "EqualisedSpeakerArray",
+      "type": "object"
+    },
+    "FixedPulse": {
+      "description": "A pulsed output whose width is set in the rig configuration, such as an LED, an air puff or a TTL.",
+      "properties": {
+        "pulseWidthMs": {
+          "description": "Pulse duration, in milliseconds.",
+          "maximum": 65535,
+          "minimum": 0,
+          "title": "PulseWidthMs",
+          "type": "integer"
+        },
+        "discriminatorType": {
+          "const": "FixedPulse",
+          "default": "FixedPulse",
+          "title": "DiscriminatorType",
+          "type": "string"
+        }
+      },
+      "required": [
+        "pulseWidthMs"
+      ],
+      "title": "FixedPulse",
+      "type": "object"
+    },
+    "HarpStepperDriver": {
+      "description": "Single Harp StepperDriver board (who_am_i=1130). Controls up to 4 motors (0-3).",
+      "properties": {
+        "portName": {
+          "description": "The name of the device serial port.",
+          "examples": [
+            "COM"
+          ],
+          "title": "PortName",
+          "type": "string"
+        },
+        "usbSerial": {
+          "default": null,
+          "description": "The USB serial number of the board on port_name, which tells it from others of its kind.",
+          "title": "UsbSerial",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "stepInterval": {
+          "default": 250,
+          "description": "Step interval in \u00b5s (100-20000). Lower = faster.",
+          "title": "StepInterval",
+          "type": "integer"
+        },
+        "microstepResolution": {
+          "default": "Microstep8",
+          "description": "Microstep resolution. Affects how many steps equal one physical unit.",
+          "enum": [
+            "Full",
+            "Half",
+            "Microstep4",
+            "Microstep8",
+            "Microstep16",
+            "Microstep32"
+          ],
+          "title": "MicrostepResolution",
+          "type": "string"
+        },
+        "maximumRunCurrent": {
+          "default": 0.5,
+          "description": "Maximum run current in amps (0.0-2.0).",
+          "maximum": 2.0,
+          "minimum": 0.0,
+          "title": "MaximumRunCurrent",
+          "type": "number"
+        },
+        "wiring": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/StepperWiring"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What each motor and input is connected to. Not checked at Start.",
+          "title": "Wiring"
+        }
+      },
+      "required": [
+        "portName"
+      ],
+      "title": "HarpStepperDriver",
+      "type": "object"
+    },
+    "HarpTimestampGeneratorGen3": {
+      "description": "Harp Timestamp Generator Gen3 (who_am_i=1158). Provides hardware clock synchronisation.",
+      "properties": {
+        "portName": {
+          "description": "The name of the device serial port.",
+          "examples": [
+            "COM"
+          ],
+          "title": "PortName",
+          "type": "string"
+        },
+        "usbSerial": {
+          "default": null,
+          "description": "The USB serial number of the board on port_name, which tells it from others of its kind.",
+          "title": "UsbSerial",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "timerFrequency": {
+          "$ref": "#/$defs/TimerFrequency",
+          "default": "Timer1000Hz",
+          "description": "Frequency of the timer output signal."
+        }
+      },
+      "required": [
+        "portName"
+      ],
+      "title": "HarpTimestampGeneratorGen3",
+      "type": "object"
+    },
+    "LabRig": {
+      "description": "A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, microphones, Zapit and the video encoder.",
+      "properties": {
+        "rootPath": {
+          "description": "The root path on which to log all data.",
+          "title": "RootPath",
+          "type": "string"
+        },
+        "rigId": {
+          "default": null,
+          "description": "A short code naming this rig, kept when another computer takes over its job, for labs that build it into session IDs (for example the <RR> in ses-<NNN><RR>). Its form is the lab's to decide.",
+          "title": "RigId",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "behaviorBoard": {
+          "additionalProperties": {
+            "$ref": "#/$defs/BehaviorBoard"
+          },
+          "description": "Harp Behavior boards by name, such as main (BehaviorBoard-Main): valves, camera trigger, Zapit trigger, photodiode and running wheel.",
+          "title": "BehaviorBoard",
+          "type": "object"
+        },
+        "timestampGeneratorGen3": {
+          "additionalProperties": {
+            "$ref": "#/$defs/HarpTimestampGeneratorGen3"
+          },
+          "description": "Harp timestamp generators by name, such as main (TimestampGeneratorGen3-Main), which syncs the boards' clocks.",
+          "title": "TimestampGeneratorGen3",
+          "type": "object"
+        },
+        "stepperDriver": {
+          "additionalProperties": {
+            "$ref": "#/$defs/HarpStepperDriver"
+          },
+          "description": "Harp StepperDriver boards by name, such as a and b (StepperDriver-A, StepperDriver-B), which drive a lick spout stage's five axes.",
+          "title": "StepperDriver",
+          "type": "object"
+        },
+        "licketySplit": {
+          "additionalProperties": {
+            "$ref": "#/$defs/LicketySplit"
+          },
+          "description": "Lick detectors by name, such as left and right (LicketySplit-Left, LicketySplit-Right).",
+          "title": "LicketySplit",
+          "type": "object"
+        },
+        "camera": {
+          "additionalProperties": {
+            "$ref": "#/$defs/RigCamera"
+          },
+          "description": "Cameras by name, such as face (Camera-Face), each of a kind (discriminatorType): a SpinnakerCamera on the board trigger whose wiring line (device CameraTrigger, DO0 or DO1) names it in targets, at that trigger's frequency; the PylonCamera zapit (Camera-Zapit), which zapit.camera names, on such a line or free running from its .pfs.",
+          "title": "Camera",
+          "type": "object"
+        },
+        "projector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Projector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Mesh-map and gamma-LUT files for the projector's display, each relative to rig.yml's folder.",
+          "title": "Projector"
+        },
+        "speakerArray": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/EqualisedSpeakerArray"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Speaker array and audio output device.",
+          "title": "SpeakerArray"
+        },
+        "microphone": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Microphone"
+          },
+          "description": "Microphones by name, such as ultraMic (Microphone-UltraMic), each recorded from Go to stop (CoenRigs.Devices Microphone); a rig without one has none.",
+          "title": "Microphone",
+          "type": "object"
+        },
+        "lickSpoutDefaultPosition": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/SpoutPositions"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The lick spout stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside rig.yml.",
+          "title": "LickSpoutDefaultPosition"
+        },
+        "zapit": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Zapit"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Zapit: ZapitDaq's NI DAQ, laser limits and camera; a rig without Zapit has none.",
+          "title": "Zapit"
+        },
+        "videoEncoder": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VideoEncoder"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "How the cameras' video is encoded; left out: libx264 and the ffmpeg.exe on PATH.",
+          "title": "VideoEncoder"
+        }
+      },
+      "required": [
+        "rootPath"
+      ],
+      "title": "LabRig",
+      "type": "object"
+    },
+    "LicketySplit": {
+      "description": "Represents a Harp LicketySplit device.",
+      "properties": {
+        "portName": {
+          "description": "The name of the device serial port.",
+          "examples": [
+            "COM"
+          ],
+          "title": "PortName",
+          "type": "string"
+        },
+        "usbSerial": {
+          "default": null,
+          "description": "The USB serial number of the board on port_name, which tells it from others of its kind.",
+          "title": "UsbSerial",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "channel0TriggerThreshold": {
+          "anyOf": [
+            {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Percent of the board's running baseline signal below which Channel 0 starts a lick (board default 90), written to the board at start; left out, the board keeps its own.",
+          "title": "Channel0TriggerThreshold"
+        },
+        "channel0UntriggerThreshold": {
+          "anyOf": [
+            {
+              "maximum": 255,
+              "minimum": 0,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Percent of the board's running baseline signal above which Channel 0 ends a lick (board default 98), written to the board at start; left out, the board keeps its own.",
+          "title": "Channel0UntriggerThreshold"
+        }
+      },
+      "required": [
+        "portName"
+      ],
+      "title": "LicketySplit",
+      "type": "object"
+    },
+    "LiveView": {
+      "description": "How CoenRigs.LiveView's StreamDevices streams this device; each setting left out keeps its default for the device's kind.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "False: the device is not streamed at all.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "rate": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "maximum": 1000,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Messages per second (camera default 5, behavior board 10).",
+          "title": "Rate"
+        },
+        "width": {
+          "anyOf": [
+            {
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Width of the streamed frames, in pixels; video only (default 320).",
+          "title": "Width"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Height of the streamed frames, in pixels; video only (default 240).",
+          "title": "Height"
+        }
+      },
+      "title": "LiveView",
+      "type": "object"
+    },
+    "Microphone": {
+      "description": "A microphone recorded on one channel of 16-bit samples through WASAPI exclusive mode (CoenRigs.Devices MicrophoneCapture).",
+      "properties": {
+        "deviceName": {
+          "description": "The capture device's name as Windows lists it, such as Microphone (UltraMic 192K 16 bit r4), or its first 31 characters, as OpenAL listed it (Microphone (UltraMic 192K 16 bi). A name no capture device has stops the workflow at Start (CoenRigs.Devices RequireMicrophone), naming the devices there are.",
+          "examples": [
+            "Microphone (UltraMic 192K 16 bi"
+          ],
+          "title": "DeviceName",
+          "type": "string"
+        },
+        "sampleRate": {
+          "default": 192000,
+          "description": "Capture sampling rate, in Hz: the WAV's. At most 192000, so a WAV of 3 h (LogAudio's ChunkSize) stays under the 4 GB a WAV can hold. The device is opened in WASAPI exclusive mode at this rate, so Windows' Default Format does not decide it; a device that will not open at it, or that another program has open, stops the workflow at Start (CoenRigs.Devices MicrophoneCapture).",
+          "exclusiveMinimum": 0,
+          "maximum": 192000,
+          "minimum": -2147483648,
+          "title": "SampleRate",
+          "type": "integer"
+        },
+        "bufferLengthMs": {
+          "default": 100,
+          "description": "The length of each buffer read from the device, in milliseconds: one row of the buffers' CSV each.",
+          "exclusiveMinimum": 0,
+          "title": "BufferLengthMs",
+          "type": "number"
+        }
+      },
+      "required": [
+        "deviceName"
+      ],
+      "title": "Microphone",
+      "type": "object"
+    },
+    "MotorLine": {
+      "description": "What one motor output of a Harp StepperDriver drives, and how far it may go.",
+      "properties": {
+        "device": {
+          "description": "What is on the line: one of the wiredDevices in the lab's device dictionary (config\\device-dictionary.json on its share). Nothing checks it against that list.",
+          "examples": [
+            "RewardValve",
+            "CameraTrigger",
+            "Photodiode",
+            "ZapitTrigger"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The side it serves, where that matters (a lick spout stage's motor).",
+          "title": "Side"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The device's own name where it is a piece of its own: a reward valve's, its piece RewardValve-<Name> (left: RewardValve-Left), one valve to a name on the rig.",
+          "examples": [
+            "left",
+            "right",
+            "centre"
+          ],
+          "title": "Name"
+        },
+        "targets": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The rig's devices this line drives or reads, by their Kind-Instance names in this rig.yml.",
+          "examples": [
+            [
+              "Camera-Face",
+              "Camera-Pupil",
+              "Camera-Body"
+            ]
+          ],
+          "title": "Targets"
+        },
+        "part": {
+          "default": null,
+          "description": "The physical part, for people; never compared.",
+          "title": "Part",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "default": null,
+          "description": "Anything else about the line (a cable label, a patch panel), for people; never compared.",
+          "title": "Note",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "maxSteps": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The farthest the motor may go from its home switch, in steps: the driver moves it no further (its Motor<n>MaxPosition, set each time the motor is homed). Left out, no limit.",
+          "title": "MaxSteps"
+        },
+        "reversed": {
+          "default": null,
+          "description": "The motor's nudges swapped: each of its axis's nudge commands moves it the way the other one would, for a stage whose motor and home switch are mounted at the other end (BaseLeft then moves the base right as seen on another rig). Left out, not swapped.",
+          "title": "Reversed",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "device"
+      ],
+      "title": "MotorLine",
+      "type": "object"
+    },
+    "Projector": {
+      "description": "File-based calibration assets for mesh-mapped projection displays.",
+      "properties": {
+        "meshPath": {
+          "description": "The mesh-mapping interpolation file (CSV), relative to rig.yml's folder. A full path stops the workflow at Start (CoenRigs.Core ResolveRigFile).",
+          "examples": [
+            "calibration/Projector-Mesh.csv"
+          ],
+          "title": "MeshPath",
+          "type": "string",
+          "x-rig-artefact": true
+        },
+        "gammaPath": {
+          "description": "The gamma lookup-table image (BMP), relative to rig.yml's folder. A full path stops the workflow at Start (CoenRigs.Core ResolveRigFile).",
+          "examples": [
+            "calibration/Projector-Gamma.bmp"
+          ],
+          "title": "GammaPath",
+          "type": "string",
+          "x-rig-artefact": true
+        },
+        "liveView": {
+          "$ref": "#/$defs/ProjectorLiveView",
+          "default": {
+            "enabled": true,
+            "rate": 10.0,
+            "width": 480
+          },
+          "description": "The copy of the display a controller's window shows; left out, on at 10 a second and 480 pixels wide.",
+          "title": "LiveView"
+        }
+      },
+      "required": [
+        "meshPath",
+        "gammaPath"
+      ],
+      "title": "Projector",
+      "type": "object"
+    },
+    "ProjectorLiveView": {
+      "description": "A small copy of what the projector shows, after mesh mapping and gamma correction, for a controller's live view\n(CoenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video); view only, never recorded.",
+      "properties": {
+        "enabled": {
+          "default": true,
+          "description": "False: no copy is taken and the display is not streamed.",
+          "title": "Enabled",
+          "type": "boolean"
+        },
+        "rate": {
+          "default": 10,
+          "description": "Copies per second, at most the display's 60 frames per second.",
+          "exclusiveMinimum": 0,
+          "maximum": 60,
+          "title": "Rate",
+          "type": "number"
+        },
+        "width": {
+          "default": 480,
+          "description": "Width of the copy, in pixels, shrunk to the display's if wider (never enlarged); its height keeps the display's shape.",
+          "maximum": 4096,
+          "minimum": 1,
+          "title": "Width",
+          "type": "integer"
+        }
+      },
+      "title": "ProjectorLiveView",
+      "type": "object"
+    },
+    "PulseController": {
+      "description": "Represents the PulseController module on the BehaviorBoard.",
+      "properties": {
+        "outputPulseEnable": {
+          "$ref": "#/$defs/DigitalOutputs",
+          "default": "DO1, DO2, DO3",
+          "description": "Digital output lines enabled for pulse generation, comma separated.",
+          "title": "OutputPulseEnable"
+        },
+        "outputs": {
+          "$ref": "#/$defs/PulseOutputs",
+          "description": "Pulse source of each digital output line.",
+          "title": "Outputs"
+        }
+      },
+      "required": [
+        "outputs"
+      ],
+      "title": "PulseController",
+      "type": "object"
+    },
+    "PulseOutput": {
+      "description": "What drives the pulse width of one digital output line: a fixed width, a calibration curve or the task.",
+      "discriminator": {
+        "mapping": {
+          "CalibratedPulse": "#/$defs/CalibratedPulse",
+          "FixedPulse": "#/$defs/FixedPulse",
+          "TaskPulse": "#/$defs/TaskPulse"
+        },
+        "propertyName": "discriminatorType"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/FixedPulse"
+        },
+        {
+          "$ref": "#/$defs/CalibratedPulse"
+        },
+        {
+          "$ref": "#/$defs/TaskPulse"
+        }
+      ],
+      "title": "PulseOutput"
+    },
+    "PulseOutputs": {
+      "description": "The pulse source of each behavior board digital output line. Each line appears once.\n\nDO1 to DO3 are required, an unused one written as a FixedPulse with a width of 0; DO0 and\nDOPort0 to DOPort2, the board's other pulsed lines, are given only when one is used (a reward\nvalve on it).",
+      "properties": {
+        "DO0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PulseOutput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pulse source for DO0, when it is pulsed.",
+          "title": "Do0"
+        },
+        "DO1": {
+          "$ref": "#/$defs/PulseOutput",
+          "description": "Pulse source for DO1.",
+          "title": "Do1"
+        },
+        "DO2": {
+          "$ref": "#/$defs/PulseOutput",
+          "description": "Pulse source for DO2.",
+          "title": "Do2"
+        },
+        "DO3": {
+          "$ref": "#/$defs/PulseOutput",
+          "description": "Pulse source for DO3; a FixedPulse of width 0 if unused, a TaskPulse when it is the ZapitTrigger line.",
+          "title": "Do3"
+        },
+        "DOPort0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PulseOutput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pulse source for DOPort0, when it is pulsed.",
+          "title": "DoPort0"
+        },
+        "DOPort1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PulseOutput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pulse source for DOPort1, when it is pulsed.",
+          "title": "DoPort1"
+        },
+        "DOPort2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PulseOutput"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Pulse source for DOPort2, when it is pulsed.",
+          "title": "DoPort2"
+        }
+      },
+      "required": [
+        "DO1",
+        "DO2",
+        "DO3"
+      ],
+      "title": "PulseOutputs",
+      "type": "object"
+    },
+    "PylonCamera": {
+      "description": "The Zapit camera, a Basler opened with Bonsai.Pylon PylonCapture from its camera settings (.pfs) file: camera: zapit:,\nCamera-Zapit, which zapit.camera names. The .pfs says how it runs: with a TriggerMode On, at the board trigger whose\nwiring line names Camera-Zapit in targets; with every TriggerMode Off, at the .pfs's AcquisitionFrameRate, and no trigger\nline names it. Its video is recorded at that rate.",
+      "properties": {
+        "serialNumber": {
+          "description": "The Basler camera's serial number.",
+          "minLength": 1,
+          "title": "SerialNumber",
+          "type": "string"
+        },
+        "pfsPath": {
+          "description": "The camera settings the camera opens with (trigger mode, AcquisitionFrameRate, ROI, ExposureAuto), relative to rig.yml's folder, from the camera set-up calibration.",
+          "examples": [
+            "calibration/Zapit-Experiment.pfs"
+          ],
+          "title": "PfsPath",
+          "type": "string",
+          "x-rig-artefact": true
+        },
+        "recordingWhiteCounts": {
+          "default": 4095,
+          "description": "The Mono12 count the recorded video shows as 255, the same for every frame: 4095, the default, is the camera's whole range (counts x 255 / 4095).",
+          "exclusiveMinimum": 0,
+          "maximum": 65535,
+          "title": "RecordingWhiteCounts",
+          "type": "number"
+        },
+        "discriminatorType": {
+          "const": "PylonCamera",
+          "default": "PylonCamera",
+          "title": "DiscriminatorType",
+          "type": "string"
+        }
+      },
+      "required": [
+        "serialNumber",
+        "pfsPath",
+        "discriminatorType"
+      ],
+      "title": "PylonCamera",
+      "type": "object"
+    },
+    "RigCamera": {
+      "description": "A rig.yml camera entry, by its discriminatorType: a FLIR camera opened through Spinnaker, or the Zapit camera.",
+      "discriminator": {
+        "mapping": {
+          "PylonCamera": "#/$defs/PylonCamera",
+          "SpinnakerCamera": "#/$defs/SpinnakerCamera"
+        },
+        "propertyName": "discriminatorType"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SpinnakerCamera"
+        },
+        {
+          "$ref": "#/$defs/PylonCamera"
+        }
+      ],
+      "title": "RigCamera"
+    },
+    "RunningWheel": {
+      "description": "Represents configuration parameters of the RunningWheel module.\nExposes wheel geometry parameters used to compute speed and distance from encoder counts.",
+      "properties": {
+        "countsPerRev": {
+          "description": "Number of encoder counts per full revolution of the running wheel.",
+          "title": "CountsPerRev",
+          "type": "integer"
+        },
+        "wheelDiameterMm": {
+          "description": "The diameter of the running wheel, in millimetres.",
+          "title": "WheelDiameterMm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "countsPerRev",
+        "wheelDiameterMm"
+      ],
+      "title": "RunningWheel",
+      "type": "object"
+    },
+    "Side": {
+      "description": "Which side of the animal a line serves.",
+      "enum": [
+        "left",
+        "right"
+      ],
+      "title": "Side",
+      "type": "string"
+    },
+    "Speaker": {
+      "description": "A single speaker in a spatial audio array.",
+      "properties": {
+        "position": {
+          "$ref": "#/$defs/SphericalPosition",
+          "description": "Position of the speaker relative to the subject.",
+          "title": "Position"
+        },
+        "channel": {
+          "description": "Mixer output channel driving this speaker.",
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "Channel",
+          "type": "integer"
+        },
+        "filter": {
+          "anyOf": [
+            {
+              "type": "string",
+              "x-rig-artefact": true
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Path of this speaker's SpeakerFilter artefact, relative to rig.yml's folder. Every speaker plays equalised, so a speaker without one stops the workflow at Start (CoenRigs.Audio LoadSpeakers).",
+          "examples": [
+            "calibration/Speaker-Left.json"
+          ],
+          "title": "Filter"
+        }
+      },
+      "required": [
+        "position",
+        "channel"
+      ],
+      "title": "Speaker",
+      "type": "object"
+    },
+    "SphericalPosition": {
+      "description": "A position on a sphere centred on the subject.",
+      "properties": {
+        "azimuth": {
+          "description": "Azimuth, in degrees. Zero is straight ahead, positive to the right.",
+          "maximum": 180,
+          "minimum": -180,
+          "title": "Azimuth",
+          "type": "number"
+        },
+        "elevation": {
+          "description": "Elevation, in degrees. Zero is the horizontal plane.",
+          "maximum": 90,
+          "minimum": -90,
+          "title": "Elevation",
+          "type": "number"
+        },
+        "radius": {
+          "default": 1.0,
+          "description": "Distance from the subject, in metres.",
+          "exclusiveMinimum": 0,
+          "title": "Radius",
+          "type": "number"
+        }
+      },
+      "required": [
+        "azimuth",
+        "elevation"
+      ],
+      "title": "SphericalPosition",
+      "type": "object"
+    },
+    "SpinnakerCamera": {
+      "properties": {
+        "exposureUs": {
+          "default": 15000,
+          "description": "The exposure time, in microseconds.",
+          "minimum": 0,
+          "title": "ExposureUs",
+          "type": "number"
+        },
+        "serialNumber": {
+          "default": "00000",
+          "description": "The serial number of the camera.",
+          "title": "SerialNumber",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "gainDb": {
+          "default": 1,
+          "description": "The sensor gain, in dB.",
+          "minimum": 0,
+          "title": "GainDb",
+          "type": "number"
+        },
+        "binning": {
+          "default": 1,
+          "description": "The binning setting for the camera.",
+          "minimum": 1,
+          "title": "Binning",
+          "type": "integer"
+        },
+        "discriminatorType": {
+          "const": "SpinnakerCamera",
+          "default": "SpinnakerCamera",
+          "title": "DiscriminatorType",
+          "type": "string"
+        },
+        "liveView": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LiveView"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "Live view settings for this camera (CoenRigs.LiveView).",
+          "title": "LiveView"
+        },
+        "pixelFormat": {
+          "anyOf": [
+            {
+              "const": "Mono8",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The pixel format the camera sends, a Spinnaker PixelFormat name the video logger can write: Mono8. Set each time the camera opens; left out, the camera keeps the format stored on it, as upstream's operator does. The lab's rig.yml files state it.",
+          "title": "PixelFormat"
+        }
+      },
+      "title": "SpinnakerCamera",
+      "type": "object",
+      "required": [
+        "discriminatorType"
+      ]
+    },
+    "SpoutPositions": {
+      "description": "The lick spout stage's five axes, in motor steps from each axis's home switch. Each axis's motor is\nthe stepperDriver motor whose wiring names it.",
+      "properties": {
+        "baseTransverse": {
+          "description": "Base transverse axis (the motor wired BaseTransverse), in steps.",
+          "title": "BaseTransverse",
+          "type": "integer"
+        },
+        "radialLeft": {
+          "description": "Left spout radial axis (the motor wired Radial, side left), in steps; more is towards the mouse.",
+          "title": "RadialLeft",
+          "type": "integer"
+        },
+        "radialRight": {
+          "description": "Right spout radial axis (the motor wired Radial, side right), in steps; more is towards the mouse.",
+          "title": "RadialRight",
+          "type": "integer"
+        },
+        "elevationLeft": {
+          "description": "Left spout elevation axis (the motor wired Elevation, side left), in steps.",
+          "title": "ElevationLeft",
+          "type": "integer"
+        },
+        "elevationRight": {
+          "description": "Right spout elevation axis (the motor wired Elevation, side right), in steps.",
+          "title": "ElevationRight",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "baseTransverse",
+        "radialLeft",
+        "radialRight",
+        "elevationLeft",
+        "elevationRight"
+      ],
+      "title": "SpoutPositions",
+      "type": "object"
+    },
+    "StepperWiring": {
+      "description": "What each motor output and digital input of a Harp StepperDriver is connected to, by the\ndriver's own names: the board stays a board, recorded as itself, and a spare motor can drive\nanything else under its own name. A line left out is unknown. A lick spout stage's axis motor\n(BaseTransverse, Radial or Elevation, with its side) has its home switch on the input of the\nsame number (BaseTransverseHome, RadialHome or ElevationHome).",
+      "properties": {
+        "Motor0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotorLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Motor0 (motor output 0); left out when unknown.",
+          "title": "Motor0"
+        },
+        "Motor1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotorLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Motor1 (motor output 1); left out when unknown.",
+          "title": "Motor1"
+        },
+        "Motor2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotorLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Motor2 (motor output 2); left out when unknown.",
+          "title": "Motor2"
+        },
+        "Motor3": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/MotorLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Motor3 (motor output 3); left out when unknown.",
+          "title": "Motor3"
+        },
+        "Input0": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Input0 (digital input 0); left out when unknown.",
+          "title": "Input0"
+        },
+        "Input1": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Input1 (digital input 1); left out when unknown.",
+          "title": "Input1"
+        },
+        "Input2": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Input2 (digital input 2); left out when unknown.",
+          "title": "Input2"
+        },
+        "Input3": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WiredLine"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "What is plugged into Input3 (digital input 3); left out when unknown.",
+          "title": "Input3"
+        }
+      },
+      "title": "StepperWiring",
+      "type": "object"
+    },
+    "TaskPulse": {
+      "description": "A pulsed output whose width the workflow writes at run time from the task, never from the rig configuration: the\nZapitTrigger line, the board ending it should the workflow die (CoenRigs.Opto: the task's longest trial and its ramp-down plus 1 s, at Go;\nthe longest Zapit trial plus 1 s before Go).",
+      "properties": {
+        "discriminatorType": {
+          "const": "TaskPulse",
+          "default": "TaskPulse",
+          "title": "DiscriminatorType",
+          "type": "string"
+        }
+      },
+      "title": "TaskPulse",
+      "type": "object"
+    },
+    "TimerFrequency": {
+      "enum": [
+        "Disabled",
+        "Timer50Hz",
+        "Timer100Hz",
+        "Timer200Hz",
+        "Timer500Hz",
+        "Timer1000Hz"
+      ],
+      "title": "TimerFrequency",
+      "type": "string",
+      "x-sgen-typename": "Harp.TimestampGeneratorGen3.TimerRate"
+    },
+    "VideoEncoder": {
+      "description": "How this machine encodes its cameras' video: CoenRigs.Video's FfmpegVideoWriter (CoenRigs.Logging's LogVideoFfmpeg)\nreads it at Start. The encoder is the machine's, so it is one setting for every camera.",
+      "properties": {
+        "codec": {
+          "default": "libx264",
+          "description": "The FFmpeg H.264 encoder: h264_nvenc on an NVIDIA GPU, h264_qsv on Intel Quick Sync, libx264 (software, the default) on any machine with the cores for it.",
+          "pattern": "^(libx264|h264_nvenc|h264_qsv)$",
+          "title": "Codec",
+          "type": "string"
+        },
+        "ffmpegPath": {
+          "default": null,
+          "description": "The full path of ffmpeg.exe. Left out: the first ffmpeg.exe on PATH. The workflow stops at Start when neither is there.",
+          "title": "FfmpegPath",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "title": "VideoEncoder",
+      "type": "object"
+    },
+    "WiredLine": {
+      "description": "What is plugged into one line of the board. Nothing compares it with a workflow at Start; a\nrig's reward valves and Zapit line are read from it. part and note are for people.",
+      "properties": {
+        "device": {
+          "description": "What is on the line: one of the wiredDevices in the lab's device dictionary (config\\device-dictionary.json on its share). Nothing checks it against that list.",
+          "examples": [
+            "RewardValve",
+            "CameraTrigger",
+            "Photodiode",
+            "ZapitTrigger"
+          ],
+          "title": "Device",
+          "type": "string"
+        },
+        "side": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Side"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The side it serves, where that matters (a lick spout stage's motor).",
+          "title": "Side"
+        },
+        "name": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The device's own name where it is a piece of its own: a reward valve's, its piece RewardValve-<Name> (left: RewardValve-Left), one valve to a name on the rig.",
+          "examples": [
+            "left",
+            "right",
+            "centre"
+          ],
+          "title": "Name"
+        },
+        "targets": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The rig's devices this line drives or reads, by their Kind-Instance names in this rig.yml.",
+          "examples": [
+            [
+              "Camera-Face",
+              "Camera-Pupil",
+              "Camera-Body"
+            ]
+          ],
+          "title": "Targets"
+        },
+        "part": {
+          "default": null,
+          "description": "The physical part, for people; never compared.",
+          "title": "Part",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "note": {
+          "default": null,
+          "description": "Anything else about the line (a cable label, a patch panel), for people; never compared.",
+          "title": "Note",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "device"
+      ],
+      "title": "WiredLine",
+      "type": "object"
+    },
+    "Zapit": {
+      "description": "Zapit on this rig: ZapitDaq's NI DAQ wiring and laser limits (the Zapit-Bonsai fields, all given once device is; the\ntrigger line is the board's ZapitTrigger in wiring), and the camera entry it uses. A channel is named on its own (ao0,\nPFI0) beside the device; CoenRigs.Devices Rigs.Zapit gives the full paths ZapitDaq takes (Dev1/ao0, /Dev1/PFI0). The\ncamera may be given before the device: the camera is then listed and judged, and no task opens it.",
+      "properties": {
+        "device": {
+          "anyOf": [
+            {
+              "pattern": "^\\S+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "ZapitDaq's NI device, as NI MAX names it; with it, every Zapit-Bonsai field below is given.",
+          "examples": [
+            "Dev1"
+          ],
+          "title": "Device"
+        },
+        "galvoXChannel": {
+          "anyOf": [
+            {
+              "pattern": "^ao\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The AO line driving the X galvo.",
+          "examples": [
+            "ao0"
+          ],
+          "title": "GalvoXChannel"
+        },
+        "galvoYChannel": {
+          "anyOf": [
+            {
+              "pattern": "^ao\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The AO line driving the Y galvo.",
+          "examples": [
+            "ao1"
+          ],
+          "title": "GalvoYChannel"
+        },
+        "laserChannel": {
+          "anyOf": [
+            {
+              "pattern": "^ao\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The AO line setting the laser's power (its control volts).",
+          "examples": [
+            "ao2"
+          ],
+          "title": "LaserChannel"
+        },
+        "ledChannel": {
+          "anyOf": [
+            {
+              "pattern": "^ao\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The AO line driving the masking LED.",
+          "examples": [
+            "ao3"
+          ],
+          "title": "LedChannel"
+        },
+        "photodiodeChannel": {
+          "anyOf": [
+            {
+              "pattern": "^ai\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The AI line reading the photodiode, for the laser curve.",
+          "examples": [
+            "ai0"
+          ],
+          "title": "PhotodiodeChannel"
+        },
+        "laserEnableChannel": {
+          "anyOf": [
+            {
+              "pattern": "^port\\d+/line\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.",
+          "examples": [
+            "port0/line0"
+          ],
+          "title": "LaserEnableChannel"
+        },
+        "blankingTimesMs": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 3,
+              "minItems": 3,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The laser blanking time, onset shift and offset shift, in ms, as coen_rigs.zapit reads them. Absent, coen_rigs.zapit uses 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.",
+          "title": "BlankingTimesMs"
+        },
+        "triggerChannel": {
+          "anyOf": [
+            {
+              "pattern": "^PFI\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The PFI line the Behavior board's ZapitTrigger line is cabled to; each trial starts on it.",
+          "examples": [
+            "PFI0"
+          ],
+          "title": "TriggerChannel"
+        },
+        "sampleRate": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "AO samples a second, per channel; every bank is built at it.",
+          "examples": [
+            100000
+          ],
+          "title": "SampleRate"
+        },
+        "laserMinMaxMw": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The laser's lowest and highest power, in mW, at laserMinMaxControlVolts.",
+          "title": "LaserMinMaxMw"
+        },
+        "laserMinMaxControlVolts": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "number"
+              },
+              "maxItems": 2,
+              "minItems": 2,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The laser's control volts at its lowest and highest power.",
+          "title": "LaserMinMaxControlVolts"
+        },
+        "ceilingMw": {
+          "anyOf": [
+            {
+              "minimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "This rig's laser ceiling, a peak power in mW (a task's laserPowerMw is time-averaged per point, below its peak): coen_rigs.zapit caps every volts value it hands out (bank, aiming, scanner calibration) at it. 0 means the laser is disabled: every laser volts value is 0 V.",
+          "title": "CeilingMw"
+        },
+        "micronsPerPixel": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The Zapit camera's scale at the sample, in microns a pixel.",
+          "title": "MicronsPerPixel"
+        },
+        "voltsPerPixel": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The galvos' volts a camera pixel, the scanner calibration's starting guess.",
+          "title": "VoltsPerPixel"
+        },
+        "invertXScanner": {
+          "default": false,
+          "description": "Whether the X galvo moves against the camera's X.",
+          "title": "InvertXScanner",
+          "type": "boolean"
+        },
+        "invertYScanner": {
+          "default": false,
+          "description": "Whether the Y galvo moves against the camera's Y.",
+          "title": "InvertYScanner",
+          "type": "boolean"
+        },
+        "camera": {
+          "default": null,
+          "description": "The camera entry Zapit uses, by its device name: Camera-Zapit, the PylonCamera at camera: zapit:.",
+          "examples": [
+            "Camera-Zapit"
+          ],
+          "title": "Camera",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "calibrationPfsPath": {
+          "default": "calibration/Zapit-Calibration.pfs",
+          "description": "The Zapit calibration workflow's camera settings (fixed exposure, free running), relative to rig.yml's folder.",
+          "title": "CalibrationPfsPath",
+          "type": "string",
+          "x-rig-artefact": true
+        },
+        "viewWhiteMargin": {
+          "default": 1.0,
+          "description": "Zapit's live view and setup stills show the camera's recordingWhiteCounts times this as white: 1, the default, shows exactly the recording; above 1 dims the picture (1.25: 80 % as bright).",
+          "exclusiveMinimum": 0,
+          "maximum": 100,
+          "title": "ViewWhiteMargin",
+          "type": "number"
+        }
+      },
+      "title": "Zapit",
+      "type": "object"
+    }
+  },
+  "$ref": "#/$defs/LabRig",
+  "title": "RootModel[LabRig]"
+}

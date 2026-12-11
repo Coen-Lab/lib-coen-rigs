@@ -4,8 +4,8 @@ from pydantic import ValidationError
 import re
 from pathlib import Path
 
-from open_rigs.core import task
-from open_rigs.core.task import (
+from coen_rigs.core import task
+from coen_rigs.core.task import (
     MAX_REWARD_UL,
     AutoReward,
     Iti,
@@ -134,7 +134,7 @@ def test_a_penalty_flash_is_off_by_default_and_held_to_its_rules():
     for refused in ({"brightness": 1.5}, {"brightness": -0.1}, {"brightness": float("nan")}, {"rateHz": 0}, {"rateHz": 31}, {"rateHz": float("inf")}):
         with pytest.raises(ValidationError):
             Penalty.model_validate({"incorrect": {"flash": refused}})
-    assert task.PENALTY_FLASH_MAX_RATE_HZ == 30 and task.PENALTY_FLASH_RATE_HZ == 10  # OpenRigs.Trials PenaltyFlash.MaxRateHz, DefaultRateHz
+    assert task.PENALTY_FLASH_MAX_RATE_HZ == 30 and task.PENALTY_FLASH_RATE_HZ == 10  # CoenRigs.Trials PenaltyFlash.MaxRateHz, DefaultRateHz
 
 
 def test_reward_holds_its_tone_and_no_consumption():
@@ -159,9 +159,9 @@ def test_a_level_s_schema_is_a_number_or_mute():
     assert "silent stretches" in level["description"] and "mute: no sound" in level["description"]
 
 
-def test_the_levels_are_open_rigs_audio_s():
-    # OpenRigs.Audio SoundLevel plays every sound; one set of numbers.
-    source = (Path(__file__).parents[2] / "src" / "OpenRigs.Audio" / "SoundLevel.cs").read_text(encoding="utf-8")
+def test_the_levels_are_coen_rigs_audio_s():
+    # CoenRigs.Audio SoundLevel plays every sound; one set of numbers.
+    source = (Path(__file__).parents[2] / "src" / "CoenRigs.Audio" / "SoundLevel.cs").read_text(encoding="utf-8")
     consts = {name: float(value) for name, value in re.findall(r"public const double (\w+Dbfs) = (-?[\d.]+);", source)}
     assert consts == {
         "StimulusDbfs": task.STIMULUS_LEVEL_DBFS,
@@ -171,7 +171,7 @@ def test_the_levels_are_open_rigs_audio_s():
 
 
 def test_ramp_down_from_reads_the_validation_context():
-    from open_rigs.components.zapit import RAMP_DOWN_CONTEXT, ramp_down_from
+    from coen_rigs.components.zapit import RAMP_DOWN_CONTEXT, ramp_down_from
 
     assert ramp_down_from(None) == 0 and ramp_down_from({RAMP_DOWN_CONTEXT: 0.4}) == 0.4
 
@@ -198,7 +198,7 @@ def test_spouts_keys_default_and_rules():
     with pytest.raises(ValueError, match=r"reward_consumption_seconds \(1.5 s\) plus the 1.0 s the spouts come in before the stimulus is above iti_min_seconds \(2.4 s\)"):
         early.check_fits(2.4, 0)
     Spouts.model_validate({"stimulusToSpoutsInSeconds": -1.0, "alwaysIn": True}).check_fits(2.4, 0)  # always in: no lead
-    assert task.SPOUTS_REWARD_CONSUMPTION_SECONDS == 1.5  # OpenRigs.Trials Spouts.DefaultRewardConsumptionSeconds
+    assert task.SPOUTS_REWARD_CONSUMPTION_SECONDS == 1.5  # CoenRigs.Trials Spouts.DefaultRewardConsumptionSeconds
 
 def test_stimulus_timing_keys_default_and_rules():
     timing = StimulusTiming.model_validate({"durationSeconds": 1.5})
@@ -230,7 +230,7 @@ def test_stimulus_timing_keys_default_and_rules():
 
 
 def test_max_reward_ul_is_the_csharp_default():
-    source = (Path(__file__).parents[2] / "src" / "OpenRigs.Devices" / "RewardLine.cs").read_text(encoding="utf-8")
+    source = (Path(__file__).parents[2] / "src" / "CoenRigs.Devices" / "RewardLine.cs").read_text(encoding="utf-8")
     match = re.search(r"public const double DefaultMaxRewardUl = ([0-9.]+);", source)
     assert match, "RewardLine.cs has no DefaultMaxRewardUl"
     assert float(match.group(1)) == MAX_REWARD_UL
@@ -252,7 +252,7 @@ def test_an_always_full_window_is_on_by_default_in_a_task_with_the_block_and_nee
 
 @pytest.mark.parametrize("ramp_ms", [".nan", ".inf", "-2000"])
 def test_max_ramp_down_seconds_refuses_a_ramp_down_that_is_not_finite_or_is_negative(tmp_path, ramp_ms):
-    from open_rigs.components.zapit import max_ramp_down_seconds
+    from coen_rigs.components.zapit import max_ramp_down_seconds
     path = tmp_path / "conditions.yml"
     path.write_text(f"stimLocations1:\n  offRampDownDuration_ms: {ramp_ms}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="stimLocations1.*offRampDownDuration_ms"):

@@ -1,7 +1,7 @@
-from open_rigs.core.rig import Rig
-from open_rigs.devices.behavior_board import BehaviorBoard
-from open_rigs.devices.lickety_split import LicketySplit
-from open_rigs.vision.displays import Screen
+from coen_rigs.core.rig import Rig
+from coen_rigs.devices.behavior_board import BehaviorBoard
+from coen_rigs.devices.lickety_split import LicketySplit
+from coen_rigs.vision.displays import Screen
 
 
 class DummyRig(Rig):
@@ -30,10 +30,10 @@ def test_rig_id():
 def test_no_model_nothing_drives_is_kept():
     # The Arduino LED driver and the Arduino lick spout stage (LickSpoutStageDriver, SpoutRigPosition,
     # StageAxisMapping) had no workflow, include or rig.yml key; they went, with their example and generated C#.
-    import open_rigs.devices as devices
+    import coen_rigs.devices as devices
     from pathlib import Path
 
     gone = ("ArduinoDevice", "LedDriver", "LickSpoutStageDriver", "SpoutRigPosition", "StageAxisMapping")
     assert not [name for name in gone if hasattr(devices, name)]
-    generated = (Path(__file__).parents[2] / "src" / "OpenRigs.Core" / "DataTypes.Generated.cs").read_text(encoding="utf-8")
+    generated = (Path(__file__).parents[2] / "src" / "CoenRigs.Core" / "DataTypes.Generated.cs").read_text(encoding="utf-8")
     assert "SpoutRigPosition" not in generated

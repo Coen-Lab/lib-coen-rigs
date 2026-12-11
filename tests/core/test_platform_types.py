@@ -1,14 +1,14 @@
-"""The platform calibration types bind to OpenRigs.Core in every schema but the one that generates them."""
+"""The platform calibration types bind to CoenRigs.Core in every schema but the one that generates them."""
 
 import pydantic
 from swc.aeon.schema import BaseSchema
 
-from open_rigs._generators.calibration import PLATFORM_TYPES, build_schema
-from open_rigs.core import yaml as rig_yaml
-from open_rigs.core.calibration import CalibrationCurve, DispenseProcedure, DispenseSample
-from open_rigs.devices.dispense import DispenseCalibration
-from open_rigs.devices.behavior_board import CalibratedPulse
-from open_rigs.devices.serial_balance import SerialBalance
+from coen_rigs._generators.calibration import PLATFORM_TYPES, build_schema
+from coen_rigs.core import yaml as rig_yaml
+from coen_rigs.core.calibration import CalibrationCurve, DispenseProcedure, DispenseSample
+from coen_rigs.devices.dispense import DispenseCalibration
+from coen_rigs.devices.behavior_board import CalibratedPulse
+from coen_rigs.devices.serial_balance import SerialBalance
 
 
 class Rig(BaseSchema):
@@ -24,8 +24,8 @@ def rig_schema() -> dict:
 
 def test_rig_schema_binds_platform_types_to_core():
     defs = rig_schema()["$defs"]
-    assert defs["CalibrationCurve"]["x-sgen-typename"] == "OpenRigs.Core.Calibration.CalibrationCurve"
-    assert defs["CalibrationPoint"]["x-sgen-typename"] == "OpenRigs.Core.Calibration.CalibrationPoint"
+    assert defs["CalibrationCurve"]["x-sgen-typename"] == "CoenRigs.Core.Calibration.CalibrationCurve"
+    assert defs["CalibrationPoint"]["x-sgen-typename"] == "CoenRigs.Core.Calibration.CalibrationPoint"
 
 
 def test_rig_types_themselves_are_not_bound():
@@ -87,7 +87,7 @@ def test_a_model_s_own_bound_on_a_sized_integer_wins_and_the_type_s_range_holds_
 
     from pydantic import BaseModel, Field
 
-    from open_rigs.core.base import Int, UInt
+    from coen_rigs.core.base import Int, UInt
 
     class Task(BaseModel):
         licks: Int = Field(ge=1)

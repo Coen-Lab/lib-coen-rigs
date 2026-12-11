@@ -8,8 +8,8 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from open_rigs.components.video import PylonCamera
-from open_rigs.rigs.lab_rig import LabRig
+from coen_rigs.components.video import PylonCamera
+from coen_rigs.rigs.lab_rig import LabRig
 
 FIXTURES = Path(__file__).parents[2] / "fixtures" / "rig-yml"
 

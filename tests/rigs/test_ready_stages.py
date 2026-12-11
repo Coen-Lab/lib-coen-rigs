@@ -3,10 +3,10 @@ ones the pieces announce, so renaming one in a piece fails here, not on a rig as
 
 from pathlib import Path
 
-from open_rigs.rigs import workflow_lint as lint
+from coen_rigs.rigs import workflow_lint as lint
 
 SRC = Path(__file__).parents[2] / "src"
-STAGE = "{clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core}Stage"
+STAGE = "{clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core}Stage"
 # A piece that announces from a file it includes, by the piece (none today).
 ANNOUNCED_IN: dict[str, str] = {}
 
@@ -47,7 +47,7 @@ def test_each_piece_announces_the_stage_ready_waits_for():
 
 def test_no_other_piece_announces_into_ready_stages():
     pieces = set(lint.READY_STAGES) | {lint.CAMERA, lint.MICROPHONE, lint.HARP_CLOCK_AGREES} | set(ANNOUNCED_IN.values())
-    for file in SRC.glob("OpenRigs.*/**/*.bonsai"):
+    for file in SRC.glob("CoenRigs.*/**/*.bonsai"):
         if file.relative_to(SRC).parts[0].endswith(".Tests") or file in {source(p) for p in pieces}:
             continue
         assert ("ReadyStages" not in [subject for subject, _ in announcements(file)]), file

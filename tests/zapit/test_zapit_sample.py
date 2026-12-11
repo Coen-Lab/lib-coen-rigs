@@ -5,9 +5,9 @@ import cv2
 import numpy as np
 import pytest
 
-from open_rigs.zapit import sample as sm
-from open_rigs.zapit.bank import sample_hash
-from open_rigs.zapit.scanner import ScannerSettings
+from coen_rigs.zapit import sample as sm
+from coen_rigs.zapit.bank import sample_hash
+from coen_rigs.zapit.scanner import ScannerSettings
 
 SETTINGS = ScannerSettings(microns_per_pixel=12.0, volts_per_pixel=0.0015, image_size=(800, 600))
 AP = -3.0  # the second point's atlas AP, 3 mm posterior, as the rig app's SECOND_POINT_AP_MM gives it (MATLAB's refAP)
@@ -176,7 +176,7 @@ def test_the_real_pair_registers_both_ways_and_the_round_trip_lands_within_25_um
 
 def _same_plate(skull_inside):
     """One rig's still with the skull (find_target's region) replaced by `skull_inside`: the same plate, another skull."""
-    from open_rigs.zapit.calibration import find_target
+    from coen_rigs.zapit.calibration import find_target
     ref = b2_still("still_skull_B2.png")
     inside, _ = find_target(ref)
     out = ref.copy()

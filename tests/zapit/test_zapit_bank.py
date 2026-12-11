@@ -6,11 +6,11 @@ from typing import Any, TypedDict
 import numpy as np
 import pytest
 
-from open_rigs.zapit import bank, safety
-from open_rigs.zapit import waveforms as wf
-from open_rigs.zapit.laser import LaserCalibration, LaserFit
-from open_rigs.zapit.stim_config import StimConfig
-from open_rigs.zapit.transforms import Affine, ScannerMapping
+from coen_rigs.zapit import bank, safety
+from coen_rigs.zapit import waveforms as wf
+from coen_rigs.zapit.laser import LaserCalibration, LaserFit
+from coen_rigs.zapit.stim_config import StimConfig
+from coen_rigs.zapit.transforms import Affine, ScannerMapping
 
 POWERS = [2.0, 8.0, 40.0]
 
@@ -58,7 +58,7 @@ def test_files_and_layout(built, data_dir):
     assert set(index["hashes"]) == {"scanner_fit", "laser_curve", "sample", "bin"}
     assert all(len(h) == 64 for h in index["hashes"].values())
     # What made it, beyond the hashed inputs: the code (its commit, as the version never moves) and the blanking.
-    from open_rigs.zapit import __version__
+    from coen_rigs.zapit import __version__
     assert index["lib_zapit"].startswith(__version__.split("+")[0] + "+g")  # this checkout is a git one
     assert index["blanking_times_ms"] == pytest.approx(json.loads((data_dir / "contract_inputs.json").read_text())["blanking"])
 
@@ -206,7 +206,7 @@ def test_source_reads_the_commit_of_a_git_installed_package(monkeypatch):
     """A package installed from git has no .git beside it: the commit is in PEP 610's direct_url.json."""
     from importlib import metadata
 
-    import open_rigs.zapit as z
+    import coen_rigs.zapit as z
 
     class Dist:
         def read_text(self, name):
@@ -223,7 +223,7 @@ def test_source_gives_the_version_alone_when_this_folder_is_not_tracked(monkeypa
     import subprocess
     from importlib import metadata
 
-    import open_rigs.zapit as z
+    import coen_rigs.zapit as z
 
     class Done:
         def __init__(self, returncode, stdout=""):
@@ -241,7 +241,7 @@ def test_source_gives_the_version_alone_when_this_folder_is_not_tracked(monkeypa
 def test_source_of_an_editable_install_falls_back_to_the_checkout(monkeypatch):
     from importlib import metadata
 
-    import open_rigs.zapit as z
+    import coen_rigs.zapit as z
 
     class Dist:
         def read_text(self, name):

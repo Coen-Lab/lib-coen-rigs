@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-SRC = Path(__file__).parents[2] / "src" / "open_rigs"
+SRC = Path(__file__).parents[2] / "src" / "coen_rigs"
 ZAPIT = SRC / "zapit"
-EXTRA = ("open_rigs.zapit", "scipy", "cv2")
+EXTRA = ("coen_rigs.zapit", "scipy", "cv2")
 BANNED_INSIDE = ("zmq", "PyQt6", "PySide6", "lab_keyring")
 
 
@@ -24,7 +24,7 @@ def imported(path: Path, root: Path = SRC) -> list[str]:
             module = ".".join(base + ([node.module] if node.module else []))
             if module:
                 names.append(module)
-                names += [f"{module}.{a.name}" for a in node.names]   # ``from open_rigs import zapit``
+                names += [f"{module}.{a.name}" for a in node.names]   # ``from coen_rigs import zapit``
     return names
 
 
@@ -47,9 +47,9 @@ def test_the_library_imports_no_qt_sockets_or_keyring(path):
 
 
 def test_relative_imports_are_resolved(tmp_path):
-    pkg = tmp_path / "open_rigs" / "components"
+    pkg = tmp_path / "coen_rigs" / "components"
     pkg.mkdir(parents=True)
     (pkg / "x.py").write_text("from ..zapit import bank\nfrom .. import zapit\nfrom . import y\nfrom .y import z\n")
-    names = imported(pkg / "x.py", tmp_path / "open_rigs")
-    assert {"open_rigs.zapit", "open_rigs.zapit.bank", "open_rigs.components.y", "open_rigs.components.y.z"} <= set(names)
+    names = imported(pkg / "x.py", tmp_path / "coen_rigs")
+    assert {"coen_rigs.zapit", "coen_rigs.zapit.bank", "coen_rigs.components.y", "coen_rigs.components.y.z"} <= set(names)
     assert any(under(n, EXTRA) for n in names)

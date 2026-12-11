@@ -1,4 +1,4 @@
-"""open_rigs.rigs.trials: the lab's shared trial columns, and one experiment from its files with its checks."""
+"""coen_rigs.rigs.trials: the lab's shared trial columns, and one experiment from its files with its checks."""
 
 import csv
 import json
@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from open_rigs.rigs import trials as trials_module
-from open_rigs.rigs.trials import CORE_COLUMNS, OUTCOMES, shared_block_problems, shared_columns, summarise
+from coen_rigs.rigs import trials as trials_module
+from coen_rigs.rigs.trials import CORE_COLUMNS, OUTCOMES, shared_block_problems, shared_columns, summarise
 
 COLUMNS = ["harpTime", "trialNumber", "trialType", "outcome", "itiStartTime", "itiSeconds", "quietWaitSeconds",
            "trialStartTime", "stimulusOnsetTime", "outcomeTime", "rewardOfferedUl", "rewarded",
@@ -221,7 +221,7 @@ def test_a_change_to_the_shared_block_is_named():
     columns["itiSeconds"]["description"] += " Reworded."
     columns["laserCondition"]["type"] = "double"
     assert shared_block_problems(columns, BOTH) == [
-        "itiSeconds's description is not the shared block's (open_rigs.rigs.trials)",
+        "itiSeconds's description is not the shared block's (coen_rigs.rigs.trials)",
         "laserCondition is double, not int",
     ]
     reordered = dict(reversed(list(_block().items())))
@@ -341,7 +341,7 @@ def test_go_no_go_counts_its_one_spout_a_go_miss_as_incorrect_and_responds_on_go
     s = summarise(_experiment(tmp_path, trials, [], columns=COLUMNS + ["target", "singleSpoutOffered"]))
     assert (s.performance, s.responded) == (0.5, 0.5)  # 2 of 4 Go/NoGo right; 1 of 2 Go trials licked
     typed = [{"outcome": t["outcome"], "target": t["target"], "singleSpoutOffered": True} for t in trials]
-    assert trials_module.performance(typed) == (0.5, 0.5)  # typed rows (open_rigs.trial_log.read) read the same
+    assert trials_module.performance(typed) == (0.5, 0.5)  # typed rows (coen_rigs.trial_log.read) read the same
 
 
 def test_an_old_auto_rewarded_trial_is_left_out_of_the_response_rate(tmp_path):
@@ -483,12 +483,12 @@ def test_a_task_without_a_stimulus_state_log_has_no_unfinished_trial(tmp_path):
 
 
 def test_the_c_sharp_helper_fills_the_shared_block_these_name():
-    # One filler for every task, so no two tasks diverge: OpenRigs.Trials SharedTrialColumns fills
+    # One filler for every task, so no two tasks diverge: CoenRigs.Trials SharedTrialColumns fills
     # every column of it but trialType and outcome, each task's own, and harpTime, the row's time.
     import re
     from pathlib import Path
 
-    source = (Path(__file__).parents[2] / "src" / "OpenRigs.Trials" / "SharedTrialColumns.cs").read_text(encoding="utf-8")
+    source = (Path(__file__).parents[2] / "src" / "CoenRigs.Trials" / "SharedTrialColumns.cs").read_text(encoding="utf-8")
     blocks = {block: re.search(rf"string\[\] {block} = \{{([^}}]*)\}}", source) for block in ("Core", "QuietWait", "TrialEnd", "Optogenetics")}
     assert all(blocks.values()), blocks
     named = {block: re.findall(r'"(\w+)"', found.group(1)) for block, found in blocks.items() if found}
@@ -499,7 +499,7 @@ def test_the_c_sharp_helper_fills_the_shared_block_these_name():
     assert named["TrialEnd"] == [c[0] for c in trials_module.TRIAL_END_COLUMNS]
 
 
-def test_summarise_reads_the_trial_log_as_open_rigs_trial_log_does(tmp_path):
+def test_summarise_reads_the_trial_log_as_coen_rigs_trial_log_does(tmp_path):
     # summarise had its own reader, whose WorkflowData_Trials*.csv also took WorkflowData_TrialsState files and
     # a last line still being written.
     trials = _chain(2)
@@ -512,7 +512,7 @@ def test_summarise_reads_the_trial_log_as_open_rigs_trial_log_does(tmp_path):
 
 
 def test_the_csharp_outcomes_are_outcomes():
-    source = (Path(__file__).parents[2] / "src/OpenRigs.Trials/TrialOutcome.cs").read_text(encoding="utf-8")
+    source = (Path(__file__).parents[2] / "src/CoenRigs.Trials/TrialOutcome.cs").read_text(encoding="utf-8")
     constants = re.findall(r'public const string (\w+) = "(\w+)";', source)
     assert constants == [(o[0].upper() + o[1:], o) for o in OUTCOMES]
 

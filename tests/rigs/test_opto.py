@@ -1,4 +1,4 @@
-"""A conditioned task's trial optogenetics (open_rigs.rigs.opto): the block, the Go rules C#'s OpenRigs.Opto OptoExperiment
+"""A conditioned task's trial optogenetics (coen_rigs.rigs.opto): the block, the Go rules C#'s CoenRigs.Opto OptoExperiment
 shares, and the trial buffer."""
 
 import json
@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from open_rigs.rigs import opto
-from open_rigs.rigs.opto import (
+from coen_rigs.rigs import opto
+from coen_rigs.rigs.opto import (
     BankTiming,
     LaserEndMode,
     OptoDevice,
@@ -180,18 +180,18 @@ def _cs(name: str, path: str) -> float:
 
 
 def test_the_constants_are_csharp_s():
-    cs = "src/OpenRigs.Opto/OptoExperiment.cs"
+    cs = "src/CoenRigs.Opto/OptoExperiment.cs"
     assert opto.LASER_CAP_MARGIN_SECONDS == _cs("LaserCapMarginSeconds", cs)
     assert opto.LEAD_STEP_SECONDS == _cs("LeadStepSeconds", cs)
     assert opto.MAX_LEAD_SECONDS == _cs("MaxLeadSeconds", cs)
     assert opto.UNLIMITED_WINDOW_TRIGGER_AFTER_SECONDS == _cs("UnlimitedWindowTriggerAfterSeconds", cs)
     assert opto.TRIGGER_PULSE_MARGIN_SECONDS == _cs("TriggerPulseMarginSeconds", cs)
     assert opto.MAX_PULSE_WIDTH_MS == 65535
-    devices = (ROOT / "src/OpenRigs.Devices/BehaviorBoard/WiredOutputs.cs").read_text(encoding="utf-8")
+    devices = (ROOT / "src/CoenRigs.Devices/BehaviorBoard/WiredOutputs.cs").read_text(encoding="utf-8")
     assert f"ZapitSetupPulseWidthMs = {int((opto.LONGEST_TRIAL_SECONDS + opto.TRIGGER_PULSE_MARGIN_SECONDS) * 1000)};" in devices
-    assert opto.LONGEST_TRIAL_SECONDS == _cs("LongestTrialSeconds", "src/OpenRigs.Zapit/ZapitBank.cs")
-    assert opto.EARLY_STOP_LEAD_SECONDS == _cs("EarlyStopLeadSeconds", "src/OpenRigs.Zapit/ZapitDaq.cs")
-    task = (ROOT / "src/OpenRigs.Opto/OptoTask.cs").read_text(encoding="utf-8")
+    assert opto.LONGEST_TRIAL_SECONDS == _cs("LongestTrialSeconds", "src/CoenRigs.Zapit/ZapitBank.cs")
+    assert opto.EARLY_STOP_LEAD_SECONDS == _cs("EarlyStopLeadSeconds", "src/CoenRigs.Zapit/ZapitDaq.cs")
+    task = (ROOT / "src/CoenRigs.Opto/OptoTask.cs").read_text(encoding="utf-8")
     assert f'ZapitMatlabRecord = "{opto.ZAPIT_MATLAB_RECORD}";' in task and f'ZapitMatlabRetired = "{opto.ZAPIT_MATLAB_RETIRED}";' in task
 
 
@@ -204,7 +204,7 @@ def _combination(iti: float | None = 2.5, to_window=0.5, window: float | None = 
 
 def test_zapit_trial_seconds_is_the_shortest_trigger_to_trigger_less_the_ramp_down_and_arm_time():
     # ZapitDaq's buffer from the standard blocks, OptoLimits' rule (a task's _between_trials).
-    from open_rigs.rigs.opto import zapit_trial_seconds
+    from coen_rigs.rigs.opto import zapit_trial_seconds
     # a two-spout task's own file: 0.1 + 2.5 + (2.5 - 0.1) = 5 s trigger to trigger, less 0.25 s ramp-down and 0.2 s arm time
     assert zapit_trial_seconds([_combination()], 0.25) == (pytest.approx(4.55), "")
     # Boundary: a 2.5 s laser and its 0.25 s ramp fill a 2.75 s buffer exactly (0.1 + 1.2 + 1.9 = 3.2 s trigger to trigger)
@@ -216,9 +216,9 @@ def test_zapit_trial_seconds_is_the_shortest_trigger_to_trigger_less_the_ramp_do
 @pytest.mark.parametrize("lead, iti, to_window, window, ramp_down, buffer", [
     (0.1, 2.5, 0.5, 2.0, 0.25, 4.55), (0.1, 2.0, 0.2, 1.0, 0.25, 2.75), (3.2, 3.4, 0.5, 2.0, 0.5, 5.2), (3.3, 3.4, 0.5, 2.0, 0.5, None)])
 def test_zapit_trial_seconds_agrees_with_optolimits(lead, iti, to_window, window, ramp_down, buffer):
-    # The C# rule this copies: OpenRigs.Opto.Tests OptoTests.OptoLimitsGiveTheBuffersPythonsZapitTrialSecondsGives
+    # The C# rule this copies: CoenRigs.Opto.Tests OptoTests.OptoLimitsGiveTheBuffersPythonsZapitTrialSecondsGives
     # works out the same buffers for the same cases from OptoLimits (None: LeadProblem refuses the lead).
-    from open_rigs.rigs.opto import zapit_trial_seconds
+    from coen_rigs.rigs.opto import zapit_trial_seconds
     seconds, why = zapit_trial_seconds([_combination(iti=iti, to_window=to_window, window=window, lead=lead)], ramp_down)
     if buffer is None:
         assert seconds == 0.0 and "arm time" in why
@@ -227,7 +227,7 @@ def test_zapit_trial_seconds_agrees_with_optolimits(lead, iti, to_window, window
 
 
 def test_zapit_trial_seconds_takes_the_shortest_of_every_combination_a_experiment_may_draw():
-    from open_rigs.rigs.opto import zapit_trial_seconds
+    from coen_rigs.rigs.opto import zapit_trial_seconds
     # A stage row with a shorter interval sets the buffer for the experiment, whichever stage it starts on
     rows = [_combination(), _combination(iti=1.5)]
     assert zapit_trial_seconds(rows, 0.25)[0] == pytest.approx(0.1 + 2.5 + 1.4 - 0.45)
@@ -240,7 +240,7 @@ def test_zapit_trial_seconds_takes_the_shortest_of_every_combination_a_experimen
 
 
 def test_zapit_trial_seconds_says_why_a_experiment_cannot_run():
-    from open_rigs.rigs.opto import zapit_trial_seconds
+    from coen_rigs.rigs.opto import zapit_trial_seconds
     # OptoLimits.LeadProblem: the lead plus the 0.2 s arm time within the combination's own interval
     seconds, why = zapit_trial_seconds([_combination(), _combination(iti=1.5, lead=1.4)], 0.25)
     assert seconds == 0.0 and why == ("trialStructure.itiMinSeconds: the shortest interval in the Task's Own Parameters is 1.5 s, but "
@@ -258,7 +258,7 @@ def test_zapit_trial_seconds_says_why_a_experiment_cannot_run():
 
 
 def test_zapit_does_not_allow_a_laser_with_no_finite_length():
-    from open_rigs.rigs.opto import zapit_open_ended_laser
+    from coen_rigs.rigs.opto import zapit_open_ended_laser
     on = {"device": "zapitBonsai", "laserToStimulusSeconds": 0.1}
     assert zapit_open_ended_laser([_combination(device="zapitBonsai")]) == ""
     for blank in ({}, {"laserDurationSeconds": None}, {"laserDurationSeconds": 0}):
@@ -273,7 +273,7 @@ def test_zapit_does_not_allow_a_laser_with_no_finite_length():
 
 
 def test_zapit_trial_seconds_counts_the_response_window_whatever_always_full_says():
-    from open_rigs.rigs.opto import zapit_trial_seconds
+    from coen_rigs.rigs.opto import zapit_trial_seconds
     # As OptoExperiment.TrialEndSeconds and laser_limit: the trial ends at the window's close, 0.1 + 2.5 + 2.4 - 0.45
     full = zapit_trial_seconds([_combination(always_full=True)], 0.25)
     assert full[0] == pytest.approx(4.55)
@@ -281,13 +281,13 @@ def test_zapit_trial_seconds_counts_the_response_window_whatever_always_full_say
 
 
 def test_zapit_trial_seconds_is_at_most_the_longest_zapit_trial():
-    from open_rigs.rigs.opto import zapit_trial_seconds
+    from coen_rigs.rigs.opto import zapit_trial_seconds
     assert zapit_trial_seconds([_combination(iti=200)], 0.25) == (opto.LONGEST_TRIAL_SECONDS, "")
 
 
 @pytest.mark.parametrize("ramp", [float("nan"), float("inf"), -float("inf"), -2.0])
 def test_zapit_trial_seconds_refuses_a_ramp_down_that_is_not_a_finite_number_of_zero_or_more(ramp):
-    from open_rigs.rigs.opto import zapit_trial_seconds
+    from coen_rigs.rigs.opto import zapit_trial_seconds
     seconds, why = zapit_trial_seconds([_combination()], ramp)
     assert seconds == 0.0 and "ramp-down" in why
 

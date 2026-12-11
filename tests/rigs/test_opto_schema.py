@@ -14,8 +14,8 @@ import pydantic
 import pytest
 from pydantic import Field
 
-from open_rigs.core.task import Iti, Task, TaskParameters
-from open_rigs.rigs.opto import Optogenetics
+from coen_rigs.core.task import Iti, Task, TaskParameters
+from coen_rigs.rigs.opto import Optogenetics
 
 ROOT = Path(__file__).parents[2]
 
@@ -31,7 +31,7 @@ class OptoLogic(Task):
 
 
 def schema() -> dict:
-    # As open_rigs.rigs.conditioned_task.regenerate exports a task's schema for Bonsai.Sgen.
+    # As coen_rigs.rigs.conditioned_task.regenerate exports a task's schema for Bonsai.Sgen.
     return pydantic.RootModel[OptoLogic].model_json_schema(by_alias=True, mode="serialization", union_format="primitive_type_array")
 
 
@@ -79,7 +79,7 @@ def test_bonsai_sgen_s_csharp_of_the_block_compiles(tmp_path):
     out.mkdir()
     sgen = subprocess.run(["dotnet", "bonsai.sgen", str(file), "--output", str(out), "--serializer", "json", "--serializer", "yaml"], cwd=ROOT,
                           capture_output=True, text=True)
-    # CI restores the tool before the tests (OpenRigs.yml), so there a missing tool fails rather than skips.
+    # CI restores the tool before the tests (CoenRigs.yml), so there a missing tool fails rather than skips.
     if sgen.returncode != 0 and "dotnet tool restore" in sgen.stdout + sgen.stderr and not os.environ.get("CI"):
         pytest.skip("bonsai.sgen is not restored: run dotnet tool restore")
     assert sgen.returncode == 0, (sgen.stdout + sgen.stderr)[-3000:]

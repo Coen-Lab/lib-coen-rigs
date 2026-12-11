@@ -1,7 +1,7 @@
 """Calibration grid and spot finding."""
 import numpy as np
 
-from open_rigs.zapit.calibration import calibration_grid, find_beam_spot
+from coen_rigs.zapit.calibration import calibration_grid, find_beam_spot
 
 
 def test_grid_is_centred():

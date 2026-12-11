@@ -6,10 +6,10 @@ import pytest
 import yaml
 from pydantic import ValidationError
 
-from open_rigs.components.video import SERIAL_IS_A_NUMBER
-from open_rigs.components.zapit import M1, M2, M3, M4, M5, M6, M7, Zapit
-from open_rigs.rigs.lab_rig import LabRig
-from open_rigs.zapit.rig_config import ZapitConfigError, ZapitRig, read_rig_zapit
+from coen_rigs.components.video import SERIAL_IS_A_NUMBER
+from coen_rigs.components.zapit import M1, M2, M3, M4, M5, M6, M7, Zapit
+from coen_rigs.rigs.lab_rig import LabRig
+from coen_rigs.zapit.rig_config import ZapitConfigError, ZapitRig, read_rig_zapit
 
 BLOCK = {"device": "Dev1", "galvoXChannel": "ao0", "galvoYChannel": "ao1", "laserChannel": "ao2", "ledChannel": "ao3",
          "photodiodeChannel": "ai0", "triggerChannel": "PFI0", "sampleRate": 100000,

@@ -1,8 +1,8 @@
-"""The rules lib-open-rigs' own includes keep, checked by its tests on those files (no workflow calls them)."""
+"""The rules lib-coen-rigs' own includes keep, checked by its tests on those files (no workflow calls them)."""
 
 import xml.etree.ElementTree as ET
 
-from open_rigs.rigs.workflow_lint import (
+from coen_rigs.rigs.workflow_lint import (
     AUDIO,
     RX,
     SCRIPT,
@@ -30,8 +30,8 @@ MANUAL_REWARD_DROP_UL = 2.5  # each valve's manual drop (RewardValve-Left.Reward
 
 def mixer_boot_delay_problems(root: ET.Element) -> list[str]:
     """The mixer starts no sooner than 3 s after Start, or rig.yml's longer bootDelaySeconds: a fault while the sound card
-    boots can blue-screen the PC (deliberate; never remove or shorten it). `root` is OpenRigs.Audio's SpeakerMixer.bonsai,
-    the one place the lab starts a mixer (lib-open-rigs tests it there)."""
+    boots can blue-screen the PC (deliberate; never remove or shorten it). `root` is CoenRigs.Audio's SpeakerMixer.bonsai,
+    the one place the lab starts a mixer (lib-coen-rigs tests it there)."""
     group = _named(root, "Mixer", "SpeakerMixer.bonsai")
     nodes, edges = scope(group)
     delays = [i for i, n in enumerate(nodes) if n.findtext(W + "Name") == "MixerBootDelay"]
@@ -55,7 +55,7 @@ def mixer_replay_problems(root: ET.Element) -> list[str]:
     PenaltySounds each reach their AppendBuffer through a PublishSubject (Mixer<name>), which ignores a per-trial
     sender's completion; StimulusSounds and PenaltySounds through a CheckMixerStarted of that sound and Mixer, which
     stops the workflow on one sent during the boot, RewardToneSounds straight (a manual drop before Go may lose its
-    tone). BackgroundNoise, looped, is read straight from its BehaviorSubject. `root` is OpenRigs.Audio's
+    tone). BackgroundNoise, looped, is read straight from its BehaviorSubject. `root` is CoenRigs.Audio's
     SpeakerMixer.bonsai."""
     nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
 
@@ -101,7 +101,7 @@ def zapit_daq_for_task_problems(root: ET.Element) -> list[str]:
     paths, and ZapitSetup, in one SelectMany fed from ZapitRig (rig.yml's Zapit behind a Condition on its device, once
     completed); ZapitCamera at its top
     level, where its Camera-Zapit.Frames reaches the task (a SelectMany is a subject scope of its own); and
-    publishes Optogenetics from optogenetics.enabled and OptogeneticsLaserEnabled. `root` is OpenRigs.Zapit's ConnectForTaskZapitDaq.bonsai."""
+    publishes Optogenetics from optogenetics.enabled and OptogeneticsLaserEnabled. `root` is CoenRigs.Zapit's ConnectForTaskZapitDaq.bonsai."""
     nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
     problems = []
     groups = [i for i, n in enumerate(nodes) if n.get(XSI) == "rx:SelectMany" and _name(n) == "Zapit"]
@@ -164,7 +164,7 @@ def zapit_daq_for_task_problems(root: ET.Element) -> list[str]:
 
 
 def manual_rewards_drop_problems(root: ET.Element) -> list[str]:
-    """A valve's manual drop is MANUAL_REWARD_DROP_UL. `root` is OpenRigs.Devices' RewardValve.bonsai."""
+    """A valve's manual drop is MANUAL_REWARD_DROP_UL. `root` is CoenRigs.Devices' RewardValve.bonsai."""
     drops = [float(_value(n)) for n in root.iter(W + "Expression") if kind(n) == "DoubleProperty"]
     return [] if drops == [MANUAL_REWARD_DROP_UL] else [f"RewardValve's manual drop is {drops} ul, not {MANUAL_REWARD_DROP_UL}"]
 
@@ -172,7 +172,7 @@ def manual_rewards_drop_problems(root: ET.Element) -> list[str]:
 def background_noise_include_problems(root: ET.Element) -> list[str]:
     """BackgroundNoise sends into BackgroundNoise only at Ready, rig.yml's noise read with the speakers (ReadBackgroundNoise), laid out
     equalised for each speaker, as the stimuli are, at rig.yml's backgroundNoiseLevelDbfs (the speakers'
-    BackgroundNoiseLevelDbfs, InputMapping LevelDbfs), reading no task file. `root` is OpenRigs.Audio's BackgroundNoise.bonsai."""
+    BackgroundNoiseLevelDbfs, InputMapping LevelDbfs), reading no task file. `root` is CoenRigs.Audio's BackgroundNoise.bonsai."""
     nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
     sends = [i for i, n in enumerate(nodes) if n.get(XSI) == "MulticastSubject" and _name(n) == "BackgroundNoise"]
     if len(sends) != 1:
@@ -201,7 +201,7 @@ def play_penalty_sound_problems(root: ET.Element) -> list[str]:
     """PlayPenaltySound makes the PenaltySoundBuffer once the rules' max penalty level is in (TrialRules'
     MaxPenaltyLevelDbfs, Zip with Speakers, InputMapping LevelDbfs from Item1), never at the default level from the
     speakers alone, and sends it into PenaltySounds at each input's level (SoundAtLevel, its BufferLevelDbfs mapped from
-    the same max level). `root` is OpenRigs.Audio's PlayPenaltySound.bonsai."""
+    the same max level). `root` is CoenRigs.Audio's PlayPenaltySound.bonsai."""
     nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
     buffers = [i for i, n in enumerate(nodes) if kind(n) == "aud:PenaltySoundBuffer"]
     if len(buffers) != 1:

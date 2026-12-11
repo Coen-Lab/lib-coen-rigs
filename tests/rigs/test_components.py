@@ -1,10 +1,10 @@
-"""The lab's rig parts (open_rigs.components), read through the lab rig model."""
+"""The lab's rig parts (coen_rigs.components), read through the lab rig model."""
 import pytest
 from pydantic import ValidationError
 
-from open_rigs.components.harp_boards import HarpStepperDriver
-from open_rigs.components.video import VideoEncoder
-from open_rigs.rigs.lab_rig import LabRig
+from coen_rigs.components.harp_boards import HarpStepperDriver
+from coen_rigs.components.video import VideoEncoder
+from coen_rigs.rigs.lab_rig import LabRig
 
 RIG = {
     "rootPath": "C:\\Data\\B1",
@@ -105,9 +105,9 @@ def test_video_encoder_libx264_and_path_unless_set():
     rig = LabRig.model_validate({**RIG, "videoEncoder": {"codec": "h264_qsv", "ffmpegPath": r"D:\ffmpeg\ffmpeg.exe"}})
     assert (rig.video_encoder.codec, rig.video_encoder.ffmpeg_path) == ("h264_qsv", r"D:\ffmpeg\ffmpeg.exe")
     assert LabRig.model_validate({**RIG, "videoEncoder": {}}).video_encoder.codec == "libx264"
-    # codec: null in rig.yml is libx264, as OpenRigs.Video's VideoEncoder.Read takes it.
+    # codec: null in rig.yml is libx264, as CoenRigs.Video's VideoEncoder.Read takes it.
     assert LabRig.model_validate({**RIG, "videoEncoder": {"codec": None}}).video_encoder.codec == "libx264"
-    # OpenRigs.Video's FfmpegVideoWriter knows these three alone.
+    # CoenRigs.Video's FfmpegVideoWriter knows these three alone.
     with pytest.raises(ValidationError):
         LabRig.model_validate({**RIG, "videoEncoder": {"codec": "hevc_nvenc"}})
 

@@ -61,7 +61,7 @@ Classes = dict[tuple[str, str], tuple[str, str | None, set[str]]]
 def our_classes() -> Classes:
     """(CLR namespace, class name) -> (its XML namespace, base as written, read/write properties), every class in src."""
     classes: Classes = {}
-    for path in (ROOT / "src").glob("OpenRigs.*/**/*.cs"):
+    for path in (ROOT / "src").glob("CoenRigs.*/**/*.cs"):
         package = path.relative_to(ROOT / "src").parts[0]
         if {"obj", "bin"} & set(path.parts):
             continue
@@ -132,7 +132,7 @@ def problems(path: Path, classes: Classes) -> list[str]:
         clr = re.match(r"clr-namespace:([\w.]+);", uri)
         namespace = clr.group(1) if clr else ""
         ours = (namespace, name) in classes
-        if namespace.startswith("OpenRigs.") and not ours:
+        if namespace.startswith("CoenRigs.") and not ours:
             found.append(f"{path.relative_to(ROOT)}: no class {namespace}.{name} in src")
             continue
         for child in item:

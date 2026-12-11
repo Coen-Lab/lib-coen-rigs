@@ -1,7 +1,7 @@
-"""open_rigs.rigs.pfs on a copy of a free-running Zapit camera's .pfs (Mono12, every TriggerMode Off, 30.0003 Hz)."""
+"""coen_rigs.rigs.pfs on a copy of a free-running Zapit camera's .pfs (Mono12, every TriggerMode Off, 30.0003 Hz)."""
 from pathlib import Path
 
-from open_rigs.rigs import pfs
+from coen_rigs.rigs import pfs
 
 ZAPIT_PFS = Path(__file__).parent / "data" / "Zapit-Experiment.pfs"
 

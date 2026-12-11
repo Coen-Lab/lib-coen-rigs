@@ -1,4 +1,4 @@
-"""The conditioned-task mixin and helpers (open_rigs.rigs.conditioned_task) on a small task built here."""
+"""The conditioned-task mixin and helpers (coen_rigs.rigs.conditioned_task) on a small task built here."""
 
 import json
 from enum import StrEnum
@@ -7,10 +7,10 @@ import pytest
 import yaml
 from pydantic import Field, ValidationError
 
-from open_rigs.core.task import Iti, Reward, TaskParameters
-from open_rigs.rigs import check_task
-from open_rigs.rigs import conditioned_task as ct
-from open_rigs.rigs.opto import Optogenetics, optogenetics_problems
+from coen_rigs.core.task import Iti, Reward, TaskParameters
+from coen_rigs.rigs import check_task
+from coen_rigs.rigs import conditioned_task as ct
+from coen_rigs.rigs.opto import Optogenetics, optogenetics_problems
 
 
 class TrialCondition(ct.TrialCondition):
@@ -148,8 +148,8 @@ def test_auditory_azimuths_are_numbers_in_range_or_all():
 
 
 def test_a_condition_sets_a_penalised_miss_s_sound_level_by_its_three_level_path():
-    from open_rigs.core.task import Penalty
-    from open_rigs.rigs import conditions
+    from coen_rigs.core.task import Penalty
+    from coen_rigs.rigs import conditions
 
     class Penalised(Params):
         penalty: Penalty = Penalty()

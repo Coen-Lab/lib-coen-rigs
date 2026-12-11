@@ -6,10 +6,10 @@ import pytest
 
 from ruamel.yaml import YAML
 
-from open_rigs.rigs import workflow_lint as lint
+from coen_rigs.rigs import workflow_lint as lint
 
 import include_rules as rules
-from open_rigs.rigs.lab_rig import LabRig
+from coen_rigs.rigs.lab_rig import LabRig
 
 ROOT = Path(__file__).parents[2]
 HEAD = ('<WorkflowBuilder Version="2.9.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" '
@@ -44,7 +44,7 @@ def test_the_block_subjects_are_what_each_block_declares():
 
 def test_the_speaker_mixer_starts_no_sooner_than_3_s_after_start():
     # Deliberate: a fault while the sound card boots can blue-screen the PC. Never remove or shorten it.
-    text = (ROOT / "src" / "OpenRigs.Audio" / "SpeakerMixer.bonsai").read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Audio" / "SpeakerMixer.bonsai").read_text(encoding="utf-8-sig")
     assert rules.mixer_boot_delay_problems(lint.ET.fromstring(text.encode("utf-8"))) == []
     shortened = text.replace("<rx:DueTime>PT3S</rx:DueTime>", "<rx:DueTime>PT1S</rx:DueTime>")
     assert rules.mixer_boot_delay_problems(lint.ET.fromstring(shortened.encode("utf-8"))) == ["MixerBootDelay is not a DelaySubscription of PT3S"]
@@ -52,7 +52,7 @@ def test_the_speaker_mixer_starts_no_sooner_than_3_s_after_start():
 
 def test_the_speaker_mixer_plays_no_sound_sent_while_it_boots():
     # AppendBuffer subscribes only once the mixer starts: a BehaviorSubject would replay a buffer sent during the boot, late.
-    text = (ROOT / "src" / "OpenRigs.Audio" / "SpeakerMixer.bonsai").read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Audio" / "SpeakerMixer.bonsai").read_text(encoding="utf-8-sig")
     assert rules.mixer_replay_problems(lint.ET.fromstring(text.encode("utf-8"))) == []
     direct = text.replace("<Name>MixerStimulusSounds</Name>", "<Name>StimulusSounds</Name>")
     assert rules.mixer_replay_problems(lint.ET.fromstring(direct.encode("utf-8"))) == [
@@ -61,7 +61,7 @@ def test_the_speaker_mixer_plays_no_sound_sent_while_it_boots():
 
 def test_a_stimulus_or_penalty_sound_sent_while_the_mixer_boots_stops_the_workflow():
     # The relay alone dropped it silently while the trial log recorded it as sent.
-    text = (ROOT / "src" / "OpenRigs.Audio" / "SpeakerMixer.bonsai").read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Audio" / "SpeakerMixer.bonsai").read_text(encoding="utf-8-sig")
     unchecked = text.replace('<Edge From="36" To="39" Label="Source1" />', "").replace(
         '<Edge From="39" To="37" Label="Source1" />', '<Edge From="36" To="37" Label="Source1" />')
     assert unchecked != text
@@ -89,7 +89,7 @@ def test_a_per_trial_multicast_into_a_publish_subject_is_found_and_a_block_s_beh
 
 LAYOUT = '<VisualizerLayout xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" />'
 SHIM = ("$repo = Split-Path -Parent $PSScriptRoot\r\n& uv sync --project $repo -q\r\n"
-        "& powershell -File (Join-Path $repo '.venv\\Lib\\site-packages\\open_rigs\\scripts\\setup-bonsai.ps1') -Environment $PSScriptRoot\r\n")
+        "& powershell -File (Join-Path $repo '.venv\\Lib\\site-packages\\coen_rigs\\scripts\\setup-bonsai.ps1') -Environment $PSScriptRoot\r\n")
 
 
 def test_the_layout_is_copied_by_setup_itself_or_by_the_lab_s_one_copy_it_runs(tmp_path):
@@ -112,7 +112,7 @@ def test_the_lab_s_bonsai_setup_keeps_the_workflow_s_nuget_config_and_restores()
     assert "releases/download/$version/Bonsai.zip" in text and text.rstrip().endswith("exit $restoreExit")
 
 
-AUD = 'xmlns:aud="clr-namespace:OpenRigs.Audio;assembly=OpenRigs.Audio" xmlns:mix="clr-namespace:Bonsai.Mixer;assembly=Bonsai.Mixer" '
+AUD = 'xmlns:aud="clr-namespace:CoenRigs.Audio;assembly=CoenRigs.Audio" xmlns:mix="clr-namespace:Bonsai.Mixer;assembly=Bonsai.Mixer" '
 
 
 def sound_workflow(tmp_path: Path, nodes: str, edges: str) -> lint.Workflow:
@@ -122,7 +122,7 @@ def sound_workflow(tmp_path: Path, nodes: str, edges: str) -> lint.Workflow:
 
 
 def test_a_sound_needs_its_level_from_the_task_file_and_the_shared_mixer(tmp_path):
-    nodes = ('<Expression xsi:type="IncludeWorkflow" Path="OpenRigs.Audio:SpeakerMixer.bonsai" />'
+    nodes = ('<Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Audio:SpeakerMixer.bonsai" />'
              '<Expression xsi:type="SubscribeSubject"><Name>TaskConfig</Name></Expression>'
              '<Expression xsi:type="MemberSelector"><Selector>TaskParameters.Reward.Tone.LevelDbfs</Selector></Expression>'
              '<Expression xsi:type="InputMapping"><PropertyMappings><Property Name="LevelDbfs" Selector="Item1" /></PropertyMappings></Expression>'
@@ -134,13 +134,13 @@ def test_a_sound_needs_its_level_from_the_task_file_and_the_shared_mixer(tmp_pat
     assert lint.speaker_mixer_problems(unmapped) == ["the workflow uses Bonsai.Mixer's StartMixer itself"]
 
 def test_every_ready_stage_is_announced_by_an_announce_stage():
-    for path in (ROOT / "src").glob("OpenRigs.*/**/*.bonsai"):
+    for path in (ROOT / "src").glob("CoenRigs.*/**/*.bonsai"):
         if not path.relative_to(ROOT / "src").parts[0].endswith(".Tests"):
             assert lint.ready_announcer_problems(lint.ET.fromstring(path.read_text(encoding="utf-8-sig").encode("utf-8"))) == [], path
 
 
 def test_an_announcer_that_completes_is_refused():
-    taken = (ROOT / "src" / "OpenRigs.Core.Tests" / "ReadyStagesClosedByATake.bonsai").read_text(encoding="utf-8-sig")
+    taken = (ROOT / "src" / "CoenRigs.Core.Tests" / "ReadyStagesClosedByATake.bonsai").read_text(encoding="utf-8-sig")
     assert "ReadyStages is fed other than by one AnnounceStage" in lint.ready_announcer_problems(lint.ET.fromstring(taken.encode("utf-8")))
 
 
@@ -211,7 +211,7 @@ def test_the_dome_rig_list_is_expanded_with_the_workflow_s_settings(tmp_path):
     twice = workflow(tmp_path / "b", include(lint.READ_LAB_RIG) + rig_list + include(lint.SPEAKER_MIXER) + include(lint.PROJECTOR_DISPLAY))
     assert lint.hardware_problems(twice) == ["the workflow includes SpeakerMixer more than once",
                                              "the workflow includes ProjectorDisplay more than once"]
-    assert lint.speaker_mixer_problems(twice) == ["the workflow does not include OpenRigs.Audio's SpeakerMixer once"]
+    assert lint.speaker_mixer_problems(twice) == ["the workflow does not include CoenRigs.Audio's SpeakerMixer once"]
     # The rig list holds no ReadLabRig: RigConfigs defined inside it would be defined in terms of itself.
     late = workflow(tmp_path / "c", rig_list + include(lint.READ_LAB_RIG))
     assert lint.hardware_problems(late) == ["ReadLabRig comes after ReadyGate"]
@@ -287,7 +287,7 @@ def own_file(tmp_path: Path, name: str, inner: str, edges: str = "") -> None:
     """src/<name>, a workflow file of the workflow's own, written before the Workflow, which reads it."""
     (tmp_path / "src" / name).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / "src" / name).write_text(
-        HEAD.replace("xmlns=", 'xmlns:orc="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core" xmlns=') + inner
+        HEAD.replace("xmlns=", 'xmlns:orc="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core" xmlns=') + inner
         + f"</Nodes><Edges>{edges}</Edges></Workflow></WorkflowBuilder>", encoding="utf-8")
 
 
@@ -337,7 +337,7 @@ def test_a_board_clock_read_unset_waits_for_harp_clock_read_and_records_nothing(
 
 
 def test_a_stage_the_workflow_announces_itself_is_one_of_ready_gate_s_workflow_stages(tmp_path):
-    own = ('<Expression xsi:type="Combinator"><Combinator xmlns:orc="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core" '
+    own = ('<Expression xsi:type="Combinator"><Combinator xmlns:orc="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core" '
            'xsi:type="orc:AnnounceStage"><orc:Stage>CalibrationReady</orc:Stage></Combinator></Expression>')
     gate = piece(lint.READY_GATE, PieceStages="HarpClockSet, SpoutsHomed, Camera-Overhead")
     listed = MIXED.replace(gate, piece(lint.READY_GATE, PieceStages="HarpClockSet, SpoutsHomed, Camera-Overhead",
@@ -371,7 +371,7 @@ def test_a_recording_workflow_waits_for_the_lab_clock_at_start(tmp_path):
 CALIBRATION_READY = ('<Expression xsi:type="Combinator"><Combinator xsi:type="orc:AnnounceStage"><orc:Stage>CalibrationReady</orc:Stage>'
                      '</Combinator></Expression><Expression xsi:type="MulticastSubject"><Name>ReadyStages</Name></Expression>')
 ANNOUNCED = '<Edge From="0" To="1" Label="Source1" />'
-LIVE_VIEW = '<Expression xsi:type="lv:StreamDevices" xmlns:lv="clr-namespace:OpenRigs.LiveView;assembly=OpenRigs.LiveView" />'
+LIVE_VIEW = '<Expression xsi:type="lv:StreamDevices" xmlns:lv="clr-namespace:CoenRigs.LiveView;assembly=CoenRigs.LiveView" />'
 
 
 def thin_entry(tmp_path: Path, rig_list: str, settings: str = "") -> lint.Workflow:
@@ -427,12 +427,12 @@ def test_experiment_control_in_an_own_include_is_given_the_launch_id_through_it(
 
 
 def test_a_workflow_s_own_ready_report_is_found_under_any_prefix(tmp_path):
-    own = '<Expression xsi:type="Combinator"><Combinator xmlns:p3="clr-namespace:OpenRigs.Control;assembly=OpenRigs.Control" xsi:type="p3:ReportPhase"><p3:Phase>Ready</p3:Phase></Combinator></Expression>'
+    own = '<Expression xsi:type="Combinator"><Combinator xmlns:p3="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control" xsi:type="p3:ReportPhase"><p3:Phase>Ready</p3:Phase></Combinator></Expression>'
     assert lint.hardware_problems(workflow(tmp_path, MIXED + own)) == ["the workflow has its own Ready report"]
 
 
 def test_a_lab_type_is_found_under_the_prefix_a_bonsai_save_gives_it(tmp_path):
-    p1 = 'xmlns:p1="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core" '
+    p1 = 'xmlns:p1="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core" '
     (tmp_path / "src").mkdir()
     (tmp_path / "src" / "main.bonsai").write_text(
         HEAD.replace("xmlns=", p1 + "xmlns=") + '<Expression xsi:type="GroupWorkflow"><Name>TaskLogic</Name><Workflow><Nodes>'
@@ -455,7 +455,7 @@ def test_a_wall_clock_wait_in_an_allowed_group_is_left_out(tmp_path):
 
 def test_a_command_the_workflow_handles_and_does_not_declare_is_found(tmp_path):
     on = '<Expression xsi:type="Combinator"><Combinator xsi:type="c:OnCommand"><c:Name>{}</c:Name></Combinator></Expression>'
-    wf = workflow(tmp_path, '<Expression xsi:type="GroupWorkflow" xmlns:c="clr-namespace:OpenRigs.Control;assembly=OpenRigs.Control">'
+    wf = workflow(tmp_path, '<Expression xsi:type="GroupWorkflow" xmlns:c="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control">'
                   '<Name>Commands</Name><Workflow><Nodes>' + on.format("RewardLeft") + on.format("Flush")
                   + "</Nodes><Edges /></Workflow></Expression>" + include(lint.EXPERIMENT_CONTROL, "<Commands><Command><Name>RewardLeft</Name></Command></Commands>"))
     assert lint.undeclared_commands(wf) == ["Flush"]
@@ -473,7 +473,7 @@ def test_a_node_not_in_the_workflow_is_named_not_a_bare_stop_iteration(tmp_path)
 def pulse_workflow(tmp_path: Path, nodes: str, edges: str) -> lint.Workflow:
     beh = ('xmlns:beh="clr-namespace:Bonsai.Harp.Behavior;assembly=Bonsai.Harp.Behavior" '
            'xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp" '
-           'xmlns:orc="clr-namespace:OpenRigs.Core;assembly=OpenRigs.Core" ')
+           'xmlns:orc="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core" ')
     (tmp_path / "src").mkdir(parents=True)
     (tmp_path / "src" / "main.bonsai").write_text(HEAD.replace("xmlns=", beh + "xmlns=") + nodes + "</Nodes><Edges>" + edges
                                                   + "</Edges></Workflow></WorkflowBuilder>", encoding="utf-8")
@@ -500,18 +500,18 @@ def test_a_fixed_width_pulse_on_a_reward_valve_is_refused_and_a_calibrated_one_i
     assert lint.fixed_width_pulses_on_reward_valves(pulse_workflow(tmp_path / "e", calibrated, edge), valves) == []
 
 
-MF = 'xmlns:mf="clr-namespace:OpenRigs.Records;assembly=OpenRigs.Records"'
+MF = 'xmlns:mf="clr-namespace:CoenRigs.Records;assembly=CoenRigs.Records"'
 
 
 def manifest_node(expected: str) -> str:
     return f'<Expression xsi:type="mf:ExperimentManifest" {MF}><mf:ExpectedFiles>{expected}</mf:ExpectedFiles></Expression>'
 
 
-LOGS = (include("OpenRigs.Logging:LogTrials.bonsai") + include("OpenRigs.Logging:LogEvents.bonsai")
-        + include("OpenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Rig</Name>")
-        + include("OpenRigs.Logging:LogWorkflowData.bonsai", "<LogName>WorkflowData_StimulusState</LogName>")
-        + include(lint.CONNECT_OPTO_FOR_TASK) + include("OpenRigs.Devices:BehaviorBoard.bonsai")
-        + '<Expression xsi:type="hd:RecordHarpDevices" xmlns:hd="clr-namespace:OpenRigs.Records;assembly=OpenRigs.Records" />')
+LOGS = (include("CoenRigs.Logging:LogTrials.bonsai") + include("CoenRigs.Logging:LogEvents.bonsai")
+        + include("CoenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Rig</Name>")
+        + include("CoenRigs.Logging:LogWorkflowData.bonsai", "<LogName>WorkflowData_StimulusState</LogName>")
+        + include(lint.CONNECT_OPTO_FOR_TASK) + include("CoenRigs.Devices:BehaviorBoard.bonsai")
+        + '<Expression xsi:type="hd:RecordHarpDevices" xmlns:hd="clr-namespace:CoenRigs.Records;assembly=CoenRigs.Records" />')
 EXPECTED = ("auto;harp;Settings/Settings_Rig_;WorkflowData/WorkflowData_Trials_;WorkflowData/WorkflowData_Events_;WorkflowData/WorkflowData_StimulusState_;"
             + lint.OPTO_EXPECTED_FILES)
 
@@ -546,10 +546,10 @@ def test_an_entry_no_node_writes_and_missing_auto_or_harp_are_refused(tmp_path):
 
 def test_a_writer_whose_file_the_workflow_cannot_name_is_refused(tmp_path):
     writer = '<Expression xsi:type="Combinator"><Combinator xsi:type="io:CsvWriter" xmlns:io="clr-namespace:Bonsai.IO;assembly=Bonsai.System" /></Expression>'
-    unnamed = include("OpenRigs.Logging:LogData.bonsai")
+    unnamed = include("CoenRigs.Logging:LogData.bonsai")
     assert lint.expected_files_problems(workflow(tmp_path, LOGS + writer + unnamed + manifest_node(EXPECTED))) == [
-        "a CsvWriter node writes a file the workflow's XML cannot name: log through OpenRigs.Logging's LogData",
-        "OpenRigs.Logging:LogData.bonsai has no LogName written in the workflow, so the file it writes cannot be named"]
+        "a CsvWriter node writes a file the workflow's XML cannot name: log through CoenRigs.Logging's LogData",
+        "CoenRigs.Logging:LogData.bonsai has no LogName written in the workflow, so the file it writes cannot be named"]
 
 
 def test_a_combinator_with_no_type_is_read_not_crashed_on(tmp_path):
@@ -591,7 +591,7 @@ def block_text(path: str) -> str:
 def test_the_fixed_logs_are_the_names_their_blocks_write():
     for path, logs in lint.FIXED_LOGS.items():
         text = block_text(path)
-        for inner in (lint.CONDITIONED_TASK_LOGS_ZAPIT_DAQ, lint.TASK_LOGS, lint.TASK_LOGS_ZAPIT_DAQ, "OpenRigs.Logging:LogEvents.bonsai", "OpenRigs.Logging:LogTrials.bonsai"):
+        for inner in (lint.CONDITIONED_TASK_LOGS_ZAPIT_DAQ, lint.TASK_LOGS, lint.TASK_LOGS_ZAPIT_DAQ, "CoenRigs.Logging:LogEvents.bonsai", "CoenRigs.Logging:LogTrials.bonsai"):
             if f'Path="{inner}"' in text:  # a block that includes another writes its logs too
                 text += block_text(inner)
         assert all(f">{name}<" in text for name, _ in logs), path
@@ -605,7 +605,7 @@ def test_the_rng_seed_event_is_the_lab_s_include_at_task_logic_s_top_level(tmp_p
     assert lint.rng_seed_problems(task_logic(tmp_path, include(lint.LOG_RNG_SEED))) == []
     # A task's own chain, refused: a CreateEvent of RngSeed into Events.
     own = ('<Expression xsi:type="Combinator"><Combinator xsi:type="orl:CreateEvent" '
-           'xmlns:orl="clr-namespace:OpenRigs.Logging;assembly=OpenRigs.Logging"><orl:Event>RngSeed</orl:Event></Combinator></Expression>')
+           'xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"><orl:Event>RngSeed</orl:Event></Combinator></Expression>')
     assert lint.rng_seed_problems(task_logic(tmp_path / "b", own)) == [
         "LogRngSeed is included 0 times, 0 at TaskLogic's top level; it is once, there", "the workflow makes its own RngSeed event (LogRngSeed does)"]
     text = block_text(lint.LOG_RNG_SEED)
@@ -618,7 +618,7 @@ def test_the_task_logs_are_the_lab_s_include_given_the_task_file_as_json(tmp_pat
     group = '<Expression xsi:type="GroupWorkflow"><Workflow><Nodes>'
     assert lint.task_logs_problems(workflow(tmp_path, group + serialize + include(lint.TASK_LOGS) + edge)) == []
     # A task's own logs, refused.
-    own = include("OpenRigs.Logging:LogTrials.bonsai") + include("OpenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Task</Name>")
+    own = include("CoenRigs.Logging:LogTrials.bonsai") + include("CoenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Task</Name>")
     assert lint.task_logs_problems(workflow(tmp_path / "b", own)) == [
         "the workflow includes TaskLogs 0 times, not once", "the workflow includes LogTrials itself (TaskLogs does)",
         "the workflow logs Settings_Task itself (TaskLogs does)"]
@@ -634,7 +634,7 @@ def test_conditioned_task_logs_count_as_task_logs_and_write_settings_combination
     group = '<Expression xsi:type="GroupWorkflow"><Workflow><Nodes>'
     assert lint.task_logs_problems(workflow(tmp_path, group + serialize + include(lint.CONDITIONED_TASK_LOGS) + edge)) == []
     # Beside TaskLogs, or with the workflow's own Settings_Combinations writer, refused.
-    both = include(lint.CONDITIONED_TASK_LOGS) + include(lint.TASK_LOGS) + include("OpenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Combinations</Name>")
+    both = include(lint.CONDITIONED_TASK_LOGS) + include(lint.TASK_LOGS) + include("CoenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Combinations</Name>")
     assert lint.task_logs_problems(workflow(tmp_path / "b", both)) == [
         "the workflow includes TaskLogs 2 times, not once",
         "the workflow logs Settings_Combinations itself (ConditionedTaskLogs does)",
@@ -651,7 +651,7 @@ def test_conditioned_task_logs_count_as_task_logs_and_write_settings_combination
 
 
 def test_no_include_ends_its_logs_when_a_one_shot_write_completes():
-    for path in sorted((ROOT / "src").glob("OpenRigs.*/**/*.bonsai")):
+    for path in sorted((ROOT / "src").glob("CoenRigs.*/**/*.bonsai")):
         if not path.relative_to(ROOT / "src").parts[0].endswith(".Tests"):
             assert lint.output_ends_logs_problems(lint.ET.fromstring(path.read_bytes())) == [], path
     # A WorkflowOutput fed by Settings_Task, which completes at Go.
@@ -678,7 +678,7 @@ def test_the_penalty_sound_is_the_lab_s_include(tmp_path):
     assert rules.play_penalty_sound_problems(lint.ET.fromstring(at_go.encode("utf-8"))) == [
         "the penalty sound is not laid out at TrialRules' MaxPenaltyLevelDbfs"]
     # A task's own chain, refused.
-    own = ('<Expression xsi:type="Combinator"><Combinator xsi:type="aud:PenaltySoundBuffer" xmlns:aud="clr-namespace:OpenRigs.Audio;assembly=OpenRigs.Audio" /></Expression>'
+    own = ('<Expression xsi:type="Combinator"><Combinator xsi:type="aud:PenaltySoundBuffer" xmlns:aud="clr-namespace:CoenRigs.Audio;assembly=CoenRigs.Audio" /></Expression>'
            '<Expression xsi:type="MulticastSubject"><Name>PenaltySounds</Name></Expression>')
     assert lint.penalty_sound_problems(workflow(tmp_path / "b", own)) == [
         "the workflow includes PlayPenaltySound 0 times, not once", "the workflow makes its own PenaltySoundBuffer (PlayPenaltySound does)",
@@ -690,7 +690,7 @@ def test_the_zapit_trigger_line_is_set_and_cleared_by_the_lab_s_include(tmp_path
     line = include(lint.SET_ZAPIT_TRIGGER_LINE, "<Set>true</Set><BoardCommandsSubjectName>BehaviorBoard-Main.Commands</BoardCommandsSubjectName>")
     assert lint.zapit_include_problems(workflow(tmp_path, board + line)) == []
     # A chain of its own, an Optogenetics flag of its own, and a write sent anywhere but a board's commands.
-    own = ('<Expression xsi:type="Combinator"><Combinator xsi:type="zap:ZapitLineMessage" xmlns:zap="clr-namespace:OpenRigs.Devices.Zapit;assembly=OpenRigs.Devices" /></Expression>'
+    own = ('<Expression xsi:type="Combinator"><Combinator xsi:type="zap:ZapitLineMessage" xmlns:zap="clr-namespace:CoenRigs.Devices.Zapit;assembly=CoenRigs.Devices" /></Expression>'
            '<Expression xsi:type="rx:AsyncSubject"><Name>Optogenetics</Name></Expression>' + include(lint.SET_ZAPIT_TRIGGER_LINE)
            + line.replace("BehaviorBoard-Main.Commands", "BehaviorBoard-Main.Data"))
     assert lint.zapit_include_problems(workflow(tmp_path / "b", board + own)) == [
@@ -715,23 +715,23 @@ def test_each_include_read_from_the_package_is_found_by_its_description(tmp_path
         package, resource = path.split(":")
         text = (ROOT / "src" / package / resource.replace(".", "/", resource.count(".") - 1)).read_text(encoding="utf-8-sig")
         assert f"<Description>{signature}" in text, path
-    # A workflow repo reads it from the OpenRigs.Blocks package Bonsai.config pins, embedded in the DLL.
-    rig_list = (ROOT / "src" / "OpenRigs.Blocks" / "DomeHardware.bonsai").read_bytes()
+    # A workflow repo reads it from the CoenRigs.Blocks package Bonsai.config pins, embedded in the DLL.
+    rig_list = (ROOT / "src" / "CoenRigs.Blocks" / "DomeHardware.bonsai").read_bytes()
     (tmp_path / ".bonsai").mkdir()
-    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Packages><Package id="OpenRigs.Blocks" version="0.1.1-x.2" /></Packages>')
+    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Packages><Package id="CoenRigs.Blocks" version="0.1.1-x.2" /></Packages>')
     (tmp_path / "local_packages").mkdir()
-    with zipfile.ZipFile(tmp_path / "local_packages" / "OpenRigs.Blocks.0.1.1-x.2.nupkg", "w") as z:
-        z.writestr("lib/net472/OpenRigs.Blocks.dll", b"MZ\x00<WorkflowBuilder>other</WorkflowBuilder>\x00\x10" + rig_list + b"\x00\xff")
+    with zipfile.ZipFile(tmp_path / "local_packages" / "CoenRigs.Blocks.0.1.1-x.2.nupkg", "w") as z:
+        z.writestr("lib/net472/CoenRigs.Blocks.dll", b"MZ\x00<WorkflowBuilder>other</WorkflowBuilder>\x00\x10" + rig_list + b"\x00\xff")
     monkeypatch.setattr(lint, "LIB_SRC", tmp_path / "nowhere")
     wf = workflow(tmp_path, include(lint.BLOCKS + "DomeHardware.bonsai"))
     assert len(lint.required_devices(wf)) == 9
 
 def test_zapit_and_the_manual_rewards_are_the_lab_s_includes(tmp_path):
-    def root(resource: str, package: str = "OpenRigs.Devices") -> lint.ET.Element:
+    def root(resource: str, package: str = "CoenRigs.Devices") -> lint.ET.Element:
         return lint.ET.fromstring((ROOT / "src" / package / resource).read_bytes())
-    assert rules.zapit_daq_for_task_problems(root("ConnectForTaskZapitDaq.bonsai", "OpenRigs.Zapit")) == []
+    assert rules.zapit_daq_for_task_problems(root("ConnectForTaskZapitDaq.bonsai", "CoenRigs.Zapit")) == []
     # A lost mapping fails safe: ZapitDaq's CeilingMw default must be 0, and LaserMaxVolts is mapped.
-    text = (ROOT / "src" / "OpenRigs.Zapit" / "ConnectForTaskZapitDaq.bonsai").read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Zapit" / "ConnectForTaskZapitDaq.bonsai").read_text(encoding="utf-8-sig")
     lost = text.replace("<zap:CeilingMw>0<", "<zap:CeilingMw>INF<").replace(' Selector="LaserMaxControlVolts"', ' Selector="X"')
     assert rules.zapit_daq_for_task_problems(lint.ET.fromstring(lost)) == [
         "ZapitDaq's LaserMaxVolts is not mapped from LaserMaxControlVolts", "ZapitDaq's CeilingMw default is not 0 (a lost mapping must fail safe)"]
@@ -760,9 +760,9 @@ def test_zapit_and_the_manual_rewards_are_the_lab_s_includes(tmp_path):
 
 
 def test_the_shared_experiment_logs_are_the_lab_s_two_includes(tmp_path):
-    both = include("OpenRigs.Blocks:ExperimentLogs.bonsai") + include("OpenRigs.Logging:LogControlEvents.bonsai")
+    both = include("CoenRigs.Blocks:ExperimentLogs.bonsai") + include("CoenRigs.Logging:LogControlEvents.bonsai")
     assert lint.experiment_log_problems(workflow(tmp_path, both)) == []
-    own = include("OpenRigs.Logging:LogController.bonsai") + include("OpenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Rig</Name>")
+    own = include("CoenRigs.Logging:LogController.bonsai") + include("CoenRigs.Logging:LogDataSchema.bonsai", "<Name>Settings_Rig</Name>")
     assert lint.experiment_log_problems(workflow(tmp_path / "b", own)) == [
         "the workflow does not include ExperimentLogs once", "the workflow does not include LogControlEvents once",
         "the workflow includes LogController itself (ExperimentLogs does)", "the workflow logs Settings_Rig itself (ExperimentLogs does)"]
@@ -775,7 +775,7 @@ def test_the_shared_experiment_logs_are_the_lab_s_two_includes(tmp_path):
     assert lint.expected_files_problems(workflow(tmp_path / "c", both + manifest_node("WorkflowData/WorkflowData_Events_;Settings/Settings_Rig_;Settings/Settings_Experiment_"))) == []
 
 
-CONTROL = 'xmlns:orcl="clr-namespace:OpenRigs.Control;assembly=OpenRigs.Control"'
+CONTROL = 'xmlns:orcl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"'
 STEP_SIZE = "<Parameters><Parameter><Name>SpoutStepSize</Name></Parameter></Parameters>"
 
 
@@ -794,12 +794,12 @@ def test_the_spout_step_size_is_the_lick_spout_stage_s_and_the_workflow_declares
 
 
 def test_a_task_without_its_pieces_copies_passes_and_one_with_them_does_not(tmp_path, monkeypatch):
-    # As a workflow repo reads them: from the packages Bonsai.config pins, the rig list in OpenRigs.Blocks, its pieces in OpenRigs.Devices.
+    # As a workflow repo reads them: from the packages Bonsai.config pins, the rig list in CoenRigs.Blocks, its pieces in CoenRigs.Devices.
     (tmp_path / ".bonsai").mkdir()
     (tmp_path / ".bonsai" / "Bonsai.config").write_text(
-        '<Packages><Package id="OpenRigs.Devices" version="0.1.1-x.2" /><Package id="OpenRigs.Blocks" version="0.1.1-x.2" /></Packages>')
+        '<Packages><Package id="CoenRigs.Devices" version="0.1.1-x.2" /><Package id="CoenRigs.Blocks" version="0.1.1-x.2" /></Packages>')
     (tmp_path / "local_packages").mkdir()
-    for package, resources in (("OpenRigs.Blocks", ("DomeHardware.bonsai",)), ("OpenRigs.Devices", ("LickSpoutStage.bonsai", "RewardValve.bonsai"))):
+    for package, resources in (("CoenRigs.Blocks", ("DomeHardware.bonsai",)), ("CoenRigs.Devices", ("LickSpoutStage.bonsai", "RewardValve.bonsai"))):
         dll = b"MZ"
         for resource in resources:
             dll += b"\x00\x10" + (ROOT / "src" / package / resource).read_bytes()
@@ -821,14 +821,14 @@ def test_a_task_without_its_pieces_copies_passes_and_one_with_them_does_not(tmp_
 def test_every_declaring_piece_is_readable_from_the_package():
     # included_roots reads a lab include from a workflow repo's package only by its signature: one that declares
     # controls and has none would leave its declarations unread.
-    for path in (ROOT / "src").glob("OpenRigs.*/**/*.bonsai"):
+    for path in (ROOT / "src").glob("CoenRigs.*/**/*.bonsai"):
         if "Tests" not in path.parts[-2] and "DeclareControls" in path.read_text(encoding="utf-8-sig"):
             relative = path.relative_to(ROOT / "src")
             assert f"{relative.parts[0]}:{'.'.join(relative.parts[1:])}" in lint.SIGNATURES, path
 
 
 def test_the_lick_spout_stage_takes_the_spout_step_size_live_and_shows_its_default():
-    text = (ROOT / "src" / "OpenRigs.Devices" / "LickSpoutStage.bonsai").read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Devices" / "LickSpoutStage.bonsai").read_text(encoding="utf-8-sig")
     root = lint.ET.fromstring(text.encode("utf-8"))
     names = {(c.get(lint.XSI), c.findtext(lint.CONTROL + "Name")) for c in root.iter(lint.W + "Combinator")}
     assert {("orcl:OnParameterSet", "SpoutStepSize"), ("orcl:ParameterDefault", "SpoutStepSize")} <= names
@@ -862,7 +862,7 @@ def test_every_task_with_sound_has_the_lab_s_background_noise_once_after_its_tas
 
 
 def test_the_background_noise_plays_from_ready_at_the_lab_s_level_reading_no_task_file():
-    text = (ROOT / "src" / "OpenRigs.Audio" / "BackgroundNoise.bonsai").read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Audio" / "BackgroundNoise.bonsai").read_text(encoding="utf-8-sig")
     assert rules.background_noise_include_problems(lint.ET.fromstring(text.encode("utf-8"))) == []
     early = text.replace("<Name>Ready</Name>", "<Name>Speakers</Name>")
     assert rules.background_noise_include_problems(lint.ET.fromstring(early.encode("utf-8"))) == ["the noise sent does not wait for Ready"]
@@ -885,11 +885,11 @@ def test_the_background_noise_plays_from_ready_at_the_lab_s_level_reading_no_tas
 
 
 RECORDS = include(lint.EXPERIMENT_RECORDS, "<IngestScript>task</IngestScript><ExpectedFiles>auto;harp;Settings/Settings_Rig_;Settings/Settings_Experiment_;WorkflowData/WorkflowData_Events_</ExpectedFiles>")
-LIVE = '<Expression xsi:type="lv:StreamDevices" xmlns:lv="clr-namespace:OpenRigs.LiveView;assembly=OpenRigs.LiveView" />'
+LIVE = '<Expression xsi:type="lv:StreamDevices" xmlns:lv="clr-namespace:CoenRigs.LiveView;assembly=CoenRigs.LiveView" />'
 
 
 def test_the_experiment_s_records_are_one_include_last_but_the_live_view(tmp_path):
-    logs = include("OpenRigs.Blocks:ExperimentLogs.bonsai") + include(lint.BOARD)
+    logs = include("CoenRigs.Blocks:ExperimentLogs.bonsai") + include(lint.BOARD)
     wf = workflow(tmp_path, logs + RECORDS + LIVE)
     assert lint.experiment_records_problems(wf) == [] and lint.experiment_log_problems(wf) == [] and lint.expected_files_problems(wf) == []
     late = workflow(tmp_path / "b", logs + RECORDS + include(lint.REWARDS) + VALVES + LIVE)
@@ -926,7 +926,7 @@ def test_the_experiment_s_records_are_one_include_last_but_the_live_view(tmp_pat
         "the workflow sends into RewardDelivered itself (Rewards and the RewardValve pieces do)"]
     # A rig without reward valves (no sender) includes none.
     assert lint.reward_problems(wf) == []
-    own = workflow(tmp_path / "c", logs + include("OpenRigs.Logging:LogControlEvents.bonsai") + manifest_node("auto")
+    own = workflow(tmp_path / "c", logs + include("CoenRigs.Logging:LogControlEvents.bonsai") + manifest_node("auto")
                    + include(lint.EXPERIMENT_RECORDS, "<ExpectedFiles>auto</ExpectedFiles>"))
     assert lint.experiment_records_problems(own) == [
         "the workflow has its own ExperimentManifest (ExperimentRecords does)", "the workflow has its own LogControlEvents (ExperimentRecords does)"]
@@ -979,7 +979,7 @@ def test_a_workflow_makes_the_experiment_folder_or_uses_no_experiment_folder_nev
 
 
 def test_no_experiment_folder_declares_what_log_lab_experiment_and_launch_settings_give_the_pieces():
-    text = (ROOT / "src" / "OpenRigs.Logging" / "NoExperimentFolder.bonsai").read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Logging" / "NoExperimentFolder.bonsai").read_text(encoding="utf-8-sig")
     declared = re.findall(r'xsi:type="(rx:\w+Subject)"(?: TypeArguments="([\w:]+)")?>\s*<(?:rx:)?Name>(\w+)<', text)
     assert declared == [("rx:AsyncSubject", "", "SubjectId"), ("rx:BehaviorSubject", "sys:String", "PathPrefix")]
     assert "MulticastSubject" not in text
@@ -1001,7 +1001,7 @@ def test_a_board_not_named_main_is_filled_from_the_template_s_first_board(tmp_pa
 def test_each_clock_publishes_timestamp_from_its_fast_register():
     # Every pulse width, wait and event time reads Timestamp: a 1 Hz heartbeat clock rounds them to whole seconds.
     def register_into_timestamp(resource: str) -> str:
-        root = lint.ET.fromstring((ROOT / "src" / "OpenRigs.Devices" / resource).read_bytes())
+        root = lint.ET.fromstring((ROOT / "src" / "CoenRigs.Devices" / resource).read_bytes())
         nodes = list(root.find(f"{lint.W}Workflow/{lint.W}Nodes") or [])
         edges = {int(e.get("To", -1)): int(e.get("From", -1)) for e in root.iter(f"{lint.W}Edge")}
         at = next(i for i, n in enumerate(nodes) if n.get(lint.XSI) == "rx:BehaviorSubject" and n.findtext(f"{lint.W}Name") == "Timestamp")
@@ -1032,7 +1032,7 @@ def test_camera_live_controls_declares_each_camera_s_own_parameters(tmp_path):
 
 def test_camera_live_controls_names_every_control_from_its_camera():
     # One externalized Camera reaches every device-named control, so no node keeps an empty device.
-    root = lint.ET.fromstring((ROOT / "src" / "OpenRigs.Devices" / "CameraLiveControls.bonsai").read_bytes())
+    root = lint.ET.fromstring((ROOT / "src" / "CoenRigs.Devices" / "CameraLiveControls.bonsai").read_bytes())
     nodes, edges = lint.nodes_and_edges(lint.child(root, lint.W + "Workflow"))
     camera = next(i for i, n in enumerate(nodes) if n.get(lint.XSI) == "ExternalizedMapping"
                   and any(p.get("DisplayName") == "Camera" for p in n.iter(lint.W + "Property")))
@@ -1043,7 +1043,7 @@ def test_camera_live_controls_names_every_control_from_its_camera():
 
 def test_camera_live_controls_takes_a_pupil_camera_s_gain_of_20_db():
     # Pupil cameras run at gain 20 in rig.yml: the live control must neither clamp nor refuse it.
-    root = lint.ET.fromstring((ROOT / "src" / "OpenRigs.Devices" / "CameraLiveControls.bonsai").read_bytes())
+    root = lint.ET.fromstring((ROOT / "src" / "CoenRigs.Devices" / "CameraLiveControls.bonsai").read_bytes())
     gain = next(p for p in root.iter(lint.CONTROL + "Parameter") if p.findtext(lint.CONTROL + "Name") == "GainDb")
     assert float(gain.findtext(lint.CONTROL + "Minimum") or "nan") <= 0 and float(gain.findtext(lint.CONTROL + "Maximum") or "nan") >= 20
 
@@ -1072,11 +1072,11 @@ def test_the_raw_projector_display_is_a_piece_of_its_own(tmp_path):
 @pytest.mark.parametrize("log", ["LogVideo", "LogRawVideo"])
 def test_upstream_s_video_logs_are_refused(tmp_path, log):
     # The files stay for upstream merges; a lab camera logs itself.
-    wf = workflow(tmp_path, MIXED + include(f"OpenRigs.Logging:{log}.bonsai"))
+    wf = workflow(tmp_path, MIXED + include(f"CoenRigs.Logging:{log}.bonsai"))
     assert lint.hardware_problems(wf) == [f"the workflow includes {log}, which a lab workflow does not use: each camera piece logs itself (LogVideoFfmpeg)"]
 
 def test_rewards_checks_each_request_against_the_valves_and_logs_each_delivery():
-    text = (ROOT / "src" / "OpenRigs.Devices" / "Rewards.bonsai").read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Devices" / "Rewards.bonsai").read_text(encoding="utf-8-sig")
     root = lint.ET.fromstring(text.encode("utf-8"))
     nodes, edges = lint.nodes_and_edges(lint.child(root, lint.W + "Workflow"))
     check = next(i for i, n in enumerate(nodes) if lint.kind(n) == "dev:RequireRewardValve")
@@ -1118,24 +1118,24 @@ def test_every_workflow_with_experiment_control_takes_the_launch_id_from_its_top
         "ExperimentControl is not given LaunchId by an ExternalizedMapping (map the top-level LaunchId down to ExperimentControl)"]
     assert lint.launch_id_problems(workflow(tmp_path / "d", include(lint.NO_EXPERIMENT_FOLDER))) == []
     # The include exposes it, mapped onto ControlServer's LaunchId, which status reports and the manifest records.
-    text = (ROOT / "src" / "OpenRigs.Control" / "ExperimentControl.bonsai").read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Control" / "ExperimentControl.bonsai").read_text(encoding="utf-8-sig")
     assert '<Property Name="LaunchId" DisplayName="LaunchId"' in text and "<p1:LaunchId />" in text
 
 
 def test_a_device_opened_by_hand_is_refused(tmp_path):
-    ns = ('xmlns:beh="clr-namespace:Harp.Behavior;assembly=Harp.Behavior" xmlns:vid="clr-namespace:OpenRigs.Video;assembly=OpenRigs.Video" '
+    ns = ('xmlns:beh="clr-namespace:Harp.Behavior;assembly=Harp.Behavior" xmlns:vid="clr-namespace:CoenRigs.Video;assembly=CoenRigs.Video" '
           'xmlns:gl="clr-namespace:Bonsai.Shaders;assembly=Bonsai.Shaders" ')
     nodes = ''.join(f'<Expression xsi:type="Combinator" {ns}><Combinator xsi:type="{t}" /></Expression>'
                     for t in ("beh:Device", "vid:TriggeredSpinnaker", "vid:UsbCamera", "gl:CreateWindow"))
     wf = workflow(tmp_path, nodes)
     window = "Bonsai.Shaders.CreateWindow (ProjectorDisplay or RawProjectorDisplay)"
-    assert lint.hand_opened_devices(wf) == ["Harp.Behavior.Device (the board's piece)", "OpenRigs.Video.TriggeredSpinnaker (SpinnakerCamera)",
-                                            "OpenRigs.Video.UsbCamera (UsbCamera)", window]
+    assert lint.hand_opened_devices(wf) == ["Harp.Behavior.Device (the board's piece)", "CoenRigs.Video.TriggeredSpinnaker (SpinnakerCamera)",
+                                            "CoenRigs.Video.UsbCamera (UsbCamera)", window]
     # A file of the workflow's own counts as the workflow; a lab include's pieces do not.
     (tmp_path / "b" / "src" / "Extensions").mkdir(parents=True)
     (tmp_path / "b" / "src" / "Extensions" / "Camera.bonsai").write_text(HEAD + nodes.split("</Expression>")[2] + "</Expression></Nodes><Edges /></Workflow></WorkflowBuilder>", encoding="utf-8")
     own = workflow(tmp_path / "b", include("Extensions\\Camera.bonsai") + include(lint.BOARD))
-    assert lint.hand_opened_devices(own) == ["OpenRigs.Video.UsbCamera (UsbCamera)"]
+    assert lint.hand_opened_devices(own) == ["CoenRigs.Video.UsbCamera (UsbCamera)"]
     # The balance camera is a piece too; including it opens nothing by hand.
     assert lint.hand_opened_devices(workflow(tmp_path / "d", include(lint.DEVICES + "UsbCamera.bonsai"))) == []
     # A serial port opened by hand passed.
@@ -1161,9 +1161,9 @@ def test_check_workflow_asks_whether_a_workflow_records_nothing_or_logs_trials_o
     # check-workflow read NoExperimentFolder and LogTrials from the entry file alone, so a workflow that
     # included either from a file of its own was checked as the other kind.
     assert lint.includes(workflow(tmp_path / "a", "")) == {"records_nothing": False, "logs_trials": False}
-    wf = own_include(tmp_path / "b", "", include(lint.NO_EXPERIMENT_FOLDER) + include("OpenRigs.Logging:LogTrials.bonsai"))
+    wf = own_include(tmp_path / "b", "", include(lint.NO_EXPERIMENT_FOLDER) + include("CoenRigs.Logging:LogTrials.bonsai"))
     assert lint.includes(wf) == {"records_nothing": True, "logs_trials": True}
-    script = (ROOT / "src" / "open_rigs" / "scripts" / "check-workflow.ps1").read_text(encoding="utf-8")
+    script = (ROOT / "src" / "coen_rigs" / "scripts" / "check-workflow.ps1").read_text(encoding="utf-8")
     assert "NoExperimentFolder.bonsai" not in script and "LogTrials.bonsai" not in script
 
 
@@ -1171,7 +1171,7 @@ def test_a_rig_list_s_description_says_what_rig_it_is_not_its_own_name():
     # DomeHardware's read "The hardware of a DomeHardware rig", worded round the lab-free test.
     for path, signature in lint.RIG_LISTS.items():
         stem = path.split(":")[1].removesuffix(".bonsai")
-        text = (ROOT / "src" / "OpenRigs.Blocks" / f"{stem}.bonsai").read_text(encoding="utf-8-sig")
+        text = (ROOT / "src" / "CoenRigs.Blocks" / f"{stem}.bonsai").read_text(encoding="utf-8-sig")
         assert stem not in signature and f"<Description>{signature}" in text
 
 
@@ -1180,10 +1180,10 @@ def test_each_rig_list_s_taps_tap_its_devices(tmp_path, rig_list):
     # A preflight names no device; its rig list's taps include taps each one the rig list drives, in order.
     wf = workflow(tmp_path, include(rig_list))
     expected = [name for name, _ in lint.required_devices(wf)]
-    if "OpenRigs.Vision:ProjectorDisplay.bonsai" in (ROOT / "src" / "OpenRigs.Blocks" / rig_list.split(":")[1]).read_text(encoding="utf-8-sig"):
+    if "CoenRigs.Vision:ProjectorDisplay.bonsai" in (ROOT / "src" / "CoenRigs.Blocks" / rig_list.split(":")[1]).read_text(encoding="utf-8-sig"):
         expected.append("Projector")
     expected += [props["Name"] for path, props in lint.hardware(wf) if path == lint.MICROPHONE]
-    text = (ROOT / "src" / "OpenRigs.Blocks" / lint.RIG_LIST_TAPS[rig_list].split(":")[1]).read_text(encoding="utf-8-sig")
+    text = (ROOT / "src" / "CoenRigs.Blocks" / lint.RIG_LIST_TAPS[rig_list].split(":")[1]).read_text(encoding="utf-8-sig")
     taps = re.findall(r"<Name>([\w.-]+)</Name>\s*</Expression>\s*<Expression xsi:type=\"Combinator\">\s*<Combinator xsi:type=\"dev:PreflightTap\">\s*<dev:Device>([\w-]+)</dev:Device>", text)
     assert [device for _, device in taps] == expected
     assert [source for source, _ in taps] == [f"{d}.Data" if d != "Projector" else "DrawStimuli" for d in expected]
@@ -1245,20 +1245,20 @@ def test_an_installed_lint_takes_the_highest_version_any_pinned_package_needs(tm
     (tmp_path / "local_packages").mkdir()
     for package, core in (("L", "0.1.1-x.41"), ("D", "0.1.1-x.40")):
         with zipfile.ZipFile(tmp_path / "local_packages" / f"{package}.1.nupkg", "w") as z:
-            z.writestr(f"{package}.nuspec", f'<dependency id="OpenRigs.Core" version="[{core}, )" />')
-    assert lint.central_versions(tmp_path, tmp_path / "no.props") == {"openrigs.core": "0.1.1-x.41", "l": "1", "d": "1"}
+            z.writestr(f"{package}.nuspec", f'<dependency id="CoenRigs.Core" version="[{core}, )" />')
+    assert lint.central_versions(tmp_path, tmp_path / "no.props") == {"coenrigs.core": "0.1.1-x.41", "l": "1", "d": "1"}
 
 
 def test_an_installed_lint_takes_a_pinned_package_at_its_own_version(tmp_path):
     # 22 Nov 2026: Devices went to .59 alone; Trials, built before, still listed Devices .58, and the lint wanted .58 of
     # every workflow whose Extensions.csproj references Devices at the .59 it runs.
     (tmp_path / ".bonsai").mkdir()
-    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Package id="OpenRigs.Devices" version="0.1.1-x.59" />\n<Package id="OpenRigs.Trials" version="0.1.1-x.19" />', encoding="utf-8")
+    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Package id="CoenRigs.Devices" version="0.1.1-x.59" />\n<Package id="CoenRigs.Trials" version="0.1.1-x.19" />', encoding="utf-8")
     (tmp_path / "local_packages").mkdir()
-    for package, version, spec in (("OpenRigs.Devices", "0.1.1-x.59", ""), ("OpenRigs.Trials", "0.1.1-x.19", '<dependency id="OpenRigs.Devices" version="[0.1.1-x.58, )" />')):
+    for package, version, spec in (("CoenRigs.Devices", "0.1.1-x.59", ""), ("CoenRigs.Trials", "0.1.1-x.19", '<dependency id="CoenRigs.Devices" version="[0.1.1-x.58, )" />')):
         with zipfile.ZipFile(tmp_path / "local_packages" / f"{package}.{version}.nupkg", "w") as z:
             z.writestr(f"{package}.nuspec", spec)
-    assert lint.central_versions(tmp_path, tmp_path / "no.props")["openrigs.devices"] == "0.1.1-x.59"
+    assert lint.central_versions(tmp_path, tmp_path / "no.props")["coenrigs.devices"] == "0.1.1-x.59"
 
 def test_a_zapit_daq_workflow_takes_its_own_blocks(tmp_path):
     # ConnectForTaskZapitDaq, ZapitDaqTrials and ConditionedTaskLogsZapitDaq: Zapit's checks pass, the logs count once.
@@ -1269,7 +1269,7 @@ def test_a_zapit_daq_workflow_takes_its_own_blocks(tmp_path):
     # Its subjects and its own pieces again are refused.
     events = '<Expression xsi:type="rx:PublishSubject"><rx:Name>Zapit.Events</rx:Name></Expression>'
     mixed = (include(lint.ZAPIT_SETUP)
-             + '<Expression xsi:type="Combinator"><Combinator xsi:type="z:ZapitDaq" xmlns:z="clr-namespace:OpenRigs.Zapit;assembly=OpenRigs.Zapit" /></Expression>')
+             + '<Expression xsi:type="Combinator"><Combinator xsi:type="z:ZapitDaq" xmlns:z="clr-namespace:CoenRigs.Zapit;assembly=CoenRigs.Zapit" /></Expression>')
     assert lint.zapit_include_problems(workflow(tmp_path / "b", daq + events + mixed)) == [
         "the workflow includes ZapitSetup itself (ConnectForTaskZapitDaq does)",
         "the workflow builds ozap:ZapitDaq itself (ConnectForTaskZapitDaq does)",
@@ -1343,11 +1343,11 @@ def test_a_conditioned_task_s_optogenetics_is_opto_s_three_includes_and_none_of_
     # The pieces they carry, included again, ZapitDaq's nodes and their subjects are refused.
     subjects = ''.join(f'<Expression xsi:type="rx:AsyncSubject"><rx:Name>{name}</rx:Name></Expression>' for name in ("OptogeneticsExperiment", "OptogeneticsLaserEnabled"))
     again = (include(lint.ZAPIT_DAQ_TRIALS)
-             + '<Expression xsi:type="Combinator"><Combinator xsi:type="z:ZapitDaq" xmlns:z="clr-namespace:OpenRigs.Zapit;assembly=OpenRigs.Zapit" /></Expression>')
+             + '<Expression xsi:type="Combinator"><Combinator xsi:type="z:ZapitDaq" xmlns:z="clr-namespace:CoenRigs.Zapit;assembly=CoenRigs.Zapit" /></Expression>')
     assert lint.zapit_include_problems(workflow(tmp_path / "b", opto + include(lint.OPTO_TRIALS) + subjects + again)) == [
         "the workflow includes OptoTrials 2 times, not once",
-        "the workflow includes ZapitDaqTrials itself (OpenRigs.Opto's includes do)",
-        "the workflow builds ozap:ZapitDaq itself (OpenRigs.Opto's includes do)",
+        "the workflow includes ZapitDaqTrials itself (CoenRigs.Opto's includes do)",
+        "the workflow builds ozap:ZapitDaq itself (CoenRigs.Opto's includes do)",
         "the workflow declares OptogeneticsExperiment, which ConnectOptoForTask declares",
         "the workflow declares OptogeneticsLaserEnabled itself (ConnectOptoForTask does)"]
 

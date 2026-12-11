@@ -1,4 +1,4 @@
-"""open_rigs.trial_log reads an experiment's WorkflowData_Trials file as one typed table, by the
+"""coen_rigs.trial_log reads an experiment's WorkflowData_Trials file as one typed table, by the
 trial columns its manifest carries, or the workflow repository's file."""
 
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from open_rigs import trial_log
+from coen_rigs import trial_log
 
 COLUMNS = {
     "Seconds": {"type": "double", "unit": "s"},

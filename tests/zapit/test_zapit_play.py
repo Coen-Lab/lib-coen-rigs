@@ -1,4 +1,4 @@
-"""Play Condition's sequence (open_rigs.zapit.play): what plays, and Arm, line up, timed clear, and the stops."""
+"""Play Condition's sequence (coen_rigs.zapit.play): what plays, and Arm, line up, timed clear, and the stops."""
 import json
 import math
 import threading
@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from open_rigs.zapit.play import (PLAY_DEFAULT_SECONDS, ConditionPlay, PlayPlan, PlayRefused, most_cycles, trial_rows, play_problem,
+from coen_rigs.zapit.play import (PLAY_DEFAULT_SECONDS, ConditionPlay, PlayPlan, PlayRefused, most_cycles, trial_rows, play_problem,
                                   plan_play)
 
 RATE = 1000.0
 
 
 def index(tail_cycles=2, powers=(2.0, 8.0), n=25):
-    """A bank index as open_rigs.zapit.bank writes it: two conditions of a 25-row (40 Hz) scan cycle at 1 kHz."""
+    """A bank index as coen_rigs.zapit.bank writes it: two conditions of a 25-row (40 Hz) scan cycle at 1 kHz."""
     def variants():
         return [{"laser_on": False, "power_mw": 0.0, "capped_power_mw": 0.0, "tail_cycles": tail_cycles, "tail_replaces": 0}] + [
             {"laser_on": True, "power_mw": p, "capped_power_mw": p, "tail_cycles": tail_cycles, "tail_replaces": 0} for p in powers]
@@ -231,7 +231,7 @@ def test_the_rows_and_cycles_agree_with_the_apps_zapitbank_on_its_contract_bank(
     """ZapitBank.TrialRows and Cycles (ZapitDaqTests.EveryTrialIsFiniteAtTheCap) on the C# tests' own bank: at a 1 s cap
     (100000 rows at 100 kHz) condition 1 (10 ramp cycles) gets 30 cycles, 30 x 2500 + 25000 = the cap, as that test asserts;
     conditions 2 (no ramp) and 3 (4 ramp cycles) get 40 and 36 by the same formula."""
-    path = Path(__file__).resolve().parents[2] / "src" / "OpenRigs.Zapit.Tests" / "Data" / "Settings_ZapitBank_T.json"
+    path = Path(__file__).resolve().parents[2] / "src" / "CoenRigs.Zapit.Tests" / "Data" / "Settings_ZapitBank_T.json"
     if not path.is_file():
         pytest.skip("the C# test bank is not in this checkout")
     bank = json.loads(path.read_text(encoding="utf-8"))
