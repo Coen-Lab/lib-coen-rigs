@@ -28,9 +28,9 @@ if ($scripts -and -not $Out) {
     "build-extensions: Bonsai compiles src\Extensions at each start; move it to src\TaskLogic to build it once here"
     exit 0
 }
-# NuGet sources: nuget.org, local_packages and every local folder .bonsai\NuGet.config lists, so a lab package new
-# to this machine's NuGet cache is found.
-$sources = @('https://api.nuget.org/v3/index.json', (Join-Path $Repo 'local_packages'))
+# NuGet sources: nuget.org and every local folder .bonsai\NuGet.config lists (the lab's packages, in the coen-rigs the
+# workflow pins: ..\.venv\Lib\site-packages\coen_rigs\packages), so a lab package new to this machine's NuGet cache is found.
+$sources = @('https://api.nuget.org/v3/index.json')
 $nugetConfig = Join-Path $bonsaiDir 'NuGet.config'
 if (Test-Path $nugetConfig) {
     foreach ($a in ([xml](Get-Content $nugetConfig -Raw)).configuration.packageSources.add) {

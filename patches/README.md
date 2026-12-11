@@ -1,6 +1,6 @@
 # What the lab packages carry over upstream
 
-`local_packages\` holds builds of packages with changes not released upstream, each versioned `0.1.1-coen-lab.N` (its `.csproj`), so a restore never confuses them with an upstream release. They are built from this repository's `src\`: open-rigs' branch `rig-config-resolver` at `3788bfb` (the per-machine config operators `ResolveRigConfigDirectory`, `ReadRigConfig`, `ResolveRigFile`), upstream `main` merged at `f313716` (4 Nov 2026), and the changes below. open-rigs has published no release yet (ucl-open/ucl-open#12). `build\` counts as every package's input.
+The lab packages are built from this repository's `src\`, all at the one version in `VERSION`, and ship inside the coen-rigs wheel of each release (`scripts\release.ps1`). Their IDs are `CoenRigs.*`, so a restore never confuses them with an upstream package. They grew from open-rigs' branch `rig-config-resolver` at `3788bfb` (the per-machine config operators `ResolveRigConfigDirectory`, `ReadRigConfig`, `ResolveRigFile`), upstream `main` merged at `f313716` (4 Nov 2026), and the changes below. open-rigs has published no release yet (ucl-open/ucl-open#12).
 
 Upstream column: an issue where reported, else "Not reported" for a fix upstream would want, "Own" for an addition of this repository's.
 
@@ -31,11 +31,9 @@ Upstream column: an issue where reported, else "Not reported" for a fix upstream
 
 The lab's pins differ from upstream's: every package and `.bonsai\Bonsai.config` on YamlDotNet 17.1.0 (upstream's Core on 16.0.0, open-rigs/open-rigs#41), and `.bonsai\Bonsai.config` on the workflows' Bonsai.Scripting.Expressions 2.10.0, System.Buffers 4.6.1, System.Memory 4.6.3, System.Numerics.Vectors 4.6.1 and System.Runtime.CompilerServices.Unsafe 6.1.2 (22 Nov 2026), so the lab's workflow update finds one third-party pin set across this file and every workflow.
 
-CoenRigs.yml's publish job also pushes each green build's packages, versioned `0.0.0-ciN`, to the organisation's GitHub Packages feed. No workflow installs from that feed.
-
 ## Switching to upstream
 
-When open-rigs releases every "Not reported" and issue row above, with the config operators, delete those packages here, set the released version in each workflow's `.bonsai\Bonsai.config` and remove its copy from `local_packages\`.
+When open-rigs releases every "Not reported" and issue row above, with the config operators, delete those packages here and set upstream's released version in each workflow's `.bonsai\Bonsai.config`.
 
 ## Proposed upstream
 

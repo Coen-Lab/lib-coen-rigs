@@ -1,6 +1,0 @@
-nupkg	sha256	tests	builtAt
-OpenRigs.Audio.0.1.1-coen-lab.28.nupkg	044F528E083364618CCB69C64FBA7C50902BA1EBDBBBEC52E3989EE2BB369093	passed: OpenRigs.Audio.Tests, OpenRigs.Devices.Tests, OpenRigs.Trials.Tests	2026-12-11T12:07:50Z
-OpenRigs.Control.0.1.1-coen-lab.28.nupkg	EEE89C2DD29B339EBBE790F3E60B7EA8D983774D6EF4F71D7796705CA983D095	passed: OpenRigs.Control.Tests, OpenRigs.Devices.Tests, OpenRigs.Manifest.Tests	2026-12-10T00:36:26Z
-OpenRigs.Core.0.1.1-coen-lab.48.nupkg	9A8459A7D5C63CC54511D957CC58549FD31ED1CDD95E94FEA8A9B16E3028DDAE	passed: OpenRigs.Core.Tests, OpenRigs.HarpDevices.Tests	2026-12-05T17:59:21Z
-OpenRigs.Zapit.0.1.1-coen-lab.33.nupkg	77C3C372F32FAD54EEB71D389C2B291AD3E7AB7DDD742E5A3A5B0D182915F45A	passed: OpenRigs.Devices.Tests, OpenRigs.Logging.Tests, OpenRigs.Zapit.Tests	2026-12-09T23:43:17Z
-OpenRigs.Devices.0.1.1-coen-lab.102.nupkg	2758167FEE3FD3D3DF66AD285F6A8DA95494C527D43F8F30115E7976AA43B915	passed: OpenRigs.Devices.Tests, OpenRigs.Logging.Tests	2026-12-11T12:14:02Z

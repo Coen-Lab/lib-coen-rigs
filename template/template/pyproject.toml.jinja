@@ -48,5 +48,5 @@ ignore-words-list = 'nd'
 required-version = '>=0.8.4'
 
 [tool.uv.sources]
-coen-rigs = {git = "https://github.com/Coen-Lab/lib-coen-rigs", branch = "main"}
+coen-rigs = { url = "https://github.com/Coen-Lab/lib-coen-rigs/releases/download/v{{ rigs_version }}/coen_rigs-{{ rigs_version }}-py3-none-any.whl" }
 swc-aeon = { git = "https://github.com/SainsburyWellcomeCentre/aeon_api.git", branch = "main" }

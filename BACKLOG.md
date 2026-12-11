@@ -145,7 +145,6 @@ Not changed, do not raise again without new information:
 - Re-using package versions .10, .6, .24 or `-Force` on the packaging scripts, or packing past build-package: not done, as a reused version leaves stale NuGet caches with old contents.
 - A Devices release for a description-only schema edit: kept, as the generated code must match the schema, so every rig takes the new Devices.
 - Moving app main's lib pin on its own: not done, as `sample_from_clicks` needs `second_ap_mm`, so the pin moves only with the rig app's Zapit branch merge.
-- Checking `local_packages` against the csproj versions in this repo's Python tests: not done, as the lab's release scripts check it on every shipping path.
 
 ## Audit 28 Nov 2026 evening, ending headless Bonsai (not recommended)
 

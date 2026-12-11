@@ -1,6 +1,6 @@
 # Third-party notices
 
-`local_packages/` carries patched builds of other projects' packages (`patches/README.md`). Each is redistributed under its own licence, given below. The lab's own packages are under this repository's `LICENSE`.
+The coen-rigs wheel, a release's one artefact, carries the lab's packages built from `src/` (`patches/README.md`). Those that grew from other projects are redistributed under their own licence, given below. The rest are under this repository's `LICENSE`.
 
 ## CoenRigs.Core, CoenRigs.Devices, CoenRigs.Logging, CoenRigs.Streaming, CoenRigs.Video
 

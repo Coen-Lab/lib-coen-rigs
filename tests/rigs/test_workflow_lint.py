@@ -715,16 +715,24 @@ def test_each_include_read_from_the_package_is_found_by_its_description(tmp_path
         package, resource = path.split(":")
         text = (ROOT / "src" / package / resource.replace(".", "/", resource.count(".") - 1)).read_text(encoding="utf-8-sig")
         assert f"<Description>{signature}" in text, path
-    # A workflow repo reads it from the CoenRigs.Blocks package Bonsai.config pins, embedded in the DLL.
+    # A workflow repo reads it from the CoenRigs.Blocks package its coen-rigs ships, embedded in the DLL, at the version
+    # Bonsai.config pins.
     rig_list = (ROOT / "src" / "CoenRigs.Blocks" / "DomeHardware.bonsai").read_bytes()
     (tmp_path / ".bonsai").mkdir()
-    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Packages><Package id="CoenRigs.Blocks" version="0.1.1-x.2" /></Packages>')
-    (tmp_path / "local_packages").mkdir()
-    with zipfile.ZipFile(tmp_path / "local_packages" / "CoenRigs.Blocks.0.1.1-x.2.nupkg", "w") as z:
+    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Packages><Package id="CoenRigs.Blocks" version="1.2.0" /></Packages>')
+    packages = tmp_path / "site" / "coen_rigs" / "packages"
+    packages.mkdir(parents=True)
+    with zipfile.ZipFile(packages / "CoenRigs.Blocks.1.2.0.nupkg", "w") as z:
         z.writestr("lib/net472/CoenRigs.Blocks.dll", b"MZ\x00<WorkflowBuilder>other</WorkflowBuilder>\x00\x10" + rig_list + b"\x00\xff")
     monkeypatch.setattr(lint, "LIB_SRC", tmp_path / "nowhere")
+    monkeypatch.setattr(lint, "PACKAGES", packages)
     wf = workflow(tmp_path, include(lint.BLOCKS + "DomeHardware.bonsai"))
     assert len(lint.required_devices(wf)) == 9
+    # Pinned at a version the installed coen-rigs does not ship: said, naming what it ships.
+    (tmp_path / "b" / ".bonsai").mkdir(parents=True)
+    (tmp_path / "b" / ".bonsai" / "Bonsai.config").write_text('<Packages><Package id="CoenRigs.Blocks" version="1.1.0" /></Packages>')
+    with pytest.raises(ValueError, match=r"pins CoenRigs.Blocks 1.1.0, and the installed coen-rigs ships \['CoenRigs.Blocks.1.2.0.nupkg'\]"):
+        lint.required_devices(workflow(tmp_path / "b", include(lint.BLOCKS + "DomeHardware.bonsai")))
 
 def test_zapit_and_the_manual_rewards_are_the_lab_s_includes(tmp_path):
     def root(resource: str, package: str = "CoenRigs.Devices") -> lint.ET.Element:
@@ -797,15 +805,17 @@ def test_a_task_without_its_pieces_copies_passes_and_one_with_them_does_not(tmp_
     # As a workflow repo reads them: from the packages Bonsai.config pins, the rig list in CoenRigs.Blocks, its pieces in CoenRigs.Devices.
     (tmp_path / ".bonsai").mkdir()
     (tmp_path / ".bonsai" / "Bonsai.config").write_text(
-        '<Packages><Package id="CoenRigs.Devices" version="0.1.1-x.2" /><Package id="CoenRigs.Blocks" version="0.1.1-x.2" /></Packages>')
-    (tmp_path / "local_packages").mkdir()
+        '<Packages><Package id="CoenRigs.Devices" version="1.2.0" /><Package id="CoenRigs.Blocks" version="1.2.0" /></Packages>')
+    packages = tmp_path / "site" / "coen_rigs" / "packages"
+    packages.mkdir(parents=True)
     for package, resources in (("CoenRigs.Blocks", ("DomeHardware.bonsai",)), ("CoenRigs.Devices", ("LickSpoutStage.bonsai", "RewardValve.bonsai"))):
         dll = b"MZ"
         for resource in resources:
             dll += b"\x00\x10" + (ROOT / "src" / package / resource).read_bytes()
-        with zipfile.ZipFile(tmp_path / "local_packages" / f"{package}.0.1.1-x.2.nupkg", "w") as z:
+        with zipfile.ZipFile(packages / f"{package}.1.2.0.nupkg", "w") as z:
             z.writestr(f"lib/net472/{package}.dll", dll + b"\x00")
     monkeypatch.setattr(lint, "LIB_SRC", tmp_path / "nowhere")
+    monkeypatch.setattr(lint, "PACKAGES", packages)
     pieces = include(lint.READ_LAB_RIG) + include(lint.BLOCKS + "DomeHardware.bonsai") + VALVES
     task = "<Parameters><Parameter><Name>Speed</Name></Parameter></Parameters>"
     without = workflow(tmp_path, pieces + include(lint.EXPERIMENT_CONTROL, task))
@@ -1212,7 +1222,7 @@ def test_a_workflow_project_pinning_a_central_package_at_another_version_fails_n
     _csproj(tmp_path / "src" / "Extensions.csproj", "YamlDotNet 16.3.0", "OpenCV.Net 3.4.2", "Some.Package 1.0.0")
     _csproj(tmp_path / "tests" / "T" / "T.csproj", "yamldotnet 17.1.0")
     _csproj(tmp_path / "src" / "bin" / "Old.csproj", "YamlDotNet 1.0.0")
-    versions = lint.central_versions(tmp_path)
+    versions = lint.central_versions()
     assert versions["yamldotnet"] and versions["opencv.net"] == "3.4.2", "read from src\\Directory.Packages.props"
     problems = lint.central_version_problems(wf)
     assert len(problems) == 1 and problems[0].startswith(f"src\\Extensions.csproj pins YamlDotNet 16.3.0, and the library pins {versions['yamldotnet']} ")
@@ -1221,44 +1231,22 @@ def test_a_workflow_project_pinning_a_central_package_at_another_version_fails_n
     assert lint.central_version_problems(wf) == []
 
 
-def test_an_installed_lint_takes_the_central_versions_from_the_pinned_packages_dependencies(tmp_path):
+def test_an_installed_lint_takes_the_central_versions_from_the_props_file_its_coen_rigs_ships(tmp_path, monkeypatch):
     wf = workflow(tmp_path, "")
-    (tmp_path / ".bonsai").mkdir()
-    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Package id="A.Pkg" version="1.2.0" />\n<Package id="B.Pkg" version="9.0.0" />', encoding="utf-8")
-    (tmp_path / "local_packages").mkdir()
-    with zipfile.ZipFile(tmp_path / "local_packages" / "A.Pkg.1.2.0.nupkg", "w") as z:
-        z.writestr("A.Pkg.nuspec", '<package><metadata><dependencies><group targetFramework=".NETFramework4.7.2">'
-                   '<dependency id="YamlDotNet" version="17.1.0" exclude="Build,Analyzers" />'
-                   '<dependency id="Bonsai.Core" version="[2.9.0, )" /></group></dependencies></metadata></package>')
-    with zipfile.ZipFile(tmp_path / "local_packages" / "A.Pkg.1.1.0.nupkg", "w") as z:
-        z.writestr("A.Pkg.nuspec", '<dependency id="YamlDotNet" version="16.3.0" />')
-    none = tmp_path / "no.props"
-    assert lint.central_versions(tmp_path, none) == {"yamldotnet": "17.1.0", "bonsai.core": "2.9.0", "a.pkg": "1.2.0"}
+    packages = tmp_path / "site" / "coen_rigs" / "packages"
+    packages.mkdir(parents=True)
+    monkeypatch.setattr(lint, "LIB_SRC", tmp_path / "site")
+    monkeypatch.setattr(lint, "PACKAGES", packages)
+    # None shipped: fails loudly rather than checking nothing.
+    with pytest.raises(FileNotFoundError):
+        lint.central_versions()
+    (packages / "Directory.Packages.props").write_text('<Project><ItemGroup><PackageVersion Include="YamlDotNet" Version="17.1.0" />'
+                                                      '<PackageVersion Include="Bonsai.Core" Version="2.9.0" /></ItemGroup></Project>', encoding="utf-8")
+    assert lint.central_props() == packages / "Directory.Packages.props"
+    assert lint.central_versions() == {"yamldotnet": "17.1.0", "bonsai.core": "2.9.0"}
     _csproj(tmp_path / "src" / "Extensions.csproj", "YamlDotNet 16.3.0", "Bonsai.Core 2.9.0")
-    assert [p.split(",")[0] for p in lint.central_version_problems(wf, none)] == ["src\\Extensions.csproj pins YamlDotNet 16.3.0"]
+    assert [p.split(",")[0] for p in lint.central_version_problems(wf)] == ["src\\Extensions.csproj pins YamlDotNet 16.3.0"]
 
-
-def test_an_installed_lint_takes_the_highest_version_any_pinned_package_needs(tmp_path):
-    # 22 Nov 2026: Core went to .41 with Logging; Devices, not rebuilt, still listed Core .40, and the lint wanted .40.
-    (tmp_path / ".bonsai").mkdir()
-    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Package id="L" version="1" />\n<Package id="D" version="1" />', encoding="utf-8")
-    (tmp_path / "local_packages").mkdir()
-    for package, core in (("L", "0.1.1-x.41"), ("D", "0.1.1-x.40")):
-        with zipfile.ZipFile(tmp_path / "local_packages" / f"{package}.1.nupkg", "w") as z:
-            z.writestr(f"{package}.nuspec", f'<dependency id="CoenRigs.Core" version="[{core}, )" />')
-    assert lint.central_versions(tmp_path, tmp_path / "no.props") == {"coenrigs.core": "0.1.1-x.41", "l": "1", "d": "1"}
-
-
-def test_an_installed_lint_takes_a_pinned_package_at_its_own_version(tmp_path):
-    # 22 Nov 2026: Devices went to .59 alone; Trials, built before, still listed Devices .58, and the lint wanted .58 of
-    # every workflow whose Extensions.csproj references Devices at the .59 it runs.
-    (tmp_path / ".bonsai").mkdir()
-    (tmp_path / ".bonsai" / "Bonsai.config").write_text('<Package id="CoenRigs.Devices" version="0.1.1-x.59" />\n<Package id="CoenRigs.Trials" version="0.1.1-x.19" />', encoding="utf-8")
-    (tmp_path / "local_packages").mkdir()
-    for package, version, spec in (("CoenRigs.Devices", "0.1.1-x.59", ""), ("CoenRigs.Trials", "0.1.1-x.19", '<dependency id="CoenRigs.Devices" version="[0.1.1-x.58, )" />')):
-        with zipfile.ZipFile(tmp_path / "local_packages" / f"{package}.{version}.nupkg", "w") as z:
-            z.writestr(f"{package}.nuspec", spec)
-    assert lint.central_versions(tmp_path, tmp_path / "no.props")["coenrigs.devices"] == "0.1.1-x.59"
 
 def test_a_zapit_daq_workflow_takes_its_own_blocks(tmp_path):
     # ConnectForTaskZapitDaq, ZapitDaqTrials and ConditionedTaskLogsZapitDaq: Zapit's checks pass, the logs count once.

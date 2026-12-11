@@ -182,6 +182,8 @@ SIGNATURES = RIG_LISTS | {LICK_SPOUT_STAGE: "The two-driver lick spout stage", R
                           PREFLIGHT_CHECKS: "A preflight's check, the same for every rig kind"}
 # lib-coen-rigs' own source, when this module runs from it (its tests); a workflow's lint reads its package instead.
 LIB_SRC = Path(__file__).parents[2]
+# The lab's packages and the props file they were built from, as the coen-rigs wheel ships them (scripts/release.ps1).
+PACKAGES = Path(__file__).parents[1] / "packages"
 BLOCK_SUBJECTS = {
     ZAPIT_DAQ_FOR_TASK: {"Zapit.Commands": "rx:BehaviorSubject", "Zapit.Events": "rx:PublishSubject", "Zapit.Bank": "rx:BehaviorSubject",
                          ZAPIT_VIEW: "rx:PublishSubject"},
@@ -454,7 +456,8 @@ def _name(n: ET.Element) -> str:
 
 def package_include(wf: Workflow, path: str) -> ET.Element:
     """A lab include's workflow (`path` as an IncludeWorkflow names it, of those in SIGNATURES): from lib-coen-rigs'
-    source when this module runs from it, else from the CoenRigs.Devices package Bonsai.config pins, in local_packages."""
+    source when this module runs from it, else from the package's .nupkg the installed coen-rigs ships (PACKAGES), at the
+    version Bonsai.config pins."""
     package, resource = path.split(":")
     source = LIB_SRC / package / resource.replace(".", "/", resource.count(".") - 1)
     if source.is_file():
@@ -463,7 +466,10 @@ def package_include(wf: Workflow, path: str) -> ET.Element:
     version = re.search(rf'<Package id="{re.escape(package)}" version="([^"]+)"', config)
     if version is None:
         raise ValueError(f".bonsai\\Bonsai.config does not pin {package}, which holds {resource}")
-    nupkg = wf.repo / "local_packages" / f"{package}.{version.group(1)}.nupkg"
+    nupkg = PACKAGES / f"{package}.{version.group(1)}.nupkg"
+    if not nupkg.is_file():
+        shipped = sorted(p.name for p in PACKAGES.glob(f"{package}.*.nupkg"))
+        raise ValueError(f".bonsai\\Bonsai.config pins {package} {version.group(1)}, and the installed coen-rigs ships {shipped or 'none'} ({PACKAGES})")
     with zipfile.ZipFile(nupkg) as z:
         dll = z.read(next(n for n in z.namelist() if n.endswith(f"lib/net472/{package}.dll"))).decode("latin-1")
     at = dll.find("<Description>" + SIGNATURES[path])
@@ -1332,44 +1338,25 @@ def expected_files_problems(wf: Workflow) -> list[str]:
     return problems
 
 
-CENTRAL_VERSIONS = LIB_SRC / "Directory.Packages.props"
 NOT_PROJECTS = {"bin", "obj", ".bonsai", ".git", ".venv"}
 
 
-def central_versions(repo: Path, props: Path = CENTRAL_VERSIONS) -> dict[str, str]:
-    """This library's central package versions (src\\Directory.Packages.props), lower-case id to version: from the props
-    file when this module runs from the library's source, else from the dependencies of each package in the workflow's
-    local_packages at the version its Bonsai.config pins, which were built from that file."""
-    if props.is_file():
-        return {e.get("Include", "").lower(): e.get("Version", "") for e in ET.parse(props).getroot().iter("PackageVersion")}
-    versions: dict[str, str] = {}
-    config = Path(repo) / ".bonsai" / "Bonsai.config"
-    pins = re.findall(r'<Package id="([^"]+)" version="([^"]+)"', config.read_text(encoding="utf-8-sig")) if config.is_file() else []
-    for package, version in pins:
-        nupkg = Path(repo) / "local_packages" / f"{package}.{version}.nupkg"
-        if not nupkg.is_file():
-            continue
-        with zipfile.ZipFile(nupkg) as z:
-            spec = z.read(next(n for n in z.namelist() if n.endswith(".nuspec"))).decode("utf-8-sig")
-        for dep, at in re.findall(r'<dependency id="([^"]+)" version="([^"]+)"', spec):
-            at = at.strip("[( )]").split(",")[0]
-            have = versions.get(dep.lower())
-            if have is None or _version_key(at) > _version_key(have):  # the highest any package needs: NuGet's floor
-                versions[dep.lower()] = at
-    # A package built here is at its own pinned version, above what one not rebuilt still lists (Devices .59, Trials on .58).
-    versions.update({package.lower(): version for package, version in pins if (Path(repo) / "local_packages" / f"{package}.{version}.nupkg").is_file()})
-    return versions
+def central_props() -> Path:
+    """This library's central package versions file: src\\Directory.Packages.props when this module runs from the
+    library's source, else the copy the installed coen-rigs ships beside its packages."""
+    source = LIB_SRC / "Directory.Packages.props"
+    return source if source.is_file() else PACKAGES / "Directory.Packages.props"
 
 
-def _version_key(version: str) -> tuple:
-    """Order NuGet versions such as 0.1.1-x.41: numeric parts compare as numbers."""
-    return tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"[.\-]", version))
+def central_versions(props: Path | None = None) -> dict[str, str]:
+    """The central package versions (central_props() unless `props`), lower-case id to version."""
+    return {e.get("Include", "").lower(): e.get("Version", "") for e in ET.parse(props or central_props()).getroot().iter("PackageVersion")}
 
 
-def central_version_problems(wf: Workflow, props: Path = CENTRAL_VERSIONS) -> list[str]:
+def central_version_problems(wf: Workflow, props: Path | None = None) -> list[str]:
     """Each PackageReference in the workflow's .csproj files at a version other than the one this library pins centrally:
     a lower one fails the build (NU1605) once the library's packages move past it, as YamlDotNet 16.3.0 did."""
-    versions = central_versions(wf.repo, props)
+    versions = central_versions(props)
     problems = []
     for project in sorted(wf.repo.rglob("*.csproj")):
         relative = project.relative_to(wf.repo)

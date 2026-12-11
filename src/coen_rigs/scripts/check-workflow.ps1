@@ -311,9 +311,9 @@ foreach ($p in $stale) {
 }
 if ($stale.Count) { exit 1 }
 if (-not (Test-Path $template)) { throw "No lab rig template at $template." }
-# NuGet sources: nuget.org, local_packages and every local folder .bonsai\NuGet.config lists, so a lab package new
-# to this machine's NuGet cache is found.
-$sources = @('https://api.nuget.org/v3/index.json', (Join-Path $Repo 'local_packages'))
+# NuGet sources: nuget.org and every local folder .bonsai\NuGet.config lists (the lab's packages, in the coen-rigs the
+# workflow pins: ..\.venv\Lib\site-packages\coen_rigs\packages), so a lab package new to this machine's NuGet cache is found.
+$sources = @('https://api.nuget.org/v3/index.json')
 $nugetConfig = Join-Path $bonsaiDir 'NuGet.config'
 if (Test-Path $nugetConfig) {
     foreach ($a in ([xml](Get-Content $nugetConfig -Raw)).configuration.packageSources.add) {

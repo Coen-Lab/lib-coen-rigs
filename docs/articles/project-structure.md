@@ -26,7 +26,7 @@ The resulting project looks like this (using `my-experiment` as an example):
 my-experiment/
 ├── .bonsai/                        # Bonsai environment
 │   ├── Bonsai.config               # Package references
-│   ├── NuGet.config                # NuGet feed configuration (includes local_packages/)
+│   ├── NuGet.config                # NuGet feeds (includes coen-rigs' package folder in .venv)
 │   └── Setup.cmd / Setup.ps1       # Scripts to bootstrap the Bonsai environment
 ├── .config/
 │   └── dotnet-tools.json           # Pinned dotnet tool versions (e.g. Bonsai.Sgen)
@@ -34,7 +34,6 @@ my-experiment/
 │   ├── rig.py                      # Example rig schema instantiation
 │   ├── experiment.py                  # Example experiment schema instantiation
 │   └── task.py                     # Example task schema instantiation
-├── local_packages/                 # Local NuGet packages (coen-rigs C# libraries)
 ├── scripts/
 │   ├── deploy.cmd                  # Deploy script (Windows CMD)
 │   └── deploy.ps1                  # Deploy script (PowerShell)
@@ -62,8 +61,8 @@ A .NET project that builds the workflow's C# in `src/TaskLogic` (the generated s
 **examples/**
 Jinja-templated example scripts that demonstrate how to instantiate each schema. These are useful as a starting point for creating parameter JSON files to pass to a running experiment.
 
-**local_packages/**
-Pre-built NuGet packages for the coen-rigs C# libraries the workflow uses (`CoenRigs.Core`, `CoenRigs.Devices`, `CoenRigs.Logging`, `CoenRigs.Video`, `CoenRigs.Trials` for a task's trial loop, with `CoenRigs.Opto` for a task with optogenetics, and on a rig with speakers `CoenRigs.Audio`). These are referenced by the Bonsai environment via the local NuGet feed configured in `.bonsai/NuGet.config`.
+**The lab's packages**
+The coen-rigs C# libraries the workflow uses (`CoenRigs.Core`, `CoenRigs.Devices`, `CoenRigs.Logging`, `CoenRigs.Video`, `CoenRigs.Trials` for a task's trial loop, with `CoenRigs.Opto` for a task with optogenetics, and on a rig with speakers `CoenRigs.Audio`) come inside the coen-rigs wheel the project pins in `pyproject.toml`. `uv sync` installs them in `.venv\Lib\site-packages\coen_rigs\packages\`, the local NuGet feed `.bonsai/NuGet.config` names; no package is committed.
 
 **scripts/**
 Helper scripts for deploying the project to a rig machine. See the [Build and Deploy](../tutorials/building-deploying.md) section for details.
