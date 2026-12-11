@@ -178,11 +178,11 @@ function Invoke-Tests {
     Invoke-Native uv run --all-extras pytest -n auto -q -p no:cacheprovider
 }
 
-# $Tree's version: VERSION, and the coen-rigs release the project template pins by default (template\copier.yml's
+# $Tree's version: VERSION, and the coen-rigs release the project template pins by default (copier.yml's
 # rigs_version), which follows it.
 function Set-Version([string]$Tree, [string]$Version) {
     [IO.File]::WriteAllText((Join-Path $Tree 'VERSION'), "$Version`n")
-    $copier = Join-Path $Tree 'template\copier.yml'
+    $copier = Join-Path $Tree 'copier.yml'
     $text = [IO.File]::ReadAllText($copier)
     $default = '(?m)^(rigs_version:\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+default: )"[^"]*"'
     if (-not [regex]::IsMatch($text, $default)) { throw "$copier has no rigs_version default" }
@@ -209,15 +209,15 @@ function Build-Wheel([string]$Tree, [string]$Version, [string]$Out, [switch]$Tes
     $wheel
 }
 
-# Throws unless git status in $Tree lists exactly VERSION and template/copier.yml: a build or test that rewrote a
+# Throws unless git status in $Tree lists exactly VERSION and copier.yml: a build or test that rewrote a
 # tracked file, or left an unignored one, made a wheel the release commit does not hold.
 function Assert-OnlyVersionChanged([string]$Tree) {
     $status = @(& git -C $Tree status --porcelain --untracked-files=all)
     if ($LASTEXITCODE -ne 0) { throw "git status in $Tree exited $LASTEXITCODE" }
     $paths = @($status | ForEach-Object { $_.Substring(3) })
-    $stray = @($paths | Where-Object { $_ -notin 'VERSION', 'template/copier.yml' })
+    $stray = @($paths | Where-Object { $_ -notin 'VERSION', 'copier.yml' })
     if ($stray) { throw "the build or its tests changed $($stray -join ', ') in $($Tree): the wheel would not be the release commit's; fix that first" }
-    if ($paths.Count -ne 2) { throw "the build left $($paths -join ', ') changed in $Tree, not VERSION and template/copier.yml" }
+    if ($paths.Count -ne 2) { throw "the build left $($paths -join ', ') changed in $Tree, not VERSION and copier.yml" }
 }
 
 # A file's text replaced, keeping whether it had a UTF-8 byte order mark.

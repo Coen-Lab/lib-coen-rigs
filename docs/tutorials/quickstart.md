@@ -13,7 +13,7 @@ uv tool install copier
 Next, run `copier` with the coen-rigs [rig template](https://github.com/Coen-Lab/lib-coen-rigs/tree/main/template) in the directory where you want to create your new project:
 
 ```
-copier copy --vcs-ref main gh:Coen-Lab/lib-coen-rigs --subdirectory template ./my-new-project
+copier copy --vcs-ref main gh:Coen-Lab/lib-coen-rigs ./my-new-project
 ```
 `copier` will prompt you for some basic template variables and then generate required files and directory structure.
 

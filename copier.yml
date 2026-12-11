@@ -1,5 +1,7 @@
+# The project template: copier copy --vcs-ref v1.N.0 gh:Coen-Lab/lib-coen-rigs <folder>. The repo root is the template's
+# root, so a project's .copier-answers.yml says _src_path: gh:Coen-Lab/lib-coen-rigs; the files are in template/template.
 _templates_suffix: .jinja
-_subdirectory: template
+_subdirectory: template/template
 
 project_name:
   # Eg: new-project

@@ -61,19 +61,17 @@ def test_a_release_within_90_minutes_of_the_last_is_refused_until_its_time(tmp_p
 
 
 def test_the_version_reaches_version_and_the_template_s_default(tmp_path):
-    (tmp_path / "template").mkdir()
-    copier = (ROOT / "template" / "copier.yml").read_text(encoding="utf-8")
-    (tmp_path / "template" / "copier.yml").write_text(copier, encoding="utf-8")
+    copier = (ROOT / "copier.yml").read_text(encoding="utf-8")
+    (tmp_path / "copier.yml").write_text(copier, encoding="utf-8")
     out(f"Set-Version '{tmp_path}' '1.3.0.dev0+gab12cd3'")
     assert (tmp_path / "VERSION").read_text(encoding="utf-8") == "1.3.0.dev0+gab12cd3\n"
-    changed = (tmp_path / "template" / "copier.yml").read_text(encoding="utf-8")
+    changed = (tmp_path / "copier.yml").read_text(encoding="utf-8")
     assert 'default: "1.3.0.dev0+gab12cd3"' in changed and changed.count("1.3.0.dev0+gab12cd3") == 1
     assert len(changed.splitlines()) == len(copier.splitlines())
 
 
 def test_a_build_tree_may_change_only_version_and_the_template_s_default(tmp_path):
-    (tmp_path / "template").mkdir()
-    for path in ("VERSION", "template/copier.yml", "tracked.py"):
+    for path in ("VERSION", "copier.yml", "tracked.py"):
         (tmp_path / path).write_text("a\n")
     (tmp_path / ".gitignore").write_text("ignored/\n")
     git(tmp_path, "init", "-q")
@@ -81,8 +79,8 @@ def test_a_build_tree_may_change_only_version_and_the_template_s_default(tmp_pat
     git(tmp_path, "commit", "-q", "-m", "a")
     check = f"Assert-OnlyVersionChanged '{tmp_path}'"
     (tmp_path / "VERSION").write_text("b\n")
-    assert "not VERSION and template/copier.yml" in ps(check).stderr
-    (tmp_path / "template" / "copier.yml").write_text("b\n")
+    assert "not VERSION and copier.yml" in ps(check).stderr
+    (tmp_path / "copier.yml").write_text("b\n")
     (tmp_path / "ignored").mkdir()
     (tmp_path / "ignored" / "x").write_text("x")
     out(check)
@@ -151,8 +149,7 @@ def lib(tmp_path) -> Path:
     git(repo, "config", f"url.{origin.as_posix()}.insteadOf", GITHUB)
     git(repo, "config", "remote.origin.url", GITHUB)
     shutil.copytree(ROOT / "scripts", repo / "scripts", ignore=shutil.ignore_patterns("__pycache__"))
-    (repo / "template").mkdir()
-    shutil.copy(ROOT / "template" / "copier.yml", repo / "template" / "copier.yml")
+    shutil.copy(ROOT / "copier.yml", repo / "copier.yml")
     (repo / ".gitignore").write_text("dist/\n")
     (repo / "VERSION").write_text("0.0.0\n", encoding="utf-8")
     git(repo, "add", ".")
@@ -441,7 +438,7 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     head = git(lib, "rev-parse", "HEAD")
     assert origin_ref(lib, "refs/heads/main") == head == git(lib, "rev-parse", "v1.0.0^{commit}"), "main and the tag on origin, the checkout on them"
     assert origin_ref(lib, "refs/tags/v1.0.0")
-    assert git(lib, "show", "HEAD:VERSION") == "1.0.0" and 'default: "1.0.0"' in git(lib, "show", "HEAD:template/copier.yml")
+    assert git(lib, "show", "HEAD:VERSION") == "1.0.0" and 'default: "1.0.0"' in git(lib, "show", "HEAD:copier.yml")
     assert git(lib, "show", "-s", "--format=%s", "HEAD") == "Release 1.0.0"
     state = gh_state(lib)
     digest = wheel_digest(lib, "1.0.0")

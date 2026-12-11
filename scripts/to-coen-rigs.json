@@ -11,6 +11,7 @@
     "gone": "Names with no successor, and why: types, Python modules and workflow_lint constants.",
     "lintPrefixes": "workflow_lint's package-prefix constants, package prefix to constant name, old lib's and new: a moved piece written as f'{lint.DEVICES}BBoxHardware.bonsai' takes the new package's constant (lint.BLOCKS). ZAPIT_DAQ is old lib's only.",
     "protected": "Regexes for text never rewritten anywhere: upstream's addresses, upstream issue references (open-rigs/open-rigs#44) and upstream's licence name.",
+    "byHand": "Exact text replaced in one file, by its repo path, before anything else: the project template's source, which is this repo's root copier.yml.",
     "prose": "Markdown, notice and licence files (files, a regex on the repo path with forward slashes): there only the always tokens are rewritten, the dottedOnly tokens only where a dot and a word follow (OpenRigs.Core, OpenRigs.Devices:Rewards.bonsai), and the other tokens (open-rigs) never. The bare names (bare, a regex), which name upstream as often as the fork, are left, and the gate lets them stand there.",
     "tokens": "The token rewrite, in order, after the explicit remaps: in code and config every pair, in prose as prose says."
   },
@@ -95,6 +96,14 @@
     "(?i)(?<![\\w.-])open-rigs/open-rigs(?:#\\d+)?",
     "(?i)\\bopen-rigs'?\\s+BSD 3-Clause\\s+licen[cs]e"
   ],
+  "byHand": {
+    ".copier-answers.yml": [
+      [
+        "_src_path: gh:open-rigs/open-rigs",
+        "_src_path: gh:Coen-Lab/lib-coen-rigs"
+      ]
+    ]
+  },
   "prose": {
     "files": "(?i)(\\.md$|(^|/)[^/]*(notice|licen[cs]e|copying)[^/]*$)",
     "always": [

@@ -6,7 +6,7 @@ in `Coen-Lab/lib-coen-rigs` using the **Copier** CLI. This tool allows you to re
 All powershell commands can be run from the command line or from a terminal in VSCode.
 
 Template source:  
-https://github.com/Coen-Lab/lib-coen-rigs (subdirectory: `template/`)
+https://github.com/Coen-Lab/lib-coen-rigs (the root `copier.yml`; the files are in `template/template/`)
 
 Copier documentation:  
 https://copier.readthedocs.io/en/stable/
@@ -68,7 +68,7 @@ Run Copier from the directory where you want the new project folder created:
 Example:
 
 ```powershell
-copier copy --vcs-ref HEAD gh:Coen-Lab/lib-coen-rigs --subdirectory template ./my-new-project
+copier copy --vcs-ref HEAD gh:Coen-Lab/lib-coen-rigs ./my-new-project
 ```
 The `--vcs-ref` flag specifies a branch or tag. Use a specific release tag (e.g. `v0.1.0`) to pin to a known-good version, or `HEAD` to use the latest commit on the default branch.
 Copier will prompt you for some basic template variables and then generate the files and directory structure.

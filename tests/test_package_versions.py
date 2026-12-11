@@ -57,6 +57,6 @@ def test_every_packable_project_has_a_layer():
 
 def test_the_template_pins_the_version_by_default():
     # A release writes both (scripts/build-steps.ps1 Set-Version), so a new project pins the newest release.
-    copier = (VERSION.parent / "template" / "copier.yml").read_text(encoding="utf-8")
+    copier = (VERSION.parent / "copier.yml").read_text(encoding="utf-8")
     default = re.search(r'(?m)^rigs_version:\n(?:[ \t]+.*\n)*?[ \t]+default: "([^"]*)"', copier)
     assert default and default[1] == VERSION.read_text(encoding="utf-8").strip()
