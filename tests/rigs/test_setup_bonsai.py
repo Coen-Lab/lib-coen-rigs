@@ -39,6 +39,8 @@ def installed(tmp_path: Path, version: str = VERSION, python_version: str = VERS
     info = site / f"coen_rigs-{python_version}.dist-info"
     info.mkdir(exist_ok=True)
     (info / "METADATA").write_text(f"Metadata-Version: 2.4\r\nName: coen-rigs\r\nVersion: {python_version}\r\n", encoding="utf-8", newline="")
+    (info / "RECORD").write_text("coen_rigs/__init__.py,sha256=x,1\n" + "".join(f"coen_rigs/packages/CoenRigs.{name}.{version}.nupkg,sha256=x,0\n" for name in LAB)
+                                 + "coen_rigs/packages/Directory.Packages.props,sha256=x,1\n", encoding="utf-8")
     return site / "coen_rigs" / "scripts" / "setup-bonsai.ps1"
 
 
@@ -184,6 +186,17 @@ def test_a_missing_or_stray_package_fails_loudly_before_the_restore(tmp_path):
     assert run.returncode == 1
     assert "does not hold the 14 lab packages at 1.2.0; missing: CoenRigs.Zapit.1.2.0.nupkg; not expected: CoenRigs.Core.1.1.0.nupkg" in run.stderr
     assert not (tmp_path / ".bonsai" / "Packages").exists()
+
+
+def test_a_record_listing_no_package_or_one_at_another_version_fails_loudly(tmp_path):
+    record = installed(tmp_path).parents[1].parent / f"coen_rigs-{VERSION}.dist-info" / "RECORD"
+    text = record.read_text(encoding="utf-8")
+    record.write_text(text.replace("CoenRigs.Zapit.1.2.0.nupkg", "CoenRigs.Zapit.1.1.0.nupkg"), encoding="utf-8")
+    run = check(tmp_path)
+    assert run.returncode == 1 and "RECORD lists CoenRigs.Zapit.1.1.0.nupkg, not the lab packages at 1.2.0" in run.stderr, run.stderr
+    record.write_text("coen_rigs/__init__.py,sha256=x,1\n", encoding="utf-8")
+    run = check(tmp_path)
+    assert run.returncode == 1 and "RECORD lists no coen_rigs/packages/*.nupkg" in run.stderr, run.stderr
 
 
 def test_a_bonsai_config_pinning_another_version_or_no_install_fails_loudly(tmp_path):

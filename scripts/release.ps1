@@ -75,7 +75,7 @@ if ($resume) {
     $tree = New-BuildTree $repo $head -Bonsai
     try {
         $wheel = Build-Wheel -Tree $tree -Version $next -Out (Join-Path $repo 'dist') -Test
-        Invoke-Native git -C $tree commit -q -m "Release $next" -- VERSION
+        Invoke-Native git -C $tree commit -q -m "Release $next" -- VERSION template/copier.yml
         $commit = Get-Native git -C $tree rev-parse HEAD
     } finally {
         try { Remove-BuildTree $repo $tree } catch { Write-Warning "the build worktree stays ($_): git worktree remove --force $tree once nothing holds it" }

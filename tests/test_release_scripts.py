@@ -58,6 +58,17 @@ def test_a_release_within_90_minutes_of_the_last_is_refused_until_its_time(tmp_p
     assert "12:30 UK time" in out(refusal.format(tmp_path, "2027-06-30T10:01:00Z"))
 
 
+def test_the_version_reaches_version_and_the_template_s_default(tmp_path):
+    (tmp_path / "template").mkdir()
+    copier = (ROOT / "template" / "copier.yml").read_text(encoding="utf-8")
+    (tmp_path / "template" / "copier.yml").write_text(copier, encoding="utf-8")
+    out(f"Set-Version '{tmp_path}' '1.3.0.dev0+gab12cd3'")
+    assert (tmp_path / "VERSION").read_text(encoding="utf-8") == "1.3.0.dev0+gab12cd3\n"
+    changed = (tmp_path / "template" / "copier.yml").read_text(encoding="utf-8")
+    assert 'default: "1.3.0.dev0+gab12cd3"' in changed and changed.count("1.3.0.dev0+gab12cd3") == 1
+    assert len(changed.splitlines()) == len(copier.splitlines())
+
+
 def test_a_file_s_digest_is_github_s_form_of_its_sha256(tmp_path):
     (tmp_path / "w.whl").write_bytes(b"abc")
     assert out(f"Get-FileDigest '{tmp_path / 'w.whl'}'") == "sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"

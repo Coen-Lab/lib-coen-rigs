@@ -51,3 +51,10 @@ def test_every_packable_project_has_a_layer():
     packable = {p.stem.removeprefix(PREFIX) for p in SRC.glob(PREFIX + "*/" + PREFIX + "*.csproj")
                 if not p.stem.endswith(".Tests") and "<IsPackable>false</IsPackable>" not in p.read_text(encoding="utf-8-sig")}
     assert packable == set(LAYERS), f"packed but no layer: {sorted(packable - set(LAYERS))}; a layer but not packed: {sorted(set(LAYERS) - packable)}"
+
+
+def test_the_template_pins_the_version_by_default():
+    # A release writes both (scripts/build-steps.ps1 Set-Version), so a new project pins the newest release.
+    copier = (VERSION.parent / "template" / "copier.yml").read_text(encoding="utf-8")
+    default = re.search(r'(?m)^rigs_version:\n(?:[ \t]+.*\n)*?[ \t]+default: "([^"]*)"', copier)
+    assert default and default[1] == VERSION.read_text(encoding="utf-8").strip()

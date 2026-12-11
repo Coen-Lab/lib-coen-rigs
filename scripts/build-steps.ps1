@@ -169,11 +169,22 @@ function Invoke-Tests {
     Invoke-Native uv run --all-extras pytest -n auto -q -p no:cacheprovider
 }
 
-# In $Tree: VERSION set to $Version, the solution built once (Release), the tests with -Test, every package packed into
+# $Tree's version: VERSION, and the coen-rigs release the project template pins by default (template\copier.yml's
+# rigs_version), which follows it.
+function Set-Version([string]$Tree, [string]$Version) {
+    [IO.File]::WriteAllText((Join-Path $Tree 'VERSION'), "$Version`n")
+    $copier = Join-Path $Tree 'template\copier.yml'
+    $text = [IO.File]::ReadAllText($copier)
+    $default = '(?m)^(rigs_version:\r?\n(?:[ \t]+.*\r?\n)*?[ \t]+default: )"[^"]*"'
+    if (-not [regex]::IsMatch($text, $default)) { throw "$copier has no rigs_version default" }
+    Set-Text $copier ([regex]::Replace($text, $default, "`${1}`"$Version`""))
+}
+
+# In $Tree: VERSION set to $Version (Set-Version), the solution built once (Release), the tests with -Test, every package packed into
 # src\coen_rigs\packages with the props file, the wheel built into $Out and checked (scripts\wheel_check.py). Returns
 # the wheel's path.
 function Build-Wheel([string]$Tree, [string]$Version, [string]$Out, [switch]$Test) {
-    [IO.File]::WriteAllText((Join-Path $Tree 'VERSION'), "$Version`n")
+    Set-Version $Tree $Version
     $packages = Join-Path $Tree 'src\coen_rigs\packages'
     Push-Location $Tree
     try {
