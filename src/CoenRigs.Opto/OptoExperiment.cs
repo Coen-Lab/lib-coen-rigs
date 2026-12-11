@@ -200,7 +200,7 @@ namespace CoenRigs.Opto
             problems = Distinct(problems);
             if (problems.Count == 0)
             {
-                var hold = ZapitBonsaiOptoSystem.BusyAfterEndSeconds(bank, true);
+                var hold = ZapitDaqOptoSystem.BusyAfterEndSeconds(bank, true);
                 laser = end == LaserEndMode.Duration ? LaserTiming.ForDuration(bank.LongestRampSeconds)
                     : end == LaserEndMode.StimulusOff ? LaserTiming.UntilStimulusOff(hold, laserCap) : LaserTiming.UntilOutcome(hold, laserCap);
             }
@@ -296,7 +296,7 @@ namespace CoenRigs.Opto
             switch (device)
             {
                 case OptoDevice.ZapitBonsai:
-                    return ZapitBonsaiOptoSystem.Limits(timing.ScanCycleSeconds + timing.RampDownSeconds + ZapitDaqTrial.FreeMarginSeconds + (early ? CoenRigs.Zapit.ZapitDaq.EarlyStopLeadSeconds : 0)).OverheadSeconds;
+                    return ZapitDaqOptoSystem.Limits(timing.ScanCycleSeconds + timing.RampDownSeconds + ZapitDaqTrial.FreeMarginSeconds + (early ? CoenRigs.Zapit.ZapitDaq.EarlyStopLeadSeconds : 0)).OverheadSeconds;
                 default:
                     return 0;
             }

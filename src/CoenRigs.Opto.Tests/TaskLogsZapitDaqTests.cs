@@ -20,14 +20,14 @@ namespace CoenRigs.Opto.Tests
         }
     }
 
-    /// <summary>ConditionedTaskLogsZapitDaq: ConditionedTaskLogs on TaskLogsZapitDaq, with Settings_Combinations once.</summary>
+    /// <summary>ConditionedTaskLogsOpto: ConditionedTaskLogs on TaskLogsZapitDaq, with Settings_Combinations once.</summary>
     [TestClass]
-    public class ConditionedTaskLogsZapitDaqTests : LoggingTestBase
+    public class ConditionedTaskLogsOptoTests : LoggingTestBase
     {
-        protected override string WorkflowFileName => Path.Combine("Pieces", "ConditionedTaskLogsZapitDaqTest.bonsai");
+        protected override string WorkflowFileName => Path.Combine("Pieces", "ConditionedTaskLogsOptoTest.bonsai");
 
         [TestMethod]
-        public void ConditionedTaskLogsZapitDaq_WritesSettingsCombinationsBesideTaskLogs()
+        public void ConditionedTaskLogsOpto_WritesSettingsCombinationsBesideTaskLogs()
         {
             var result = RunWorkflow(new Dictionary<string, string> { { "Count", "10" } });
             Assert.AreEqual(1, FindLogFiles("Settings_Task_*.json", result).Length, result.Describe());

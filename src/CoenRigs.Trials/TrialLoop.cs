@@ -268,7 +268,7 @@ namespace CoenRigs.Trials
             if (!(t.ResponseDelaySeconds >= 0) || double.IsInfinity(t.ResponseDelaySeconds)) problems.Add(string.Format("its response delay is {0} s, not a finite number from 0", t.ResponseDelaySeconds));
             if (!(t.ResponseWindowSeconds > 0)) problems.Add(string.Format("its response window is {0} s, not above 0 (infinity for no limit)", t.ResponseWindowSeconds));
             if (t.Laser && laser == null) problems.Add("it is a laser trial, but the rules give no LaserTiming");
-            if (t.Laser && laser != null && laser.End == LaserEnd.AtStimulusOff && double.IsNaN(t.StimulusDurationSeconds) && !t.ResponseToStimulusOffSeconds.HasValue)
+            if (t.Laser && laser != null && laser.End == LaserTimingEnd.AtStimulusOff && double.IsNaN(t.StimulusDurationSeconds) && !t.ResponseToStimulusOffSeconds.HasValue)
                 problems.Add("its laser ends at the stimulus off (LaserTiming.UntilStimulusOff), but its stimulus has no off time (StimulusDurationSeconds NaN and ResponseToStimulusOffSeconds null)");
             if (t.Laser && opto == null) problems.Add("it is a laser trial, but the loop has no opto system (IOptoSystem)");
             if (t.Laser && !(next is IOptoTrial)) problems.Add(string.Format("it is a laser trial, but its type {0} is not an IOptoTrial (its laser condition, laser on and power)", next.GetType().Name));
@@ -371,13 +371,13 @@ namespace CoenRigs.Trials
             // A system whose end needs a reply frees the next trial with that reply; another, by laserFreeAt alone.
             if (laser.UntilStopped && opto.EndNeedsReply) stopOwed = trial;
             events.Add(Event(TrialEventKind.Trigger, now, trial, null));
-            if (laser.End == LaserEnd.AfterDuration)
+            if (laser.End == LaserTimingEnd.AfterDuration)
             {
                 var duration = LaserTiming.DurationOf(trial);
                 Schedule(now + duration, TrialEventKind.TriggerOff, trial, null);
                 laserFreeAt = opto.FreeAt(now, duration, laser.RampDownSeconds, armedSeconds);
             }
-            else if (laser.End == LaserEnd.AtStimulusOff)
+            else if (laser.End == LaserTimingEnd.AtStimulusOff)
             {
                 lasing = trial;
                 lasingCapAt = now + laser.CapOf(trial);
@@ -404,11 +404,11 @@ namespace CoenRigs.Trials
             lastOutcome = outcome;
             if (timing.Laser)
             {
-                if (laser.End == LaserEnd.AtOutcome || (laser.End == LaserEnd.AtStimulusOff && !triggered))
+                if (laser.End == LaserTimingEnd.AtOutcome || (laser.End == LaserTimingEnd.AtStimulusOff && !triggered))
                 {
                     Schedule(now + laser.TriggerHoldSeconds, TrialEventKind.TriggerOff, trial, null);
                     laserFreeAt = now + laser.TriggerHoldSeconds;
-                    if (laser.End == LaserEnd.AtOutcome) StopSent();
+                    if (laser.End == LaserTimingEnd.AtOutcome) StopSent();
                 }
                 else if (!triggered)
                 {

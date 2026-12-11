@@ -48,10 +48,9 @@ ZAPIT_CAMERA_NAME = video.ZAPIT_CAMERA  # rig.yml's camera: zapit:, a PylonCamer
 ZAPIT_VIEW = ZAPIT_CAMERA_NAME + ".Data"  # the camera's frames brightened, published by ConnectForTaskZapitDaq and ZapitCameraView only
 ZAPIT_DAQ_TRIALS = OPTO + "ZapitDaqTrials.bonsai"  # includes SetZapitTriggerLine
 TASK_LOGS_ZAPIT_DAQ = OPTO + "TaskLogsZapitDaq.bonsai"
-CONDITIONED_TASK_LOGS_ZAPIT_DAQ = OPTO + "ConditionedTaskLogsZapitDaq.bonsai"
 # A conditioned task's trial optogenetics (CoenRigs.Opto): three includes, the device chosen per experiment by the task
 # file's optogenetics.device. ConnectOptoForTask carries ConnectForTaskZapitDaq, OptoTrials ZapitDaqTrials,
-# ConditionedTaskLogsOpto ConditionedTaskLogsZapitDaq.
+# ConditionedTaskLogsOpto TaskLogsZapitDaq.
 CONNECT_OPTO_FOR_TASK = OPTO + "ConnectOptoForTask.bonsai"
 OPTO_TRIALS = OPTO + "OptoTrials.bonsai"
 CONDITIONED_TASK_LOGS_OPTO = OPTO + "ConditionedTaskLogsOpto.bonsai"
@@ -201,8 +200,7 @@ BLOCK_SUBJECTS = {
 CARRIED_BLOCKS = {TRIAL_OUTCOME_EFFECTS: (PLAY_PENALTY_SOUND,),
                   ZAPIT_DAQ_FOR_TASK: (ZAPIT_CAMERA, ZAPIT_SETUP), ZAPIT_CAMERA_VIEW: (ZAPIT_CAMERA,), ZAPIT_DAQ_TRIALS: (SET_ZAPIT_TRIGGER_LINE,),
                   CONNECT_OPTO_FOR_TASK: (ZAPIT_DAQ_FOR_TASK,), OPTO_TRIALS: (ZAPIT_DAQ_TRIALS,),
-                  CONDITIONED_TASK_LOGS_OPTO: (CONDITIONED_TASK_LOGS_ZAPIT_DAQ,),
-                  CONDITIONED_TASK_LOGS_ZAPIT_DAQ: (TASK_LOGS_ZAPIT_DAQ,)}
+                  CONDITIONED_TASK_LOGS_OPTO: (TASK_LOGS_ZAPIT_DAQ,)}
 
 
 def carried(path: str) -> set[str]:
@@ -806,7 +804,7 @@ def zapit_view_problems(wf: Workflow) -> list[str]:
 
 def zapit_daq_include_problems(wf: Workflow, kinds: set[str]) -> list[str]:
     """Zapit on ZapitDaq is ConnectForTaskZapitDaq, included once (ZapitDaq, the Zapit camera and the setup phase on a
-    rig whose zapit block names its NI device), with ZapitDaqTrials and TaskLogsZapitDaq (or ConditionedTaskLogsZapitDaq),
+    rig whose zapit block names its NI device), with ZapitDaqTrials and TaskLogsZapitDaq (or ConditionedTaskLogsOpto),
     and nothing of it built in the workflow: no ZapitDaq, ZapitSetupCapture or PylonCapture of its own, no ZapitCamera or
     ZapitSetup included again, and none of its subjects declared."""
     def name(path: str) -> str:
@@ -1219,7 +1217,7 @@ def task_logs_problems(wf: Workflow) -> list[str]:
     """A task's trial log and Settings_Task are CoenRigs.Blocks' TaskLogs (or ConditionedTaskLogs, which includes it
     and writes Settings_Combinations), included once and given the task file as JSON; the workflow includes no LogTrials
     and logs no Settings_Task (nor, with ConditionedTaskLogs, Settings_Combinations) itself."""
-    conditioned = sum(wf.text.count(f'Path="{path}"') for path in (CONDITIONED_TASK_LOGS, CONDITIONED_TASK_LOGS_ZAPIT_DAQ, CONDITIONED_TASK_LOGS_OPTO))
+    conditioned = sum(wf.text.count(f'Path="{path}"') for path in (CONDITIONED_TASK_LOGS, CONDITIONED_TASK_LOGS_OPTO))
     count = wf.text.count(f'Path="{TASK_LOGS}"') + wf.text.count(f'Path="{TASK_LOGS_ZAPIT_DAQ}"') + conditioned
     problems = [] if count == 1 else [f"the workflow includes TaskLogs {count} times, not once"]
     problems += [f"the workflow includes {path.split(':')[1].removesuffix('.bonsai').split('.')[-1]} itself (TaskLogs does)"
@@ -1230,7 +1228,7 @@ def task_logs_problems(wf: Workflow) -> list[str]:
         problems.append("the workflow logs Settings_Combinations itself (ConditionedTaskLogs does)")
     for nodes, edges in _scopes(wf.root):
         for i, n in enumerate(nodes):
-            if n.get("Path") in (TASK_LOGS, CONDITIONED_TASK_LOGS, TASK_LOGS_ZAPIT_DAQ, CONDITIONED_TASK_LOGS_ZAPIT_DAQ, CONDITIONED_TASK_LOGS_OPTO) and not any(kind(nodes[a]).endswith(":SerializeToJson") for a, b, _ in edges if b == i):
+            if n.get("Path") in (TASK_LOGS, CONDITIONED_TASK_LOGS, TASK_LOGS_ZAPIT_DAQ, CONDITIONED_TASK_LOGS_OPTO) and not any(kind(nodes[a]).endswith(":SerializeToJson") for a, b, _ in edges if b == i):
                 problems.append(f"{str(n.get('Path')).split(':')[1].removesuffix('.bonsai')} is not given the task file as JSON (the task's SerializeToJson)")
     return problems
 
@@ -1262,9 +1260,8 @@ FIXED_LOGS = {  # block: [(log name, the bool subject that decides whether it is
 FIXED_LOGS[TASK_LOGS] = [("Settings_Task", None), *FIXED_LOGS["CoenRigs.Logging:LogTrials.bonsai"]]
 FIXED_LOGS[CONDITIONED_TASK_LOGS] = [("Settings_Combinations", None), *FIXED_LOGS[TASK_LOGS]]
 FIXED_LOGS[TASK_LOGS_ZAPIT_DAQ] = [("Settings_Task", None), *FIXED_LOGS["CoenRigs.Logging:LogTrials.bonsai"]]  # ZapitDaq's events are Events rows
-FIXED_LOGS[CONDITIONED_TASK_LOGS_ZAPIT_DAQ] = [("Settings_Combinations", None), *FIXED_LOGS[TASK_LOGS_ZAPIT_DAQ]]
 # The conditions file's copy is the agent's, named with ConnectOptoForTask (OPTO_EXPECTED_FILES).
-FIXED_LOGS[CONDITIONED_TASK_LOGS_OPTO] = FIXED_LOGS[CONDITIONED_TASK_LOGS_ZAPIT_DAQ]
+FIXED_LOGS[CONDITIONED_TASK_LOGS_OPTO] = [("Settings_Combinations", None), *FIXED_LOGS[TASK_LOGS_ZAPIT_DAQ]]
 DEVICE_LOGS = ("CoenRigs.Logging:LogHarpDevice.bonsai", "CoenRigs.Logging:LogHarp.bonsai", "CoenRigs.Logging:LogHarpDemux.bonsai",
                "CoenRigs.Logging:LogVideoFfmpeg.bonsai", "CoenRigs.Logging:LogVideo.bonsai", "CoenRigs.Logging:LogRawVideo.bonsai",
                *DEVICE_GROUPS, LICK_SPOUT_STAGE, REWARD_VALVE, MICROPHONE, *RIG_LISTS)  # a device's folder: ExpectedFiles' auto (each piece logs itself)

@@ -723,7 +723,7 @@ namespace CoenRigs.Trials.Tests
                     Assert.AreEqual(n, arm.Trial.TrialNumber);
                     if (n > 1)
                     {
-                        var stop = rig.Of(laser.End == LaserEnd.AtStimulusOff ? TrialEventKind.LaserOff : TrialEventKind.Outcome).Last().Seconds;
+                        var stop = rig.Of(laser.End == LaserTimingEnd.AtStimulusOff ? TrialEventKind.LaserOff : TrialEventKind.Outcome).Last().Seconds;
                         Assert.AreEqual(stop + 1.0 + 0.001 + ReplyOptoSystem.EndMarginSeconds, arm.Seconds, 1e-9, "the reply, then the margin from the next tick");
                     }
                     rig.Reply(arm.Trial);

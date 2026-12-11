@@ -38,8 +38,9 @@ namespace CoenRigs.Trials
         Stopping
     }
 
-    /// <summary>When a trial's laser ends, and so when the next trial may be armed.</summary>
-    public enum LaserEnd
+    /// <summary>When a trial's laser ends as the loop runs it (LaserTiming.End), and so when the next trial may be armed. The task
+    /// file's choice of it is LaserEndMode (optogenetics.laserEnd), which an opto adapter turns into a LaserTiming.</summary>
+    public enum LaserTimingEnd
     {
         /// <summary>The laser runs until the outcome (or LaserCap); the trigger line falls TriggerHoldSeconds after the outcome.</summary>
         AtOutcome,
@@ -65,11 +66,11 @@ namespace CoenRigs.Trials
         public bool HardwareTriggered { get; private set; }
 
         /// <summary>Gets when the laser ends.</summary>
-        public LaserEnd End { get; private set; }
+        public LaserTimingEnd End { get; private set; }
 
         /// <summary>Gets whether the laser plays until ended now (AtOutcome, AtStimulusOff), armed with no duration of its own,
         /// even for a trial with its own laser duration.</summary>
-        public bool UntilStopped { get { return End != LaserEnd.AfterDuration; } }
+        public bool UntilStopped { get { return End != LaserTimingEnd.AfterDuration; } }
 
         /// <summary>Gets how long the trigger line stays up past the laser's end, in seconds (AtOutcome: the outcome; AtStimulusOff).</summary>
         public double TriggerHoldSeconds { get; private set; }
@@ -89,7 +90,7 @@ namespace CoenRigs.Trials
             return new LaserTiming
             {
                 HardwareTriggered = hardwareTriggered,
-                End = LaserEnd.AtOutcome,
+                End = LaserTimingEnd.AtOutcome,
                 TriggerHoldSeconds = triggerHoldSeconds,
                 LaserCapSeconds = laserCapSeconds,
             };
@@ -125,7 +126,7 @@ namespace CoenRigs.Trials
         public static LaserTiming UntilStimulusOff(bool hardwareTriggered, double triggerHoldSeconds, double laserCapSeconds)
         {
             var timing = UntilOutcome(hardwareTriggered, triggerHoldSeconds, laserCapSeconds);
-            timing.End = LaserEnd.AtStimulusOff;
+            timing.End = LaserTimingEnd.AtStimulusOff;
             return timing;
         }
 
@@ -146,7 +147,7 @@ namespace CoenRigs.Trials
         {
             var seconds = CapOf(trial);
             var off = timing.LaserToStimulusSeconds + timing.StimulusDurationSeconds;
-            if (End == LaserEnd.AtStimulusOff && off > 0) seconds = Math.Min(seconds, off);   // NaN with no duration: the cap
+            if (End == LaserTimingEnd.AtStimulusOff && off > 0) seconds = Math.Min(seconds, off);   // NaN with no duration: the cap
             return double.IsInfinity(seconds) ? 0 : seconds;
         }
 
@@ -157,7 +158,7 @@ namespace CoenRigs.Trials
             return new LaserTiming
             {
                 HardwareTriggered = hardwareTriggered,
-                End = LaserEnd.AfterDuration,
+                End = LaserTimingEnd.AfterDuration,
                 RampDownSeconds = rampDownSeconds,
                 LaserCapSeconds = double.PositiveInfinity,
             };

@@ -11,14 +11,14 @@ namespace CoenRigs.Opto
     /// (<see cref="ZapitDaqTrial.ArmSeconds"/>), confirms each start (Started), needs no reply to an early stop, and is free after a
     /// timed trial once its whole armed trial has played plus <see cref="ZapitDaqTrial.FreeMarginSeconds"/>.
     /// </summary>
-    public sealed class ZapitBonsaiOptoSystem : OptoSystem
+    public sealed class ZapitDaqOptoSystem : OptoSystem
     {
-        ZapitBonsaiOptoSystem()
+        ZapitDaqOptoSystem()
         {
         }
 
         /// <summary>The one ZapitDaq opto system.</summary>
-        public static readonly ZapitBonsaiOptoSystem Instance = new ZapitBonsaiOptoSystem();
+        public static readonly ZapitDaqOptoSystem Instance = new ZapitDaqOptoSystem();
 
         /// <inheritdoc/>
         public override string Name { get { return "ZapitDaq"; } }
@@ -123,7 +123,7 @@ namespace CoenRigs.Opto
     }
 
     /// <summary>ZapitDaq's messages for the trial loop, and the loop run on them.</summary>
-    public static class ZapitBonsaiOpto
+    public static class ZapitDaqOpto
     {
         /// <summary>A ZapitDaq event as the loop's opto feedback: Armed (its trial, condition, laser, capped power and whole trial
         /// length), Started (its trial), Ended, Stopped and Zeroed (Ended); null for any other event, which is not the loop's.</summary>
@@ -176,7 +176,7 @@ namespace CoenRigs.Opto
         {
             if (zapitEvents == null) throw new ArgumentNullException("zapitEvents");
             if (stopRequested == null) throw new ArgumentNullException("stopRequested");
-            return TrialLoop.Observe(rules, clock, licks, ZapitBonsaiOptoSystem.Instance, zapitEvents.Select(ToOptoFeedback).Where(f => f != null), wheelCm,
+            return TrialLoop.Observe(rules, clock, licks, ZapitDaqOptoSystem.Instance, zapitEvents.Select(ToOptoFeedback).Where(f => f != null), wheelCm,
                 clock.Where(_ => stopRequested()).Take(1));
         }
 

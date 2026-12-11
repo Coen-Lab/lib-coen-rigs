@@ -8,11 +8,12 @@ namespace CoenRigs.Trials
     {
         /// <summary>No optogenetics: no trial is armed and the trigger line never rises.</summary>
         None,
-        /// <summary>Zapit-Bonsai: ZapitDaq (CoenRigs.Zapit) on the rig's NI card, through ZapitBonsaiOptoSystem.</summary>
+        /// <summary>Zapit-Bonsai: ZapitDaq (CoenRigs.Zapit) on the rig's NI card, through ZapitDaqOptoSystem.</summary>
         ZapitBonsai
     }
 
-    /// <summary>The task file's optogenetics.laserEnd: when each trial's laser ends.</summary>
+    /// <summary>The task file's optogenetics.laserEnd: when each trial's laser ends, as the task file words it. The loop's own
+    /// enum is LaserTimingEnd (LaserTiming.End).</summary>
     public enum LaserEndMode
     {
         /// <summary>laserDurationSeconds after the trigger (LaserTiming.ForDuration).</summary>

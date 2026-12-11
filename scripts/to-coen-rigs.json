@@ -34,12 +34,12 @@
     "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai": "CoenRigs.Zapit:ZapitSetup.bonsai",
     "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai": "CoenRigs.Zapit:ConnectForTaskZapitDaq.bonsai",
     "OpenRigs.Opto.ZapitBonsai:TaskLogsZapitDaq.bonsai": "CoenRigs.Opto:TaskLogsZapitDaq.bonsai",
-    "OpenRigs.Opto.ZapitBonsai:ConditionedTaskLogsZapitDaq.bonsai": "CoenRigs.Opto:ConditionedTaskLogsZapitDaq.bonsai",
+    "OpenRigs.Opto.ZapitBonsai:ConditionedTaskLogsZapitDaq.bonsai": "CoenRigs.Opto:ConditionedTaskLogsOpto.bonsai",
     "OpenRigs.Opto.ZapitBonsai:ZapitDaqTrials.bonsai": "CoenRigs.Opto:ZapitDaqTrials.bonsai"
   },
   "types": {
-    "OpenRigs.Opto.ZapitBonsai.ZapitBonsaiOptoSystem, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitBonsaiOptoSystem, CoenRigs.Opto",
-    "OpenRigs.Opto.ZapitBonsai.ZapitBonsaiOpto, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitBonsaiOpto, CoenRigs.Opto",
+    "OpenRigs.Opto.ZapitBonsai.ZapitBonsaiOptoSystem, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitDaqOptoSystem, CoenRigs.Opto",
+    "OpenRigs.Opto.ZapitBonsai.ZapitBonsaiOpto, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitDaqOpto, CoenRigs.Opto",
     "OpenRigs.Opto.ZapitBonsai.ZapitDaqTrial, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitDaqTrial, CoenRigs.Opto",
     "OpenRigs.Opto.ZapitBonsai.ZapitDaqTrialCommand, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitDaqTrialCommand, CoenRigs.Opto",
     "OpenRigs.Opto.ZapitBonsai.ZapitEarlyStop, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitEarlyStop, CoenRigs.Opto",
@@ -60,6 +60,7 @@
     "OpenRigs.Core.WeighStable, OpenRigs.Core": "CoenRigs.Devices.WeighStable, CoenRigs.Devices",
     "OpenRigs.Core.WeightMeasurement, OpenRigs.Core": "CoenRigs.Devices.WeightMeasurement, CoenRigs.Devices",
     "OpenRigs.Core.TaskBlocks, OpenRigs.Core": "CoenRigs.Trials.TaskBlocks, CoenRigs.Trials",
+    "OpenRigs.Trials.LaserEnd, OpenRigs.Trials": "CoenRigs.Trials.LaserTimingEnd, CoenRigs.Trials",
     "OpenRigs.Core.Calibration.BalancePort, OpenRigs.Core": "CoenRigs.Devices.BalancePort, CoenRigs.Devices",
     "OpenRigs.Core.Calibration.ApplyBalancePort, OpenRigs.Core": "CoenRigs.Devices.ApplyBalancePort, CoenRigs.Devices",
     "OpenRigs.Core.Calibration.ManualWeighing, OpenRigs.Core": "CoenRigs.Devices.ManualWeighing, CoenRigs.Devices",
@@ -100,6 +101,7 @@
     "OpenRigs.Core.CreateRepository, OpenRigs.Core": "deleted, unused",
     "open_rigs.experiments": "moved into the one workflow repo that used it",
     "open_rigs.zapit.laser_curve": "deleted, no user since 29 Nov 2026",
+    "open_rigs.rigs.workflow_lint.CONDITIONED_TASK_LOGS_ZAPIT_DAQ": "folded into CONDITIONED_TASK_LOGS_OPTO: ConditionedTaskLogsOpto only wrapped ConditionedTaskLogsZapitDaq, and is now the one include",
     "open_rigs.rigs.workflow_lint.CENTRAL_VERSIONS": "deleted with local_packages: the packages come in the coen-rigs wheel"
   },
   "lintPrefixes": {

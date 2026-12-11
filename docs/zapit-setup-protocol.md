@@ -155,7 +155,7 @@ Beyond the loaded bank, the workflow keeps the crop in force and any armed or pl
 | Subject | Declared by | Type |
 | --- | --- | --- |
 | `Zapit.Commands` | ConnectForTaskZapitDaq | BehaviorSubject of ZapitDaqCommand |
-| `Zapit.Events` | ConnectForTaskZapitDaq | PublishSubject of ZapitDaqEvent; ZapitBonsaiOpto.Observe takes it (the trial loop's opto feedback) |
+| `Zapit.Events` | ConnectForTaskZapitDaq | PublishSubject of ZapitDaqEvent; ZapitDaqOpto.Observe takes it (the trial loop's opto feedback) |
 | `Zapit.Bank` | ConnectForTaskZapitDaq | BehaviorSubject of ZapitBank; the task's draw takes it at Go (`ZapitDaqTrial.Draw`) |
 | `Camera-Zapit.Frames` | ZapitCamera | PublishSubject of Harp-timestamped raw frames (Frame, View, Image, Still, the crops' answers) |
 | `Camera-Zapit.ViewWhiteMargin` | ConnectForTaskZapitDaq | BehaviorSubject of double: rig.yml's `zapit.viewWhiteMargin`, then each `Zapit-Main.ViewWhiteMargin` |

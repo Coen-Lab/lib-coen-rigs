@@ -60,20 +60,20 @@ namespace CoenRigs.Opto.Tests
         {
             var duration = Create(new FakeOptoTask(), OptoDevice.ZapitBonsai, LaserEndMode.Duration);
             Assert.AreEqual(0, duration.Problems.Count, string.Join("; ", duration.Problems));
-            Assert.AreEqual(LaserEnd.AfterDuration, duration.Laser.End);
+            Assert.AreEqual(LaserTimingEnd.AfterDuration, duration.Laser.End);
             Assert.AreEqual(bank.LongestRampSeconds, duration.Laser.RampDownSeconds, 1e-12);
             Assert.IsTrue(duration.Laser.HardwareTriggered);
 
             var stimulusOff = Create(new FakeOptoTask { StimulusDurationSeconds = 1.5 }, OptoDevice.ZapitBonsai, LaserEndMode.StimulusOff);
             Assert.AreEqual(0, stimulusOff.Problems.Count, string.Join("; ", stimulusOff.Problems));
-            Assert.AreEqual(LaserEnd.AtStimulusOff, stimulusOff.Laser.End);
-            Assert.AreEqual(ZapitBonsaiOptoSystem.BusyAfterEndSeconds(bank, true), stimulusOff.Laser.TriggerHoldSeconds, 1e-12);
+            Assert.AreEqual(LaserTimingEnd.AtStimulusOff, stimulusOff.Laser.End);
+            Assert.AreEqual(ZapitDaqOptoSystem.BusyAfterEndSeconds(bank, true), stimulusOff.Laser.TriggerHoldSeconds, 1e-12);
             Assert.AreEqual(2.5, stimulusOff.Laser.LaserCapSeconds, 1e-12);
 
             var outcome = Create(new FakeOptoTask(), OptoDevice.ZapitBonsai, LaserEndMode.Outcome);
             Assert.AreEqual(0, outcome.Problems.Count, string.Join("; ", outcome.Problems));
-            Assert.AreEqual(LaserEnd.AtOutcome, outcome.Laser.End);
-            Assert.AreEqual(ZapitBonsaiOptoSystem.BusyAfterEndSeconds(bank, true), outcome.Laser.TriggerHoldSeconds, 1e-12);
+            Assert.AreEqual(LaserTimingEnd.AtOutcome, outcome.Laser.End);
+            Assert.AreEqual(ZapitDaqOptoSystem.BusyAfterEndSeconds(bank, true), outcome.Laser.TriggerHoldSeconds, 1e-12);
             Assert.AreEqual(0.5 + 2.0 + 0.1 + OptoExperiment.LaserCapMarginSeconds, outcome.Laser.LaserCapSeconds, 1e-12, "the longest trigger to window close plus 0.25 s");
         }
 
@@ -217,7 +217,7 @@ namespace CoenRigs.Opto.Tests
             Assert.ThrowsException<ArgumentNullException>(() => ZapitOpto.Observe<FakeTrial, string, FakeOutcome>(Observable.Return<ITrialRules<FakeTrial, string, FakeOutcome>>(rules), clock, licks, null));
         }
 
-        // A task with device none runs through ZapitOpto.Observe and ZapitBonsaiOpto.Observe as one with a device does, so the
+        // A task with device none runs through ZapitOpto.Observe and ZapitDaqOpto.Observe as one with a device does, so the
         // controller's stop (a running ControlServer's StopReason, set here as ControlServer's stop sets it) quiets its loop too:
         // StimulusOff, then Stopping, then nothing, ticks and licks or not.
         [TestMethod]
@@ -240,9 +240,9 @@ namespace CoenRigs.Opto.Tests
                     Action tick = () => { now = Math.Round(now + 0.001, 6); clock.OnNext(now); };
                     while (!events.Any(e => e.Kind == TrialEventKind.Stimulus)) tick();
                     tick();
-                    Assert.IsFalse(ZapitBonsaiOpto.StopRequested());
+                    Assert.IsFalse(ZapitDaqOpto.StopRequested());
                     typeof(CoenRigs.Control.ControlState).GetProperty("StopReason").SetValue(state, "stopped by the test");
-                    Assert.IsTrue(ZapitBonsaiOpto.StopRequested());
+                    Assert.IsTrue(ZapitDaqOpto.StopRequested());
                     tick();
                     var seen = events.Count;
                     for (var i = 0; i < 5000; i++) tick();

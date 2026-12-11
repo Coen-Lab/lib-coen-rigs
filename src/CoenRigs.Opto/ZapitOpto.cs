@@ -15,7 +15,7 @@ namespace CoenRigs.Opto
     {
         /// <summary>
         /// The trials as TrialLoop runs them, on the first rules' device (the rules an <see cref="IOptoRules"/>), Zapit-Bonsai or
-        /// none, on <paramref name="zapitEvents"/> (ZapitBonsaiOpto.Observe; with none nothing is armed).
+        /// none, on <paramref name="zapitEvents"/> (ZapitDaqOpto.Observe; with none nothing is armed).
         /// </summary>
         public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome>(
             IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks,
@@ -29,7 +29,7 @@ namespace CoenRigs.Opto
             {
                 var opto = r as IOptoRules;
                 if (opto == null) throw new InvalidOperationException(string.Format("The task's rules ({0}) are not IOptoRules, so the loop cannot tell their opto device.", r == null ? "null" : r.GetType().Name));
-                return ZapitBonsaiOpto.Observe(Observable.Return(r), clock, licks, zapitEvents, wheelCm);
+                return ZapitDaqOpto.Observe(Observable.Return(r), clock, licks, zapitEvents, wheelCm);
             });
         }
     }

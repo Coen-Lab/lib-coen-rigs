@@ -63,7 +63,7 @@ namespace CoenRigs.Opto.Tests
             Assert.AreEqual(1, trials.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<CombinatorBuilder>().Count(c => c.Combinator is ZapitTriggerPulseWidth), "the line's width written at Go");
             var logs = Loaded("ConditionedTaskLogsOpto.bonsai");
             var paths = logs.Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<IncludeWorkflowBuilder>().Select(i => i.Path).ToArray();
-            CollectionAssert.AreEqual(new[] { "CoenRigs.Opto:ConditionedTaskLogsZapitDaq.bonsai" }, paths, "ConditionedTaskLogsZapitDaq: its output is the include's");
+            CollectionAssert.AreEqual(new[] { "CoenRigs.Logging:LogDataSchema.bonsai", "CoenRigs.Opto:TaskLogsZapitDaq.bonsai" }, paths, "Settings_Combinations, then TaskLogsZapitDaq, whose output is the include's");
         }
 
         // One of CoenRigs.Opto's embedded includes, loaded, not built.

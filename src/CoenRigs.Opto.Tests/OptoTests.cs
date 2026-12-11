@@ -105,19 +105,19 @@ namespace CoenRigs.Opto.Tests
         [TestMethod]
         public void ZapitDaqsEventsMapToTheLoopsFeedback()
         {
-            var armed = ZapitBonsaiOpto.ToOptoFeedback(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Armed, Trial = 4, Condition = 3, LaserOn = true, PowerMw = 5, CappedPowerMw = 4.2, TrialSeconds = 2.75 });
+            var armed = ZapitDaqOpto.ToOptoFeedback(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Armed, Trial = 4, Condition = 3, LaserOn = true, PowerMw = 5, CappedPowerMw = 4.2, TrialSeconds = 2.75 });
             Assert.AreEqual(OptoFeedbackKind.Armed, armed.Kind);
             Assert.AreEqual(4, armed.Trial);
             Assert.AreEqual(3, armed.Condition);
             Assert.IsTrue(armed.On);
             Assert.AreEqual(4.2, armed.PowerMw, 0, "the capped power, what ZapitDaq delivers");
             Assert.AreEqual(2.75, armed.PlaySeconds, 0);
-            Assert.AreEqual(OptoFeedbackKind.Started, ZapitBonsaiOpto.ToOptoFeedback(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Started, Trial = 4 }).Kind);
+            Assert.AreEqual(OptoFeedbackKind.Started, ZapitDaqOpto.ToOptoFeedback(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Started, Trial = 4 }).Kind);
             foreach (var kind in new[] { ZapitDaqEventKind.Ended, ZapitDaqEventKind.Stopped, ZapitDaqEventKind.Zeroed })
-                Assert.AreEqual(OptoFeedbackKind.Ended, ZapitBonsaiOpto.ToOptoFeedback(new ZapitDaqEvent { Kind = kind, Trial = 4 }).Kind, kind.ToString());
+                Assert.AreEqual(OptoFeedbackKind.Ended, ZapitDaqOpto.ToOptoFeedback(new ZapitDaqEvent { Kind = kind, Trial = 4 }).Kind, kind.ToString());
             foreach (var kind in new[] { ZapitDaqEventKind.BankLoaded, ZapitDaqEventKind.Refused, ZapitDaqEventKind.Pointed })
-                Assert.IsNull(ZapitBonsaiOpto.ToOptoFeedback(new ZapitDaqEvent { Kind = kind }), kind.ToString());
-            Assert.IsNull(ZapitBonsaiOpto.ToOptoFeedback(null));
+                Assert.IsNull(ZapitDaqOpto.ToOptoFeedback(new ZapitDaqEvent { Kind = kind }), kind.ToString());
+            Assert.IsNull(ZapitDaqOpto.ToOptoFeedback(null));
         }
 
         // The system supplies its Go numbers; the lead rule is one rule, worded as the system's own was.
@@ -126,14 +126,14 @@ namespace CoenRigs.Opto.Tests
         {
             foreach (var lead in new[] { 3.1, 3.2, 3.3 })
             {
-                Assert.AreEqual(ZapitDaqTrial.LeadProblem(lead, 3.4), ZapitBonsaiOptoSystem.Limits(0.5).LeadProblem(lead, 3.4));
+                Assert.AreEqual(ZapitDaqTrial.LeadProblem(lead, 3.4), ZapitDaqOptoSystem.Limits(0.5).LeadProblem(lead, 3.4));
             }
             var path = ZapitDaqTrialTests.UnpackBank();
             var bank = ZapitBank.Load(path);
             System.IO.Directory.Delete(System.IO.Path.GetDirectoryName(path), true);
-            Assert.AreEqual(ZapitDaqTrial.FreeAfterLaserSeconds(bank), ZapitBonsaiOptoSystem.Limits(bank, false).BusyAfterEndSeconds, 0);
-            Assert.AreEqual(ZapitDaqTrial.FreeAfterLaserSeconds(bank) + ZapitDaq.EarlyStopLeadSeconds, ZapitBonsaiOptoSystem.Limits(bank, true).BusyAfterEndSeconds, 0);
-            Assert.AreEqual(ZapitBonsaiOptoSystem.Limits(bank, true).BusyAfterEndSeconds + ZapitDaqTrial.ArmSeconds, ZapitBonsaiOptoSystem.Limits(bank, true).OverheadSeconds, 1e-12);
+            Assert.AreEqual(ZapitDaqTrial.FreeAfterLaserSeconds(bank), ZapitDaqOptoSystem.Limits(bank, false).BusyAfterEndSeconds, 0);
+            Assert.AreEqual(ZapitDaqTrial.FreeAfterLaserSeconds(bank) + ZapitDaq.EarlyStopLeadSeconds, ZapitDaqOptoSystem.Limits(bank, true).BusyAfterEndSeconds, 0);
+            Assert.AreEqual(ZapitDaqOptoSystem.Limits(bank, true).BusyAfterEndSeconds + ZapitDaqTrial.ArmSeconds, ZapitDaqOptoSystem.Limits(bank, true).OverheadSeconds, 1e-12);
         }
 
         // Python's coen_rigs.rigs.opto zapit_trial_seconds copies OptoLimits' rule for the rig app: the shortest trigger to
@@ -146,7 +146,7 @@ namespace CoenRigs.Opto.Tests
             var cases = new[] { (0.1, 2.5, 0.5, 2.0, 0.25, 4.55), (0.1, 2.0, 0.2, 1.0, 0.25, 2.75), (3.2, 3.4, 0.5, 2.0, 0.5, 5.2), (3.3, 3.4, 0.5, 2.0, 0.5, double.NaN) };
             foreach (var (lead, iti, toWindow, window, rampDown, buffer) in cases)
             {
-                var limits = ZapitBonsaiOptoSystem.Limits(rampDown);
+                var limits = ZapitDaqOptoSystem.Limits(rampDown);
                 Assert.AreEqual(double.IsNaN(buffer), limits.LeadProblem(lead, iti) != null, "lead " + lead);
                 if (!double.IsNaN(buffer)) Assert.AreEqual(buffer, lead + toWindow + window + (iti - lead) - limits.OverheadSeconds, 1e-9, "lead " + lead);
             }
@@ -156,7 +156,7 @@ namespace CoenRigs.Opto.Tests
         [TestMethod]
         public void ZapitsPolicyIsTheLoopsOldOne()
         {
-            var daq = ZapitBonsaiOptoSystem.Instance;
+            var daq = ZapitDaqOptoSystem.Instance;
             Assert.AreEqual(ZapitDaqTrial.ArmSeconds, daq.ArmLeadSeconds);
             Assert.IsTrue(daq.ConfirmsStart && daq.ArmCarriesLaserSeconds && !daq.EndNeedsReply);
             Assert.AreEqual(0.05, daq.StartedGraceSeconds);

@@ -23,7 +23,7 @@ namespace CoenRigs.Opto.Tests
         [TestMethod]
         public void TheAdapterNamesNoVendorType()
         {
-            var assembly = typeof(ZapitBonsaiOptoSystem).Assembly;
+            var assembly = typeof(ZapitDaqOptoSystem).Assembly;
             var found = VendorReferences.Find(assembly.Location);
             Assert.AreEqual(0, found.Count, assembly.GetName().Name + " names a vendor type:\n" + string.Join("\n", found.Select(h => "  " + h.Owner + ": " + h)));
             CollectionAssert.Contains(References(assembly), "CoenRigs.Zapit", "CoenRigs.Opto no longer names ZapitDaq's driver: the checks here would pass vacuously");
@@ -42,7 +42,7 @@ namespace CoenRigs.Opto.Tests
                 Assert.AreEqual(0, back.Count, assembly.GetName().Name + " references " + string.Join(", ", back) + ": a driver never depends on the trial loop or CoenRigs.Opto.");
             }
             Assert.IsFalse(References(devices).Contains("CoenRigs.Zapit"), "CoenRigs.Devices references CoenRigs.Zapit: ZapitDaq's pieces belong in CoenRigs.Zapit.");
-            CollectionAssert.Contains(References(typeof(ZapitBonsaiOptoSystem).Assembly), trials.GetName().Name);
+            CollectionAssert.Contains(References(typeof(ZapitDaqOptoSystem).Assembly), trials.GetName().Name);
         }
     }
 }

@@ -89,8 +89,8 @@ namespace CoenRigs.Opto.Tests
             Directory.Delete(Path.GetDirectoryName(path), true);
             var timing = BankTiming.Of(bank);
             Assert.AreEqual(ZapitDaqTrial.FreeAfterLaserSeconds(bank), timing.ScanCycleSeconds + timing.RampDownSeconds + ZapitDaqTrial.FreeMarginSeconds, 1e-12);
-            Assert.AreEqual(ZapitBonsaiOptoSystem.Limits(bank, true).OverheadSeconds, OptoExperiment.OverheadSeconds(OptoDevice.ZapitBonsai, LaserEndMode.Outcome, timing), 1e-12);
-            Assert.AreEqual(ZapitBonsaiOptoSystem.Limits(bank, false).OverheadSeconds, OptoExperiment.OverheadSeconds(OptoDevice.ZapitBonsai, LaserEndMode.Duration, timing), 1e-12);
+            Assert.AreEqual(ZapitDaqOptoSystem.Limits(bank, true).OverheadSeconds, OptoExperiment.OverheadSeconds(OptoDevice.ZapitBonsai, LaserEndMode.Outcome, timing), 1e-12);
+            Assert.AreEqual(ZapitDaqOptoSystem.Limits(bank, false).OverheadSeconds, OptoExperiment.OverheadSeconds(OptoDevice.ZapitBonsai, LaserEndMode.Duration, timing), 1e-12);
         }
     }
 }

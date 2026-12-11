@@ -591,7 +591,7 @@ def block_text(path: str) -> str:
 def test_the_fixed_logs_are_the_names_their_blocks_write():
     for path, logs in lint.FIXED_LOGS.items():
         text = block_text(path)
-        for inner in (lint.CONDITIONED_TASK_LOGS_ZAPIT_DAQ, lint.TASK_LOGS, lint.TASK_LOGS_ZAPIT_DAQ, "CoenRigs.Logging:LogEvents.bonsai", "CoenRigs.Logging:LogTrials.bonsai"):
+        for inner in (lint.TASK_LOGS, lint.TASK_LOGS_ZAPIT_DAQ, "CoenRigs.Logging:LogEvents.bonsai", "CoenRigs.Logging:LogTrials.bonsai"):
             if f'Path="{inner}"' in text:  # a block that includes another writes its logs too
                 text += block_text(inner)
         assert all(f">{name}<" in text for name, _ in logs), path
@@ -1249,11 +1249,11 @@ def test_an_installed_lint_takes_the_central_versions_from_the_props_file_its_co
 
 
 def test_a_zapit_daq_workflow_takes_its_own_blocks(tmp_path):
-    # ConnectForTaskZapitDaq, ZapitDaqTrials and ConditionedTaskLogsZapitDaq: Zapit's checks pass, the logs count once.
+    # ConnectForTaskZapitDaq, ZapitDaqTrials and ConditionedTaskLogsOpto: Zapit's checks pass, the logs count once.
     daq = include(lint.ZAPIT_DAQ_FOR_TASK) + include(lint.ZAPIT_DAQ_TRIALS)
     assert lint.zapit_include_problems(workflow(tmp_path, daq)) == []
-    assert lint.task_logs_problems(workflow(tmp_path / "a", include(lint.CONDITIONED_TASK_LOGS_ZAPIT_DAQ)))[0] == (
-        "ConditionedTaskLogsZapitDaq is not given the task file as JSON (the task's SerializeToJson)")
+    assert lint.task_logs_problems(workflow(tmp_path / "a", include(lint.CONDITIONED_TASK_LOGS_OPTO)))[0] == (
+        "ConditionedTaskLogsOpto is not given the task file as JSON (the task's SerializeToJson)")
     # Its subjects and its own pieces again are refused.
     events = '<Expression xsi:type="rx:PublishSubject"><rx:Name>Zapit.Events</rx:Name></Expression>'
     mixed = (include(lint.ZAPIT_SETUP)

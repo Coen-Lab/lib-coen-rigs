@@ -7,7 +7,7 @@ using System.Reactive.Linq;
 
 namespace CoenRigs.Opto
 {
-    /// <summary>The rules every task's laser trials share with ZapitDaq, and the checks ZapitBonsaiOptoSystem makes of its Armed events for the loop.</summary>
+    /// <summary>The rules every task's laser trials share with ZapitDaq, and the checks ZapitDaqOptoSystem makes of its Armed events for the loop.</summary>
     public static class ZapitDaqTrial
     {
         /// <summary>The most ZapitDaq's Arm may take, in seconds (its Armed event's ArmSeconds): every task arms at least this
@@ -83,7 +83,7 @@ namespace CoenRigs.Opto
         /// </summary>
         public static string LeadProblem(double laserToStimulusSeconds, double itiMinSeconds)
         {
-            return ZapitBonsaiOptoSystem.Limits(0).LeadProblem(laserToStimulusSeconds, itiMinSeconds);
+            return ZapitDaqOptoSystem.Limits(0).LeadProblem(laserToStimulusSeconds, itiMinSeconds);
         }
 
         /// <summary>The stop for a trial whose trigger came before ZapitDaq armed it: the task stops rather than move the trigger.</summary>

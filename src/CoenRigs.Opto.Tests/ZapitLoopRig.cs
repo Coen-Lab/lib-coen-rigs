@@ -4,7 +4,7 @@ using CoenRigs.Zapit;
 
 namespace CoenRigs.Opto.Tests
 {
-    /// <summary>ZapitDaq's replies put into a <see cref="LoopRig"/> on ZapitBonsaiOptoSystem.</summary>
+    /// <summary>ZapitDaq's replies put into a <see cref="LoopRig"/> on ZapitDaqOptoSystem.</summary>
     static class ZapitLoopRig
     {
         /// <summary>ZapitDaq's Armed for the trial, as asked, its power capped at <paramref name="cappedPowerMw"/>.</summary>
