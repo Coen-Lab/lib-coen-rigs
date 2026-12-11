@@ -330,7 +330,7 @@
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="dev:PylonCameraEntry" />
+        <Combinator xsi:type="zap:PylonCameraEntry" />
       </Expression>
       <Expression xsi:type="PropertyMapping">
         <PropertyMappings>

@@ -79,7 +79,7 @@
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="dev:PylonCameraEntry" />
+        <Combinator xsi:type="zap:PylonCameraEntry" />
       </Expression>
       <Expression xsi:type="Combinator">
         <Description>A missing entry or one of another kind stops ZapitCamera too, and ZapitCameraErrors says it: here it ends the view and no more.</Description>

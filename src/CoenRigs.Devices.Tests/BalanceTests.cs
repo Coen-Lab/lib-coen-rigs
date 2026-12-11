@@ -4,7 +4,7 @@ using System.Reactive.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using CoenRigs.Core.Calibration;
 
-namespace CoenRigs.Core.Tests
+namespace CoenRigs.Devices.Tests
 {
     [TestClass]
     public class BalanceTests

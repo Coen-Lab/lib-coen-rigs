@@ -4,9 +4,10 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using CoenRigs.Core;
 using CoenRigs.Core.Calibration;
 
-namespace CoenRigs.Core.Tests
+namespace CoenRigs.Devices.Tests
 {
     [TestClass]
     public class DispenseOperatorTests

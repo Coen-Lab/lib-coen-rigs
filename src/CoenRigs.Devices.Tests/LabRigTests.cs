@@ -91,20 +91,19 @@ namespace CoenRigs.Devices.Tests
             return new CoenRigs.Core.NamedDevice<RigCamera>(name, CoenRigs.Core.RigDevice.Find(rig.Camera, name));
         }
 
-        // Each camera entry is of its kind (discriminatorType), and each piece's step takes only its own kind (M3, M8).
+        // Each camera entry is of its kind (discriminatorType), and each piece's step takes only its own kind (M8; M3 is
+        // CoenRigs.Zapit.Tests' PylonCameraEntryTests).
         [TestMethod]
         public void EachCameraEntryIsOfItsKindAndEachStepTakesOnlyItsOwn()
         {
             var rig = Deserialize(Cameras);
-            var zapit = PylonCameraEntry.Take(Camera(rig, "Camera-Zapit"));
-            Assert.AreEqual("24876055", zapit.Settings.SerialNumber);
-            Assert.AreEqual("calibration/Zapit-Experiment.pfs", zapit.Settings.PfsPath);
-            Assert.AreEqual(128, zapit.Settings.RecordingWhiteCounts);
+            var zapit = (PylonCamera)Camera(rig, "Camera-Zapit").Settings;
+            Assert.AreEqual("24876055", zapit.SerialNumber);
+            Assert.AreEqual("calibration/Zapit-Experiment.pfs", zapit.PfsPath);
+            Assert.AreEqual(128, zapit.RecordingWhiteCounts);
             Assert.AreEqual(19000, SpinnakerCameraEntry.Take(Camera(rig, "Camera-Face")).Settings.ExposureUs);
             var m8 = Assert.ThrowsException<InvalidOperationException>(() => SpinnakerCameraEntry.Take(Camera(rig, "Camera-Zapit")));
             Assert.AreEqual("Camera-Zapit is a PylonCamera: the SpinnakerCamera piece opens only SpinnakerCamera entries", m8.Message);
-            var m3 = Assert.ThrowsException<InvalidOperationException>(() => PylonCameraEntry.Take(new CoenRigs.Core.NamedDevice<RigCamera>("Camera-Zapit", rig.Camera["face"])));
-            Assert.AreEqual("camera: zapit: is a SpinnakerCamera: the Zapit camera is a Basler opened through Pylon (discriminatorType: PylonCamera)", m3.Message);
             Assert.AreEqual(4095, ((PylonCamera)Deserialize("camera:\n  zapit: { discriminatorType: PylonCamera, serialNumber: '1', pfsPath: a.pfs }\n").Camera["zapit"]).RecordingWhiteCounts);
         }
 
@@ -117,22 +116,6 @@ namespace CoenRigs.Devices.Tests
             var untyped = Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize("camera:\n  face: { serialNumber: '1', exposureUs: 19000 }\n"));
             StringAssert.Contains(untyped.Message, "Property 'serialNumber' not found on type 'CoenRigs.Devices.Rigs.RigCamera'");
             Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize("camera:\n  zapit: { discriminatorType: PylonCamera, serialNumber: '1', pfsPath: a.pfs, exposureUs: 19000 }\n"));
-        }
-
-        // Pylon opens the first Basler it finds for a blank serial, so the entry step refuses a missing or blank one. The
-        // reader gives no default: missing and empty are null, quoted empty is "".
-        [TestMethod]
-        public void AZapitCameraWithNoSerialIsRefused()
-        {
-            const string blank = "camera: zapit: serialNumber is missing or blank in rig.yml: write the Zapit camera's serial number, as on its Basler label";
-            foreach (var serial in new[] { "", "serialNumber: '', ", "serialNumber: ' ', ", "serialNumber: , " })
-            {
-                var rig = Deserialize("camera:\n  zapit: { discriminatorType: PylonCamera, " + serial + "pfsPath: a.pfs }\n");
-                var read = ((PylonCamera)rig.Camera["zapit"]).SerialNumber;
-                Assert.IsTrue(string.IsNullOrWhiteSpace(read), "the reader made up a serial: " + read);
-                var error = Assert.ThrowsException<InvalidOperationException>(() => PylonCameraEntry.Take(Camera(rig, "Camera-Zapit")), serial);
-                Assert.AreEqual(blank, error.Message);
-            }
         }
 
         // zapit.camera is exactly Camera-Zapit (M2), checked in ReadLabRig, before any piece or workflow opens the camera.

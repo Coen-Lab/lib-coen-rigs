@@ -1,8 +1,9 @@
 using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using CoenRigs.Core;
+using CoenRigs.Devices.Rigs;
 
-namespace CoenRigs.Devices.Tests
+namespace CoenRigs.Zapit.Tests
 {
     // The Zapit camera's frame rate: its experiment .pfs (written as a Basler USB camera's .pfs writes these lines) says
     // whether the board triggers it (its trigger's frequency) or it runs on its own (the .pfs's AcquisitionFrameRate).
@@ -27,8 +28,8 @@ namespace CoenRigs.Devices.Tests
 
         static double Rate(string pfs, string wiring = Others)
         {
-            var rig = LabRigTests.Deserialize("behaviorBoard:\n  main:\n    portName: COM1\n" + wiring + Trigger);
-            var board = new NamedDevice<Rigs.BehaviorBoard>("BehaviorBoard-Main", RigDevice.Find(rig.BehaviorBoard, "BehaviorBoard-Main"));
+            var rig = PylonCameraEntryTests.Deserialize("behaviorBoard:\n  main:\n    portName: COM1\n" + wiring + Trigger);
+            var board = new NamedDevice<BehaviorBoard>("BehaviorBoard-Main", RigDevice.Find(rig.BehaviorBoard, "BehaviorBoard-Main"));
             return ZapitFrameRate.Read("Zapit-Experiment.pfs", pfs, board);
         }
 

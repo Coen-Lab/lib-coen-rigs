@@ -1,5 +1,6 @@
 using Bonsai;
 using CoenRigs.Core;
+using CoenRigs.Devices;
 using CoenRigs.Devices.Rigs;
 using System;
 using System.Collections.Generic;
@@ -8,7 +9,7 @@ using System.Globalization;
 using System.IO;
 using System.Reactive.Linq;
 
-namespace CoenRigs.Devices
+namespace CoenRigs.Zapit
 {
     /// <summary>
     /// The Zapit camera's (Camera-Zapit's) frame rate, which its recording is written at. Its experiment .pfs says how it

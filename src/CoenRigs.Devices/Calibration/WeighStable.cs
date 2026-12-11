@@ -4,7 +4,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using Bonsai;
 
-namespace CoenRigs.Core
+namespace CoenRigs.Devices
 {
     /// <summary>
     /// Takes one weight from the balance once the first input completes: waits for

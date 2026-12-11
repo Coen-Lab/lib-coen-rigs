@@ -4,7 +4,7 @@ using System.Globalization;
 using System.Reactive.Linq;
 using Bonsai;
 
-namespace CoenRigs.Core
+namespace CoenRigs.Devices
 {
     /// <summary>
     /// Parses the text lines a serial balance prints into <see cref="WeightMeasurement"/> readings.

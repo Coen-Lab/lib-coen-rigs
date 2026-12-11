@@ -2,7 +2,6 @@
 <WorkflowBuilder Version="2.9.0"
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
-                 xmlns:uoc="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
                  xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>A serial balance for the platform's dispense calibration. Input is the SerialBalance settings (the balance block of a DispenseCalibration file). Opens the port given by PortName, tares the balance after its boot delay, requests a reading every print period, parses each line into a WeightMeasurement and publishes it on ReadingsSubjectName, which the calibration workflow subscribes to. Built on CoenRigs.Devices:SerialDevice.bonsai, whose BalanceMessages and BalanceCommands subjects stay available.</Description>
@@ -40,10 +39,10 @@
         </PropertyMappings>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="uoc:ParseBalanceReading">
-          <uoc:UnitSuffix>g</uoc:UnitSuffix>
-          <uoc:UnstableMarker>?</uoc:UnstableMarker>
-          <uoc:Ignore>ES</uoc:Ignore>
+        <Combinator xsi:type="dev:ParseBalanceReading">
+          <dev:UnitSuffix>g</dev:UnitSuffix>
+          <dev:UnstableMarker>?</dev:UnstableMarker>
+          <dev:Ignore>ES</dev:Ignore>
         </Combinator>
       </Expression>
       <Expression xsi:type="ExternalizedMapping">

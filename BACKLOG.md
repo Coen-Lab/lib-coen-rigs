@@ -49,7 +49,7 @@ Changed (tests, `src\open_rigs` and docs only; no package source, so no package 
 - L4-L3: a blank `serialNumber` on the Zapit camera is refused by LabRig as by ZapitRig and the C#, and an unquoted one is told to be quoted (`SERIAL_IS_A_NUMBER`) by both Python validators.
 - L4-L2 (M1 only): M1 ends with its step, "add camera: zapit: { discriminatorType: PylonCamera, serialNumber, pfsPath }, or take zapit.camera out".
 - L4-L4: building-blocks' Operators table has a row for `SpinnakerCameraEntry`, `PylonCameraEntry` and `CheckZapitCamera`.
-- S5-L9: patches README's Devices row names `SpinnakerCameraEntry`, `PylonCameraEntry` and `PreflightTap`, the Zapit row `ZapitViewWhite`, `ZapitShownFrame`, `ZapitCameraErrors` and `ZapitFrameDepth`.
+- S5-L9: patches README's Devices row names `SpinnakerCameraEntry` and `PreflightTap`, the Zapit row `PylonCameraEntry`, `ZapitViewWhite`, `ZapitShownFrame`, `ZapitCameraErrors` and `ZapitFrameDepth`.
 - S5-L5: the PackVideoMessage decline gives its true reason: the Zapit camera is Mono12, and ZapitViewWhite sends the live view 8-bit frames (checked in `ZapitViewWhite.cs`).
 
 Open, each with its package's next build (a package source edit makes its .nupkg changed since built, which blocks the next release until it is rebuilt):

@@ -5,7 +5,6 @@
                  xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
                  xmlns:zap="clr-namespace:CoenRigs.Zapit;assembly=CoenRigs.Zapit"
                  xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
-                 xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>The Zapit camera, Camera-Zapit, at the top level of ConnectForTaskZapitDaq or ZapitCameraView, opened only once ZapitRig (rig.yml's zapit block, as the including piece publishes it) has a value (the SelectMany Camera-Zapit): CoenRigs.Zapit's ZapitPylonCapture (Bonsai.Pylon's PylonCapture), given rig.yml's camera entry Camera-Zapit (camera: zapit:, a PylonCamera: RigDevice and PylonCameraEntry stop the workflow at start on a missing entry or another kind): its serialNumber, its settings file (pfsPath, relative to rig.yml's folder: ResolveRigFile stops the workflow at start on a full path or no file) and recordingWhiteCounts as its second input, one Zip it waits for before opening the camera, and taking each Camera-Zapit.Settings from ZapitSetup: a grid run's exposure and gain (auto off) set while it grabs, the experiment's put back after the run, the viewed frame's crop (Zapit-Main.Crop) and the recorded frame's video crop (Zapit-Main.VideoCrop). Each frame (Frame, the whole raw frame; View, the raw frame cut to the crop Camera-Zapit.Settings last set; Image, which LogVideoFfmpeg records: 8-bit with recordingWhiteCounts as 255, the same for every frame, cut to the video crop, whole until one comes; Still, the whole raw frame, or 8-bit at Mono8's scale during a grid run; the crops' answers; and ChunkData of the grab's ID and camera timestamp, as FfmpegVideoWriter reads it) is stamped with the latest Harp time (WithLatestTimestamp) and published on Camera-Zapit.Frames, here at the top level so the including workflow sees it. The including piece brightens View and Still for the eye and publishes the result as Camera-Zapit.Data (View, which StreamDevices streams as the camera Zapit, and Still, which ZapitSetup saves); ZapitSetup reads the crops' answers here. A SelectMany is a subject scope of its own, so a subject published inside one reaches no StreamDevices. In an optogenetics experiment, once the experiment folder exists (PathPrefix), the frames are recorded as Camera-Zapit (LogVideoFfmpeg) at the camera's frame rate (ZapitFrameRate): with a TriggerMode On in the experiment .pfs, the frequency of the one enabled board trigger whose wiring line names Camera-Zapit in targets; with every TriggerMode Off, the .pfs's AcquisitionFrameRate, and no trigger line may name it (the workflow stops at start otherwise, or on auto exposure or an exposure longer than a frame). Needs ZapitRig, RigConfigs, RigFile, Camera-Zapit.Settings, ConfigRoot, Timestamp, PathPrefix, Optogenetics and BehaviorBoard-Main from the workflow.</Description>
   <Workflow>
@@ -58,7 +57,7 @@
               <Name>Timestamp</Name>
             </Expression>
             <Expression xsi:type="Combinator">
-              <Combinator xsi:type="dev:ZapitFrameRate" />
+              <Combinator xsi:type="zap:ZapitFrameRate" />
             </Expression>
             <Expression xsi:type="SubscribeSubject">
               <Name>PathPrefix</Name>
@@ -127,7 +126,7 @@
               </Combinator>
             </Expression>
             <Expression xsi:type="Combinator">
-              <Combinator xsi:type="dev:PylonCameraEntry" />
+              <Combinator xsi:type="zap:PylonCameraEntry" />
             </Expression>
           </Nodes>
           <Edges>

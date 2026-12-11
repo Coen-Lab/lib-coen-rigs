@@ -5,7 +5,7 @@ using Bonsai;
 using CoenRigs.Core;
 using CoenRigs.Devices.Rigs;
 
-namespace CoenRigs.Devices
+namespace CoenRigs.Zapit
 {
     /// <summary>
     /// rig.yml's camera: zapit: entry (RigDevice Camera-Zapit over RigConfigs.Camera) as a PylonCamera, the Basler the

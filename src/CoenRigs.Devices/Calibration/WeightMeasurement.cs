@@ -1,6 +1,6 @@
 using System.Globalization;
 
-namespace CoenRigs.Core
+namespace CoenRigs.Devices
 {
     /// <summary>
     /// One reading from a balance: when it was read, the weight, and how far the balance

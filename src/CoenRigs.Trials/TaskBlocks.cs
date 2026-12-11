@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace CoenRigs.Core
+namespace CoenRigs.Trials
 {
     /// <summary>
     /// The rules of the lab's task blocks in coen_rigs.core.task (Iti, ResponseWindow, AutoReward), for a task to check its

@@ -1,6 +1,6 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
-namespace CoenRigs.Core.Tests
+namespace CoenRigs.Trials.Tests
 {
     [TestClass]
     public class TaskBlocksTests
