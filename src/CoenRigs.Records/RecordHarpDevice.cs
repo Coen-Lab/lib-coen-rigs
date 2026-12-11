@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reactive;
+using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Text;
@@ -31,6 +32,9 @@ namespace CoenRigs.Records
     {
         /// <summary>The port's serial ports and USB serials, read at Start. The tests' own in place of Windows'.</summary>
         internal static Func<Dictionary<string, string>> PresentPorts = UsbSerials.Present;
+
+        /// <summary>The clock DumpQuiet and DumpTimeout run on: Rx's default, the tests' virtual one.</summary>
+        internal IScheduler Scheduler = DefaultScheduler.Instance;
 
         /// <summary>Gets or sets the device's name in the data, Kind-Instance.</summary>
         [Description("The device's name in the data, Kind-Instance (BehaviorBoard-Main): its folder in the experiment and the start of its files' names.")]
@@ -112,10 +116,10 @@ namespace CoenRigs.Records
                     // The dump has finished once FirmwareVersionLow has come and then nothing for DumpQuiet.
                     var dump = !HasCommands ? Observable.Return(false) : reports
                         .SkipWhile(message => message.Address != FirmwareVersionLow.Address)
-                        .Throttle(DumpQuiet)
+                        .Throttle(DumpQuiet, Scheduler)
                         .FirstAsync()
                         .Select(message => true)
-                        .Timeout(DumpTimeout, Observable.Defer(() => { lock (gate) { cutOff = fresh.ContainsKey(FirmwareVersionLow.Address); return Observable.Return(cutOff); } }));
+                        .Timeout(DumpTimeout, Observable.Defer(() => { lock (gate) { cutOff = fresh.ContainsKey(FirmwareVersionLow.Address); return Observable.Return(cutOff); } }), Scheduler);
                     return dump.Select(dumped =>
                     {
                         Dictionary<int, HarpMessage> registers;

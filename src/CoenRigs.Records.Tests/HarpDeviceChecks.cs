@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Text;
@@ -28,11 +29,15 @@ namespace CoenRigs.Records.Tests
             if (!ok) failed++;
         }
 
-        // Polled, never a fixed sleep: a record written on the Rx timer
-        // thread is waited for up to a bound, so a slow machine passes and a fast one does not wait.
-        static void WaitFor(Func<bool> done, int ms = 3000)
+        static readonly TimeSpan Tick = TimeSpan.FromTicks(1);
+
+        // The record's DumpQuiet and DumpTimeout on a virtual clock, advanced by the check on its own thread,
+        // so a loaded machine cannot stretch the quiet or let the timeout in first.
+        static HistoricalScheduler OnClock(RecordHarpDevice recorder)
         {
-            for (var w = Stopwatch.StartNew(); !done() && w.ElapsedMilliseconds < ms;) Thread.Sleep(10);
+            var clock = new HistoricalScheduler();
+            recorder.Scheduler = clock;
+            return clock;
         }
 
         static string Error(Action action)
@@ -161,21 +166,17 @@ namespace CoenRigs.Records.Tests
                     var path = new Subject<string>();
                     var written = new List<string>();
                     Exception error = null;
-                    // A wide quiet, so a stalled test thread is not read as the dump having ended
-                    // before the negative check below; the record lands on the timer's thread.
                     var waiting = Recorder();
-                    waiting.DumpQuiet = TimeSpan.FromMilliseconds(500);
-                    waiting.DumpTimeout = TimeSpan.FromMilliseconds(2000);
-                    using (waiting.Process(messages, path).Subscribe(p => { lock (written) written.Add(p); }, ex => error = ex))
+                    var clock = OnClock(waiting);
+                    using (waiting.Process(messages, path).Subscribe(written.Add, ex => error = ex))
                     {
                         foreach (var m in Board(1216)) messages.OnNext(m);  // at connection
                         var experiment = Path.Combine(root, "ses-1");
                         path.OnNext(experiment);
                         foreach (var m in Board(1216)) messages.OnNext(m);  // the dump asked for
-                        int early;
-                        lock (written) early = written.Count;
-                        Check("waits until the dump has finished", early == 0, early.ToString());
-                        WaitFor(() => written.Count > 0 || error != null);
+                        clock.AdvanceBy(waiting.DumpQuiet - Tick);
+                        Check("waits until the dump has finished", written.Count == 0 && error == null, written.Count + " " + error);
+                        clock.AdvanceBy(Tick);
                         var json = File.ReadAllText(Path.Combine(experiment, "BehaviorBoard-Main", "BehaviorBoard-Main_device.json"));
                         Check("writes <Name>/<Name>_device.json when the dump has come", written.Count == 1 && error == null, written.Count + " " + error);
                         Check("... with the board's versions and serials", json.Contains("\"who_am_i\": 1216") && json.Contains("\"firmware\": \"3.1\"") && json.Contains("\"hardware\": \"1.2\"") && json.Contains("\"core\": \"1.11\"")
@@ -186,9 +187,11 @@ namespace CoenRigs.Records.Tests
 
                         var quiet = Path.Combine(root, "ses-2");
                         path.OnNext(quiet);
-                        WaitFor(() => written.Count > 1 || error != null);
+                        clock.AdvanceBy(waiting.DumpTimeout - Tick);
+                        var before = written.Count;
+                        clock.AdvanceBy(Tick);
                         var late = File.ReadAllText(Path.Combine(quiet, "BehaviorBoard-Main", "BehaviorBoard-Main_device.json"));
-                        Check("no dump within the timeout writes what the board reported at connection, and says so", late.Contains("\"dumped\": false") && late.Contains("\"who_am_i\": 1216") && late.Contains("No register dump came"), late);
+                        Check("no dump within the timeout writes what the board reported at connection, at the timeout, and says so", before == 1 && written.Count == 2 && late.Contains("\"dumped\": false") && late.Contains("\"who_am_i\": 1216") && late.Contains("No register dump came"), before + " then " + written.Count + " " + late);
                     }
                 }
                 {
@@ -199,12 +202,13 @@ namespace CoenRigs.Records.Tests
                     var cut = Recorder();
                     cut.DumpQuiet = TimeSpan.FromSeconds(30);
                     cut.DumpTimeout = TimeSpan.FromMilliseconds(300);
-                    using (cut.Process(messages, path).Subscribe(p => { lock (written) written.Add(p); }))
+                    var clock = OnClock(cut);
+                    using (cut.Process(messages, path).Subscribe(written.Add))
                     {
                         var experiment = Path.Combine(root, "ses-cut");
                         path.OnNext(experiment);
                         foreach (var m in Board(1216)) messages.OnNext(m);
-                        WaitFor(() => { lock (written) return written.Count > 0; });
+                        clock.AdvanceBy(cut.DumpTimeout);
                         var json = File.ReadAllText(Path.Combine(experiment, "BehaviorBoard-Main", "BehaviorBoard-Main_device.json"));
                         Check("a dump still coming at the timeout is recorded, with a note that it was cut off", json.Contains("\"dumped\": true") && json.Contains("so it was cut off"), json);
                     }
@@ -213,12 +217,14 @@ namespace CoenRigs.Records.Tests
                     var messages = new Subject<HarpMessage>();
                     var path = new Subject<string>();
                     Exception error = null;
-                    using (Recorder().Process(messages, path).Subscribe(_ => { }, ex => error = ex))
+                    var other = Recorder();
+                    var clock = OnClock(other);
+                    using (other.Process(messages, path).Subscribe(_ => { }, ex => error = ex))
                     {
                         var experiment = Path.Combine(root, "ses-3");
                         path.OnNext(experiment);
                         foreach (var m in Board(1158)) messages.OnNext(m);
-                        WaitFor(() => error != null);
+                        clock.AdvanceBy(other.DumpQuiet);
                         Check("a board of another kind stops the workflow, naming it", error != null && error.Message.Contains("WhoAmI 1158") && error.Message.Contains("reports 1216"), error == null ? "no error" : error.Message);
                         Check("... after recording it", File.Exists(Path.Combine(experiment, "BehaviorBoard-Main", "BehaviorBoard-Main_device.json")), "no record");
                     }
@@ -228,12 +234,14 @@ namespace CoenRigs.Records.Tests
                     var messages = new Subject<HarpMessage>();
                     var path = new Subject<string>();
                     var written = new List<string>();
-                    using (Recorder().Process(messages, path).Subscribe(written.Add))
+                    var whole = Recorder();
+                    var clock = OnClock(whole);
+                    using (whole.Process(messages, path).Subscribe(written.Add))
                     {
                         var experiment = Path.Combine(root, "ses-4");
                         path.OnNext(experiment);
                         foreach (var m in Interleaved(1216)) messages.OnNext(m);  // no dump at connection
-                        WaitFor(() => written.Count > 0);
+                        clock.AdvanceBy(whole.DumpQuiet);
                         var json = written.Count == 1 ? File.ReadAllText(written[0]) : "";
                         Check("a dump with the core's registers after 7 is recorded whole", json.Contains("\"device_name\": \"Behavior\"") && json.Contains("\"harp_serial\": 65535")
                             && json.Contains("\"uid\": \"0102030405060708090a0b0c0d0e0f10\"") && json.Contains("\"dumped\": true"), written.Count + " " + json);
@@ -262,13 +270,15 @@ namespace CoenRigs.Records.Tests
                     var messages = new Subject<HarpMessage>();
                     var path = new Subject<string>();
                     Exception error = null;
-                    using (Recorder().Process(messages, path).Subscribe(_ => { }, ex => error = ex))
+                    var silentBoard = Recorder();
+                    var clock = OnClock(silentBoard);
+                    using (silentBoard.Process(messages, path).Subscribe(_ => { }, ex => error = ex))
                     {
                         foreach (var m in Board(1216).Where(m => m.Address != WhoAmI.Address)) messages.OnNext(m);
                         var silent = Path.Combine(root, "ses-silent");
                         path.OnNext(silent);
                         var silentRecord = Path.Combine(silent, "BehaviorBoard-Main", "BehaviorBoard-Main_device.json");
-                        WaitFor(() => File.Exists(silentRecord) || error != null);
+                        clock.AdvanceBy(silentBoard.DumpTimeout);
                         var json = File.ReadAllText(silentRecord);
                         var map = Path.Combine(silent, "BehaviorBoard-Main", "BehaviorBoard-Main.yml");
                         Check("a board that reported no WhoAmI gets the map of the kind rig.yml names, and the record says so",
@@ -335,8 +345,8 @@ namespace CoenRigs.Records.Tests
                     using (new RequestRegisterDump { Delay = TimeSpan.Zero }.Process(messages, path).Subscribe(sent.Add))
                     {
                         path.OnNext("x");
-                        // Polled, not a fixed 100 ms, so a slow machine does not fail it.
-                        for (var waited = Stopwatch.StartNew(); sent.Count != 1 && waited.ElapsedMilliseconds < 2000; ) Thread.Sleep(10);
+                        // Polled, not a fixed 100 ms: the bound only stops a hang, as the Delay of 0 is not what is checked.
+                        for (var waited = Stopwatch.StartNew(); sent.Count != 1 && waited.ElapsedMilliseconds < 30000; ) Thread.Sleep(10);
                         Check("reads OperationControl when the experiment folder appears", sent.Count == 1 && sent[0].Address == OperationControl.Address && sent[0].MessageType == MessageType.Read, sent.Count.ToString());
                         // Active, heartbeat on, operation LED on: what the device answers with.
                         messages.OnNext(OperationControl.FromPayload(MessageType.Read, new OperationControlPayload(OperationMode.Active, false, false, LedState.On, LedState.On, EnableFlag.Enabled)));

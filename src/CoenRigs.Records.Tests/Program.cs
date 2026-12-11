@@ -22,6 +22,10 @@ namespace CoenRigs.Records.Tests
     {
         static int failed;
 
+        // How long a write polled for from the recorder's own thread is waited for: only a hang guard, as each wait ends
+        // once the write has come and the check reads what it says, not when.
+        const int WriteWaitMs = 30000;
+
         static void Check(string what, bool ok, string why)
         {
             Console.WriteLine((ok ? "  ok    " : "  FAIL  ") + what + (ok ? "" : " - " + why));
@@ -439,7 +443,7 @@ namespace CoenRigs.Records.Tests
                         Stop(control, "mouse unwell");
                         var manifest = Path.Combine(folder, ManifestWriter.FileName);
                         var running = "";
-                        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.ElapsedMilliseconds < 2000; System.Threading.Thread.Sleep(50))
+                        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.ElapsedMilliseconds < WriteWaitMs; System.Threading.Thread.Sleep(50))
                         {
                             try { running = File.ReadAllText(manifest); } catch (IOException) { continue; }
                             if (Field(running, "run.stop_reason") != "null") break;
@@ -588,7 +592,7 @@ namespace CoenRigs.Records.Tests
                         StopRequested(control, "mouse unwell");
                         var manifest = Path.Combine(folder, ManifestWriter.FileName);
                         var during = "";
-                        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.ElapsedMilliseconds < 2000; System.Threading.Thread.Sleep(50))
+                        for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.ElapsedMilliseconds < WriteWaitMs; System.Threading.Thread.Sleep(50))
                         {
                             try { during = File.ReadAllText(manifest); } catch (IOException) { continue; }
                             if (Field(during, "run.outcome") != "running") break;
@@ -619,7 +623,7 @@ namespace CoenRigs.Records.Tests
                     Check("the first write is running and not final", Field(first, "run.outcome") == "running" && Field(first, "run.final") == "false", Field(first, "run.outcome") + " " + Field(first, "run.final"));
                     control.SetPhase(ExperimentPhase.Finished);
                     var provisional = "";
-                    for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.ElapsedMilliseconds < 2000; System.Threading.Thread.Sleep(50))
+                    for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.ElapsedMilliseconds < WriteWaitMs; System.Threading.Thread.Sleep(50))
                     {
                         try { provisional = File.ReadAllText(manifest); } catch (IOException) { continue; }
                         if (Field(provisional, "run.outcome") != "running") break;
@@ -652,7 +656,9 @@ namespace CoenRigs.Records.Tests
                             held.Flush();
                             var clock = System.Diagnostics.Stopwatch.StartNew();
                             subscription.Dispose();
-                            var disposal = clock.Elapsed;
+                            // The file is closed only after the disposal returns, so a disposal that waited for it would
+                            // return with the final write done (CloseWait passed); one that does not, with it still waiting.
+                            var pending = !ManifestRecorder.WaitForFinalWrites(TimeSpan.Zero);
                             if (closes)
                             {
                                 System.Threading.Thread.Sleep(500);
@@ -667,7 +673,7 @@ namespace CoenRigs.Records.Tests
                             if (closes)
                             {
                                 Check("a file closed 500 ms after the recorder's disposal reads closed: true in the final manifest", written && closed == "true" && Field(text, "run.final") == "true", written + " " + closed + " " + Field(text, "run.final"));
-                                Check("... and the disposal does not wait for it", disposal < TimeSpan.FromMilliseconds(250), disposal.TotalMilliseconds + " ms");
+                                Check("... and the disposal does not wait for it", pending, "the final write was done when the disposal returned");
                             }
                             else
                             {
