@@ -15,7 +15,7 @@ import pydantic
 
 from open_rigs.components.audio import SpeakerFilter
 from open_rigs.core.calibration import CSHARP_NAMESPACE, CalibrationCurve
-from open_rigs.core.dispense import DispenseCalibration
+from open_rigs.devices.dispense import DispenseCalibration
 from open_rigs.vision.projection import MeshMap
 
 SCHEMA_FILE = Path("src/open_rigs/schemas/calibration.json")

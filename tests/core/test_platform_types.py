@@ -6,7 +6,7 @@ from swc.aeon.schema import BaseSchema
 from open_rigs._generators.calibration import PLATFORM_TYPES, build_schema
 from open_rigs.core import yaml as rig_yaml
 from open_rigs.core.calibration import CalibrationCurve, DispenseProcedure, DispenseSample
-from open_rigs.core.dispense import DispenseCalibration
+from open_rigs.devices.dispense import DispenseCalibration
 from open_rigs.devices.behavior_board import CalibratedPulse
 from open_rigs.devices.serial_balance import SerialBalance
 

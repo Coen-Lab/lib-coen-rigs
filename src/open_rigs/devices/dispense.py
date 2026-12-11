@@ -1,7 +1,6 @@
 """The committed settings file of a dispense calibration.
 
-Kept apart from `open_rigs.core.calibration` because it joins a procedure to a device model, and
-the devices package imports the calibration module.
+In devices, not core, because it joins a procedure (`open_rigs.core.calibration`) to a device model.
 """
 
 from pydantic import Field

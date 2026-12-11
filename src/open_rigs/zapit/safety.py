@@ -1,6 +1,5 @@
-"""The laser ceiling: ``ceiling_mw`` caps every control voltage open_rigs.zapit hands out, except the laser-curve
-staircase (``laser_curve.staircase_volts``, which needs ``test_subject``). At or above the laser's maximum it
-changes nothing. A ceiling of 0 means the laser is disabled: every laser volts value is 0 V."""
+"""The laser ceiling: ``ceiling_mw`` caps every control voltage open_rigs.zapit hands out. At or
+above the laser's maximum it changes nothing. A ceiling of 0 means the laser is disabled: every laser volts value is 0 V."""
 from __future__ import annotations
 
 from open_rigs.zapit.laser import LaserCalibration
