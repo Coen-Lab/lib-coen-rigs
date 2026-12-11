@@ -65,7 +65,7 @@ namespace CoenRigs.Opto
 
     /// <summary>
     /// A conditioned task's optogenetics for one experiment, checked at Go: the device the task file chose against the rig and
-    /// what opened at launch, the lead, the laser's end, its limits against the device's arm time and what it leaves after a
+    /// what opened at launch, each weighted condition's power against the bank, the lead, the laser's end, its limits against the device's arm time and what it leaves after a
     /// laser (one rule for every device, coen_rigs.opto the same), the trigger line's hold against the rig's pulse width,
     /// the laser timing the trial loop runs, and each trial's draw of a condition.
     /// </summary>
@@ -172,6 +172,22 @@ namespace CoenRigs.Opto
             else timing = BankTiming.Of(bank);
             if (timing != null)
             {
+                // Each power a weighted condition may draw, its set's too (ZapitBankForTask checks the task file's own):
+                // without its laser column the condition's first laser trial would stop the workflow (ZapitMissingCondition).
+                foreach (var condition in conditions.Where(c => c.Weight > 0))
+                {
+                    foreach (var power in condition.Combinations.Select(m => m.Task.Optogenetics.LaserPowerMw).Where(p => p > 0).Select(p => p.Value).Distinct())
+                    {
+                        try
+                        {
+                            foreach (var c in bank.Conditions) bank.Variant(c.Condition, true, power);
+                        }
+                        catch (ZapitMissingCondition missing)
+                        {
+                            problems.Add(string.Format("{0}: optogenetics.laserPowerMw is {1} mW, but {2}: build the bank again with this power", condition.Where, power, missing.Say("the Zapit bank has", "it has")));
+                        }
+                    }
+                }
                 var armLead = ZapitDaqTrial.ArmSeconds;
                 foreach (var c in all)
                 {
