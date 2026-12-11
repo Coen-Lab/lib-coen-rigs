@@ -101,6 +101,38 @@ namespace CoenRigs.Opto.Tests
         }
 
         [TestMethod]
+        public void EveryCombinationNeedsAPowerNotJustTheTasksOwn()
+        {
+            var unpowered = new FakeOptoTask();
+            unpowered.Opto.LaserPowerMw = null;
+            var problems = Create(new FakeOptoTask(), OptoDevice.ZapitBonsai, LaserEndMode.Duration, null, null, unpowered).Problems;
+            StringAssert.StartsWith(problems.Single(), "trialConditions[1] (visual): optogenetics.laserPowerMw must be a power");
+        }
+
+        // The bank holds 2, 8 and 40 mW. A power a condition's set gives is the bank's too, or that condition's first
+        // laser trial would stop the workflow (ZapitMissingCondition) mid-session.
+        [TestMethod]
+        public void EveryWeightedConditionsPowerMustBeInTheBank()
+        {
+            var set = new FakeOptoTask();
+            set.Opto.LaserPowerMw = 5;
+            var problems = Create(new FakeOptoTask(), OptoDevice.ZapitBonsai, LaserEndMode.Duration, null, null, set, new FakeOptoTask(), set).Problems;
+            CollectionAssert.AreEqual(new[]
+            {
+                "trialConditions[1] (visual): optogenetics.laserPowerMw is 5 mW, but the Zapit bank has no condition 1 with the laser on at 5 mW: build the bank again with this power",
+                "trialConditions[3] (visual): optogenetics.laserPowerMw is 5 mW, but the Zapit bank has no condition 1 with the laser on at 5 mW: build the bank again with this power",
+            }, problems.ToList());
+            var held = new FakeOptoTask();
+            held.Opto.LaserPowerMw = 40;
+            Assert.AreEqual(0, Create(new FakeOptoTask(), OptoDevice.ZapitBonsai, LaserEndMode.Duration, null, null, held).Problems.Count);
+
+            // A condition of weight 0 is never drawn, so its power is never asked of the bank.
+            set.Opto.Device = OptoDevice.ZapitBonsai;
+            var conditions = new[] { OptoFixtures.Condition(held), OptoFixtures.Condition(set, 0, "trialConditions[1] (visual)") };
+            Assert.AreEqual(0, OptoExperiment.Create(held, conditions, Rig(), bank, true).Problems.Count);
+        }
+
+        [TestMethod]
         public void TheLeadIsWholeStepsAtMostPointTwoAndFitsEachCombination()
         {
             foreach (var device in new[] { OptoDevice.None, OptoDevice.ZapitBonsai })

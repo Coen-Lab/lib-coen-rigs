@@ -86,6 +86,57 @@ namespace CoenRigs.Trials.Tests
 
     public class PenaltyLogic { [YamlDotNet.Serialization.YamlMember(Alias = "taskParameters")] public PenaltyParams TaskParameters { get; set; } = new PenaltyParams(); }
 
+    public class ListCost
+    {
+        [YamlDotNet.Serialization.YamlMember(Alias = "timeoutSeconds")][Newtonsoft.Json.JsonProperty("timeoutSeconds")] public List<double> TimeoutSeconds { get; set; } = new List<double> { 4 };
+    }
+
+    public class ListPenaltyBlock
+    {
+        [YamlDotNet.Serialization.YamlMember(Alias = "incorrect")][Newtonsoft.Json.JsonProperty("incorrect")] public ListCost Incorrect { get; set; } = new ListCost();
+        [YamlDotNet.Serialization.YamlMember(Alias = "noResponse")][Newtonsoft.Json.JsonProperty("noResponse")] public ListCost NoResponse { get; set; } = new ListCost();
+    }
+
+    public class ListPenaltyParams : IConditionedTask
+    {
+        public double? RngSeed { get; set; }
+        [YamlDotNet.Serialization.YamlMember(Alias = "trialConditions")][Newtonsoft.Json.JsonProperty("trialConditions")] public List<Condition> TrialConditions { get; set; } = new List<Condition>();
+        [YamlDotNet.Serialization.YamlMember(Alias = "penalty")][Newtonsoft.Json.JsonProperty("penalty")] public ListPenaltyBlock Penalty { get; set; } = new ListPenaltyBlock();
+        IList<ITrialCondition> IConditionedTask.Conditions { get { return TrialConditions.Cast<ITrialCondition>().ToList(); } }
+        ICurriculum IConditionedTask.Stage { get { return null; } }
+        bool IConditionedTask.OptogeneticsEnabled { get { return false; } }
+    }
+
+    public class ListPenaltyLogic { [YamlDotNet.Serialization.YamlMember(Alias = "taskParameters")] public ListPenaltyParams TaskParameters { get; set; } = new ListPenaltyParams(); }
+
+    // A task's classes as Bonsai.Sgen generates them: a list's default is an empty list, a block's a new block (the
+    // Python model's defaults, conditioned_task tests' Agreed, are not the C#'s).
+    public class BareCost
+    {
+        [YamlDotNet.Serialization.YamlMember(Alias = "timeoutSeconds")][Newtonsoft.Json.JsonProperty("timeoutSeconds")] public List<double> TimeoutSeconds { get; set; } = new List<double>();
+    }
+
+    public class BarePenalty
+    {
+        [YamlDotNet.Serialization.YamlMember(Alias = "incorrect")][Newtonsoft.Json.JsonProperty("incorrect")] public BareCost Incorrect { get; set; } = new BareCost();
+        [YamlDotNet.Serialization.YamlMember(Alias = "noResponse")][Newtonsoft.Json.JsonProperty("noResponse")] public BareCost NoResponse { get; set; } = new BareCost();
+    }
+
+    public class BareParams : IConditionedTask
+    {
+        [YamlDotNet.Serialization.YamlMember(Alias = "rngSeed")][Newtonsoft.Json.JsonProperty("rngSeed")] public double? RngSeed { get; set; }
+        [YamlDotNet.Serialization.YamlMember(Alias = "trialConditions")][Newtonsoft.Json.JsonProperty("trialConditions")] public List<Condition> TrialConditions { get; set; } = new List<Condition>();
+        [YamlDotNet.Serialization.YamlMember(Alias = "contrast")][Newtonsoft.Json.JsonProperty("contrast")] public List<double> Contrast { get; set; } = new List<double>();
+        [YamlDotNet.Serialization.YamlMember(Alias = "windowSeconds")][Newtonsoft.Json.JsonProperty("windowSeconds")] public List<double?> WindowSeconds { get; set; } = new List<double?>();
+        [YamlDotNet.Serialization.YamlMember(Alias = "delaySeconds")][Newtonsoft.Json.JsonProperty("delaySeconds")] public double DelaySeconds { get; set; }
+        [YamlDotNet.Serialization.YamlMember(Alias = "penalty")][Newtonsoft.Json.JsonProperty("penalty")] public BarePenalty Penalty { get; set; } = new BarePenalty();
+        IList<ITrialCondition> IConditionedTask.Conditions { get { return TrialConditions.Cast<ITrialCondition>().ToList(); } }
+        ICurriculum IConditionedTask.Stage { get { return null; } }
+        bool IConditionedTask.OptogeneticsEnabled { get { return false; } }
+    }
+
+    public class BareLogic { [YamlDotNet.Serialization.YamlMember(Alias = "taskParameters")] public BareParams TaskParameters { get; set; } = new BareParams(); }
+
     [TestClass]
     public class TrialConditionsTests
     {
@@ -131,6 +182,7 @@ namespace CoenRigs.Trials.Tests
                 { "  - {weight: 1, pairs: [[contrasts]]}\n", "trialConditions[0] (visual): each pairs group needs two paths or more, each path in one group" },
                 { "  - {weight: 1, set: {delaySeconds: [1, 2, 3]}}\n", "trialConditions[0] (visual) expands into 6 combinations, more than 8 (x-max-combinations)" },
                 { "  - {weight: 0}\n", "trialConditions needs a condition with a weight above 0" },
+                { "  - {weight: 1, set: {contrasts: 0.5}}\n", "trialConditions[0] (visual): contrasts is a list: give [0.5]" },
             };
             foreach (var c in cases)
             {
@@ -225,6 +277,112 @@ namespace CoenRigs.Trials.Tests
             Assert.AreEqual("trialConditions[0] (visual) with contrasts [0.5], delaySeconds 3", max.Where);
             Assert.AreEqual(1, MaxSoundLevel.Of(built, t => t.DelaySeconds < 2 ? (object)t.DelaySeconds : SoundLevels.Mute).LevelDbfs);   // mute plays nothing
             Assert.IsTrue(double.IsNaN(MaxSoundLevel.Of(built, t => SoundLevels.Mute).LevelDbfs));
+        }
+
+        // go/no-go: a list field under a null block (penalty.noResponse null) is not drawn, so the block stays null.
+        [TestMethod]
+        public void AListFieldUnderANullBlockIsNotDrawn()
+        {
+            var schema = new ConditionsSchema(new[] { "trialConditions" }, new[] { "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds" }, 8, @"[{""trialType"":""any""}]");
+            var text = "taskParameters:\n  penalty:\n    incorrect: {timeoutSeconds: [4, 6]}\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n";
+            var problems = new List<string>();
+            var built = TrialConditions.Build(text, TaskYaml.Read<ListPenaltyLogic>(text).TaskParameters, t => TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters, schema, problems);
+            CollectionAssert.AreEqual(new string[0], problems);
+            CollectionAssert.AreEqual(new[] { 4.0, 6.0 }, built[0].Combinations.Select(m => m.Task.Penalty.Incorrect.TimeoutSeconds.Single()).ToArray());
+            Assert.IsTrue(built[0].Combinations.All(m => m.Task.Penalty.NoResponse == null));
+        }
+
+        static readonly ConditionsSchema BareSchema = new ConditionsSchema(new[] { "rngSeed", "trialConditions" },
+            new[] { "contrast", "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds", "windowSeconds" }, 8, @"[{""trialType"":""any""}]");
+
+        static List<BuiltTrialCondition<BareParams>> BuildBare(string text, List<string> problems)
+        {
+            return TrialConditions.Build(text, TaskYaml.Read<BareLogic>(text).TaskParameters, t => TaskYaml.Read<BareLogic>(t).TaskParameters, BareSchema, problems);
+        }
+
+        // Shapes the tasks' golden files lack (fixtures/trial-conditions/handover): a field the file leaves out, a null block
+        // beside a set, a nullable entry. Each file's Settings_Combinations is kept in fixtures/trial-conditions/combinations,
+        // which tests/trials/test_conditioned_task.py holds equal to the Python build's; COMBINATIONS_REGEN=1 rewrites them.
+        [TestMethod]
+        public void TheBuildAgreesWithThePythonBuildOnShapesTheGoldenFilesLack()
+        {
+            var fixtures = System.IO.Path.Combine(CoenRigs.Tests.WorkflowPieces.Solution(AppContext.BaseDirectory), "fixtures", "trial-conditions");
+            var files = System.IO.Directory.GetFiles(System.IO.Path.Combine(fixtures, "handover"), "*.yml");
+            CollectionAssert.AreEquivalent(new[] { "field-left-out", "null-block-with-a-set", "nullable-entry" }, files.Select(System.IO.Path.GetFileNameWithoutExtension).ToArray());
+            foreach (var file in files)
+            {
+                var text = System.IO.File.ReadAllText(file);
+                var problems = new List<string>();
+                var built = BuildBare(text, problems);
+                CollectionAssert.AreEqual(new string[0], problems, file);
+                var json = TrialConditions.CombinationsJson(TaskYaml.Read<BareLogic>(text).TaskParameters, built, BareSchema);
+                var golden = System.IO.Path.Combine(fixtures, "combinations", System.IO.Path.GetFileNameWithoutExtension(file) + ".json");
+                if (Environment.GetEnvironmentVariable("COMBINATIONS_REGEN") == "1") System.IO.File.WriteAllText(golden, json);
+                Assert.AreEqual(System.IO.File.ReadAllText(golden).Replace("\r\n", "\n"), json.Replace("\r\n", "\n"), file + ": Settings_Combinations differs from " + golden + " (COMBINATIONS_REGEN=1 rewrites it)");
+            }
+            // go/no-go's null block stays null in every combination, and a nullable entry is one entry.
+            var noGo = BuildBare(System.IO.File.ReadAllText(System.IO.Path.Combine(fixtures, "handover", "null-block-with-a-set.yml")), new List<string>());
+            CollectionAssert.AreEqual(new[] { "4 1", "6 1", "8 0.5" }, noGo.SelectMany(c => c.Combinations).Select(m => m.Task.Penalty.Incorrect.TimeoutSeconds.Single() + " " + m.Task.Contrast.Single()).ToArray());
+            Assert.IsTrue(noGo.SelectMany(c => c.Combinations).All(m => m.Task.Penalty.NoResponse == null));
+            var nullable = BuildBare(System.IO.File.ReadAllText(System.IO.Path.Combine(fixtures, "handover", "nullable-entry.yml")), new List<string>());
+            CollectionAssert.AreEqual(new double?[] { null, null, 2, 2, null, null }, nullable.SelectMany(c => c.Combinations).Select(m => m.Task.WindowSeconds.Single()).ToArray());
+        }
+
+        // Where the two part: the Python model fills a list field the file leaves out from its default (one combination),
+        // the generated C# has no default, so Go refuses it by name and never builds a combination without the entry.
+        [TestMethod]
+        public void AListFieldTheFileLeavesOutIsRefusedWherePythonFillsItsDefault()
+        {
+            var text = System.IO.File.ReadAllText(System.IO.Path.Combine(CoenRigs.Tests.WorkflowPieces.Solution(AppContext.BaseDirectory), "fixtures", "trial-conditions", "list-field-left-out.yml"));
+            var problems = new List<string>();
+            Assert.IsNull(BuildBare(text, problems));
+            CollectionAssert.AreEqual(new[] { "trialConditions[0] (any): contrast is null, not one entry: a trial reads one entry of each list" }, problems);
+        }
+
+        // The audit's input: penalty.noResponse null in the task file and a set giving the block whole would leave its lists
+        // uncombined (timeoutSeconds [2, 8]: every miss 2 s, 8 s never, the row recording [2, 8]).
+        [TestMethod]
+        public void ASetGivingABlockIsRefused()
+        {
+            var schema = new ConditionsSchema(new[] { "trialConditions" }, new[] { "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds" }, 8, @"[{""trialType"":""any""}]");
+            var text = "taskParameters:\n  penalty:\n    incorrect: {timeoutSeconds: [4]}\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n  - {weight: 1, set: {penalty.noResponse: {timeoutSeconds: [2, 8]}}}\n";
+            var problems = new List<string>();
+            Assert.IsNull(TrialConditions.Build(text, TaskYaml.Read<ListPenaltyLogic>(text).TaskParameters, t => TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters, schema, problems));
+            CollectionAssert.AreEqual(new[] { "trialConditions[1] (any): penalty.noResponse is set to a block: set a block's fields one by one by path; a block that is null in the task file cannot be set" }, problems);
+        }
+
+        // go/no-go: a field under the null block is no task field, so a condition cannot set it; the block stays null.
+        [TestMethod]
+        public void ASetUnderANullBlockIsRefused()
+        {
+            var schema = new ConditionsSchema(new[] { "trialConditions" }, new[] { "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds" }, 8, @"[{""trialType"":""any""}]");
+            var text = "taskParameters:\n  penalty:\n    incorrect: {timeoutSeconds: [4]}\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n  - {weight: 1, set: {penalty.noResponse.timeoutSeconds: [2, 8]}}\n";
+            var problems = new List<string>();
+            Assert.IsNull(TrialConditions.Build(text, TaskYaml.Read<ListPenaltyLogic>(text).TaskParameters, t => TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters, schema, problems));
+            CollectionAssert.AreEqual(new[] { "trialConditions[1] (any) sets or pairs penalty.noResponse.timeoutSeconds, which is not a task field" }, problems);
+        }
+
+        // A trial reads [0] of a list field: no combination is built whose list field holds none, several or no list.
+        [TestMethod]
+        public void ACombinationWhoseListFieldIsNotOneEntryIsRefused()
+        {
+            var schema = new ConditionsSchema(new[] { "trialConditions" }, new[] { "penalty.incorrect.timeoutSeconds", "penalty.noResponse.timeoutSeconds" }, 8, @"[{""trialType"":""any""}]");
+            var text = "taskParameters:\n  penalty:\n    incorrect: {timeoutSeconds: [4, 6]}\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n";
+            var problems = new List<string>();
+            Func<string, ListPenaltyParams> uncombined = t =>
+            {
+                var read = TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters;
+                read.Penalty.Incorrect.TimeoutSeconds = new List<double> { 2, 8 };
+                return read;
+            };
+            Assert.IsNull(TrialConditions.Build(text, TaskYaml.Read<ListPenaltyLogic>(text).TaskParameters, uncombined, schema, problems));
+            CollectionAssert.AreEqual(new[] { "trialConditions[0] (any) with penalty.incorrect.timeoutSeconds [4]: penalty.incorrect.timeoutSeconds is [2.0,8.0], not one entry: a trial reads one entry of each list" }, problems);
+
+            // A list field the task file leaves out has no entry to draw.
+            var left = "taskParameters:\n  penalty:\n    noResponse: null\n  trialConditions:\n  - {weight: 1}\n";
+            problems = new List<string>();
+            Assert.IsNull(TrialConditions.Build(left, TaskYaml.Read<ListPenaltyLogic>(left).TaskParameters, t => TaskYaml.Read<ListPenaltyLogic>(t).TaskParameters, schema, problems));
+            CollectionAssert.AreEqual(new[] { "trialConditions[0] (any): penalty.incorrect.timeoutSeconds is null, not one entry: a trial reads one entry of each list" }, problems);
         }
 
         // A condition sets a penalised miss's level by its three-level path; a task file whose misses are never penalised has no noResponse.
@@ -368,7 +526,7 @@ namespace CoenRigs.Trials.Tests
             CollectionAssert.AreEqual(new[] { "largeMultiplier is 1, not above 1" }, TaskBlocks.LargeRewardProblems(2, 1, 0, 20));
             Assert.AreEqual(0, TaskBlocks.LargeRewardProblems(8, 3, 0, 20).Count);
             CollectionAssert.AreEqual(new[] { "laserOnProbability must be in [0, 1]" }, TaskBlocks.LaserOnProbabilityProblems(1.5));
-            CollectionAssert.AreEqual(new[] { "visualStimulus.initialContrasts must each be a finite number, 0 or more, at least one", "auditoryStimulus.initialLevelDbfs must be mute or a number of dBFS RMS from -120 to -1" }, TaskBlocks.StimulusProblems(new List<double>(), 0));
+            CollectionAssert.AreEqual(new[] { "visualStimulus.initialContrast must each be a finite number, 0 or more, at least one", "auditoryStimulus.initialLevelDbfs must be mute or a number of dBFS RMS from -120 to -1" }, TaskBlocks.StimulusProblems(new List<double>(), 0));
             Assert.AreEqual(0, TaskBlocks.StimulusProblems(new List<double> { 0, 1 }, -40).Count);
             Assert.AreEqual(0, TaskBlocks.StimulusProblems(new List<double> { 1 }, double.NaN).Count);
         }

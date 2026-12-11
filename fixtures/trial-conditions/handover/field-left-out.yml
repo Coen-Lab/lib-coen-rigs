@@ -1,0 +1,9 @@
+taskParameters:
+  contrast: [1]
+  windowSeconds: [2]
+  penalty:
+    incorrect: {timeoutSeconds: [4]}
+    noResponse: {timeoutSeconds: [4]}
+  trialConditions:
+  - {weight: 1}
+  - {weight: 1, set: {delaySeconds: [1, 2]}}

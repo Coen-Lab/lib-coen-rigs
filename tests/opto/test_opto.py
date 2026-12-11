@@ -23,8 +23,8 @@ from coen_rigs.opto import (
 )
 
 ROOT = Path(__file__).parents[2]
-OPTO = {"laserOnProbability": 0.5, "laserToStimulusSeconds": 0.1, "trialsBeforeLaser": 0, "laserDurationSeconds": 2.5}
-ON = {**OPTO, "device": "zapitBonsai", "zapitConditionsPath": "c.yml", "laserPowerMw": 3}
+OPTO = {"laserOnProbability": [0.5], "laserToStimulusSeconds": [0.1], "trialsBeforeLaser": [0], "laserDurationSeconds": [2.5]}
+ON = {**OPTO, "device": "zapitBonsai", "zapitConditionsPath": "c.yml", "laserPowerMw": [3]}
 
 
 def test_the_block_defaults_to_no_device_and_has_no_lab_default_for_the_design():
@@ -58,18 +58,19 @@ def test_a_device_needs_a_file_and_a_power():
     assert Optogenetics.model_validate(ON).on
     with pytest.raises(ValidationError, match="zapitConditionsPath is empty"):
         Optogenetics.model_validate({**ON, "zapitConditionsPath": ""})
-    with pytest.raises(ValidationError, match="laserPowerMw is not set"):
-        Optogenetics.model_validate({**ON, "laserPowerMw": None})
+    for unset in ([None], [3, None]):
+        with pytest.raises(ValidationError, match="laserPowerMw is not set"):
+            Optogenetics.model_validate({**ON, "laserPowerMw": unset})
     with pytest.raises(ValidationError, match="finite"):
-        Optogenetics.model_validate({**OPTO, "laserPowerMw": float("inf")})
+        Optogenetics.model_validate({**OPTO, "laserPowerMw": [float("inf")]})
 
 
 def test_laser_duration_is_required_unless_the_laser_ends_at_the_outcome_and_absent_then():
     with pytest.raises(ValidationError, match="laserDurationSeconds must be given with optogenetics.laserEnd duration"):
-        Optogenetics.model_validate({**OPTO, "laserDurationSeconds": None})
+        Optogenetics.model_validate({**OPTO, "laserDurationSeconds": [2.5, None]})
     with pytest.raises(ValidationError, match="must be absent with optogenetics.laserEnd outcome"):
         Optogenetics.model_validate({**OPTO, "laserEnd": "outcome"})
-    assert Optogenetics.model_validate({**OPTO, "laserEnd": "outcome", "laserDurationSeconds": None}).laser_duration_seconds is None
+    assert Optogenetics.model_validate({**OPTO, "laserEnd": "outcome", "laserDurationSeconds": [None]}).laser_duration_seconds == [None]
 
 
 def test_a_task_restricts_its_laser_ends():
@@ -78,7 +79,7 @@ def test_a_task_restricts_its_laser_ends():
 
     with pytest.raises(ValidationError, match="laserEnd duration is not this task's: one of outcome"):
         OutcomeOnly.model_validate(OPTO)
-    OutcomeOnly.model_validate({**OPTO, "laserEnd": "outcome", "laserDurationSeconds": None})
+    OutcomeOnly.model_validate({**OPTO, "laserEnd": "outcome", "laserDurationSeconds": [None]})
     # One enum in every task's schema, so the generated C# is the same.
     assert OutcomeOnly.model_json_schema()["$defs"]["LaserEndMode"]["enum"] == ["duration", "stimulusOff", "outcome"]
 
@@ -86,8 +87,8 @@ def test_a_task_restricts_its_laser_ends():
 @pytest.mark.parametrize("lead, why", [(0.07, "whole number of 0.05 s steps"), (0.25, "at most 0.2 s"), (float("nan"), "finite")])
 def test_the_lead_is_whole_steps_and_at_most_point_two(lead, why):
     with pytest.raises(ValidationError, match=why):
-        Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": lead})
-    Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": -0.35})
+        Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": [0.1, lead]})
+    Optogenetics.model_validate({**OPTO, "laserToStimulusSeconds": [-0.35]})
 
 
 def test_the_schema_holds_the_launcher_s_rules():
@@ -101,9 +102,9 @@ def test_the_schema_holds_the_launcher_s_rules():
 
 def _task(device="zapitBonsai", end="duration", iti=2.5, to_window=0.5, window: float | None = 2.0, lead=0.1, duration=2.5, stimulus=None, label=None):
     return {**({"label": label} if label else {}),
-            "trialStructure": {"itiMinSeconds": iti, "stimulusToResponseWindowSeconds": to_window, "responseWindowSeconds": window},
-            "stimulus": {"durationSeconds": stimulus},
-            "optogenetics": {"device": device, "laserEnd": end, "laserToStimulusSeconds": lead, "laserDurationSeconds": None if end == "outcome" else duration}}
+            "trialStructure": {"itiMinSeconds": [iti], "stimulusToResponseWindowSeconds": [to_window], "responseWindowSeconds": [window]},
+            "stimulus": {"durationSeconds": [stimulus]},
+            "optogenetics": {"device": device, "laserEnd": end, "laserToStimulusSeconds": [lead], "laserDurationSeconds": [None if end == "outcome" else duration]}}
 
 
 def test_the_problems_are_the_lead_and_with_a_device_the_laser_s_end_and_limit():
@@ -116,6 +117,20 @@ def test_the_problems_are_the_lead_and_with_a_device_the_laser_s_end_and_limit()
     assert "must be at most" in optogenetics_problems(_task(duration=5.0), [_task(duration=5.0)])[0]
     ramp = optogenetics_problems(_task(), [_task(iti=0.6)], BankTiming(0, 0.5))
     assert any("the Zapit ramp-down (0.5 s) must be at most 0.3 s" in p for p in ramp)
+
+
+def test_the_rules_take_each_combination_s_entry_and_refuse_several():
+    # A combination holds one entry of each list field (or, as a Settings_Combinations row, the bare value); the task's own
+    # values may hold several, which no rule can read as one trial's.
+    bare = _task()
+    bare["trialStructure"] = {key: value[0] for key, value in bare["trialStructure"].items()}
+    assert optogenetics_problems(_task(), [bare]) == []
+    several = _task()
+    several["optogenetics"]["laserToStimulusSeconds"] = [0.1, 0.15]
+    with pytest.raises(ValueError, match="optogenetics.laserToStimulusSeconds has 2 entries: the opto rules take each combination's values"):
+        optogenetics_problems(several, [])
+    with pytest.raises(ValueError, match="trialStructure.itiMinSeconds has 2 entries"):
+        laser_limit([{**_task(), "trialStructure": {**_task()["trialStructure"], "itiMinSeconds": [2.5, 3.0]}}], OptoDevice.ZAPIT_BONSAI, BankTiming(0, 0.25))
 
 
 def test_the_outcome_cap_is_the_longest_trigger_to_window_close_plus_a_quarter_second():
@@ -197,9 +212,9 @@ def test_the_constants_are_csharp_s():
 
 def _combination(iti: float | None = 2.5, to_window=0.5, window: float | None = 2.0, lead=0.1, always_full=True, label=None, device="none", duration=2.5):
     return {**({"label": label} if label else {}),
-            "trialStructure": {"itiMinSeconds": iti, "stimulusToResponseWindowSeconds": to_window, "responseWindowSeconds": window,
+            "trialStructure": {"itiMinSeconds": [iti], "stimulusToResponseWindowSeconds": [to_window], "responseWindowSeconds": [window],
                                "responseWindowAlwaysFull": always_full},
-            "optogenetics": {"device": device, "laserToStimulusSeconds": lead, "laserDurationSeconds": duration}}
+            "optogenetics": {"device": device, "laserToStimulusSeconds": [lead], "laserDurationSeconds": [duration]}}
 
 
 def test_zapit_trial_seconds_is_the_shortest_trigger_to_trigger_less_the_ramp_down_and_arm_time():
@@ -259,9 +274,9 @@ def test_zapit_trial_seconds_says_why_a_experiment_cannot_run():
 
 def test_zapit_does_not_allow_a_laser_with_no_finite_length():
     from coen_rigs.opto import zapit_open_ended_laser
-    on = {"device": "zapitBonsai", "laserToStimulusSeconds": 0.1}
+    on = {"device": "zapitBonsai", "laserToStimulusSeconds": [0.1]}
     assert zapit_open_ended_laser([_combination(device="zapitBonsai")]) == ""
-    for blank in ({}, {"laserDurationSeconds": None}, {"laserDurationSeconds": 0}):
+    for blank in ({}, {"laserDurationSeconds": [None]}, {"laserDurationSeconds": [0]}):
         assert zapit_open_ended_laser([_combination(device="zapitBonsai"), {"label": "S2", "optogenetics": {**on, **blank}}]) == (
             "optogenetics.laserDurationSeconds: Zapit needs a laser duration, and none is set in Stage S2")
     assert zapit_open_ended_laser([{"optogenetics": on}]).endswith("in the Task's Own Parameters")

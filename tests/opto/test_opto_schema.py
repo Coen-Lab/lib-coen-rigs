@@ -47,17 +47,17 @@ def closed(node: Any) -> Any:
     return node
 
 
-BLOCK = {"device": "none", "zapitConditionsPath": "", "laserPowerMw": None, "laserOnProbability": 0.5, "laserToStimulusSeconds": 0.1,
-         "trialsBeforeLaser": 20, "laserEnd": "duration", "laserDurationSeconds": 2.5}
+BLOCK = {"device": "none", "zapitConditionsPath": "", "laserPowerMw": [None], "laserOnProbability": [0.5], "laserToStimulusSeconds": [0.1],
+         "trialsBeforeLaser": [20], "laserEnd": "duration", "laserDurationSeconds": [2.5]}
 
 
 def task_file(**block) -> dict:
-    return {"name": "OptoSchemaTask", "taskParameters": {"rngSeed": None, "trialStructure": {"itiMinSeconds": 2.5, "itiMaxSeconds": 3.0},
+    return {"name": "OptoSchemaTask", "taskParameters": {"rngSeed": None, "trialStructure": {"itiMinSeconds": [2.5], "itiMaxSeconds": [3.0]},
                                                          "optogenetics": {**BLOCK, **block}}}
 
 
-@pytest.mark.parametrize("block", [{}, {"device": "zapitBonsai", "zapitConditionsPath": "c.yml", "laserPowerMw": 3.0},
-                                   {"device": "zapitBonsai", "zapitConditionsPath": "c.yml", "laserPowerMw": 3.0, "laserEnd": "outcome", "laserDurationSeconds": None}])
+@pytest.mark.parametrize("block", [{}, {"device": "zapitBonsai", "zapitConditionsPath": "c.yml", "laserPowerMw": [3.0, 5.0]},
+                                   {"device": "zapitBonsai", "zapitConditionsPath": "c.yml", "laserPowerMw": [3.0], "laserEnd": "outcome", "laserDurationSeconds": [None]}])
 def test_a_shipped_block_passes_the_launcher_s_closed_schema(block):
     validator = jsonschema.Draft202012Validator(closed(schema()))
     assert [e.message for e in validator.iter_errors(task_file(**block))] == []
@@ -67,7 +67,9 @@ def test_a_shipped_block_passes_the_launcher_s_closed_schema(block):
 def test_the_closed_schema_refuses_a_device_without_a_power_and_an_old_key():
     validator = jsonschema.Draft202012Validator(closed(schema()))
     assert list(validator.iter_errors(task_file(device="zapitBonsai", zapitConditionsPath="c.yml")))
-    assert list(validator.iter_errors(task_file(device="zapitBonsai", zapitConditionsPath="", laserPowerMw=3.0)))
+    assert list(validator.iter_errors(task_file(device="zapitBonsai", zapitConditionsPath="", laserPowerMw=[3.0])))
+    assert list(validator.iter_errors(task_file(device="zapitBonsai", zapitConditionsPath="c.yml", laserPowerMw=3.0)))  # a list
+    assert list(validator.iter_errors(task_file(laserOnProbability=[])))  # at least one entry
     assert list(validator.iter_errors(task_file(zapitBonsai=False)))
 
 

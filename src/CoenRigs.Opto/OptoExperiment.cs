@@ -65,7 +65,7 @@ namespace CoenRigs.Opto
 
     /// <summary>
     /// A conditioned task's optogenetics for one experiment, checked at Go: the device the task file chose against the rig and
-    /// what opened at launch, the lead, the laser's end, its limits against the device's arm time and what it leaves after a
+    /// what opened at launch, each weighted condition's power against the bank, the lead, the laser's end, its limits against the device's arm time and what it leaves after a
     /// laser (one rule for every device, coen_rigs.opto the same), the trigger line's hold against the rig's pulse width,
     /// the laser timing the trial loop runs, and each trial's draw of a condition.
     /// </summary>
@@ -156,7 +156,11 @@ namespace CoenRigs.Opto
 
             var zapit = rig == null ? null : rig.Zapit;
             if (!zapitDaqOpen) problems.Add(zapit == null || zapit.Device == null ? NoNativeZapit : ZapitDaqClosedAtLaunch);
-            if (!(opto.LaserPowerMw > 0)) problems.Add("optogenetics.laserPowerMw must be a power in mW above 0 with a device");
+            // Per combination: a list field's value is the combination's entry, so the task's own holds no one power.
+            foreach (var c in all)
+            {
+                if (!(c.Item2.Optogenetics.LaserPowerMw > 0)) problems.Add(c.Item1 + "optogenetics.laserPowerMw must be a power in mW above 0 with a device");
+            }
             if (string.IsNullOrWhiteSpace(opto.ZapitConditionsPath)) problems.Add("optogenetics.zapitConditionsPath must name the Zapit conditions file with a device");
             var end = opto.LaserEnd;
             foreach (var c in all) EndProblems(problems, c.Item1, c.Item2, end);
@@ -168,6 +172,22 @@ namespace CoenRigs.Opto
             else timing = BankTiming.Of(bank);
             if (timing != null)
             {
+                // Each power a weighted condition may draw, its set's too (ZapitBankForTask checks the task file's own):
+                // without its laser column the condition's first laser trial would stop the workflow (ZapitMissingCondition).
+                foreach (var condition in conditions.Where(c => c.Weight > 0))
+                {
+                    foreach (var power in condition.Combinations.Select(m => m.Task.Optogenetics.LaserPowerMw).Where(p => p > 0).Select(p => p.Value).Distinct())
+                    {
+                        try
+                        {
+                            foreach (var c in bank.Conditions) bank.Variant(c.Condition, true, power);
+                        }
+                        catch (ZapitMissingCondition missing)
+                        {
+                            problems.Add(string.Format("{0}: optogenetics.laserPowerMw is {1} mW, but {2}: build the bank again with this power", condition.Where, power, missing.Say("the Zapit bank has", "it has")));
+                        }
+                    }
+                }
                 var armLead = ZapitDaqTrial.ArmSeconds;
                 foreach (var c in all)
                 {

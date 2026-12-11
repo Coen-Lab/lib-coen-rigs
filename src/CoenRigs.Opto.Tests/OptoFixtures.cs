@@ -10,7 +10,7 @@ namespace CoenRigs.Opto.Tests
     {
         public OptoDevice Device { get; set; }
         public string ZapitConditionsPath { get; set; } = "conditions.yml";
-        public double? LaserPowerMw { get; set; } = 3;
+        public double? LaserPowerMw { get; set; } = 2;   // a power the contract bank holds (2, 8 and 40 mW)
         public double LaserOnProbability { get; set; } = 0.5;
         public double LaserToStimulusSeconds { get; set; } = 0.1;
         public int TrialsBeforeLaser { get; set; } = 2;

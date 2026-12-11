@@ -32,8 +32,8 @@ def _next(t):
     return t["outcomeTime"] + t["penaltyTimeoutSeconds"]
 
 
-TASK = {"optogenetics": {"laserToStimulusSeconds": 0.1}, "penalty": {"incorrect": {"timeoutSeconds": 4.0, "sound": {"levelDbfs": -45}}},
-        "reward": {"sizeUl": 2.0}}
+TASK = {"optogenetics": {"laserToStimulusSeconds": [0.1]}, "penalty": {"incorrect": {"timeoutSeconds": [4.0], "sound": {"levelDbfs": [-45]}}},
+        "reward": {"sizeUl": [2.0]}}
 
 
 def _experiment(tmp_path, trials, rewards, outcome="completed", final=True, columns=COLUMNS, task=TASK):
@@ -86,8 +86,10 @@ def test_a_task_without_quiet_waits_or_optogenetics_is_checked_by_the_core(tmp_p
 def test_a_negative_spouts_lead_larger_than_the_laser_s_is_the_lead(tmp_path):
     trials = [{**t, "trialStartTime": t["stimulusOnsetTime"] - 0.3} for t in _chain(4)]
     rewards = [(t["outcomeTime"], 2.0) for t in trials if t["outcome"] == "correct"]
-    task = {**TASK, "spouts": {"stimulusToSpoutsInSeconds": -0.3}}
+    task = {**TASK, "spouts": {"stimulusToSpoutsInSeconds": [-0.3]}}
     assert summarise(_experiment(tmp_path, trials, rewards, task=task)).problems == []
+    several = {**TASK, "spouts": {"stimulusToSpoutsInSeconds": [-0.3, 0.0]}}  # no combination says which: refused, never guessed
+    assert "spouts.stimulusToSpoutsInSeconds has 2 entries in the task file" in "\n".join(summarise(_experiment(tmp_path / "b", trials, rewards, task=several)).problems)
 
 
 def test_a_file_without_outcomeTime_is_one_problem_not_a_crash(tmp_path):
@@ -244,7 +246,7 @@ def test_go_the_outcomes_and_the_penalty_are_checked_against_the_task(tmp_path):
 def test_a_timeout_on_an_unpenalised_trial_is_named(tmp_path):
     trials = _chain(2)
     trials[0]["penaltyTimeoutSeconds"] = 0.5  # not penalised
-    task = {**TASK, "penalty": {"incorrect": {"timeoutSeconds": 4.0, "sound": {"levelDbfs": "mute"}}}}
+    task = {**TASK, "penalty": {"incorrect": {"timeoutSeconds": [4.0], "sound": {"levelDbfs": ["mute"]}}}}
     rewards = [(trials[0]["outcomeTime"], 2.0)]
     text = "\n".join(summarise(_experiment(tmp_path, trials, rewards, task=task)).problems)
     assert "trial 1: penaltyTimeoutSeconds 0.5 on a trial not penalised, not 0" in text
@@ -256,7 +258,7 @@ def test_the_flash_brightness_is_held_to_the_penalised_kind_s(tmp_path):
     trials = _chain(4)
     for t in trials:
         t["penaltyFlashBrightness"] = 0.5 if t["penalised"] else 0.0
-    task = {**TASK, "penalty": {"incorrect": {"timeoutSeconds": 4.0, "flash": {"brightness": 0.5, "rateHz": 10}}}}
+    task = {**TASK, "penalty": {"incorrect": {"timeoutSeconds": [4.0], "flash": {"brightness": [0.5], "rateHz": [10]}}}}
     columns = COLUMNS[:14] + ["penaltyFlashBrightness"] + COLUMNS[14:]
     rewards = [(t["outcomeTime"], 2.0) for t in trials if t["rewarded"]]
     assert summarise(_experiment(tmp_path / "a", trials, rewards, columns=columns, task=task)).problems == []
@@ -535,7 +537,7 @@ def test_a_penalised_trial_costs_its_kind_s_timeout_and_a_combination_s_value_is
         t["trialCombinationId"] = 0 if i < 3 else 1
         trials.append(t)
         start = t["outcomeTime"] + timeout
-    task = {**TASK, "penalty": {"incorrect": {"timeoutSeconds": 4.0, "sound": {"levelDbfs": -45}}, "noResponse": {"timeoutSeconds": 1.0, "sound": {"levelDbfs": "mute"}}}}
+    task = {**TASK, "penalty": {"incorrect": {"timeoutSeconds": [4.0], "sound": {"levelDbfs": [-45]}}, "noResponse": {"timeoutSeconds": [1.0], "sound": {"levelDbfs": ["mute"]}}}}
     folder = _experiment(tmp_path, trials, [], columns=COLUMNS + ["trialCombinationId"], task=task)
     combinations = {"rows": [{"trialCombinationId": 0, "values": {}},
                              {"trialCombinationId": 1, "values": {"penalty.incorrect.timeoutSeconds": 6.0, "penalty.noResponse": None}}]}
@@ -562,7 +564,7 @@ def test_an_always_in_trial_has_no_spouts_lead(tmp_path):
         t["trialStartTime"] = t["stimulusOnsetTime"] - (0.1 if t["trialNumber"] > 2 else 0.3)  # the laser's lead on always-in trials
         t["trialCombinationId"] = 0 if t["trialNumber"] <= 2 else 1
     rewards = [(t["outcomeTime"], 2.0) for t in trials if t["outcome"] == "correct"]
-    task = {**TASK, "spouts": {"stimulusToSpoutsInSeconds": -0.3, "alwaysIn": False}}
+    task = {**TASK, "spouts": {"stimulusToSpoutsInSeconds": [-0.3], "alwaysIn": [False]}}
     folder = _experiment(tmp_path, trials, rewards, columns=COLUMNS + ["trialCombinationId"], task=task)
     combinations = {"rows": [{"trialCombinationId": 0, "values": {}}, {"trialCombinationId": 1, "values": {"spouts.alwaysIn": True}}]}
     (folder / "Settings" / "Settings_Combinations_2026-11-14T01-00-00.json").write_text(json.dumps(combinations))
