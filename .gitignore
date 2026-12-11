@@ -3,6 +3,11 @@ __pycache__/
 
 # Distribution / packaging
 dist/
+# build\ is tracked (MSBuild props); setuptools' leftovers there would leak into later wheels.
+/build/lib/
+/build/bdist*/
+# Packed by scripts/build.ps1 and scripts/release.ps1 into the wheel, never committed.
+src/coen_rigs/packages/
 _version.py
 *.egg-info/
 *.egg

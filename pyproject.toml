@@ -24,6 +24,18 @@ zapit = ["numpy>=1.26", "scipy>=1.11", "opencv-python>=4.9"]
 [tool.setuptools.dynamic]
 version = {file = "VERSION"}  # the one version (scripts/release.ps1)
 
+# Every file that is not Python, named: without setuptools-scm nothing else reaches the wheel (tests/test_wheel.py).
+[tool.setuptools.package-data]
+coen_rigs = [
+    "scripts/*.ps1",
+    "schemas/*.json",
+    "rigs/*.yml",
+    "zapit/LICENSE",
+    "zapit/data/*.npz",
+    "packages/*.nupkg",
+    "packages/Directory.Packages.props",
+]
+
 [project.scripts]
 regenerate-calibration = "coen_rigs._generators.calibration:main"
 regenerate-lab-rig = "coen_rigs._generators.lab_rig:main"
@@ -46,7 +58,7 @@ line-length = 108
 
 [tool.pyright]
 useLibraryCodeForTypes = false
-extraPaths = ["tests/zapit"]   # the Zapit tests import one another, and make_fixture.py imports the bank test
+extraPaths = ["tests/zapit", "scripts"]   # the Zapit tests import one another, make_fixture.py imports the bank test, test_wheel.py wheel_check
 reportMissingImports = "error"
 reportIncompatibleVariableOverride = "error"
 reportImportCycles = "error"
@@ -72,7 +84,7 @@ venv = ".venv"
 exclude = [".venv/*"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "scripts"]
 addopts = [
   "--cov=src/coen_rigs",    # Enable pytest-cov for the coen_rigs package
 ]
