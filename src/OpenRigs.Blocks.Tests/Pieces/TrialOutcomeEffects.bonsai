@@ -5,7 +5,8 @@
                  xmlns:sys="clr-namespace:System;assembly=mscorlib"
                  xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
                  xmlns:cv="clr-namespace:OpenCV.Net;assembly=OpenCV.Net"
-                 xmlns:test="clr-namespace:OpenRigs.Trials.Tests;assembly=OpenRigs.Trials.Tests"
+                 xmlns:test="clr-namespace:OpenRigs.Blocks.Tests;assembly=OpenRigs.Blocks.Tests"
+                 xmlns:tests="clr-namespace:OpenRigs.Tests;assembly=OpenRigs.Tests"
                  xmlns:dev="clr-namespace:OpenRigs.Devices;assembly=OpenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>TrialOutcomeEffects: the task file (penalty level -30) and the speakers of RIG_FILE at Start, then three outcomes 0.5 s apart (PieceOutcomes: rewarded, penalty sound, neither). A valve (PieceValve, VALVE_PRESENT) answers each reward request into RewardDelivered ANSWER_MS later, as a board answers, or never, as at a stop. The output describes the include's output, TrialRow, RewardRequests and PenaltySounds.</Description>
@@ -25,7 +26,7 @@
       <Expression xsi:type="rx:AsyncSubject">
         <Name>Speakers</Name>
       </Expression>
-      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="harp:Timestamped(test:PieceRow)">
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="harp:Timestamped(tests:PieceRow)">
         <rx:Name>TrialRow</rx:Name>
       </Expression>
       <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:Tuple(sys:String,sys:Double)">

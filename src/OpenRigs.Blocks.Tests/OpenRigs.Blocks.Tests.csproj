@@ -13,7 +13,7 @@
     <PackageReference Include="MSTest.TestFramework" />
   </ItemGroup>
 
-  <!-- BlocksPiecesTests: each rig list built and subscribed here, so every assembly its workflow names -->
+  <!-- BlocksPiecesTests, OutcomePiecesTests, WorkflowConfigRootTests: each piece built and run here, so every assembly its workflow names -->
   <ItemGroup>
     <None Update="Pieces\**" CopyToOutputDirectory="PreserveNewest" />
     <PackageReference Include="Bonsai.Scripting.Expressions" />
@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Blocks\OpenRigs.Blocks.csproj" />
+    <!-- LiveViewDeviceEndTests, LiveViewTrimTests, WorkflowConfigRootTests: StreamDevices with the devices' pieces -->
+    <ProjectReference Include="..\OpenRigs.LiveView\OpenRigs.LiveView.csproj" />
     <ProjectReference Include="..\OpenRigs.Tests\OpenRigs.Tests.csproj" />
   </ItemGroup>
 

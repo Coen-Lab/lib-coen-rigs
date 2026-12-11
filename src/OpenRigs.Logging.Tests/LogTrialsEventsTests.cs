@@ -6,6 +6,7 @@ using System.Linq;
 using System.Linq.Expressions;
 using System.Reactive.Linq;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OpenRigs.Tests;
 
 namespace OpenRigs.Logging.Tests
 {

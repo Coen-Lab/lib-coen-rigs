@@ -5,9 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using OpenRigs.Tests;
-
-namespace OpenRigs.Logging.Tests
+namespace OpenRigs.Tests
 {
     /// <summary>
     /// Shared scaffolding for tests which run a logging workflow headlessly and inspect what it wrote.

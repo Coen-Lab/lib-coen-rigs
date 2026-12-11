@@ -6,7 +6,7 @@ using OpenCV.Net;
 using System;
 using System.Reactive.Linq;
 
-namespace OpenRigs.Devices.Tests
+namespace OpenRigs.Blocks.Tests
 {
     /// <summary>
     /// A camera's frame of another shape than its tile is cut to the tile's shape about its centre, then shrunk, never

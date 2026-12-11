@@ -206,23 +206,6 @@ namespace OpenRigs.Devices.Tests
             Assert.AreEqual("0", (string)nodes[copy].Element(Bonsai + "Combinator").Element(Vision + "Rate"), "a lost mapping must stop the workflow (Rate 0), not stream at a rate of its own");
         }
 
-        // StreamDevices' Display template, on ports of its own, with a stand-in for the copies: each is sent as it comes,
-        // JPEG at its own size, never cut to a camera's tile.
-        [TestMethod]
-        public void TheLiveViewSendsEachCopyWhole()
-        {
-            NetMQ.NetMQMessage message = null;
-            LiveViewDeviceEndTests.WithRig(root => message = LiveViewDeviceEndTests.AssertSeen(root, true, "Projector-Display.video", w =>
-                LiveViewDeviceEndTests.Publish(w, "Projector-Display.Data", new StandInCamera())));
-            var header = Newtonsoft.Json.Linq.JObject.Parse(message[1].ConvertToString());
-            Assert.AreEqual("jpeg", (string)header["enc"], header.ToString());
-            Assert.IsNull(header["trim"], "the copy was cut as a camera's frame: " + header);
-            using (var image = CV.DecodeImage(Mat.FromArray(message[2].ToByteArray()), LoadImageFlags.Unchanged))
-            {
-                Assert.AreEqual(new OpenCV.Net.Size(64, 48), image.Size);
-            }
-        }
-
         // The whole display on a 64 px window, as ProjectorDisplayTests' rendering test: rig.yml's width 32 arrives on
         // Projector-Display.Data 32 x 32, and the 480 left out is shrunk to the window's 64. Opens a small window on the first display.
         [DataTestMethod]

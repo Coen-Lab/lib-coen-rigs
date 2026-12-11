@@ -9,7 +9,6 @@ using System.Security;
 using System.Xml;
 using OpenRigs.Devices;
 using OpenRigs.Tests;
-using OpenRigs.Zapit.Tests;
 
 namespace OpenRigs.Opto.Tests
 {

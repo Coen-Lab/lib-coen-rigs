@@ -3,12 +3,13 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
-using OpenRigs.Opto;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OpenRigs.Trials;
 
-namespace OpenRigs.Trials.Tests
+namespace OpenRigs.Tests
 {
-    // The loop tests' trial, outcome, rules and stand-in rig; OpenRigs.Opto.Tests compiles this file too.
-    class StubTrial : IOptoDurationTrial
+    // The loop tests' trial, outcome, rules and stand-in rig, for the Trials and Opto tests.
+    public class StubTrial : IOptoDurationTrial
     {
         public int TrialNumber { get; set; }
         public int LaserCondition { get; set; }
@@ -19,7 +20,7 @@ namespace OpenRigs.Trials.Tests
         public TrialTiming Timing;
     }
 
-    class StubOutcome : ITrialOutcome
+    public class StubOutcome : ITrialOutcome
     {
         public string Choice;
         public double PenaltyTimeoutSeconds { get; set; }
@@ -27,7 +28,7 @@ namespace OpenRigs.Trials.Tests
     }
 
     /// <summary>A task's rules made of delegates, each test giving the ones it needs; updates are strings.</summary>
-    class StubRules : ITrialRules<StubTrial, string, StubOutcome>
+    public class StubRules : ITrialRules<StubTrial, string, StubOutcome>
     {
         public LaserTiming Laser { get; set; }
         public Func<int, TrialTiming> Plan = n => new TrialTiming { ItiSeconds = 2, ResponseWindowSeconds = 1.5 };
@@ -63,7 +64,7 @@ namespace OpenRigs.Trials.Tests
     }
 
     /// <summary>The loop on a stand-in Harp clock, 1 ms a tick from First, the licks, wheel and the opto system's replies put in by the test.</summary>
-    class LoopRig
+    public class LoopRig
     {
         public readonly TrialLoop<StubTrial, string, StubOutcome> Loop;
         public readonly List<TrialEvent<StubTrial, string, StubOutcome>> Events = new List<TrialEvent<StubTrial, string, StubOutcome>>();
@@ -73,10 +74,10 @@ namespace OpenRigs.Trials.Tests
         public double? StopReplySeconds = 0;
         double stopReplyDue = double.NaN;
 
-        /// <summary>The loop on <paramref name="opto"/>; by default ReplyOptoSystem, or with <paramref name="zapitDaq"/> ZapitDaq's.</summary>
-        public LoopRig(StubRules rules, double first = 100.001, bool zapitDaq = false, IOptoSystem opto = null)
+        /// <summary>The loop on <paramref name="opto"/>, by default ReplyOptoSystem.</summary>
+        public LoopRig(StubRules rules, double first = 100.001, IOptoSystem opto = null)
         {
-            Loop = new TrialLoop<StubTrial, string, StubOutcome>(rules, true, opto ?? (zapitDaq ? (IOptoSystem)ZapitBonsaiOptoSystem.Instance : ReplyOptoSystem.Instance));
+            Loop = new TrialLoop<StubTrial, string, StubOutcome>(rules, true, opto ?? ReplyOptoSystem.Instance);
             Now = Math.Round(first - 0.001, 6);
         }
 
@@ -121,22 +122,26 @@ namespace OpenRigs.Trials.Tests
             Loop.OnOpto(new OptoFeedback { Kind = OptoFeedbackKind.Armed, Condition = trial.LaserCondition, On = trial.LaserOn });
         }
 
-        /// <summary>ZapitDaq's Armed for the trial, as asked, its power capped at <paramref name="cappedPowerMw"/>.</summary>
-        public void Armed(StubTrial trial, double cappedPowerMw)
+        /// <summary>The controller's stop (OnStopping): the loop goes quiet for the stop delay. Returns the stop's events, after
+        /// checking that ten seconds of ticks, licks and the wheel then add nothing, nor a second stop.</summary>
+        public List<TrialEventKind> StopThenWait()
         {
-            Loop.OnZapitEvent(new OpenRigs.Zapit.ZapitDaqEvent { Kind = OpenRigs.Zapit.ZapitDaqEventKind.Armed, Trial = trial.TrialNumber, Condition = trial.LaserCondition, LaserOn = trial.LaserOn, CappedPowerMw = cappedPowerMw });
-        }
-
-        /// <summary>ZapitDaq's Started for the trial: the trigger came and its samples were generated.</summary>
-        public void Started(StubTrial trial)
-        {
-            Loop.OnZapitEvent(new OpenRigs.Zapit.ZapitDaqEvent { Kind = OpenRigs.Zapit.ZapitDaqEventKind.Started, Trial = trial.TrialNumber });
+            var stop = Loop.OnStopping();
+            Events.AddRange(stop);
+            var seen = Events.Count;
+            Lick(0);
+            Wheel(5);
+            Until(Now + 10);
+            Lick(0);
+            Assert.AreEqual(seen, Events.Count, "after Stopping: " + string.Join(", ", Events.Skip(seen).Select(e => e.Kind)));
+            Assert.AreEqual(0, Loop.OnStopping().Count, "a second stop changes nothing");
+            return stop.Select(e => e.Kind).ToList();
         }
     }
 
     /// <summary>A stand-in opto system armed ahead of its trigger by a reply, which never confirms a start and takes the next Arm only
     /// once it has answered the last stop and EndMarginSeconds more have passed: the loop's reply-driven path, on the base class's words.</summary>
-    sealed class ReplyOptoSystem : OptoSystem
+    public sealed class ReplyOptoSystem : OptoSystem
     {
         public const double EndMarginSeconds = 0.25;
         public static readonly ReplyOptoSystem Instance = new ReplyOptoSystem();
@@ -145,5 +150,24 @@ namespace OpenRigs.Trials.Tests
         public override bool ConfirmsStart { get { return false; } }
         public override bool EndNeedsReply { get { return true; } }
         public override double EndReplyMarginSeconds { get { return EndMarginSeconds; } }
+    }
+
+    /// <summary>A trial row with the shared block TrialOutcome reads.</summary>
+    public class PieceRow
+    {
+        public int trialNumber;
+        public string outcome;
+        public double outcomeTime;
+        public bool rewarded;
+        public double rewardOfferedUl;
+        public bool penalised;
+        public double penaltyTimeoutSeconds;
+        public double penaltyFlashBrightness;
+    }
+
+    /// <summary>A task's outcome type derived from the lib's, as each task's is: its members are inherited.</summary>
+    public class PieceOutcome : TrialOutcome<PieceRow>
+    {
+        public PieceOutcome(PieceRow row, double penaltyLevelDbfs = double.NaN) : base(row, "Left", penaltyLevelDbfs, 10) { }
     }
 }

@@ -3,7 +3,7 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:tk="clr-namespace:OpenTK;assembly=OpenTK"
-                 xmlns:test="clr-namespace:OpenRigs.Trials.Tests;assembly=OpenRigs.Trials.Tests"
+                 xmlns:test="clr-namespace:OpenRigs.Blocks.Tests;assembly=OpenRigs.Blocks.Tests"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>PlayPenaltyFlash: rules whose flash has a TIMEOUT s timeout and the speakers of RIG_FILE (a 0.1 s penalty sound), a DrawStimuli that never draws (no window; the view matrix ProjectorDisplay publishes each frame), then three outcomes (PieceOutcomes: trial 2 penalised with a flash at brightness 1). The output describes the include's output and PenaltyFlashDuration.</Description>
   <Workflow>

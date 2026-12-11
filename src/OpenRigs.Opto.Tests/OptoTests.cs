@@ -5,8 +5,8 @@ using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenRigs.Opto;
+using OpenRigs.Tests;
 using OpenRigs.Trials;
-using OpenRigs.Trials.Tests;
 using OpenRigs.Zapit;
 
 namespace OpenRigs.Opto.Tests

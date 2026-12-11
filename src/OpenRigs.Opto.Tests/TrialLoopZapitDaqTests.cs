@@ -5,7 +5,7 @@ using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenRigs.Opto;
 using OpenRigs.Trials;
-using OpenRigs.Trials.Tests;
+using OpenRigs.Tests;
 using OpenRigs.Zapit;
 
 namespace OpenRigs.Opto.Tests
@@ -36,7 +36,7 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void ATrialArmedAtItsIntervalLogsZapitDaqsCappedPower()
         {
-            var rig = new LoopRig(Rules(), zapitDaq: true);
+            var rig = new LoopRig(Rules(), opto: ZapitBonsaiOptoSystem.Instance);
             var arm = rig.RunTo(TrialEventKind.Arm);
             Assert.AreEqual(100.001, arm.Seconds, 1e-9, "armed at the interval's start");
             rig.Armed(arm.Trial, 1.5);
@@ -53,7 +53,7 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void ALaserPlayedUntilStoppedNeverWaitsForAStopReply()
         {
-            var rig = new LoopRig(Rules(), zapitDaq: true) { StopReplySeconds = null };
+            var rig = new LoopRig(Rules(), opto: ZapitBonsaiOptoSystem.Instance) { StopReplySeconds = null };
             var arm = rig.RunTo(TrialEventKind.Arm);
             rig.Armed(arm.Trial, 1.5);
             rig.RunTo(TrialEventKind.Trigger);
@@ -70,7 +70,7 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void AnUnderflowedTrialLeavesTheLoopRunning()
         {
-            var rig = new LoopRig(Rules(), zapitDaq: true);
+            var rig = new LoopRig(Rules(), opto: ZapitBonsaiOptoSystem.Instance);
             var arm = rig.RunTo(TrialEventKind.Arm);
             rig.Armed(arm.Trial, 1.5);
             rig.RunTo(TrialEventKind.Trigger);
@@ -91,7 +91,7 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void ATrialZapitDaqNeverStartedLogsNoPower()
         {
-            var rig = new LoopRig(Rules(), zapitDaq: true);
+            var rig = new LoopRig(Rules(), opto: ZapitBonsaiOptoSystem.Instance);
             var arm = rig.RunTo(TrialEventKind.Arm);
             rig.Armed(arm.Trial, 1.5);
             rig.RunTo(TrialEventKind.Trigger);
@@ -112,7 +112,7 @@ namespace OpenRigs.Opto.Tests
             {
                 var rules = Rules();
                 rules.Plan = n => new TrialTiming { ItiSeconds = 2, LaserToStimulusSeconds = -0.2, Laser = true, ResponseWindowSeconds = 30 };
-                var rig = new LoopRig(rules, zapitDaq: true);
+                var rig = new LoopRig(rules, opto: ZapitBonsaiOptoSystem.Instance);
                 var arm = rig.RunTo(TrialEventKind.Arm);
                 rig.Armed(arm.Trial, 1.5);
                 rig.RunTo(TrialEventKind.Trigger);
@@ -141,12 +141,12 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void AnArmedEventNotAsAskedOrMissingStopsTheTrialInZapitDaqsWords()
         {
-            var wrong = new LoopRig(Rules(), zapitDaq: true);
+            var wrong = new LoopRig(Rules(), opto: ZapitBonsaiOptoSystem.Instance);
             wrong.RunTo(TrialEventKind.Arm);
             var refusal = Refusal(() => wrong.Loop.OnZapitEvent(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Armed, Trial = 1, Condition = 2, LaserOn = true }));
             StringAssert.Contains(refusal, "ZapitDaq armed trial 1 (condition 2, laser on) when trial 1 asked for condition 1, laser on");
 
-            var silent = new LoopRig(Rules(), zapitDaq: true);
+            var silent = new LoopRig(Rules(), opto: ZapitBonsaiOptoSystem.Instance);
             silent.RunTo(TrialEventKind.Arm);
             silent.Loop.OnZapitEvent(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Zeroed });   // not the loop's
             StringAssert.Contains(Refusal(() => silent.RunTo(TrialEventKind.Trigger)), "ZapitDaq had not armed trial 1 by its trigger at 101.501 s");
@@ -155,7 +155,7 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void AnArmLessThanTheArmTimeBeforeItsTriggerNamesZapitDaqsArmTime()
         {
-            var rig = new LoopRig(Rules(1.4), zapitDaq: true);
+            var rig = new LoopRig(Rules(1.4), opto: ZapitBonsaiOptoSystem.Instance);
             rig.Armed(rig.RunTo(TrialEventKind.Arm).Trial, 2);
             rig.RunTo(TrialEventKind.Trigger);
             rig.RunTo(TrialEventKind.Stimulus);
@@ -196,7 +196,7 @@ namespace OpenRigs.Opto.Tests
                 Laser = LaserTiming.ForDuration(0.25),
                 OnLick = (t, s, x, u) => StubRules.Outcome("Lick" + s, 0, x),
             };
-            var rig = new LoopRig(rules, zapitDaq: true);
+            var rig = new LoopRig(rules, opto: ZapitBonsaiOptoSystem.Instance);
             using (node.Process(commands).Subscribe(zapitEvents.Enqueue, e => error = e))
             {
                 commands.OnNext(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.LoadBank, Path = bank });
@@ -272,7 +272,7 @@ namespace OpenRigs.Opto.Tests
                 Plan = n => new TrialTiming { ItiSeconds = 3, LaserToStimulusSeconds = 0.1, Laser = true, StimulusDurationSeconds = 1.5, ResponseDelaySeconds = 0.5, ResponseWindowSeconds = 2, ResponseWindowAlwaysFull = true },
                 Laser = LaserTiming.UntilStimulusOff(hold, 2),
             };
-            var rig = new LoopRig(rules, zapitDaq: true);
+            var rig = new LoopRig(rules, opto: ZapitBonsaiOptoSystem.Instance);
             using (node.Process(commands).Subscribe(zapitEvents.Enqueue, e => error = e))
             {
                 commands.OnNext(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.LoadBank, Path = bank });
@@ -319,12 +319,12 @@ namespace OpenRigs.Opto.Tests
         [TestMethod]
         public void AStartedBeforeTheTriggerStopsTheWorkflowAndOneAfterItIsLogged()
         {
-            var early = new LoopRig(Rules(), zapitDaq: true);
+            var early = new LoopRig(Rules(), opto: ZapitBonsaiOptoSystem.Instance);
             var arm = early.RunTo(TrialEventKind.Arm);
             early.Armed(arm.Trial, 1.5);
             StringAssert.Contains(Refusal(() => early.Started(arm.Trial)), "ZapitDaq started trial 1 before the workflow raised its trigger");
 
-            var rig = new LoopRig(Rules(), zapitDaq: true);
+            var rig = new LoopRig(Rules(), opto: ZapitBonsaiOptoSystem.Instance);
             arm = rig.RunTo(TrialEventKind.Arm);
             rig.Armed(arm.Trial, 1.5);
             rig.RunTo(TrialEventKind.Trigger);
@@ -409,7 +409,7 @@ namespace OpenRigs.Opto.Tests
                     Plan = n => new TrialTiming { ItiSeconds = 3, LaserToStimulusSeconds = 0.5, Laser = true, ResponseWindowSeconds = 30 },
                     Laser = LaserTiming.ForDuration(0.25),
                 };
-                var rig = new LoopRig(rules, zapitDaq: true);
+                var rig = new LoopRig(rules, opto: ZapitBonsaiOptoSystem.Instance);
                 using (node.Process(commands).Subscribe(zapitEvents.Enqueue, e => error = e))
                 {
                     commands.OnNext(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.LoadBank, Path = bank });
@@ -450,6 +450,76 @@ namespace OpenRigs.Opto.Tests
                 Assert.IsFalse(seenZapit.Any(z => z.Kind == ZapitDaqEventKind.Ended), "cut before its end");
                 CollectionAssert.AreEqual(new double[4], device.OnDemandWrites.Last(), "the lines at 0 V");
             }
+        }
+
+        // A 0.8 s stimulus 0.5 s after the laser's trigger, whose off does not wait for the answer.
+        static TrialTiming StimulusOffTiming()
+        {
+            return new TrialTiming { ItiSeconds = 2, LaserToStimulusSeconds = 0.5, Laser = true, ResponseWindowSeconds = 1.5, StimulusDurationSeconds = 0.8 };
+        }
+
+        // ZapitDaq arms a laser played until stopped for its stimulus's own off (TrialLoopTests has the arithmetic); a timed laser
+        // (ForDuration) has no LaserOff, LaserCap or LaserSeconds.
+        [TestMethod]
+        public void ZapitDaqArmsALaserUntilStoppedForItsStimulusOffAndATimedOneForItsOwnDuration()
+        {
+            var off = new LoopRig(new StubRules { Plan = n => StimulusOffTiming(), Laser = LaserTiming.UntilStimulusOff(0.3, 10) }, opto: ZapitBonsaiOptoSystem.Instance);
+            Assert.AreEqual(1.3, off.RunTo(TrialEventKind.Arm).LaserSeconds, 1e-12);
+            var timed = new LoopRig(new StubRules { Plan = n => StimulusOffTiming(), Laser = LaserTiming.ForDuration(0.3) }, opto: ZapitBonsaiOptoSystem.Instance);
+            var arm = timed.RunTo(TrialEventKind.Arm);
+            Assert.AreEqual(0, arm.LaserSeconds, "its Arm carries the trial's own duration");
+            timed.Armed(arm.Trial, 2);
+            timed.RunTo(TrialEventKind.Outcome);
+            timed.RunTo(TrialEventKind.Arm);
+            Assert.IsFalse(timed.Of(TrialEventKind.LaserOff).Any() || timed.Of(TrialEventKind.LaserCap).Any(), "no early stop");
+        }
+
+        // An UntilStimulusOff laser ends with its stimulus at the stop (LaserOff), its pending TriggerOff and LaserCap dropped:
+        // ZapitDaqTrials' Zero and line clear at Stopping end it instead.
+        [TestMethod]
+        public void AStopMidStimulusEndsItsStimulusOffLaser()
+        {
+            var rules = new StubRules
+            {
+                Plan = n => new TrialTiming { ItiSeconds = 2, LaserToStimulusSeconds = 0.5, Laser = true, ResponseWindowSeconds = 1.5, StimulusDurationSeconds = 1 },
+                Laser = LaserTiming.UntilStimulusOff(0.1, 5),
+            };
+            var rig = new LoopRig(rules, opto: ZapitBonsaiOptoSystem.Instance);
+            rig.Armed(rig.RunTo(TrialEventKind.Arm).Trial, 2);
+            rig.RunTo(TrialEventKind.Stimulus);
+            rig.Tick();
+            CollectionAssert.AreEqual(new[] { TrialEventKind.StimulusOff, TrialEventKind.LaserOff, TrialEventKind.Stopping }, rig.StopThenWait());
+            Assert.AreEqual(0, rig.Of(TrialEventKind.TriggerOff).Count() + rig.Of(TrialEventKind.LaserCap).Count());
+        }
+
+        // An Arm the opto system never answered, and a Started for an armed trial not yet triggered, each stop the workflow
+        // while the trials run; after the stop neither does.
+        [TestMethod]
+        public void AStopBetweenAnArmAndItsAnswerThrowsNothing()
+        {
+            var unanswered = new LoopRig(LaserRules(), opto: ZapitBonsaiOptoSystem.Instance);
+            unanswered.RunTo(TrialEventKind.Arm);
+            CollectionAssert.AreEqual(new[] { TrialEventKind.Stopping }, unanswered.StopThenWait());
+            Assert.AreEqual(0, unanswered.Of(TrialEventKind.Trigger).Count());
+
+            var early = new LoopRig(LaserRules(), opto: ZapitBonsaiOptoSystem.Instance);
+            var arm = early.RunTo(TrialEventKind.Arm);
+            early.Armed(arm.Trial, 1.5);
+            early.Events.AddRange(early.Loop.OnStopping());
+            early.Armed(arm.Trial, 1.5);
+            early.Started(arm.Trial);
+            early.Loop.OnZapitEvent(new OpenRigs.Zapit.ZapitDaqEvent { Kind = OpenRigs.Zapit.ZapitDaqEventKind.Zeroed, Trial = arm.Trial.TrialNumber });
+            early.Until(early.Now + 10);
+            Assert.AreEqual(TrialEventKind.Stopping, early.Events.Last().Kind);
+        }
+
+        static StubRules LaserRules()
+        {
+            return new StubRules
+            {
+                Plan = n => new TrialTiming { ItiSeconds = 2, LaserToStimulusSeconds = 0.5, Laser = true, ResponseWindowSeconds = 30 },
+                Laser = LaserTiming.UntilOutcome(0, double.PositiveInfinity),
+            };
         }
     }
 }

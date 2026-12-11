@@ -3,8 +3,6 @@
   <PropertyGroup>
     <TargetFrameworks>net472</TargetFrameworks>
     <Nullable>disable</Nullable>
-    <!-- Pulls in the native OpenCV binaries PlayPenaltySound's speakers run on -->
-    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
 
   <ItemGroup>
@@ -13,25 +11,10 @@
     <PackageReference Include="MSTest.TestFramework" />
   </ItemGroup>
 
-  <!-- PiecesTests: each workflow piece built and run here, so every assembly its workflow names -->
-  <ItemGroup>
-    <None Update="Pieces\**" CopyToOutputDirectory="PreserveNewest" />
-    <PackageReference Include="Bonsai.Scripting.Expressions" />
-  </ItemGroup>
-
-  <!-- VendorGuardTests: the same metadata scan the Zapit tests use -->
-  <ItemGroup>
-    <Compile Include="..\OpenRigs.Zapit.Tests\VendorReferences.cs" Link="VendorReferences.cs" />
-  </ItemGroup>
-
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Trials\OpenRigs.Trials.csproj" />
-    <ProjectReference Include="..\OpenRigs.Audio\OpenRigs.Audio.csproj" />
-    <!-- PlayPenaltyFlash, built here with BonVision's DrawQuad, and TrialOutcomeEffects -->
-    <ProjectReference Include="..\OpenRigs.Blocks\OpenRigs.Blocks.csproj" />
+    <!-- The loop's stubs and VendorGuardTests' metadata scan -->
     <ProjectReference Include="..\OpenRigs.Tests\OpenRigs.Tests.csproj" />
-    <!-- The loop's tests run it through ZapitDaq's opto system (the behaviour guard of the Opto port), and the Zapit pieces' tests include its pieces. -->
-    <ProjectReference Include="..\OpenRigs.Opto\OpenRigs.Opto.csproj" />
   </ItemGroup>
 
 </Project>

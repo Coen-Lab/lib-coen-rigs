@@ -25,8 +25,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OpenRigs.Devices\OpenRigs.Devices.csproj" />
-    <!-- WorkflowConfigRootTests: ExperimentRecords -->
-    <ProjectReference Include="..\OpenRigs.Blocks\OpenRigs.Blocks.csproj" />
     <!-- The pieces' rig and runner -->
     <ProjectReference Include="..\OpenRigs.Tests\OpenRigs.Tests.csproj" />
     <ProjectReference Include="..\OpenRigs.Video\OpenRigs.Video.csproj" />
@@ -34,10 +32,6 @@
     <ProjectReference Include="..\OpenRigs.Audio\OpenRigs.Audio.csproj" />
     <ProjectReference Include="..\OpenRigs.Vision\OpenRigs.Vision.csproj" />
     <ProjectReference Include="..\OpenRigs.Control\OpenRigs.Control.csproj" />
-    <!-- RigZapitTests, ZapitTests, ZapitFrameRateTests: the Zapit parts of the rig -->
-    <ProjectReference Include="..\OpenRigs.Zapit\OpenRigs.Zapit.csproj" />
-    <!-- WorkflowConfigRootTests: the nodes that read rig.yml when the workflow is built -->
-    <ProjectReference Include="..\OpenRigs.LiveView\OpenRigs.LiveView.csproj" />
     <ProjectReference Include="..\OpenRigs.Streaming\OpenRigs.Streaming.csproj" />
     <ProjectReference Include="..\OpenRigs.Records\OpenRigs.Records.csproj" />
   </ItemGroup>

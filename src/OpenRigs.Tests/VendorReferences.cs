@@ -17,7 +17,7 @@ namespace OpenRigs.VendorGuard
     /// base type, interface, field, property, event, method signature, custom attribute, generic constraint,
     /// local variable, catch type, or a type, method or field token in a method body.
     /// </summary>
-    internal static class VendorReferences
+    public static class VendorReferences
     {
         // "[assembly]Namespace.Type" is how a type is written here; a vendor type is one whose assembly or namespace is a vendor's.
         static readonly Regex Vendor = new Regex(

@@ -1,7 +1,7 @@
 using System.Collections.Generic;
 using System.IO;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
-using OpenRigs.Logging.Tests;
+using OpenRigs.Tests;
 
 namespace OpenRigs.Opto.Tests
 {

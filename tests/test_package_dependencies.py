@@ -4,8 +4,8 @@ string, or in a C# string literal a type name `"OpenRigs.X.Type"`, a namespace `
 assembly-qualified name `"Type, OpenRigs.X"`; any case) is itself or a package it references. A reference reached
 through another package counts as declared, as NuGet installs it. A source file compiled into a project from
 another folder (`<Compile Include="..\Other\File.cs">`) is checked against the project that compiles it. A test
-project may reference any package, but names only what it references, and no other test project but Tests (the
-shared helpers). No project takes one of ours as a NuGet package.
+project may reference any package, but names only what it references, not counting what it reaches through Tests (the
+shared helpers), and references no other test project but Tests. No project takes one of ours as a NuGet package.
 
 The Python package keeps its own order: a subpackage imports only subpackages on lower ranks.
 """
@@ -63,15 +63,16 @@ def references(name: str, every: dict[str, str]) -> set[str]:
     return set(PROJECT_REFERENCE.findall(every[name]))
 
 
-def closure(name: str, every: dict[str, str]) -> set[str]:
-    """The projects `name` depends on, directly or through another."""
+def closure(name: str, every: dict[str, str], through: bool = True) -> set[str]:
+    """The projects `name` depends on, directly or through another (through Tests too, unless not `through`)."""
     found: set[str] = set()
     todo = [name]
     while todo:
         for reference in references(todo.pop(), every):
             if reference not in found:
                 found.add(reference)
-                todo.append(reference)
+                if through or reference != "Tests":
+                    todo.append(reference)
     return found
 
 
@@ -97,7 +98,8 @@ def compiled_in(name: str, every: dict[str, str]) -> list[Path]:
 
 def undeclared(name: str, every: dict[str, str]) -> dict[str, list[str]]:
     """Each project `name`'s workflows, templates and C# name that it does not depend on, with the files that name it."""
-    allowed = closure(name, every) | {name}
+    # What a test project names comes through its own references, not through the shared helpers' (Tests').
+    allowed = closure(name, every, through=not name.endswith(".Tests")) | {name}
     found: dict[str, list[str]] = {}
     folder = SRC / (PREFIX + name)
     files = [(f, False) for f in sorted(folder.rglob("*.bonsai"))] + [(f, False) for f in sorted(folder.rglob("Templates/*.xml"))]

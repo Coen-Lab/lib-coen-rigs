@@ -11,7 +11,7 @@ using System.Reactive.Linq;
 using System.Text;
 using OpenRigs.Tests;
 
-namespace OpenRigs.Devices.Tests
+namespace OpenRigs.Blocks.Tests
 {
     /// <summary>
     /// A device whose data ends leaves the other devices streamed: on a rig whose rig.yml names zapit.device,

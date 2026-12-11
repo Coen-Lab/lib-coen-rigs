@@ -1,5 +1,6 @@
 using System;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OpenRigs.Tests;
 
 namespace OpenRigs.Trials.Tests
 {

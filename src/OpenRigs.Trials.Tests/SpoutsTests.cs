@@ -4,6 +4,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OpenRigs.Tests;
 using OpenRigs.Devices;
 
 namespace OpenRigs.Trials.Tests

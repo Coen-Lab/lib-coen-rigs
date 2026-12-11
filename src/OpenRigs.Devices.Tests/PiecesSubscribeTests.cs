@@ -112,15 +112,9 @@ namespace OpenRigs.Devices.Tests
             Check(Run("SpinnakerCamera.bonsai"));
         }
 
-        // The rig with the template's microphone block uncommented, as a rig with a microphone has it.
-        internal static string WithMicrophone(string rig)
-        {
-            return Regex.Replace(rig, @"(?m)^# (microphone:|  ultraMic:|    deviceName:|    sampleRate:|    bufferLengthMs:)", "$1");
-        }
-
         static List<string> RunMicrophone(string pathPrefix, string readyAfter, Func<string, string> editRig = null, double seconds = 4)
         {
-            return Run("Microphone.bonsai", rig => (editRig ?? (r => r))(WithMicrophone(rig)), seconds,
+            return Run("Microphone.bonsai", rig => (editRig ?? (r => r))(Microphones.WithMicrophone(rig)), seconds,
                 xml => xml.Replace("PATH_PREFIX", SecurityElement.Escape(pathPrefix)).Replace("READY_AFTER", readyAfter));
         }
 
@@ -166,7 +160,7 @@ namespace OpenRigs.Devices.Tests
         [TestMethod]
         public void TheMicrophoneRecordsAWavAndARowPerBufferIntoTheExperimentFolder()
         {
-            var name = Regex.Match(WithMicrophone(File.ReadAllText(Path.Combine(Folder, "rig.yml"))), @"(?m)^microphone:\r?\n  ultraMic:\r?\n    deviceName: (.*?)\r?$").Groups[1].Value.Trim();
+            var name = Regex.Match(Microphones.WithMicrophone(File.ReadAllText(Path.Combine(Folder, "rig.yml"))), @"(?m)^microphone:\r?\n  ultraMic:\r?\n    deviceName: (.*?)\r?$").Groups[1].Value.Trim();
             var devices = MicrophoneCapture.WasapiCaptureDevices().Select(d => d.Value).ToList();
             if (!devices.Any(d => d == name || RequireMicrophone.OpenALName(d) == name)) Assert.Inconclusive("No capture device '" + name + "' on this PC, so the microphone cannot record here.");
             var folder = ExperimentFolder();

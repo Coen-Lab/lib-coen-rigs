@@ -13,25 +13,6 @@ using OpenRigs.Trials;
 
 namespace OpenRigs.Opto.Tests
 {
-    /// <summary>A trial row with the shared block TrialOutcome reads.</summary>
-    public class PieceRow
-    {
-        public int trialNumber;
-        public string outcome;
-        public double outcomeTime;
-        public bool rewarded;
-        public double rewardOfferedUl;
-        public bool penalised;
-        public double penaltyTimeoutSeconds;
-        public double penaltyFlashBrightness;
-    }
-
-    /// <summary>A task's outcome type derived from the lib's, as each task's is.</summary>
-    public class PieceOutcome : TrialOutcome<PieceRow>
-    {
-        public PieceOutcome(PieceRow row) : base(row, "Left", double.NaN, 10) { }
-    }
-
     /// <summary>A trial with a laser condition.</summary>
     public class PieceTrial : IOptoTrial
     {

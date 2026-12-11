@@ -216,7 +216,7 @@ def test_zapit_trial_seconds_is_the_shortest_trigger_to_trigger_less_the_ramp_do
 @pytest.mark.parametrize("lead, iti, to_window, window, ramp_down, buffer", [
     (0.1, 2.5, 0.5, 2.0, 0.25, 4.55), (0.1, 2.0, 0.2, 1.0, 0.25, 2.75), (3.2, 3.4, 0.5, 2.0, 0.5, 5.2), (3.3, 3.4, 0.5, 2.0, 0.5, None)])
 def test_zapit_trial_seconds_agrees_with_optolimits(lead, iti, to_window, window, ramp_down, buffer):
-    # The C# rule this copies: OpenRigs.Trials.Tests OptoTests.OptoLimitsGiveTheBuffersPythonsZapitTrialSecondsGives
+    # The C# rule this copies: OpenRigs.Opto.Tests OptoTests.OptoLimitsGiveTheBuffersPythonsZapitTrialSecondsGives
     # works out the same buffers for the same cases from OptoLimits (None: LeadProblem refuses the lead).
     from open_rigs.rigs.opto import zapit_trial_seconds
     seconds, why = zapit_trial_seconds([_combination(iti=iti, to_window=to_window, window=window, lead=lead)], ramp_down)

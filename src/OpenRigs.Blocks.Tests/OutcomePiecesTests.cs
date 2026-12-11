@@ -10,28 +10,10 @@ using Bonsai.Harp;
 using OpenCV.Net;
 using OpenRigs.Audio;
 using OpenRigs.Tests;
+using OpenRigs.Trials;
 
-namespace OpenRigs.Trials.Tests
+namespace OpenRigs.Blocks.Tests
 {
-    /// <summary>A trial row with the shared block TrialOutcome reads.</summary>
-    public class PieceRow
-    {
-        public int trialNumber;
-        public string outcome;
-        public double outcomeTime;
-        public bool rewarded;
-        public double rewardOfferedUl;
-        public bool penalised;
-        public double penaltyTimeoutSeconds;
-        public double penaltyFlashBrightness;
-    }
-
-    /// <summary>A task's outcome type derived from the lib's, as each task's is: its members are inherited.</summary>
-    public class PieceOutcome : TrialOutcome<PieceRow>
-    {
-        public PieceOutcome(PieceRow row, double penaltyLevelDbfs = double.NaN) : base(row, "Left", penaltyLevelDbfs, 10) { }
-    }
-
     /// <summary>A valve that plans each reward request (Present), or none, as when the stop has ended the valve's path.</summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Transform)]
@@ -135,11 +117,11 @@ namespace OpenRigs.Trials.Tests
         public IObservable<string> Process(IObservable<TimeSpan> source) { return source.Select(t => "flash lasts " + t.TotalSeconds.ToString(System.Globalization.CultureInfo.InvariantCulture)); }
     }
 
-    /// <summary>The Trials workflow pieces, each built and run in this process from Pieces\.</summary>
+    /// <summary>The trial outcome pieces (TrialOutcomeEffects, PlayPenaltyFlash), each built and run in this process from Pieces\.</summary>
     [TestClass]
-    public class PiecesTests
+    public class OutcomePiecesTests
     {
-        static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(PiecesTests).Assembly.Location), "Pieces");
+        static readonly string Folder = Path.Combine(Path.GetDirectoryName(typeof(OutcomePiecesTests).Assembly.Location), "Pieces");
 
         // A rig.yml with two speakers (filters measured on TEST-RIG) and the penalty sound on channel 1, in a fresh folder.
         static string Rig()

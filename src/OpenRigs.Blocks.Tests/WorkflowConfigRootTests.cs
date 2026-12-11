@@ -13,7 +13,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 
-namespace OpenRigs.Devices.Tests
+namespace OpenRigs.Blocks.Tests
 {
     /// <summary>
     /// A launch's ConfigRoot, a workflow property mapped onto ReadLabRig alone, is the one root every node that reads
