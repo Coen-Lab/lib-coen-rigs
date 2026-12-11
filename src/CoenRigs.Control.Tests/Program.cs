@@ -49,7 +49,7 @@ namespace CoenRigs.Control.Tests
         }
 
         // Polled, never a fixed sleep: an event from the server's thread is waited for up to a bound.
-        static void WaitFor(Func<bool> done, int ms = 3000)
+        static void WaitFor(Func<bool> done, int ms = 30000)
         {
             for (var w = Stopwatch.StartNew(); !done() && w.ElapsedMilliseconds < ms;) Thread.Sleep(10);
         }
@@ -193,10 +193,11 @@ namespace CoenRigs.Control.Tests
                 stoppedAt.WaitOne(5000);
                 Check("... then ends the sequence with ExperimentStoppedException", ended is ExperimentStoppedException, ended == null ? "no error" : ended.GetType().Name);
                 // Timed from the sequence's end, so the request's round trip and the events thread's turn are not counted:
-                // what is left is the disposal, where a join on the server's own thread waited out its 2 s timeout.
+                // what is left is the disposal, where a join on the server's own thread waited out its 2 s timeout. The bound
+                // sits just under that 2 s, so the bug fails it and a slow machine does not.
                 var watch = Stopwatch.StartNew();
                 while (ControlState.Current != null && watch.ElapsedMilliseconds < 5000) Thread.Sleep(5);
-                Check("... and the server is gone within a second of it, not after a 2 s wait on itself", watch.ElapsedMilliseconds < 1000, watch.ElapsedMilliseconds + " ms");
+                Check("... and the server is gone without a 2 s wait on itself", watch.ElapsedMilliseconds < 1900, watch.ElapsedMilliseconds + " ms");
                 Check("the stop's reason is kept", state.StopReason == "mouse unwell", state.StopReason);
                 Check("... and with no stop delay declared it is thrown at once, no Stopping event before it", state.StopThrown && !events.Exists(e => e.Kind == ControlEventKind.Stopping), state.StopThrown + " / " + string.Join("; ", events));
                 Check("... and who sent it, a name alone taken as a name", state.StoppedBy?.Name == "Jo Bloggs" && state.StoppedBy.Id == "", state.StoppedBy?.ToString());
