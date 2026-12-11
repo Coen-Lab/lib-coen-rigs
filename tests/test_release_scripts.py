@@ -455,8 +455,8 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     updated.unlink()
     gh_state(lib, calls=[])
     said = " ".join(ship(lib, "-ToCoenRigs").stderr.split())
-    assert "HEAD is v1.0.0, released with its tag's digest: nothing new to release (after a failed workflow update, run" in said, said
-    assert "update-workflows.ps1 -ToCoenRigs on its own" in said and "went out less than" not in said
+    assert "HEAD is v1.0.0, released with its tag's digest: nothing new to release (to take it to the workflows, run on its own:" in said, said
+    assert "update-workflows.ps1 -ToCoenRigs)" in said and "went out less than" not in said
     assert gh_state(lib)["calls"][-1][:3] == ["release", "view", "v1.0.0"] and not updated.exists()
     # The published asset no longer the tag's: refused, and never the workflow update.
     gh_state(lib, releases={"v1.0.0": {"draft": False, "assets": {"coen_rigs-1.0.0-py3-none-any.whl": "sha256:" + "1" * 64}}})
@@ -475,6 +475,26 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     assert "Releasing coen-rigs 1.1.0 (after 1.0.0)" in run.stdout and origin_ref(lib, "refs/tags/v1.1.0")
     assert gh_state(lib)["releases"]["v1.1.0"]["assets"] == {"coen_rigs-1.1.0-py3-none-any.whl": wheel_digest(lib, "1.1.0")}
     assert updated.read_text().strip() == "Force=True ToCoenRigs=False"
+
+
+def test_publish_only_needs_no_workflow_update_and_prints_the_line_a_rerun_prints(lib):
+    (lib.parent / "bin" / "build-stub.ps1").write_text(STUB, encoding="utf-8")
+    update = lib.parent / "setup-tool" / "workflows" / "update-workflows.ps1"
+    line = f"powershell -NoProfile -ExecutionPolicy Bypass -File {update} -Force -ToCoenRigs"
+    run = ship(lib, "-DryRun", "-PublishOnly")
+    assert "would stop here" not in run.stdout and "and print the workflow update line." in run.stdout, run.stdout + run.stderr
+    assert "update-workflows" not in run.stdout + run.stderr
+    run = ship(lib, "-PublishOnly", "-Force", "-ToCoenRigs")
+    said = " ".join(run.stdout.split())
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert said.endswith(f"-PublishOnly: the workflows are not updated. To take v1.0.0 to them, run: {line}"), said
+    assert gh_state(lib)["releases"]["v1.0.0"]["assets"] == {"coen_rigs-1.0.0-py3-none-any.whl": wheel_digest(lib, "1.0.0")}
+    assert not (lib.parent / "updated.txt").exists()
+    # Later, with the setup tool's clone beside it: a rerun with the same switches refuses and prints the same line.
+    setup_clone(lib.parent)
+    said = "".join(ship(lib, "-Force", "-ToCoenRigs").stderr.split())  # stderr wraps inside words
+    assert "".join(f"nothing new to release (to take it to the workflows, run on its own: {line})".split()) in said, said
+    assert not (lib.parent / "updated.txt").exists()
 
 
 def test_a_rejected_push_leaves_the_checkout_as_it_was(staged):

@@ -32,7 +32,7 @@ This repository grew from [open-rigs](https://github.com/open-rigs/open-rigs) an
 
 - One version for every package and the Python package: `VERSION` holds the last release. No `.csproj` sets a version.
 - A dev build of the committed HEAD, to try on a Test Rig: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 -Install <workflow repo>` (`-Test` runs every test first). It is versioned `1.N.0.dev0+g<sha>`, so it never equals a release, and pins the workflow to the wheel by a path source, which update-workflows and the push refuse on `main`.
-- A release, by the release owner: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1` (`-DryRun` first to see the refusals; `-Force` on the release owner's word inside 90 minutes of the last release, passed on to update-workflows, whose `-Force` skips the same rule). The first CoenRigs release, the cut-over, adds `-Force -ToCoenRigs`: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 -Force -ToCoenRigs`.
+- A release, by the release owner: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1` (`-DryRun` first to see the refusals; `-Force` on the release owner's word inside 90 minutes of the last release, passed on to update-workflows, whose `-Force` skips the same rule). `-PublishOnly` publishes without the workflow update: it neither checks nor runs `update-workflows.ps1`, and ends by printing the line that runs it later, with the `-Force` and `-ToCoenRigs` it was given.
 - Before a release: this clone on a clean `main` equal to `origin/main`, with `.bonsai\Setup.ps1` run on it; the setup tool's clone beside it (the folder `release.ps1` takes `update-workflows.ps1` from), clean and on its latest `main`; `gh` signed in to github.com as the release owner (it makes the GitHub release).
 - `git push` signs in through Git's credential helper, not through `gh`, unless `gh auth setup-git` was run: that credential must be the release owner's, able to push tags.
 - The release owner must be on the `main` ruleset's bypass list with bypass mode "Always"; "pull requests only" does not allow a direct push. A rejected push is undone cleanly: the local tag is deleted and `main` is untouched.
@@ -41,6 +41,14 @@ This repository grew from [open-rigs](https://github.com/open-rigs/open-rigs) an
 - A failure after the push: run the same command again. It reads the last release's GitHub state first. No release, or a release without its wheel: it publishes the wheel in `dist\` if its sha256 is the tag's (a release that is immutable and lacks its wheel is refused, as GitHub's docs do not say it takes a new asset). A leftover draft: refused with the line that deletes it (`gh release delete v1.N.0 --repo Coen-Lab/lib-coen-rigs --yes`, keeping the tag), then run again. An asset whose digest is not the tag's: refused; never run update-workflows for that version.
 - A failed workflow update: running the same command again checks the release's digest and gives the update-workflows line to run on its own.
 - After a rollback (the restructure reverted), re-landing it sets `VERSION` to the newest release tag's version, so the next release follows that tag.
+
+### The cut-over (the first CoenRigs release)
+
+The consumer apps must lock the published wheel before the workflows move, so the release and the workflow update run apart:
+
+1. Publish 1.0.0 alone: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 -Force -PublishOnly -ToCoenRigs`. It ends with the update-workflows line to run in step 3, for example `powershell -NoProfile -ExecutionPolicy Bypass -File C:\Github\Coen-Lab\app-rig-setup\workflows\update-workflows.ps1 -Force -ToCoenRigs`.
+2. In app-rig-setup, app-rig-control and jacuzzi-ingest, drop the branch's temporary dev-wheel pin, `uv lock` against the published 1.0.0 wheel, run the tests, and merge.
+3. With the setup tool's clone on its latest `main`, run the line step 1 printed. Nothing remembers it: to see it again, `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 -Force -ToCoenRigs` refuses with "nothing new to release" and prints the same line. A failed update: run the line again.
 
 ## Commits
 

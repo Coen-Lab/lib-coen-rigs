@@ -8,6 +8,10 @@ param(
     # One-off, for the first CoenRigs release: passed to update-workflows, which runs its restructure of the workflow repos
     # (its workflows\to-coen-rigs.ps1, driven by this repo's scripts\to-coen-rigs.json).
     [switch]$ToCoenRigs,
+    # Publishes without the workflow update: no check of update-workflows before the build and no call after the publish.
+    # The run ends by printing the update-workflows line to run later, with -Force and -ToCoenRigs as passed here. For the
+    # cut-over, where the consumer apps are relocked against the published wheel before the workflows move.
+    [switch]$PublishOnly,
     # The workflow update that takes the release to the workflows. Empty for the one in the setup tool's sibling clone.
     [string]$UpdateWorkflows = ''
 )
@@ -16,14 +20,14 @@ param(
 #   1. the checks; 2. in a fresh worktree, VERSION set, one build, every test; 3. the packages packed into the wheel;
 #   4. the wheel's contents checked and the version committed there, the tree removed; 5. the commit tagged v1.N.0
 #   (the wheel's sha256 in the tag's message), main and the tag pushed atomically;
-#   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run.
+#   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run (-PublishOnly: its line printed).
 # Everything that can fail before the publish happens before the push; a failed push leaves the checkout as it was.
 # A run reads the last release's GitHub state first. Pushed but with no GitHub release, or published without its wheel:
 # this run finishes it with dist\'s wheel when its sha256 is the tag's, then checks the digest and runs update-workflows.
 # A leftover draft, or an asset whose digest is not the tag's: refused, with what to do. Published with the tag's digest
 # and HEAD at its tag: nothing to release (the refusal names the update-workflows line to rerun).
 # The commit goes straight to main, so it needs the ruleset bypass (the release owner). Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 [-DryRun] [-Force] [-ToCoenRigs]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 [-DryRun] [-Force] [-ToCoenRigs] [-PublishOnly]
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'build-steps.ps1')
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'  # the builds and tests inherit it
@@ -43,6 +47,8 @@ if ($env:COEN_RIGS_RELEASE_TEST_STUB) {
 }
 $updateWorkflows = if ($UpdateWorkflows) { $UpdateWorkflows } else { Join-Path (Split-Path -Parent $repo) 'app-rig-setup\workflows\update-workflows.ps1' }
 $flags = @(); if ($Force) { $flags += '-Force' }; if ($ToCoenRigs) { $flags += '-ToCoenRigs' }  # passed to update-workflows
+$updateLine = (@('powershell -NoProfile -ExecutionPolicy Bypass -File', $updateWorkflows) + $flags) -join ' '
+$update = if ($PublishOnly) { 'print the workflow update line' } else { "run $updateWorkflows $($flags -join ' ')" }
 function Stop-Release([string]$why) { if ($DryRun) { "Dry run: a release would stop here: $why" } else { throw $why } }
 # GitHub's release $tag (Get-GitHubRelease); $null, said, when gh cannot tell in a dry run.
 function Get-Release([string]$tag) { try { Get-GitHubRelease $GitHubRepo $tag (Get-WheelName $tag.Substring(1)) } catch { Stop-Release "$_" | Out-Host; $null } }
@@ -56,8 +62,10 @@ $head = Get-Native git -C $repo rev-parse HEAD
 if ($head -ne (Get-Native git -C $repo rev-parse origin/main)) { Stop-Release "HEAD is not origin/main: pull or push first" }
 $origin = Get-Native git -C $repo config --get remote.origin.url
 if (-not (Test-OriginIs $origin $GitHubRepo)) { Stop-Release "origin is $origin, not $($GitHubRepo): the repo must be renamed first, then git remote set-url origin https://github.com/$GitHubRepo" }
-if (-not (Test-Path $updateWorkflows)) { Stop-Release "no $updateWorkflows to take the release to the workflows" }
-else { foreach ($why in Get-UpdateWorkflowsRefusals $updateWorkflows -ToCoenRigs:$ToCoenRigs) { Stop-Release $why } }
+if (-not $PublishOnly) {
+    if (-not (Test-Path $updateWorkflows)) { Stop-Release "no $updateWorkflows to take the release to the workflows" }
+    else { foreach ($why in Get-UpdateWorkflowsRefusals $updateWorkflows -ToCoenRigs:$ToCoenRigs) { Stop-Release $why } }
+}
 foreach ($tag in Get-LocalOnlyTags -Repo $repo) { Stop-Release "$tag is a tag here but not on origin, left by a release stopped before its push: git tag -d $tag" }
 # The active account only: without --active, any bad stored account fails the check.
 $auth = Get-NativeResult gh auth status --active --hostname github.com
@@ -81,7 +89,7 @@ if ($state) {
     elseif ($state.Digest -ne $tagDigest) {
         Stop-Release "$last's asset $lastName has digest $($state.Digest), not the $tagDigest its tag records: $never; delete nothing and find out why"
     } elseif ((Get-Native git -C $repo rev-parse "$last^{commit}") -eq $head) {
-        Stop-Release "HEAD is $last, released with its tag's digest: nothing new to release (after a failed workflow update, run $updateWorkflows $($flags -join ' ') on its own)"
+        Stop-Release "HEAD is $last, released with its tag's digest: nothing new to release (to take it to the workflows, run on its own: $updateLine)"
     }
 }
 if ($finish) {
@@ -124,10 +132,10 @@ if ($finish) {
 $name = Split-Path -Leaf $wheel
 $url = "https://github.com/$GitHubRepo/releases/download/v$next/$name"
 if ($DryRun) {
-    if ($finish) { "Dry run: a release would now $(if ($finish -eq 'create') { 'create the GitHub release' } else { 'upload to the GitHub release' }) $last with $wheel ($digest), check its digest and run $updateWorkflows $($flags -join ' ')." }
+    if ($finish) { "Dry run: a release would now $(if ($finish -eq 'create') { 'create the GitHub release' } else { 'upload to the GitHub release' }) $last with $wheel ($digest), check its digest and $update." }
     else {
         "Dry run: built, tested and checked $wheel ($digest); committed VERSION $next as $commit in the worktree, now removed."
-        "Dry run: a release would now tag v$next, push main and the tag, create the GitHub release with $name, and run $updateWorkflows $($flags -join ' ')."
+        "Dry run: a release would now tag v$next, push main and the tag, create the GitHub release with $name, and $update."
     }
     return
 }
@@ -158,6 +166,7 @@ if ($published.State -ne 'published' -or $published.Digest -ne $digest) {
 }
 "Released coen-rigs $next, its digest checked: $url"
 
-# 7. The workflows.
+# 7. The workflows, or with -PublishOnly the line that takes the release to them later.
+if ($PublishOnly) { "-PublishOnly: the workflows are not updated. To take v$next to them, run: $updateLine"; return }
 & powershell -NoProfile -ExecutionPolicy Bypass -File $updateWorkflows @flags
-if ($LASTEXITCODE -ne 0) { throw "update-workflows exited $LASTEXITCODE; v$next is out: run $updateWorkflows $($flags -join ' ') again" }
+if ($LASTEXITCODE -ne 0) { throw "update-workflows exited $LASTEXITCODE; v$next is out: run it again on its own: $updateLine" }
