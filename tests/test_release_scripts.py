@@ -123,7 +123,7 @@ def test_a_release_refuses_before_building_off_a_clean_main_equal_to_origin(lib)
     run = release(lib, "-DryRun")
     assert "Dry run: a release would stop here:" in run.stdout and "is on work, not main" in run.stdout
     assert "Releasing coen-rigs 1.0.0 (after 0.0.0)" in run.stdout and "has no Bonsai.exe" in run.stderr, run.stdout + run.stderr
-    assert git(lib, "worktree", "list").count("\n") == 1, "the build's worktree removed"
+    assert "coen-rigs-build-" not in git(lib, "worktree", "list"), "the build's worktree removed"
 
 
 def test_a_release_refuses_a_version_its_tags_do_not_back(lib):

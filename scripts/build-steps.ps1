@@ -52,19 +52,21 @@ function Get-ReleaseRefusal {
 function New-BuildTree([string]$Repo, [string]$Commit, [switch]$Bonsai) {
     $tree = Join-Path ([IO.Path]::GetTempPath()) ('coen-rigs-build-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
     Invoke-Native git -C $Repo worktree add --detach $tree $Commit
-    if ($Bonsai) {
-        $from = Join-Path $Repo '.bonsai'
-        foreach ($need in 'Bonsai.exe', 'Packages') {
-            if (-not (Test-Path (Join-Path $from $need))) { throw "$from has no $($need): run $from\Setup.ps1 first" }
-        }
-        $config = 'Bonsai.config'
-        if ([IO.File]::ReadAllText((Join-Path $from $config)) -ne [IO.File]::ReadAllText((Join-Path $tree ".bonsai\$config"))) {
-            throw "$from\$config differs from $Commit's: run $from\Setup.ps1 on a clean checkout first"
-        }
-        Copy-Item (Join-Path $from 'Bonsai.exe') (Join-Path $tree '.bonsai')
-        $null = New-Item -ItemType Junction -Path (Join-Path $tree '.bonsai\Packages') -Target (Join-Path $from 'Packages')
-    }
+    if ($Bonsai) { try { Set-BuildTreeBonsai $Repo $Commit $tree } catch { Remove-BuildTree $Repo $tree; throw } }
     $tree
+}
+
+# The checkout's Bonsai in the tree: Bonsai.exe copied, Packages a junction, when both have the same Bonsai.config.
+function Set-BuildTreeBonsai([string]$Repo, [string]$Commit, [string]$Tree) {
+    $from = Join-Path $Repo '.bonsai'
+    foreach ($need in 'Bonsai.exe', 'Packages') {
+        if (-not (Test-Path (Join-Path $from $need))) { throw "$from has no $($need): run $from\Setup.ps1 first" }
+    }
+    if ([IO.File]::ReadAllText((Join-Path $from 'Bonsai.config')) -ne [IO.File]::ReadAllText((Join-Path $Tree '.bonsai\Bonsai.config'))) {
+        throw "$from\Bonsai.config differs from $Commit's: run $from\Setup.ps1 on a clean checkout first"
+    }
+    Copy-Item (Join-Path $from 'Bonsai.exe') (Join-Path $Tree '.bonsai')
+    $null = New-Item -ItemType Junction -Path (Join-Path $Tree '.bonsai\Packages') -Target (Join-Path $from 'Packages')
 }
 
 # The worktree gone: its Packages junction first, alone, so the checkout's packages are never deleted through it.
