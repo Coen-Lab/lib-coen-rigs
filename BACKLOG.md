@@ -12,9 +12,11 @@ Changed (tests and docs only; no package source, so no package is changed since 
 
 Carried: L2-M2 (open in the 9 Dec section; needs a rig).
 
-Awaiting a decision:
-- Q2 (L4-H1): should a rig refuse a background noise file its Audio was not built for (Audio names the noise's sha256 and `ReadBackgroundNoise` refuses another file at Start), or should speakers.md only say a noise change ships with its package, or neither.
-- Q3 (L4-M2): should a run's manifest record the OpenRigs package versions it loaded.
+Decided (11 Dec 2026):
+- Q2 (L4-H1): a written rule only. speakers.md says to change the noise between sessions and check the first runs' manifests; no refusal at Start. Do not raise again without a mixed run found.
+- Q3 (L4-M2): the manifest does not record package versions for now; the workflow commit pins them.
+- Q1: the noise script on the server is `_make-background-noise.py`, so rigs no longer mirror it; it writes a temporary file and replaces.
+- README's Python commands take `--all-extras`: without it the Zapit tests are not collected (636 tests, not 856).
 
 ## Audit 2026-12-09 (/audit-rigs, full)
 
