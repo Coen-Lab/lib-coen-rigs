@@ -28,6 +28,12 @@ This repository grew from [open-rigs](https://github.com/open-rigs/open-rigs) an
 - No absolute paths, machine names, or subject and session values in committed workflows, YAML or JSON.
 - Don't commit `.bonsai/Settings/` or built `.nupkg` files.
 
+## Building and releasing
+
+- One version for every package and the Python package: `VERSION` holds the last release. No `.csproj` sets a version.
+- A dev build of the committed HEAD, to try on a Test Rig: `powershell -File scripts\build.ps1 -Install <workflow repo>` (`-Test` runs every test first). It is versioned `1.N.0.dev0+g<sha>`, so it never equals a release, and pins the workflow to the wheel by a path source, which update-workflows and the push refuse on `main`.
+- A release, by the release owner (the version commit needs the ruleset bypass), from a clean `main` equal to `origin/main`: `powershell -File scripts\release.ps1`. It builds and tests in a fresh worktree, commits `VERSION`, tags `v1.N.0`, pushes both, publishes the one wheel (Python, the 14 `.nupkg` files and `Directory.Packages.props`) as the release's asset and runs the lab's workflow update (`update-workflows.ps1`, `-UpdateWorkflows` names another). At most one release every 90 minutes (`-Force` on the release owner's word); `-DryRun` does everything but the tag, the push, the release and the update.
+
 ## Commits
 
 Imperative subject under 72 characters (`Fix timer to use harp time, not uptime`). A body only when the reason isn't obvious from the diff, and then a few lines.

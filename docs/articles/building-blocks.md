@@ -2,7 +2,30 @@
 
 Every lab workflow reads the same kind of `rig.yml`, modelled by `coen_rigs.rigs.lab_rig.LabRig`, and builds its rig from the pieces below, so each workflow keeps only its task. A rig is any combination of the lab's devices: each device instance is one **piece** (an include such as `SpinnakerCamera` for `Camera-Face`), a few **core** includes hold what no single device owns (configuration, the Ready gate, the clock, the camera triggers), and a **rig list** (`DomeHardware`, `BBoxHardware`) holds the pieces and core of a rig kind, so every workflow that runs on that kind (its tasks, its preflight) names the same parts once. A new rig made of the same devices in a new combination needs no new hardware code. This page lists each include: what it takes, what it gives and where it lives.
 
-A new rig kind needs: its rig list and its taps include in `CoenRigs.Devices` (`<Kind>Hardware.bonsai`, `<Kind>HardwareTaps.bonsai`); an entry in `workflow_lint.RIG_LISTS` whose text is the start of the rig list's `Description`, since `package_include` finds an include in a built package by that text (`SIGNATURES`), so a reworded `Description` needs the entry changed with it; an entry file and a task file in the preflight workflow (`src\<kind>.bonsai`, `config\task-<kind>.yml`, and its tests' `KINDS` entry); and a `[[preflight.by_profile]]` entry for the rig's profile in the launching app's `calibrations.toml`.
+A new rig kind needs: its rig list and its taps include in `CoenRigs.Blocks` (`<Kind>Hardware.bonsai`, `<Kind>HardwareTaps.bonsai`); an entry in `workflow_lint.RIG_LISTS` whose text is the start of the rig list's `Description`, since `package_include` finds an include in a built package by that text (`SIGNATURES`), so a reworded `Description` needs the entry changed with it; an entry file and a task file in the preflight workflow (`src\<kind>.bonsai`, `config\task-<kind>.yml`, and its tests' `KINDS` entry); and a `[[preflight.by_profile]]` entry for the rig's profile in the launching app's `calibrations.toml`.
+
+## The packages
+
+Fourteen packages on six layers, one version for all (`VERSION`). A package references only packages on a lower layer; `tests/test_package_dependencies.py` (`LAYERS`, the one source of this table) fails on anything else, naming where the piece belongs. Task repos are layer 6.
+
+| Layer | Package | What belongs in it |
+|---|---|---|
+| 0 | `CoenRigs.Core` | shared types, rig files, register maps, Harp clock and pulses, watchdogs |
+| 1 | `CoenRigs.Control` | the controller: commands, state, teardown and exit |
+| 1 | `CoenRigs.Video` | camera recording |
+| 1 | `CoenRigs.Audio` | sound output, speakers and mixers |
+| 1 | `CoenRigs.Vision` | visual stimuli and displays |
+| 1 | `CoenRigs.Streaming` | data and video streaming |
+| 2 | `CoenRigs.Records` | experiment records: the manifest and Harp device records |
+| 2 | `CoenRigs.Logging` | log writers |
+| 3 | `CoenRigs.Devices` | one piece per device, the generated rig model, balances and reward lines |
+| 4 | `CoenRigs.Zapit` | the Zapit scanner, its DAQ and camera |
+| 4 | `CoenRigs.Trials` | the trial loop and the lab task kit |
+| 4 | `CoenRigs.LiveView` | the live view |
+| 5 | `CoenRigs.Opto` | the trial loop's opto adapters |
+| 5 | `CoenRigs.Blocks` | rig lists and experiment blocks built from several packages |
+
+Where a new thing goes: a device piece in Devices (it may use layers 0 to 2); a trial rule in the task first, then in Trials once a second task needs it; a block that wires several devices or records together in Blocks.
 
 ## The rig model and its parts
 

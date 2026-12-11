@@ -187,3 +187,9 @@ def test_a_python_subpackage_imports_only_lower_ranks():
                 if used != sub and used in PYTHON_RANKS and PYTHON_RANKS[used] >= rank:
                     wrong.append(f"  coen_rigs.{sub} (rank {rank}) imports coen_rigs.{used} (rank {PYTHON_RANKS[used]}) in {path.relative_to(ROOT).as_posix()}")
     assert not wrong, "a subpackage imports one on its own rank or above:\n" + "\n".join(wrong)
+
+
+def test_the_docs_layer_table_is_layers():
+    text = (ROOT / "docs" / "articles" / "building-blocks.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| (\d) \| `" + re.escape(PREFIX) + r"(\w+)` \| (.+) \|$", text, re.M)
+    assert {name: (int(layer), purpose) for layer, name, purpose in rows} == LAYERS, "copy LAYERS into building-blocks.md's table"
