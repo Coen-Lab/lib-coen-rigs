@@ -1,7 +1,11 @@
-"""The packages' layers. Each package sits on one layer and references only packages on lower ones; what it names
-(an include path `Path="OpenRigs.X:Y.bonsai"`, an XML type `assembly=OpenRigs.X` in a workflow or template, or a type
-name in a C# string literal such as `"OpenRigs.X.Type"`) is itself or a package it references, directly or through
-another, as NuGet installs them. A test project may reference any package, but names only what it references.
+r"""The packages' layers. Each package sits on one layer and references only packages on lower ones; what it names
+(an include path `Path="OpenRigs.X:Y.bonsai"`, an XML type `assembly=OpenRigs.X` in a workflow, template or C#
+string, or in a C# string literal a type name `"OpenRigs.X.Type"`, a namespace `"clr-namespace:OpenRigs.X"` or an
+assembly-qualified name `"Type, OpenRigs.X"`; any case) is itself or a package it references. A reference reached
+through another package counts as declared, as NuGet installs it. A source file compiled into a project from
+another folder (`<Compile Include="..\Other\File.cs">`) is checked against the project that compiles it. A test
+project may reference any package, but names only what it references, and no other test project but Tests (the
+shared helpers). No project takes one of ours as a NuGet package.
 
 The Python package keeps its own order: a subpackage imports only subpackages on lower ranks.
 """
@@ -33,11 +37,15 @@ LAYERS: dict[str, tuple[int, str]] = {
     "Blocks": (5, "rig lists and experiment blocks built from several packages"),
 }
 
-INCLUDE = re.compile(r'Path="' + re.escape(PREFIX) + r'([A-Za-z.]+):')
-ASSEMBLY = re.compile(r'assembly=' + re.escape(PREFIX) + r'([A-Za-z.]+)"')
-LITERAL = re.compile(r'"' + re.escape(PREFIX) + r'([A-Za-z.]+)')
+NAME = re.escape(PREFIX) + r"([A-Za-z.]+)"
+INCLUDE = re.compile(r'Path="' + NAME + r":", re.I)
+ASSEMBLY = re.compile(r"assembly=" + NAME + r'(?=\\?"|;|\s|$)', re.I | re.M)
+# A literal naming a package exactly: a namespace, or the assembly of an assembly-qualified type name.
+EXACT_LITERAL = re.compile(r'"(?:clr-namespace:|[\w.+`\[\]]+,\s*)' + NAME + r"(?![A-Za-z.])", re.I)
+LITERAL = re.compile(r'"' + re.escape(PREFIX) + r"([A-Za-z.]+)", re.I)
 PROJECT_REFERENCE = re.compile(r'<ProjectReference Include="[^"]*?[\\/]' + re.escape(PREFIX) + r'([A-Za-z.]+)\.csproj"')
 PACKAGE_REFERENCE = re.compile(r'<PackageReference Include="([^"]+)"')
+COMPILE = re.compile(r'<Compile Include="([^"]+)"')
 
 
 def projects() -> dict[str, str]:
@@ -70,13 +78,21 @@ def closure(name: str, every: dict[str, str]) -> set[str]:
 def named(text: str, names: set[str], literals: bool) -> set[str]:
     """The projects `text` names: the longest project name each use starts with (a namespace or type below it)."""
     found = set()
-    exact = set(INCLUDE.findall(text)) | set(ASSEMBLY.findall(text))
+    exact = {use.lower() for use in INCLUDE.findall(text) + ASSEMBLY.findall(text)
+             + (EXACT_LITERAL.findall(text) if literals else [])}
     # A literal names a type or namespace below a package; a bare package name (a source folder in a path) does not.
-    for use in exact | (set(LITERAL.findall(text)) if literals else set()):
-        match = max((n for n in names if (use == n and use in exact) or use.startswith(n + ".")), key=len, default=None)
+    for use in exact | ({use.lower() for use in LITERAL.findall(text)} if literals else set()):
+        match = max((n for n in names if (use == n.lower() and use in exact) or use.startswith(n.lower() + ".")),
+                    key=len, default=None)
         if match:
             found.add(match)
     return found
+
+
+def compiled_in(name: str, every: dict[str, str]) -> list[Path]:
+    """The source files project `name` compiles in from outside its own folder."""
+    folder = SRC / (PREFIX + name)
+    return [(folder / include.replace("\\", "/")).resolve() for include in COMPILE.findall(every[name])]
 
 
 def undeclared(name: str, every: dict[str, str]) -> dict[str, list[str]]:
@@ -85,9 +101,9 @@ def undeclared(name: str, every: dict[str, str]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     folder = SRC / (PREFIX + name)
     files = [(f, False) for f in sorted(folder.rglob("*.bonsai"))] + [(f, False) for f in sorted(folder.rglob("Templates/*.xml"))]
-    files += [(f, True) for f in sorted(folder.rglob("*.cs")) if not {"bin", "obj"} & set(f.parts)]
+    files += [(f, True) for f in sorted(folder.rglob("*.cs"))] + [(f, True) for f in compiled_in(name, every)]
     for path, literals in files:
-        if {"bin", "obj"} & set(path.relative_to(folder).parts):
+        if path.is_relative_to(folder) and {"bin", "obj"} & set(path.relative_to(folder).parts):
             continue
         for used in named(path.read_text(encoding="utf-8-sig"), set(every), literals) - allowed:
             found.setdefault(used, []).append(path.name)
@@ -117,6 +133,25 @@ def test_a_project_names_only_packages_it_depends_on():
     assert not wrong, "a project names a package it does not depend on:\n" + "\n".join(wrong)
 
 
+def test_a_compiled_in_file_exists():
+    every = projects()
+    missing = [f"  {PREFIX}{name}: {path}" for name in sorted(every) for path in compiled_in(name, every) if not path.is_file()]
+    assert not missing, "a <Compile Include> names no file:\n" + "\n".join(missing)
+
+
+def test_a_test_project_references_no_other_test_project_but_tests():
+    every = projects()
+    wrong = [f"  {PREFIX}{name} -> {PREFIX}{ref}" for name in sorted(every) if name.endswith(".Tests")
+             for ref in sorted(references(name, every)) if ref.endswith(".Tests")]
+    assert not wrong, f"a test project references another test project; move what it shares into {PREFIX}Tests:\n" + "\n".join(wrong)
+
+
+def test_no_project_takes_one_of_ours_as_a_package():
+    wrong = [f"  {path.relative_to(ROOT).as_posix()}: {ref}" for path in sorted(SRC.rglob("*.csproj"))
+             for ref in PACKAGE_REFERENCE.findall(path.read_text(encoding="utf-8-sig")) if ref.lower().startswith(PREFIX.lower())]
+    assert not wrong, "reference our own packages as projects, not NuGet packages:\n" + "\n".join(wrong)
+
+
 def test_the_trial_loop_depends_on_no_opto_system_and_no_driver_on_the_loop():
     every = packages()
     trials = closure("Trials", every)
@@ -126,10 +161,19 @@ def test_the_trial_loop_depends_on_no_opto_system_and_no_driver_on_the_loop():
         assert not vendor & set(PACKAGE_REFERENCE.findall(every[name])), f"{PREFIX}Trials gets a vendor wrapper through {name}"
 
 
-# The Python subpackages' ranks: each imports only subpackages on lower ranks. Top-level modules, _generators and
-# scripts may import any.
+# The Python subpackages' ranks: each imports only subpackages on lower ranks. Top-level modules and the unranked
+# subpackages (the code generators) may import any.
 PYTHON_RANKS = {"core": 0, "devices": 1, "video": 1, "components": 2, "rigs": 3, "zapit": 3, "vision": 3}
+PYTHON_UNRANKED = {"_generators"}
 PYTHON_IMPORT = re.compile(r"^\s*(?:from|import)\s+open_rigs\.([a-z_]+)", re.M)
+
+
+def test_every_python_subpackage_has_a_rank():
+    package = SRC / "open_rigs"
+    subs = {path.parent.name for path in package.glob("*/*.py")}
+    assert subs == set(PYTHON_RANKS) | PYTHON_UNRANKED, (
+        f"give each subpackage a rank in PYTHON_RANKS (or list it in PYTHON_UNRANKED): missing "
+        f"{sorted(subs - set(PYTHON_RANKS) - PYTHON_UNRANKED)}, gone {sorted(set(PYTHON_RANKS) | PYTHON_UNRANKED - subs)}")
 
 
 def test_a_python_subpackage_imports_only_lower_ranks():
