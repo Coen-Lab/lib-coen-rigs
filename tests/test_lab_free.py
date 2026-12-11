@@ -1,9 +1,9 @@
-"""lib-open-rigs holds nothing lab-only: no lab app, path or person in its files.
+"""lib-coen-rigs holds nothing lab-only beyond its own name: no lab app, path, person, rig or task in its files.
 
-The files listed below name the lab on purpose, each with the number of its lines that do: the fork's own notice,
-each package's lab version (0.1.1-coen-lab.N, also on each row of the built list) and the build rule that keeps it, and the version 3 manifest fixtures,
-real records that readers still test on. A listed
-file may not gain a line. Every other tracked text file names the lab on none.
+The repository and its packages are named for the lab (CoenRigs, coen_rigs), so the name itself is allowed. The files
+listed below are real records that name a lab app, person or rig, each with the number of its lines that do: the
+rig.yml, lab settings and version 3 manifest fixtures, kept byte for byte. A listed file may not gain a line. Every
+other tracked text file names none.
 """
 
 import re
@@ -14,10 +14,9 @@ import pytest
 
 ROOT = Path(__file__).parents[1]
 THIS_FILE = "tests/test_lab_free.py"
-BUILT_LIST = "local_packages/built.tsv"
 
 LAB_ONLY = re.compile(
-    r"(?i:coen|jacuzzi|app-rig-control|app-rig-setup|rig[- ]control\b|rig[- ]setup\b|K:\\|C:\\Github)"
+    r"(?i:jacuzzi|app-rig-control|app-rig-setup|rig[- ]control\b|rig[- ]setup\b|K:\\|C:\\Github)"
     r"|\b(?:Pip|Tom|Gerion|Nabbefeld|Childs|Ainiah|Masood|T[uü]rker|Jenkin|jkin2)\b"
     r"|\b[A-Z]+-(?:OPTO|DOME|BBOX)\b|\bBBOX-?\d|(?i:\bdomes?\b)"
     # The lab's rigs (G1, B2, A1, S1 ...) named in prose, and its tasks.
@@ -26,41 +25,20 @@ LAB_ONLY = re.compile(
 )
 
 NAMES_THE_LAB = {
-    ".github/workflows/records.yml": 3,  # the lab's nightly gate, Coen-Lab/.github ci-gate.yml
-    "README.md": 1,
-    "build/Common.csproj.targets": 2,
-    "fixtures/manifest/v3/completed.json": 10,
-    "fixtures/manifest/v3/ended-early.json": 10,
-    "fixtures/manifest/v3/no-controller.json": 9,
-    "fixtures/manifest/v3/refuse/no-version.json": 10,
-    "fixtures/manifest/v3/refuse/unknown-version.json": 10,
-    "fixtures/manifest/v3/refuse/version-2.json": 10,
-    "fixtures/manifest/v3/running.json": 9,
-    "fixtures/manifest/v3/stopped-not-final.json": 10,
-    "fixtures/rig-yml/B1.yml": 7,  # four rigs' rig.yml as they are on the share, byte for byte: real records
-    "fixtures/rig-yml/B2-both.yml": 6,  # B2 with ZapitDaq's fields
-    "fixtures/rig-yml/B2.yml": 5,
-    "fixtures/rig-yml/G1.yml": 10,
-    "fixtures/rig-yml/G2.yml": 8,
+    "fixtures/manifest/v3/completed.json": 2,
+    "fixtures/manifest/v3/ended-early.json": 2,
+    "fixtures/manifest/v3/refuse/no-version.json": 2,
+    "fixtures/manifest/v3/refuse/unknown-version.json": 2,
+    "fixtures/manifest/v3/refuse/version-2.json": 2,
+    "fixtures/manifest/v3/running.json": 1,
+    "fixtures/manifest/v3/stopped-not-final.json": 2,
+    "fixtures/rig-yml/B1.yml": 5,  # four rigs' rig.yml as they are on the share, byte for byte: real records
+    "fixtures/rig-yml/B2-both.yml": 4,  # B2 with ZapitDaq's fields
+    "fixtures/rig-yml/B2.yml": 3,
+    "fixtures/rig-yml/G1.yml": 8,
+    "fixtures/rig-yml/G2.yml": 6,
     "fixtures/lab-settings/v1/as-on-k.yml": 1,  # the share's lab.yml as it is, copied byte for byte from its other reader
     "fixtures/lab-settings/v1/extra-key.yml": 1,  # the same set's refused extra key, owner: <a lab member>
-    "patches/README.md": 1,
-    "src/OpenRigs.Control/OpenRigs.Control.csproj": 1,
-    "src/OpenRigs.Audio/OpenRigs.Audio.csproj": 1,
-    "src/OpenRigs.Blocks/OpenRigs.Blocks.csproj": 1,
-    "src/OpenRigs.Core/OpenRigs.Core.csproj": 1,
-    "src/OpenRigs.Devices/OpenRigs.Devices.csproj": 1,
-    "src/OpenRigs.Records/OpenRigs.Records.csproj": 1,
-    "src/OpenRigs.LiveView/OpenRigs.LiveView.csproj": 1,
-    "src/OpenRigs.Logging/OpenRigs.Logging.csproj": 1,
-    "src/OpenRigs.Opto/OpenRigs.Opto.csproj": 1,
-    "src/OpenRigs.Streaming/OpenRigs.Streaming.csproj": 1,
-    "src/OpenRigs.Trials/OpenRigs.Trials.csproj": 1,
-    "src/OpenRigs.Video/OpenRigs.Video.csproj": 1,
-    "src/OpenRigs.Vision/OpenRigs.Vision.csproj": 1,
-    "src/OpenRigs.Zapit/OpenRigs.Zapit.csproj": 1,
-    "src/open_rigs/rigs/workflow_checks.py": 1,  # the lab's ConfigRoot, which every task's check holds it to
-    "tests/rigs/test_workflow_checks.py": 1,
 }
 
 
@@ -79,11 +57,10 @@ def test_no_file_names_the_lab_on_more_lines_than_listed():
             continue  # binary
         text = data.decode("utf-8", errors="replace")
         hits = lab_text(text)
-        # The built list has one row per package in local_packages, each naming its 0.1.1-coen-lab.N .nupkg.
-        allowed = len(text.splitlines()) - 1 if name == BUILT_LIST else NAMES_THE_LAB.get(name, 0)
+        allowed = NAMES_THE_LAB.get(name, 0)
         if len(hits) != allowed:
             found.append(f"{name}: {len(hits)} lab line(s), {allowed} listed:\n  " + "\n  ".join(hits))
-    assert not found, "lab-only text in lib-open-rigs (a lower count is cleaning: lower the listed number):\n" + "\n".join(found)
+    assert not found, "lab-only text in lib-coen-rigs (a lower count is cleaning: lower the listed number):\n" + "\n".join(found)
 
 
 def test_listed_files_are_still_there():
@@ -94,7 +71,7 @@ def test_listed_files_are_still_there():
 @pytest.mark.parametrize(
     "line",
     [
-        r"K:\config\machines", r"C:\Github\lib", "see app-rig-control", "as Rig Control shows", "in Rig Setup", "Coen Lab",
+        r"K:\config\machines", r"C:\Github\lib", "see app-rig-control", "as Rig Control shows", "in Rig Setup",
         "asked Gerion", "Tom's rig", "on BLUE-OPTO-2", "GREEN-DOME-1's camera", "GEEK-BBOX1", "BBOX-1's board", "every dome",
         "the Dome task", "both domes", "av-dome's", "the overnight copy (jacuzzi-ingest)", "rig B2 4.4 s", "on B2's USB-6453",
         "as it ran on B2", "B2, 26 Nov 2026: a trial", "(B1: 6292 over)", "every G1 camera", "decision-making's timing",
