@@ -30,8 +30,8 @@ from typing import Any, Dict, Iterator, List, Optional, Tuple, Union
 from ruamel.yaml import YAML
 
 from coen_rigs import chunks
+from coen_rigs.core import conditions
 from coen_rigs.core.task import MUTE
-from coen_rigs.rigs import conditions
 
 LOG = "WorkflowData_Trials"
 MANIFEST = "manifest.json"

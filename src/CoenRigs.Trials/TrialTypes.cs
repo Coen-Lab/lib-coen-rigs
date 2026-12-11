@@ -6,7 +6,7 @@ using System.Linq;
 
 namespace CoenRigs.Trials
 {
-    /// <summary>A condition's trialType derived from its values by the task schema's x-trial-types (coen_rigs.rigs.conditions
+    /// <summary>A condition's trialType derived from its values by the task schema's x-trial-types (coen_rigs.core.conditions
     /// derive_trial_type, the same rule): never stored, derived at Go and logged as each trial's trialType.</summary>
     public static class TrialTypes
     {

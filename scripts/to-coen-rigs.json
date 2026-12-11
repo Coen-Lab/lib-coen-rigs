@@ -95,7 +95,8 @@
     ]
   },
   "python": {
-    "open_rigs.core.dispense": "coen_rigs.devices.dispense"
+    "open_rigs.core.dispense": "coen_rigs.devices.dispense",
+    "open_rigs.rigs.conditions": "coen_rigs.core.conditions"
   },
   "gone": {
     "OpenRigs.Core.CreateRepository, OpenRigs.Core": "deleted, unused",

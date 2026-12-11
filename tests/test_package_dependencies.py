@@ -7,9 +7,16 @@ another folder (`<Compile Include="..\Other\File.cs">`) is checked against the p
 project may reference any package, but names only what it references, not counting what it reaches through Tests (the
 shared helpers), and references no other test project but Tests. No project takes one of ours as a NuGet package.
 
-The Python package keeps its own order: a subpackage imports only subpackages on lower ranks.
+A subject or selector string is a dependency no reference shows: no workflow or template of a package that does not
+depend on Trials names the trial loop's subjects (TRIAL_SUBJECTS). A package that lends its internals
+(`InternalsVisibleTo`) lends them only to a project that depends on it. Only Zapit references a vendor driver's
+wrapper (VENDOR), and only Zapit's dependants get it.
+
+The Python package keeps its own order: a subpackage or top-level module imports only those on lower ranks, whatever
+form the import takes (absolute, `from coen_rigs import x`, relative, inside a function).
 """
 
+import ast
 import re
 from pathlib import Path
 
@@ -154,39 +161,137 @@ def test_no_project_takes_one_of_ours_as_a_package():
     assert not wrong, "reference our own packages as projects, not NuGet packages:\n" + "\n".join(wrong)
 
 
-def test_the_trial_loop_depends_on_no_opto_system_and_no_driver_on_the_loop():
-    every = packages()
-    trials = closure("Trials", every)
+# The vendor drivers' wrappers (NI-DAQmx, Basler pylon), which a rig without those drivers cannot load, and the one
+# package that may reference them. (Bonsai.Spinnaker is Video's, layer 1: every rig has it.)
+VENDOR = {"Bonsai.DAQmx", "Bonsai.Pylon"}
+VENDOR_PACKAGE = "Zapit"
+
+
+def test_the_trial_loop_depends_on_no_opto_system():
+    trials = closure("Trials", packages())
     assert not trials & {"Zapit", "Opto"}, f"{PREFIX}Trials depends on an opto system: {sorted(trials)}"
-    vendor = {"Bonsai.DAQmx", "Bonsai.Pylon"}
-    for name in trials | {"Trials"}:
-        assert not vendor & set(PACKAGE_REFERENCE.findall(every[name])), f"{PREFIX}Trials gets a vendor wrapper through {name}"
 
 
-# The Python subpackages' ranks: each imports only subpackages on lower ranks. Top-level modules and the unranked
-# subpackages (the code generators) may import any.
-PYTHON_RANKS = {"core": 0, "devices": 1, "video": 1, "components": 2, "rigs": 3, "zapit": 3, "vision": 3}
-PYTHON_UNRANKED = {"_generators"}
-PYTHON_IMPORT = re.compile(r"^\s*(?:from|import)\s+coen_rigs\.([a-z_]+)", re.M)
+def test_only_zapit_and_its_dependants_get_a_vendor_driver():
+    every = packages()
+    direct = {name for name, text in every.items() if VENDOR & set(PACKAGE_REFERENCE.findall(text))}
+    assert direct == {VENDOR_PACKAGE}, f"only {PREFIX}{VENDOR_PACKAGE} references {sorted(VENDOR)}: {sorted(direct)} do"
+    reached = {name for name in every if VENDOR_PACKAGE in closure(name, every)}
+    assert reached == {"Opto"}, (f"{PREFIX}{VENDOR_PACKAGE} brings the vendor drivers' wrappers to every package that depends on it; "
+                                 f"only its trial-loop adapter may: {sorted(reached)} do")
 
 
-def test_every_python_subpackage_has_a_rank():
-    package = SRC / "coen_rigs"
-    subs = {path.parent.name for path in package.glob("*/*.py")}
-    assert subs == set(PYTHON_RANKS) | PYTHON_UNRANKED, (
-        f"give each subpackage a rank in PYTHON_RANKS (or list it in PYTHON_UNRANKED): missing "
-        f"{sorted(subs - set(PYTHON_RANKS) - PYTHON_UNRANKED)}, gone {sorted(set(PYTHON_RANKS) | PYTHON_UNRANKED - subs)}")
+# The subjects the trial loop's tasks publish (CoenRigs.Trials' rules, row and events), by the names every task gives them.
+TRIAL_SUBJECTS = ("TrialRules", "TrialRow", "TrialEvents")
+SUBJECT_OR_SELECTOR = re.compile(r"<(?:\w+:)?(?:Name|Selector)>([^<]*)</|\bSelector=\"([^\"]*)\"")
 
 
-def test_a_python_subpackage_imports_only_lower_ranks():
-    package = SRC / "coen_rigs"
+def trial_subjects_named(text: str) -> set[str]:
+    """The trial subjects a workflow's or template's subject names and selector strings name."""
+    strings = [a or b for a, b in SUBJECT_OR_SELECTOR.findall(text)]
+    return {subject for subject in TRIAL_SUBJECTS if any(re.search(rf"\b{subject}\b", s) for s in strings)}
+
+
+def test_no_workflow_below_the_trial_loop_names_its_subjects():
+    assert trial_subjects_named("<Name>TrialRules</Name><Selector>TrialRow.Outcome</Selector>"
+                                '<Property Name="X" Selector="TrialEvents" /><Name>TrialRows</Name>') == set(TRIAL_SUBJECTS)
+    assert trial_subjects_named("<Description>TrialRules</Description><Name>ZapitTrialRow</Name>") == set()
+    every = packages()
     wrong = []
-    for sub, rank in sorted(PYTHON_RANKS.items()):
-        for path in sorted((package / sub).rglob("*.py")):
-            for used in sorted(set(PYTHON_IMPORT.findall(path.read_text(encoding="utf-8")))):
-                if used != sub and used in PYTHON_RANKS and PYTHON_RANKS[used] >= rank:
-                    wrong.append(f"  coen_rigs.{sub} (rank {rank}) imports coen_rigs.{used} (rank {PYTHON_RANKS[used]}) in {path.relative_to(ROOT).as_posix()}")
-    assert not wrong, "a subpackage imports one on its own rank or above:\n" + "\n".join(wrong)
+    for name in sorted(every):
+        if name == "Trials" or "Trials" in closure(name, every):
+            continue
+        folder = SRC / (PREFIX + name)
+        for path in sorted([*folder.rglob("*.bonsai"), *folder.rglob("Templates/*.xml")]):
+            if {"bin", "obj"} & set(path.relative_to(folder).parts):
+                continue
+            for subject in sorted(trial_subjects_named(path.read_text(encoding="utf-8-sig"))):
+                wrong.append(f"  {PREFIX}{name} (layer {LAYERS[name][0]}): {path.name} names {subject}")
+    assert not wrong, (f"a workflow names a trial subject in a package that does not depend on {PREFIX}Trials; it belongs in "
+                       f"{PREFIX}Blocks or another package above {PREFIX}Trials:\n" + "\n".join(wrong))
+
+
+INTERNALS_VISIBLE_TO = re.compile(r'InternalsVisibleTo(?:Attribute)?\s*(?:Include=|\()\s*"' + re.escape(PREFIX) + r'([A-Za-z.]+)"')
+
+
+def test_internals_are_lent_only_to_a_project_that_depends_on_the_lender():
+    assert INTERNALS_VISIBLE_TO.findall('<InternalsVisibleTo Include="' + PREFIX + 'A.Tests" />[assembly: InternalsVisibleTo("' + PREFIX + 'B")]') == ["A.Tests", "B"]
+    every = projects()
+    wrong = []
+    for name in sorted(packages()):
+        folder = SRC / (PREFIX + name)
+        texts = [every[name], *(p.read_text(encoding="utf-8-sig") for p in sorted(folder.glob("Properties/*.cs")))]
+        for friend in sorted({f for text in texts for f in INTERNALS_VISIBLE_TO.findall(text)}):
+            if friend not in every:
+                wrong.append(f"  {PREFIX}{name} lends its internals to {PREFIX}{friend}, which is no project")
+            elif name not in closure(friend, every):
+                wrong.append(f"  {PREFIX}{name} (layer {LAYERS[name][0]}) lends its internals to {PREFIX}{friend}, which does not depend on it")
+    assert not wrong, "InternalsVisibleTo names a project that cannot use it:\n" + "\n".join(wrong)
+
+
+# The Python units' ranks, a unit being a subpackage or a top-level module of coen_rigs: each imports only units on lower
+# ranks. The unranked subpackages (the code generators) may import any.
+PYTHON_RANKS = {"core": 0, "chunks": 0, "devices": 1, "video": 1, "trial_log": 1, "components": 2, "rigs": 3, "zapit": 3, "vision": 3}
+PYTHON_UNRANKED = {"_generators"}
+PYTHON_PACKAGE = "coen_rigs"
+
+
+def python_units() -> dict[str, list[Path]]:
+    """Each unit's source files: a subpackage's, or a top-level module's one file (the package's own __init__ is none)."""
+    package = SRC / PYTHON_PACKAGE
+    units = {path.name: sorted(path.rglob("*.py")) for path in package.iterdir() if path.is_dir() and any(path.glob("*.py"))}
+    units |= {path.stem: [path] for path in package.glob("*.py") if path.stem != "__init__"}
+    return units
+
+
+def python_imports(source: str, module: list[str]) -> set[str]:
+    """The units of the package that `source` imports, anywhere in it; `module` is its own dotted name in parts (a
+    package's __init__ as its last part), which a relative import is resolved against."""
+    used = set()
+    for node in ast.walk(ast.parse(source)):
+        if isinstance(node, ast.Import):
+            targets = [alias.name.split(".") for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            base = module[:len(module) - node.level] if node.level else []
+            parts = base + (node.module.split(".") if node.module else [])
+            # `from package import x` names its units as the imported names.
+            targets = [parts + [alias.name] for alias in node.names] if parts == [PYTHON_PACKAGE] else [parts]
+        else:
+            continue
+        used |= {target[1] for target in targets if len(target) > 1 and target[0] == PYTHON_PACKAGE}
+    return used
+
+
+def test_every_python_unit_has_a_rank():
+    units = set(python_units())
+    assert units == set(PYTHON_RANKS) | PYTHON_UNRANKED, (
+        f"give each subpackage and top-level module a rank in PYTHON_RANKS (or list it in PYTHON_UNRANKED): missing "
+        f"{sorted(units - set(PYTHON_RANKS) - PYTHON_UNRANKED)}, gone {sorted((set(PYTHON_RANKS) | PYTHON_UNRANKED) - units)}")
+
+
+def test_the_python_import_check_sees_every_form():
+    at = [PYTHON_PACKAGE, "rigs", "trials"]
+    assert python_imports("import coen_rigs.core.task\nfrom coen_rigs.video import video\n", at) == {"core", "video"}
+    assert python_imports("from coen_rigs import chunks, trial_log\n", at) == {"chunks", "trial_log"}
+    assert python_imports("from . import conditions\nfrom .opto import x\n", at) == {"rigs"}
+    assert python_imports("from .. import chunks\nfrom ..core.task import MUTE\n", at) == {"chunks", "core"}
+    assert python_imports("def f():\n    from coen_rigs.zapit import bank\n", at) == {"zapit"}
+    assert python_imports("import json\nfrom pathlib import Path\nimport coen_rigs\n", at) == set()
+
+
+def test_a_python_unit_imports_only_lower_ranks():
+    package = SRC / PYTHON_PACKAGE
+    wrong = []
+    for unit, files in sorted(python_units().items()):
+        if unit in PYTHON_UNRANKED:
+            continue
+        rank = PYTHON_RANKS[unit]
+        for path in files:
+            module = [PYTHON_PACKAGE, *path.relative_to(package).with_suffix("").parts]
+            for used in sorted(python_imports(path.read_text(encoding="utf-8"), module)):
+                if used != unit and used in PYTHON_RANKS and PYTHON_RANKS[used] >= rank:
+                    wrong.append(f"  coen_rigs.{unit} (rank {rank}) imports coen_rigs.{used} (rank {PYTHON_RANKS[used]}) in {path.relative_to(ROOT).as_posix()}")
+    assert not wrong, "a unit imports one on its own rank or above:\n" + "\n".join(wrong)
 
 
 def test_the_docs_layer_table_is_layers():

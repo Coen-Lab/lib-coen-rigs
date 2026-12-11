@@ -30,7 +30,7 @@ from pydantic import (
 
 from coen_rigs.core.base import Double, String
 from coen_rigs.core.task import STIMULUS_LEVEL_DBFS, SoundLevelDbfs, TaskBlock, level_dbfs
-from coen_rigs.rigs import conditions
+from coen_rigs.core import conditions
 from coen_rigs.rigs.opto import OPTO_EXPERIMENT_FIELDS, ZAPIT_MATLAB_RECORD, BankTiming, Optogenetics, optogenetics_problems
 from coen_rigs.components.zapit import ramp_down_from
 
@@ -203,7 +203,7 @@ class ConditionedTask(TaskBlock):
 
     @classmethod
     def list_fields(cls) -> tuple[str, ...]:
-        """The list fields one entry of which each trial draws (coen_rigs.rigs.conditions.pick_lists)."""
+        """The list fields one entry of which each trial draws (coen_rigs.core.conditions.pick_lists)."""
         return _list_fields(cast(type, cls))
 
     @classmethod
@@ -388,7 +388,7 @@ def task_schema_cs(experiment_fields, list_fields, trial_types) -> str:
         f"    public static readonly string[] ExperimentFields = {{ {fixed} }};\n"
         "    /// <summary>x-max-combinations: the most combinations one condition may expand into.</summary>\n"
         f"    public const int MaxCombinations = {conditions.MAX_COMBINATIONS};\n"
-        "    /// <summary>The list fields one entry of which each trial draws (coen_rigs.rigs.conditions.pick_lists), by path.</summary>\n"
+        "    /// <summary>The list fields one entry of which each trial draws (coen_rigs.core.conditions.pick_lists), by path.</summary>\n"
         f"    public static readonly string[] ListFields = {{ {lists} }};\n"
         "    /// <summary>x-trial-types as JSON: how a condition's trialType is derived from its values (CoenRigs.Trials TrialTypes).</summary>\n"
         f'    public const string TrialTypes = @"{types}";\n'
