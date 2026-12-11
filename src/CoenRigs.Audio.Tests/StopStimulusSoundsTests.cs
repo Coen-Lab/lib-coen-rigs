@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Linq.Expressions;
+using System.Globalization;
+using System.Reactive.Concurrency;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Text.RegularExpressions;
-using System.Threading;
 using System.Xml;
 using Bonsai;
 using Bonsai.Expressions;
@@ -51,7 +52,20 @@ namespace CoenRigs.Audio.Tests.Mixer
     {
         public double DueTimeSeconds { get; set; }
 
-        public IObservable<MixerContext> Process() { return Observable.Timer(TimeSpan.FromSeconds(DueTimeSeconds)).Select(_ => new MixerContext()); }
+        public IObservable<MixerContext> Process() { return Observable.Timer(TimeSpan.FromSeconds(DueTimeSeconds), Timer.Clock).Select(_ => new MixerContext()); }
+    }
+
+    /// <summary>The trial's sends, a timer on the tests' virtual clock, which Run advances: its events come in the
+    /// schedule's order however busy the machine is.</summary>
+    [Combinator]
+    [WorkflowElementCategory(ElementCategory.Source)]
+    public class Timer
+    {
+        public static HistoricalScheduler Clock = new HistoricalScheduler();
+        public double DueTimeSeconds { get; set; }
+        public double PeriodSeconds { get; set; }
+
+        public IObservable<long> Process() { return Observable.Timer(TimeSpan.FromSeconds(DueTimeSeconds), TimeSpan.FromSeconds(PeriodSeconds), Clock); }
     }
 
     [Combinator]
@@ -135,7 +149,7 @@ namespace CoenRigs.Audio.Tests
   <Expression xsi:type=""MemberSelector""><Selector>Item2</Selector></Expression>
   <Expression xsi:type=""scr:ExpressionTransform""><scr:Expression>CreateSource(false, true, 1)</scr:Expression></Expression>
   <Expression xsi:type=""MulticastSubject""><Name>StimulusSource</Name></Expression>
-  <Expression xsi:type=""Combinator""><Combinator xsi:type=""rx:Timer""><rx:DueTime>BUFFERS</rx:DueTime><rx:Period>PT0.2S</rx:Period></Combinator></Expression>
+  <Expression xsi:type=""Combinator""><Combinator xsi:type=""mix:Timer""><mix:DueTimeSeconds>BUFFERS</mix:DueTimeSeconds><mix:PeriodSeconds>0.2</mix:PeriodSeconds></Combinator></Expression>
   <Expression xsi:type=""rx:SelectMany""><Name>PlayStim</Name><Workflow><Nodes>
     <Expression xsi:type=""WorkflowInput""><Name>Source1</Name></Expression>
     <Expression xsi:type=""Combinator""><Combinator xsi:type=""rx:Take""><rx:Count>1</rx:Count></Combinator></Expression>
@@ -143,7 +157,7 @@ namespace CoenRigs.Audio.Tests
     <Expression xsi:type=""WorkflowOutput"" />
   </Nodes><Edges><Edge From=""0"" To=""1"" Label=""Source1"" /><Edge From=""1"" To=""2"" Label=""Source1"" /><Edge From=""2"" To=""3"" Label=""Source1"" /></Edges></Workflow></Expression>
   <Expression xsi:type=""WorkflowOutput"" />
-  <Expression xsi:type=""Combinator""><Combinator xsi:type=""rx:Timer""><rx:DueTime>STOPS</rx:DueTime><rx:Period>PT0.4S</rx:Period></Combinator></Expression>
+  <Expression xsi:type=""Combinator""><Combinator xsi:type=""mix:Timer""><mix:DueTimeSeconds>STOPS</mix:DueTimeSeconds><mix:PeriodSeconds>0.4</mix:PeriodSeconds></Combinator></Expression>
   <Expression xsi:type=""rx:SelectMany""><Name>StopStim</Name><Workflow><Nodes>
     <Expression xsi:type=""WorkflowInput""><Name>Source1</Name></Expression>
     <Expression xsi:type=""Combinator""><Combinator xsi:type=""rx:Take""><rx:Count>1</rx:Count></Combinator></Expression>
@@ -172,7 +186,7 @@ namespace CoenRigs.Audio.Tests
   <Expression xsi:type=""Combinator""><Combinator xsi:type=""rx:WithLatestFrom"" /></Expression>
   <Expression xsi:type=""MemberSelector""><Selector>Item2</Selector></Expression>
   <Expression xsi:type=""Combinator""><Combinator xsi:type=""mix:StopSource""><mix:FadeDuration>0.005</mix:FadeDuration></Combinator></Expression>
-  <Expression xsi:type=""Combinator""><Combinator xsi:type=""rx:Timer""><rx:DueTime>LOOPS</rx:DueTime><rx:Period>PT0.4S</rx:Period></Combinator></Expression>
+  <Expression xsi:type=""Combinator""><Combinator xsi:type=""mix:Timer""><mix:DueTimeSeconds>LOOPS</mix:DueTimeSeconds><mix:PeriodSeconds>0.4</mix:PeriodSeconds></Combinator></Expression>
   <Expression xsi:type=""rx:SelectMany""><Name>LoopStim</Name><Workflow><Nodes>
     <Expression xsi:type=""WorkflowInput""><Name>Source1</Name></Expression>
     <Expression xsi:type=""Combinator""><Combinator xsi:type=""rx:Take""><rx:Count>1</rx:Count></Combinator></Expression>
@@ -198,18 +212,21 @@ namespace CoenRigs.Audio.Tests
 ";
 
         // The mixer at 0.25 s; sounds 0, 1, 2... every 0.2 s from `buffers`, stops and looped sounds 100, 101... every 0.4 s
-        // from `stops` and `loops`; each source's buffers and stops at 1.2 s, before the workflow is disposed.
-        static List<Mixer.MixerSource> Run(string stops, string buffers = "PT0.4S", string loops = "PT1H")
+        // from `stops` and `loops`, on the virtual clock; each source's buffers and stops at 1.15 s, after the last event any
+        // test expects (1.1 s) and before the next (1.2 s), before the workflow is disposed.
+        static List<Mixer.MixerSource> Run(double stops, double buffers = 0.4, double loops = 3600)
         {
             WorkflowBuilder builder;
-            var xml = Workflow.Replace("STOPS", stops).Replace("BUFFERS", buffers).Replace("LOOPS", loops);
+            Func<double, string> seconds = value => value.ToString(CultureInfo.InvariantCulture);
+            var xml = Workflow.Replace("STOPS", seconds(stops)).Replace("BUFFERS", seconds(buffers)).Replace("LOOPS", seconds(loops));
+            Mixer.Timer.Clock = new HistoricalScheduler();
             using (var reader = XmlReader.Create(new StringReader(xml))) builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
             var run = Expression.Lambda<Func<IObservable<long>>>(builder.Workflow.Build()).Compile()();
             lock (Mixer.MixerContext.Sources) Mixer.MixerContext.Sources.Clear();
             Exception error = null;
             using (run.Subscribe(_ => { }, ex => error = ex))
             {
-                Thread.Sleep(1200);
+                Mixer.Timer.Clock.AdvanceBy(TimeSpan.FromSeconds(1.15));
                 Assert.IsNull(error, error == null ? null : error.ToString());
                 // Copies, as the workflow's disposal stops CreateSource's source.
                 lock (Mixer.MixerContext.Sources) return Mixer.MixerContext.Sources.Select(s =>
@@ -226,7 +243,7 @@ namespace CoenRigs.Audio.Tests
         public void AStopFadesTheSoundOutOver5MsAndTheNextPlaysOnAFreshSourceAtFullLevel()
         {
             // Stops at 0.1 s (before the mixer: nothing), 0.5 s (sound 0 playing) and 0.9 s (sound 2 playing, after 1).
-            var sources = Run("PT0.1S");
+            var sources = Run(0.1);
             Assert.AreEqual(3, sources.Count, string.Join(" | ",sources.Select(s => string.Join(",", s.Buffers) + " / " + string.Join(",", s.Stops))));
             CollectionAssert.AreEqual(new long[] { 0 }, sources[0].Buffers);
             CollectionAssert.AreEqual(new[] { 0.005 }, sources[0].Stops);
@@ -240,7 +257,7 @@ namespace CoenRigs.Audio.Tests
         [TestMethod]
         public void WithoutStopsEverySoundQueuesOnOneSource()
         {
-            var sources = Run("PT1H");
+            var sources = Run(3600);
             Assert.AreEqual(1, sources.Count);
             CollectionAssert.AreEqual(new long[] { 0, 1, 2, 3 }, sources[0].Buffers);
             Assert.AreEqual(0, sources[0].Stops.Count);
@@ -250,7 +267,7 @@ namespace CoenRigs.Audio.Tests
         public void ALoopPlaysUntilAStopAndASecondLoopReplacesTheFirst()
         {
             // Loops at 0.3 s and 0.7 s, a stop at 0.9 s, a third loop at 1.1 s; no plain stimulus sounds.
-            var sources = Run("PT0.9S", buffers: "PT1H", loops: "PT0.3S");
+            var sources = Run(0.9, buffers: 3600, loops: 0.3);
             var loops = sources.Where(s => s.Looping).ToList();
             Assert.AreEqual(3, loops.Count);
             CollectionAssert.AreEqual(new long[] { 100 }, loops[0].Buffers);
@@ -268,7 +285,7 @@ namespace CoenRigs.Audio.Tests
         {
             // Sounds at 0.4, 0.6 s..., a loop at 0.5 s (sound 0 playing): sound 0 stops, the loop plays, and sound 1 at
             // 0.6 s plays on a fresh stimulus source beside it.
-            var sources = Run("PT1H", loops: "PT0.5S");
+            var sources = Run(3600, loops: 0.5);
             var plain = sources.Where(s => !s.Looping).ToList();
             CollectionAssert.AreEqual(new long[] { 0 }, plain[0].Buffers);
             CollectionAssert.AreEqual(new[] { 0.005 }, plain[0].Stops);
