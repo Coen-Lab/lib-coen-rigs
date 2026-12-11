@@ -2,6 +2,7 @@
 scripts/wheel_check.py expects (every tracked file of src/coen_rigs, the 14 packages and the props file), and the
 check refuses one that lacks a package, holds a stray file or has a package at another version."""
 
+import re
 import shutil
 import subprocess
 import zipfile
@@ -78,3 +79,9 @@ def test_a_dev_build_s_version_is_nuget_s_prerelease():
     assert wheel_check.nuget_version("1.5.0.dev0+gab12cd3") == "1.5.0-dev.gab12cd3"
     with pytest.raises(ValueError):
         wheel_check.nuget_version("1.5.0-dev.gab12cd3")
+
+
+def test_setup_bonsai_checks_for_every_packed_project():
+    text = (ROOT / "src" / "coen_rigs" / "scripts" / "setup-bonsai.ps1").read_text(encoding="utf-8")
+    listed = re.search(r"\$LabPackages = @\(([^)]*)\)", text)
+    assert listed and sorted("CoenRigs." + n for n in re.findall(r"'(\w+)'", listed[1])) == wheel_check.packable()

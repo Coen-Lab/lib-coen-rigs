@@ -7,6 +7,32 @@ param(
 # pins when Bonsai.exe is not there yet, puts the workflow's layout in place, restores the packages and builds the
 # workflow's C# (build-extensions.ps1). Exits with Bonsai's restore's exit code, 1 when a package Bonsai.config names
 # was not installed, or build-extensions.ps1's.
+
+# The lab's packages come in this coen-rigs: coen_rigs\packages beside this folder holds each one at this coen-rigs' own
+# version (its dist-info's, in NuGet's form), the workflow's NuGet.config points there, and Bonsai.config pins every
+# CoenRigs package it names at that version. Anything else fails here, before a restore that would take some other build.
+# The names are the packed projects (tests\test_wheel.py holds them to src\).
+$LabPackages = @('Audio', 'Blocks', 'Control', 'Core', 'Devices', 'LiveView', 'Logging', 'Opto', 'Records', 'Streaming', 'Trials',
+    'Video', 'Vision', 'Zapit')
+function Stop-Setup([string]$why) { [Console]::Error.WriteLine("setup-bonsai: $why"); exit 1 }
+$package = Split-Path -Parent $PSScriptRoot
+$info = @(Get-ChildItem (Split-Path -Parent $package) -Directory -Filter 'coen_rigs-*.dist-info')
+if ($info.Count -ne 1) { Stop-Setup "found $($info.Count) coen_rigs-*.dist-info beside $package, not one: run this from an installed coen-rigs (uv sync)" }
+$m = [regex]::Match([IO.File]::ReadAllText((Join-Path $info[0].FullName 'METADATA')), '(?m)^Version: (\d+\.\d+\.\d+)(\.dev0\+(g[0-9a-f]+))?\r?$')
+if (-not $m.Success) { Stop-Setup "$($info[0].Name)\METADATA has no release (1.N.0) or dev build (1.N.0.dev0+g<sha>) version" }
+$version = $m.Groups[1].Value + $(if ($m.Groups[3].Success) { '-dev.' + $m.Groups[3].Value } else { '' })
+$want = @($LabPackages | ForEach-Object { "CoenRigs.$_.$version.nupkg" })
+$have = @(Get-ChildItem (Join-Path $package 'packages') -Filter '*.nupkg' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+$missing = @($want | Where-Object { $have -notcontains $_ })
+$extra = @($have | Where-Object { $want -notcontains $_ })
+if ($missing.Count -or $extra.Count) {
+    Stop-Setup ("$package\packages does not hold the $($want.Count) lab packages at $version" + $(if ($missing.Count) { "; missing: $($missing -join ', ')" }) + $(if ($extra.Count) { "; not expected: $($extra -join ', ')" }) + '. Reinstall coen-rigs (uv sync --reinstall-package coen-rigs).')
+}
+$configPath = Join-Path $Environment 'Bonsai.config'
+if (Test-Path $configPath) {
+    $off = @(([xml](Get-Content $configPath -Raw)).PackageConfiguration.Packages.Package | Where-Object { $_.id -like 'CoenRigs.*' -and $_.version -ne $version } | ForEach-Object { "$($_.id) $($_.version)" })
+    if ($off.Count) { Stop-Setup "Bonsai.config pins $($off -join ', '), and the installed coen-rigs is $($version): the workflow update (or scripts\build.ps1 -Install) sets them together" }
+}
 Push-Location $Environment
 if (!(Test-Path "./Bonsai.exe")) {
     $release = "https://github.com/bonsai-rx/bonsai/releases/latest/download/Bonsai.zip"
