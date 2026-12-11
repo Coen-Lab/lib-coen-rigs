@@ -1,0 +1,89 @@
+{
+  "about": "The pieces lib-open-rigs moved on becoming lib-coen-rigs, old to new, for app-rig-setup's one-off -ToCoenRigs restructure of the workflow repos (workflows/to-coen-rigs.ps1). Apply includes, types, namespaces, packages and python first, then the tokens in order; anything not named here is the token rewrite's. Types and namespaces are 'Namespace[.Type], Assembly'. Measured from fromCommit; tests/test_to_coen_rigs.py holds it to the source.",
+  "fromCommit": "11dd53e20230bba9aa91a10d3ad92a4f49957e02",
+  "includes": {
+    "OpenRigs.Devices:DomeHardware.bonsai": "CoenRigs.Blocks:DomeHardware.bonsai",
+    "OpenRigs.Devices:DomeHardwareTaps.bonsai": "CoenRigs.Blocks:DomeHardwareTaps.bonsai",
+    "OpenRigs.Devices:BBoxHardware.bonsai": "CoenRigs.Blocks:BBoxHardware.bonsai",
+    "OpenRigs.Devices:BBoxHardwareTaps.bonsai": "CoenRigs.Blocks:BBoxHardwareTaps.bonsai",
+    "OpenRigs.Logging:ExperimentLogs.bonsai": "CoenRigs.Blocks:ExperimentLogs.bonsai",
+    "OpenRigs.Logging:ExperimentRecords.bonsai": "CoenRigs.Blocks:ExperimentRecords.bonsai",
+    "OpenRigs.Vision:PlayPenaltyFlash.bonsai": "CoenRigs.Blocks:PlayPenaltyFlash.bonsai",
+    "OpenRigs.Trials:TrialOutcomeEffects.bonsai": "CoenRigs.Blocks:TrialOutcomeEffects.bonsai",
+    "OpenRigs.Opto.ZapitBonsai:ZapitCamera.bonsai": "CoenRigs.Zapit:ZapitCamera.bonsai",
+    "OpenRigs.Opto.ZapitBonsai:ZapitCameraView.bonsai": "CoenRigs.Zapit:ZapitCameraView.bonsai",
+    "OpenRigs.Opto.ZapitBonsai:ZapitSetup.bonsai": "CoenRigs.Zapit:ZapitSetup.bonsai",
+    "OpenRigs.Opto.ZapitBonsai:ConnectForTaskZapitDaq.bonsai": "CoenRigs.Zapit:ConnectForTaskZapitDaq.bonsai",
+    "OpenRigs.Opto.ZapitBonsai:TaskLogsZapitDaq.bonsai": "CoenRigs.Opto:TaskLogsZapitDaq.bonsai",
+    "OpenRigs.Opto.ZapitBonsai:ConditionedTaskLogsZapitDaq.bonsai": "CoenRigs.Opto:ConditionedTaskLogsZapitDaq.bonsai",
+    "OpenRigs.Opto.ZapitBonsai:ZapitDaqTrials.bonsai": "CoenRigs.Opto:ZapitDaqTrials.bonsai"
+  },
+  "types": {
+    "OpenRigs.Opto.ZapitBonsai.ZapitBonsaiOptoSystem, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitBonsaiOptoSystem, CoenRigs.Opto",
+    "OpenRigs.Opto.ZapitBonsai.ZapitBonsaiOpto, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitBonsaiOpto, CoenRigs.Opto",
+    "OpenRigs.Opto.ZapitBonsai.ZapitDaqTrial, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitDaqTrial, CoenRigs.Opto",
+    "OpenRigs.Opto.ZapitBonsai.ZapitDaqTrialCommand, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitDaqTrialCommand, CoenRigs.Opto",
+    "OpenRigs.Opto.ZapitBonsai.ZapitEarlyStop, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Opto.ZapitEarlyStop, CoenRigs.Opto",
+    "OpenRigs.Opto.ZapitBonsai.ZapitTwinTrigger, OpenRigs.Opto.ZapitBonsai": "CoenRigs.Zapit.ZapitTwinTrigger, CoenRigs.Zapit",
+    "OpenRigs.Core.Calibration.BalancePort, OpenRigs.Core": "CoenRigs.Devices.BalancePort, CoenRigs.Devices",
+    "OpenRigs.Core.Calibration.ApplyBalancePort, OpenRigs.Core": "CoenRigs.Devices.ApplyBalancePort, CoenRigs.Devices",
+    "OpenRigs.Core.Calibration.ManualWeighing, OpenRigs.Core": "CoenRigs.Devices.ManualWeighing, CoenRigs.Devices",
+    "OpenRigs.Core.Calibration.ManualWeighingEvent, OpenRigs.Core": "CoenRigs.Devices.ManualWeighingEvent, CoenRigs.Devices",
+    "OpenRigs.Core.Calibration.ManualReadings, OpenRigs.Core": "CoenRigs.Devices.ManualReadings, CoenRigs.Devices",
+    "OpenRigs.Core.PollBalance, OpenRigs.Core": "CoenRigs.Devices.PollBalance, CoenRigs.Devices",
+    "OpenRigs.Core.RewardLine, OpenRigs.Core": "CoenRigs.Devices.RewardLine, CoenRigs.Devices",
+    "OpenRigs.Core.LoadRewardLine, OpenRigs.Core": "CoenRigs.Devices.LoadRewardLine, CoenRigs.Devices",
+    "OpenRigs.Core.RewardPlan, OpenRigs.Core": "CoenRigs.Devices.RewardPlan, CoenRigs.Devices",
+    "OpenRigs.Core.PlanReward, OpenRigs.Core": "CoenRigs.Devices.PlanReward, CoenRigs.Devices"
+  },
+  "namespaces": {
+    "OpenRigs.HarpDevices, OpenRigs.HarpDevices": "CoenRigs.Records, CoenRigs.Records",
+    "OpenRigs.Manifest, OpenRigs.Manifest": "CoenRigs.Records, CoenRigs.Records"
+  },
+  "packages": {
+    "OpenRigs.HarpDevices": [
+      "CoenRigs.Records"
+    ],
+    "OpenRigs.Manifest": [
+      "CoenRigs.Records"
+    ],
+    "OpenRigs.Opto.ZapitBonsai": [
+      "CoenRigs.Opto",
+      "CoenRigs.Zapit"
+    ]
+  },
+  "python": {
+    "open_rigs.core.dispense": "coen_rigs.devices.dispense"
+  },
+  "gone": {
+    "OpenRigs.Core.CreateRepository, OpenRigs.Core": "deleted, unused",
+    "open_rigs.experiments": "moved to coen-dome-decision-making, its one user",
+    "open_rigs.zapit.laser_curve": "deleted, no user since 29 Nov 2026"
+  },
+  "tokens": [
+    [
+      "lib-open-rigs",
+      "lib-coen-rigs"
+    ],
+    [
+      "OpenRigs",
+      "CoenRigs"
+    ],
+    [
+      "OPENRIGS",
+      "COENRIGS"
+    ],
+    [
+      "openrigs",
+      "coenrigs"
+    ],
+    [
+      "open_rigs",
+      "coen_rigs"
+    ],
+    [
+      "open-rigs",
+      "coen-rigs"
+    ]
+  ]
+}
