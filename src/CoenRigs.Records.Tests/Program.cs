@@ -654,6 +654,8 @@ namespace CoenRigs.Records.Tests
                             var held = new FileStream(csv, FileMode.CreateNew, FileAccess.Write, FileShare.Read);
                             held.WriteByte(65);
                             held.Flush();
+                            // The pending flag is shared by every recorder: an earlier write still waiting would pass the check below.
+                            Check("no final write is pending before the disposal", ManifestRecorder.WaitForFinalWrites(TimeSpan.Zero), "an earlier final write still pending");
                             var clock = System.Diagnostics.Stopwatch.StartNew();
                             subscription.Dispose();
                             // The file is closed only after the disposal returns, so a disposal that waited for it would
