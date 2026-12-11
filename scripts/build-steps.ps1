@@ -31,12 +31,24 @@ function Test-OriginIs([string]$Url, [string]$GitHubRepo) {
     $Url -match ('^(https://github\.com/|git@github\.com:|ssh://git@github\.com/)' + [regex]::Escape($GitHubRepo) + '(\.git)?/?$')
 }
 
-# Whether $GitHubRepo has a GitHub release for $Tag; throws when gh cannot tell (not signed in, no such repo, offline).
-function Test-GitHubRelease([string]$GitHubRepo, [string]$Tag) {
-    $view = Get-NativeResult gh release view $Tag --repo $GitHubRepo --json tagName
-    if ($view.Exit -eq 0) { return $true }
-    if ($view.Said -match 'release not found') { return $false }
-    throw "gh release view $Tag --repo $GitHubRepo exited $($view.Exit): $($view.Said)"
+# A release's wheel's file name.
+function Get-WheelName([string]$Version) { "coen_rigs-$Version-py3-none-any.whl" }
+
+# $GitHubRepo's GitHub release $Tag: State none, draft or published; Immutable; Digest, its uploaded asset $Name's
+# digest ('' when it has none). Throws when gh cannot tell (not signed in, no such repo, offline).
+function Get-GitHubRelease([string]$GitHubRepo, [string]$Tag, [string]$Name) {
+    $view = Get-NativeResult gh release view $Tag --repo $GitHubRepo --json isDraft,isImmutable,assets
+    if ($view.Exit -ne 0) {
+        if ($view.Said -match 'release not found') { return [pscustomobject]@{ State = 'none'; Immutable = $false; Digest = '' } }
+        throw "gh release view $Tag --repo $GitHubRepo exited $($view.Exit): $($view.Said)"
+    }
+    $release = $view.Said | ConvertFrom-Json
+    $asset = @($release.assets | Where-Object { $_.name -eq $Name -and $_.state -eq 'uploaded' })
+    [pscustomobject]@{
+        State = $(if ($release.isDraft) { 'draft' } else { 'published' })
+        Immutable = [bool]$release.isImmutable
+        Digest = $(if ($asset.Count -eq 1 -and $asset[0].digest) { $asset[0].digest } else { '' })
+    }
 }
 
 # The release after $Released (VERSION on main): 0.0.0, before the first, is followed by 1.0.0, and 1.N.0 by 1.N+1.0.
@@ -74,19 +86,16 @@ function Get-LocalOnlyTags([string]$Repo) {
     @((Get-Native git -C $Repo tag --list 'v[1-9]*') -split "`n" | Where-Object { $_ -and $remote -notcontains $_ })
 }
 
-# The release to finish, else '': the newest release tag when it is on origin/main, VERSION at it is its version, and
-# GitHub has no release for it ($Released, given the tag, returns $false; $true or $null, unknown, mean no). That is a
-# release whose push went through and whose publish did not. Fetch first.
-function Get-ResumeTag {
-    param([Parameter(Mandatory)][string]$Repo, [Parameter(Mandatory)][scriptblock]$Released)
+# The last release, else '': the newest release tag when it is on origin/main and VERSION at it is its version. A run
+# reads its GitHub state first, to finish it or to stop. Fetch first.
+function Get-LastRelease([string]$Repo) {
     $tag = @((Get-Native git -C $Repo tag --list --sort=-v:refname 'v[1-9]*') -split "`n" | Where-Object { $_ })[0]
     if (-not $tag) { return '' }
     & git -C $Repo merge-base --is-ancestor $tag origin/main
     if ($LASTEXITCODE -ne 0) { return '' }
     $version = Get-NativeResult git -C $Repo show "$($tag):VERSION"
     if ($version.Exit -ne 0 -or $version.Said -ne $tag.Substring(1)) { return '' }
-    if ((& $Released $tag) -eq $false) { return $tag }
-    ''
+    $tag
 }
 
 # A release tag's message: the version, and the wheel it built with its sha256, which a resumed release checks.

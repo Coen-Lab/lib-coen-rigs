@@ -2,6 +2,7 @@
 version, NuGet's form of it, the 90-minute rule, a dev wheel's pins in a workflow, the origin check, and the refusals before
 a build."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -132,15 +133,67 @@ def lib(tmp_path) -> Path:
     git(repo, "add", ".")
     git(repo, "commit", "-q", "-m", "lib")
     git(repo, "push", "-q", "origin", "HEAD:main")
-    # A stand-in gh, first on the PATH: signed in, and GitHub has no release but GH_RELEASED's.
+    # A stand-in gh, first on the PATH, keeping GitHub's releases in gh.json.
     (tmp_path / "bin").mkdir()
-    (tmp_path / "bin" / "gh.cmd").write_text('@echo off\r\nif "%1"=="auth" exit /b 0\r\nif "%3"=="%GH_RELEASED%" exit /b 0\r\n'
-                                             'echo release not found 1>&2\r\nexit /b 1\r\n')
+    (tmp_path / "bin" / "gh.py").write_text(GH, encoding="utf-8")
+    (tmp_path / "bin" / "gh.cmd").write_text(f'@"{sys.executable}" "{tmp_path / "bin" / "gh.py"}" %*\r\n@exit /b %ERRORLEVEL%\r\n')
+    gh_state(repo, origin=str(origin), releases={})
     return repo
 
 
-def release(repo: Path, *flags: str, released: str = "") -> subprocess.CompletedProcess:
-    env = {**os.environ, "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}", "GH_RELEASED": released}
+# The stand-in gh: auth status (exit "auth"); release view --json isDraft,isImmutable,assets; release create (as "create"
+# says: ok, fail leaving nothing, draft left without its asset, bad asset digest), with --verify-tag checking the tag is
+# on origin; release upload. Every call is kept in "calls".
+GH = r'''
+import hashlib, json, os, subprocess, sys
+path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "gh.json")
+state = json.load(open(path))
+args = sys.argv[1:]
+state["calls"] = state.get("calls", []) + [args]
+releases = state["releases"]
+def digest(f):
+    return "sha256:" + hashlib.sha256(open(f, "rb").read()).hexdigest()
+code = 0
+if args[:2] == ["auth", "status"]:
+    code = state.get("auth", 0)
+elif args[:2] == ["release", "view"]:
+    r = releases.get(args[2])
+    if r is None:
+        print("release not found", file=sys.stderr)
+        code = 1
+    else:
+        print(json.dumps({"isDraft": r["draft"], "isImmutable": r.get("immutable", False),
+                          "assets": [{"name": n, "digest": d, "state": "uploaded"} for n, d in r["assets"].items()]}))
+elif args[:2] == ["release", "create"]:
+    mode, tag, wheel = state.get("create", "ok"), args[2], args[3]
+    if subprocess.run(["git", "-C", state["origin"], "rev-parse", "-q", "--verify", "refs/tags/" + tag], capture_output=True).returncode:
+        code = 1
+    elif mode == "fail":
+        code = 1
+    else:
+        name = os.path.basename(wheel)
+        bad = "sha256:" + "0" * 64
+        releases[tag] = {"draft": mode == "draft", "assets": {} if mode == "draft" else {name: bad if mode == "bad" else digest(wheel)}}
+        code = 1 if mode == "draft" else 0
+elif args[:2] == ["release", "upload"]:
+    releases[args[2]]["assets"][os.path.basename(args[3])] = digest(args[3])
+else:
+    code = 2
+json.dump(state, open(path, "w"))
+sys.exit(code)
+'''
+
+
+def gh_state(repo: Path, **change) -> dict:
+    """The stand-in gh's state, changed by $change."""
+    path = repo.parent / "bin" / "gh.json"
+    state = {**(json.loads(path.read_text()) if path.exists() else {}), **change}
+    path.write_text(json.dumps(state))
+    return state
+
+
+def release(repo: Path, *flags: str, **env: str) -> subprocess.CompletedProcess:
+    env = {**os.environ, "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}", **env}
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(repo / "scripts" / "release.ps1"), *flags],
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
 
@@ -235,24 +288,40 @@ def test_a_release_s_tag_records_its_wheel_s_digest(lib):
     assert run.returncode != 0 and "records no wheel sha256" in run.stderr
 
 
-def test_a_pushed_release_without_a_github_release_is_the_one_to_finish(lib):
-    resume = "Get-ResumeTag -Repo '{}' -Released {{ param($t) {} }}"
-    assert out(resume.format(lib, "$false")) == "", "no release tag"
+def test_the_last_release_is_the_newest_tag_on_origin_main_that_its_version_backs(lib):
+    last = f"Get-LastRelease '{lib}'"
+    assert out(last) == "", "no release tag"
     git(lib, "tag", "-a", "v1.0.0", "-m", "VERSION is not 1.0.0 at it")
     git(lib, "push", "-q", "origin", "v1.0.0")
-    assert out(resume.format(lib, "$false")) == ""
+    assert out(last) == ""
     git(lib, "tag", "-d", "v1.0.0")
     git(lib, "push", "-q", "origin", ":refs/tags/v1.0.0")
     released_lib(lib)
-    assert out(resume.format(lib, "$false")) == "v1.0.0"
-    assert out(resume.format(lib, "$true")) == "" and out(resume.format(lib, "$null")) == "", "published, or gh cannot tell"
+    assert out(last) == "v1.0.0"
     assert out(f"Get-LocalOnlyTags '{lib}'") == ""
-    # A newer tag that never reached origin: nothing to finish, and the tag is named.
+    # A newer tag that never reached origin: no last release (the run refuses the tag), and the tag is named.
     (lib / "VERSION").write_text("1.1.0\n", encoding="utf-8")
     git(lib, "commit", "-q", "-am", "Release 1.1.0")
     git(lib, "tag", "-a", "v1.1.0", "-m", "unpushed")
-    assert out(resume.format(lib, "$false")) == ""
+    assert out(last) == ""
     assert out(f"Get-LocalOnlyTags '{lib}'") == "v1.1.0"
+
+
+def test_a_github_release_s_state_is_none_draft_or_published_with_its_wheel_s_digest(lib):
+    name, digest = "coen_rigs-1.0.0-py3-none-any.whl", "sha256:" + "ab" * 32
+    view = f"$r = Get-GitHubRelease 'Coen-Lab/lib-coen-rigs' 'v1.0.0' '{name}'; \"$($r.State) $($r.Immutable) [$($r.Digest)]\""
+    path = f"$env:PATH = '{lib.parent / 'bin'};' + $env:PATH; "
+    assert out(path + view) == "none False []"
+    gh_state(lib, releases={"v1.0.0": {"draft": True, "assets": {}}})
+    assert out(path + view) == "draft False []"
+    gh_state(lib, releases={"v1.0.0": {"draft": False, "immutable": True, "assets": {"other.txt": digest}}})
+    assert out(path + view) == "published True []"
+    gh_state(lib, releases={"v1.0.0": {"draft": False, "assets": {name: digest}}})
+    assert out(path + view) == f"published False [{digest}]"
+    gh_state(lib, auth=0, releases={})
+    (lib.parent / "bin" / "gh.json").write_text("not json")
+    run = ps(path + view)
+    assert run.returncode != 0 and "gh release view v1.0.0 --repo Coen-Lab/lib-coen-rigs exited 1" in run.stderr, run.stderr
 
 
 def test_a_release_run_again_after_its_push_publishes_only_the_wheel_it_built(lib):
@@ -277,7 +346,9 @@ def test_a_release_run_again_after_its_push_publishes_only_the_wheel_it_built(li
 
 
 def test_a_release_with_nothing_new_since_the_last_is_refused(lib):
-    released_lib(lib)
-    run = release(lib, "-DryRun", "-Force", released="v1.0.0")
-    assert "HEAD is v1.0.0, released: nothing new to release" in run.stdout, run.stdout + run.stderr
+    digest = "sha256:" + "ab" * 32
+    released_lib(lib, digest=digest)
+    gh_state(lib, releases={"v1.0.0": {"draft": False, "assets": {"coen_rigs-1.0.0-py3-none-any.whl": digest}}})
+    run = release(lib, "-DryRun", "-Force")
+    assert "HEAD is v1.0.0, released with its tag's digest: nothing new to release" in run.stdout, run.stdout + run.stderr
     assert "finishing it" not in run.stdout
