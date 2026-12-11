@@ -4,7 +4,6 @@
     <Description>Zapit optostimulation on an NI DAQ: trials concatenated from coen_rigs.zapit's bank and armed as finite AO on a trigger line, the scanner and laser calibration steps, a simulated twin, and the task's Zapit connect, setup and camera includes.</Description>
     <PackageTags>$(PackageTags) Zapit</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
-    <Version>0.1.1-coen-lab.33</Version>
   </PropertyGroup>
 
   <!--

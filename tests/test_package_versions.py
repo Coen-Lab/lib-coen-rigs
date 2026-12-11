@@ -1,7 +1,10 @@
-"""Package versions live in src/Directory.Packages.props only: no csproj under src pins one."""
+"""Versions: third-party package versions live in src/Directory.Packages.props only, and the lab's own one version in
+VERSION only; no csproj under src pins or sets one."""
 
 import re
 from pathlib import Path
+
+from test_package_dependencies import LAYERS, PREFIX
 
 SRC = Path(__file__).parents[1] / "src"
 REFERENCE = re.compile(r"<PackageReference\b[^>]*>")
@@ -27,3 +30,24 @@ def test_every_referenced_package_has_one_central_version():
         for name in re.findall(r'<PackageReference Include="([^"]+)"', path.read_text(encoding="utf-8-sig"))
     }
     assert used == set(central)
+
+
+VERSION = Path(__file__).parents[1] / "VERSION"
+
+
+def test_the_committed_version_is_a_release_number():
+    # A dev build writes 1.N.0.dev0+g<sha> only into its own worktree (scripts/build.ps1).
+    assert re.fullmatch(r"\d+\.\d+\.\d+\n", VERSION.read_text(encoding="utf-8")), "VERSION holds the last released 1.N.0"
+
+
+def test_no_csproj_sets_a_version():
+    versioned = [str(p.relative_to(SRC)) for p in SRC.glob("*/*.csproj")
+                 if re.search(r"<(Version|PackageVersion|VersionPrefix|VersionSuffix)>", p.read_text(encoding="utf-8-sig"))]
+    assert not versioned, f"the version is VERSION's alone (Directory.Build.props): {versioned}"
+
+
+def test_every_packable_project_has_a_layer():
+    # Common.Tests.csproj.props makes each *.Tests project unpackable; any other says so itself.
+    packable = {p.stem.removeprefix(PREFIX) for p in SRC.glob(PREFIX + "*/" + PREFIX + "*.csproj")
+                if not p.stem.endswith(".Tests") and "<IsPackable>false</IsPackable>" not in p.read_text(encoding="utf-8-sig")}
+    assert packable == set(LAYERS), f"packed but no layer: {sorted(packable - set(LAYERS))}; a layer but not packed: {sorted(set(LAYERS) - packable)}"

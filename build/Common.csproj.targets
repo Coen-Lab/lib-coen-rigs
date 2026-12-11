@@ -22,21 +22,10 @@
 
   <Import Project="Project.csproj.targets" Condition="Exists('Project.csproj.targets')" />
 
-  <!-- Package versioning - Intentionally after project-specific targets to discourage deviation -->
-  <PropertyGroup>
-    <!--
-      When making local builds, developers can temporarily override DevVersion here or on the command line if they need multiple local versions of this project for whatever reason.
-      If you feel compelled to change this version number for local testing you're almost certainly doing something wrong!
-    -->
-    <DevVersion Condition="'$(DevVersion)' == ''">0</DevVersion>
-    <!-- Lab: a package's own <Version> (0.1.1-coen-lab.N, COEN-LAB.md) is kept, so a ProjectReference's dependency names the referenced package's version, not the one being packed. -->
-    <Version Condition="!$(Version.Contains('-coen-lab.'))">42.42.42-dev$(DevVersion)</Version>
-
-    <Version Condition="'$(ContinuousIntegrationBuild)' == 'true'">$(CiBuildVersion)</Version>
-  </PropertyGroup>
-
+  <!-- The version is VERSION's (Directory.Build.props), never a project's or the command line's. -->
   <Target Name="VersionSanityChecks" BeforeTargets="Build">
-    <Error Condition="'$(ContinuousIntegrationBuild)' == 'true' and '$(CiBuildVersion)' == ''" Text="CI version info not configured." />
+    <Error Condition="'$(Version)' != '$(LabVersion)'" Text="Version is $(Version), not $(LabVersion) from VERSION: no project or command line sets it." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(LabVersion)', '^\d+\.\d+\.\d+(-dev\.g[0-9a-f]+)?$'))" Text="VERSION holds $(LabVersion): a release's 1.N.0 or a dev build's 1.N.0.dev0+g&lt;sha&gt;." />
     <Error Condition="'$(PackageVersion)' != '' and '$(PackageVersion)' != '$(Version)'" Text="Do not manually specify PackageVersion." />
   </Target>
 

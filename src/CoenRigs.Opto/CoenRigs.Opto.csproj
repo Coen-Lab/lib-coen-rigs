@@ -4,7 +4,6 @@
     <Description>A conditioned task's trial optogenetics on the trial loop: the task file's device and laser end, the Go rules and laser timing for every device, each trial's draw, the loop on the chosen device, and the task's connect, trials and log includes; ZapitDaq (CoenRigs.Zapit) as the loop's opto system, each trial's Arm and early stop, its trials and task logs, and its Go limits.</Description>
     <PackageTags>$(PackageTags) Opto Zapit</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
-    <Version>0.1.1-coen-lab.7</Version>
   </PropertyGroup>
 
   <ItemGroup>

@@ -4,7 +4,6 @@
     <Description>A package providing common visual stimulus functionality for every CoenRigs experiment.</Description>
     <PackageTags>$(PackageTags) Vision</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
-    <Version>0.1.1-coen-lab.15</Version>
   </PropertyGroup>
 
   <ItemGroup>

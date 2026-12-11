@@ -4,7 +4,6 @@
     <Description>A package providing common classes and types for CoenRigs experiments.</Description>
     <PackageTags>$(PackageTags) Core</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
-    <Version>0.1.1-coen-lab.48</Version>
   </PropertyGroup>
 
   <ItemGroup>

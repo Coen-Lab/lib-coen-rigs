@@ -4,7 +4,6 @@
     <Description>The blocks that wire several devices or records together, the same in every workflow that has them: each rig kind's hardware list and its preflight taps, an experiment's logs and records, and a trial outcome's effects and penalty flash.</Description>
     <PackageTags>$(PackageTags) Blocks</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
-    <Version>0.1.1-coen-lab.1</Version>
   </PropertyGroup>
 
   <ItemGroup>

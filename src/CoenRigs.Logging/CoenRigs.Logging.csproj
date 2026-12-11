@@ -4,7 +4,6 @@
     <Description>CoenRigs Logging Bonsai library.</Description>
     <PackageTags>$(PackageTags) Logging</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
-    <Version>0.1.1-coen-lab.43</Version>
   </PropertyGroup>
 
 

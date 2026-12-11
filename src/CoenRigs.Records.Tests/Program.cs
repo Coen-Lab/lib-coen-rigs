@@ -515,7 +515,7 @@ namespace CoenRigs.Records.Tests
                 Check("... and does not keep that file from meeting its folder", ExpectedPlan.Matches(schemas[2], inSchemas, schemas) == 1, "the folder was not met");
                 // The writer and its version, and what a dirty checkout changed.
                 // The version the build stamped: coen-rigs' build sets it (a package build
-                // passes the .csproj's <Version>; a plain build is 42.42.42-dev0).
+                // reads the repo root's VERSION file; a dev build adds -dev.g<sha>).
                 var built = ((AssemblyInformationalVersionAttribute)Attribute.GetCustomAttribute(typeof(ManifestWriter).Assembly, typeof(AssemblyInformationalVersionAttribute))).InformationalVersion.Split('+')[0];
                 Check("writer names the package and its version as built", Field(finished, "writer.package") == "CoenRigs.Records" && Field(finished, "writer.version") == built, Field(finished, "writer.version") + " vs " + built);
                 DirtySource(root);

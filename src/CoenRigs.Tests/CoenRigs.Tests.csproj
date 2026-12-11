@@ -3,6 +3,7 @@
   <PropertyGroup>
     <Description>Common infrastructure shared by the CoenRigs test libraries.</Description>
     <TargetFrameworks>net472</TargetFrameworks>
+    <IsPackable>false</IsPackable>
   </PropertyGroup>
 
   <!--
