@@ -251,7 +251,6 @@ namespace CoenRigs.Trials.Tests
         {
             var cases = new Dictionary<string, string>
             {
-                { Text("  - {weight: 1}\n").Replace("delaySeconds: 0", "delaySeconds: .nan"), "delaySeconds is NaN: a task value must be a finite number" },
                 { Text("  - {weight: 1, set: {delaySeconds: [1, .inf]}}\n"), "delaySeconds is Infinity: a task value must be a finite number" },
                 { Text("  - {weight: 1, set: {contrasts: [0.5, .nan]}}\n"), "contrasts is NaN: a task value must be a finite number" },
             };
@@ -267,6 +266,42 @@ namespace CoenRigs.Trials.Tests
             built[0].Combinations[1].Task.DelaySeconds = double.NaN;
             var refused = Assert.ThrowsException<InvalidOperationException>(() => TrialConditions.CombinationsJson(task, built, Schema));
             Assert.AreEqual("Settings_Combinations: delaySeconds is NaN: a task value must be a finite number", refused.Message);
+        }
+
+        // A NaN in the task's own values is named once, by its path, not once for each condition; one in a condition's set is
+        // named with that condition; a mute level is text, not a NaN, and builds.
+        [TestMethod]
+        public void ATaskLevelNaNIsNamedOnceWithoutACondition()
+        {
+            var schema = new ConditionsSchema(new[] { "trialConditions" }, new string[0], 8, @"[{""trialType"":""any""}]");
+            Func<string, string, List<string>> problems = (incorrect, set) =>
+            {
+                var found = new List<string>();
+                var text = "taskParameters:\n  penalty:\n    incorrect: " + incorrect + "\n  trialConditions:\n  - {weight: 1}\n  - {weight: 1, set: " + set + "}\n";
+                TrialConditions.Build(text, TaskYaml.Read<PenaltyLogic>(text).TaskParameters, t => TaskYaml.Read<PenaltyLogic>(t).TaskParameters, schema, found);
+                return found;
+            };
+            CollectionAssert.AreEqual(new[] { "penalty.incorrect.timeoutSeconds is NaN: a task value must be a finite number" },
+                problems("{timeoutSeconds: .nan}", "{penalty.noResponse.timeoutSeconds: 2}"));
+            CollectionAssert.AreEqual(new[] { "trialConditions[1] (any): penalty.noResponse.timeoutSeconds is NaN: a task value must be a finite number" },
+                problems("{timeoutSeconds: 4}", "{penalty.noResponse.timeoutSeconds: .nan}"));
+            CollectionAssert.AreEqual(new string[0], problems("{timeoutSeconds: 4, sound: {levelDbfs: mute}}", "{penalty.noResponse.sound.levelDbfs: mute}"));
+        }
+
+        // The text NaN, or a number too large for a double, in a number field names its line and column in the task file.
+        [TestMethod]
+        public void AValueThatDoesNotConvertNamesItsLineAndColumn()
+        {
+            var cases = new Dictionary<string, string>
+            {
+                { Text("  - {weight: 1}\n").Replace("contrasts: [0.5, 1]", "contrasts: [0.5, NaN]"), "line 3, column 20: " },
+                { Text("  - {weight: 1}\n").Replace("delaySeconds: 0", "delaySeconds: 1e400"), "line 4, column 17: " },
+            };
+            foreach (var c in cases)
+            {
+                var refused = Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => TaskYaml.Read<Logic>(c.Key));
+                Assert.AreEqual(c.Value + refused.InnerException.Message, refused.Message);
+            }
         }
 
         [TestMethod]

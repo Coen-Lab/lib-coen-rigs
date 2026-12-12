@@ -1,6 +1,6 @@
 """Whether each camera video holds every frame its CSV lists: one experiment's videos checked from their files.
 
-A camera logs <Device>/<Device>_<time>.mkv (CoenRigs.Logging's LogVideoFfmpeg) or .avi (LogVideo), each with a .csv
+A camera logs <Device>/<Device>_<time>.mkv (CoenRigs.Logging's LogVideoFfmpeg); a run from before 1.1.0 may hold .avi (LogVideo, since deleted), each with a .csv
 beside it holding one row per frame. A video can hold fewer frames than its CSV lists when the writer did not finish
 (LogVideo's last AVI at a Stop that came with frames still queued), and a reader that trusts the file's index sees fewer
 still, so the frames are counted from the file itself:
@@ -42,7 +42,7 @@ from typing import List, Optional
 from coen_rigs import chunks
 
 VIDEO_SUFFIXES = (".mkv", ".avi", ".mp4")
-# The frame counter's column: FfmpegVideoWriter's, LogVideo's (Bonsai member paths), then old behaviour-box CSVs'.
+# The frame counter's column: FfmpegVideoWriter's, LogVideo's (runs before 1.1.0; Bonsai member paths), then old behaviour-box CSVs'.
 FRAME_ID_COLUMNS = ("frameId", "ChunkData.FrameID", "Value.ChunkData.FrameID", "FrameID")
 # Each CSV row is flushed just after its frame reaches ffmpeg, so a kill can leave one frame in the video without a row.
 KILL_TOLERANCE_FRAMES = 1
