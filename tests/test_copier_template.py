@@ -1,6 +1,7 @@
 """The project template: the repo root is copier's template root (copier.yml there, the files in its _subdirectory), so
 a workflow repo's .copier-answers.yml says _src_path: gh:Coen-Lab/lib-coen-rigs."""
 
+import os
 import re
 import shutil
 import subprocess
@@ -18,6 +19,18 @@ def test_the_root_copier_yml_points_at_the_template_files():
     files = ROOT / subdirectory[1]
     assert (files / "{{_copier_conf.answers_file}}.jinja").is_file() and (files / "pyproject.toml.jinja").is_file()
     assert not list((ROOT / "template").rglob("copier.y*ml")), "copier reads only the root's"
+
+
+@pytest.mark.skipif(not shutil.which("powershell"), reason="needs Windows PowerShell")
+def test_setup_refuses_a_venv_outside_the_repo_and_says_why(tmp_path):
+    # .bonsai\Setup.ps1 and NuGet.config take the venv at <repo>\.venv; UV_PROJECT_ENVIRONMENT would sync it elsewhere.
+    setup = tmp_path / ".bonsai" / "Setup.ps1"
+    setup.parent.mkdir()
+    shutil.copy(ROOT / "template" / "template" / ".bonsai" / "Setup.ps1", setup)
+    run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(setup)],
+                         capture_output=True, text=True, env={**os.environ, "UV_PROJECT_ENVIRONMENT": str(tmp_path / "elsewhere")})
+    assert run.returncode == 1 and "UV_PROJECT_ENVIRONMENT is set" in run.stderr and "unset it" in run.stderr, run.stderr
+    assert not (tmp_path / "elsewhere").exists()
 
 
 @pytest.mark.skipif(not shutil.which("uv") or not shutil.which("git"), reason="needs uv and git")

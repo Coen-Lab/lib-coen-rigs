@@ -2,6 +2,24 @@
 
 Changes considered and not made, with the reason, so they are not proposed again without a new one.
 
+## Audit 2026-12-12 (/audit-rigs, full, after the lib-coen-rigs cut-over and task values as lists)
+
+Changed (Python, tests, docs, comments and metadata; the `.bonsai` Description and the `.csproj`/`.cs` text reach rigs only with the next release):
+- L4-M1: `performance()` decides go/no-go from `go`/`noGo` targets only, so a `noReward` probe in a two-spout run no longer makes its response rate NaN in `summarise-experiment` (test `test_a_no_reward_probe_in_a_two_spout_run_keeps_its_response_rate`).
+- L4-M3 / S5-M3: `trial_log` says a converted run's combinations table holds a value not known as the text "NaN" (read as NaN by `check`) and that `read` gives `task.` values as the table holds them (numbers, "mute", "NaN"); a test holds a row in that exact form. `read` is not changed: converting would change what readers get.
+- L3-M1: the template's `.bonsai\Setup.ps1` refuses `UV_PROJECT_ENVIRONMENT` with a sentence naming it (test in `test_copier_template.py`); the workflow repos take it at their next template update.
+- L3-L1, L3-L2, L3-L3: `release.ps1` passes `-LibCoenRigs` (this clone) to update-workflows and refuses an update-workflows without that parameter; `-Force` and rollback wording made true; the origin refusal no longer says the repo must be renamed.
+- L3-L4, L2-L2, L2-L3, L1-L1, S2-L1, L2-L1, S5-L3, S5-L4, S5-L6: wheel description, Video package metadata, notices heading (Rigs, Vision), Control README, package names in comments and the SpeakerMixer Description, fork-era wording, "Test Rig", the docs site line.
+- L4-L1: the penalty summarise test holds a null block at the task, the shape the build writes.
+- `fixtures\lab-settings\v1\as-on-k.yml` recopied byte for byte from its other reader (lib-coen-rigs on line 1).
+
+Open: whether to write NaN in Settings_Combinations as text, refuse it, or switch to null (the release owner's call); whether to delete the unused upstream includes now that the repo takes no upstream merges (the 16 Nov line below gives a reason that no longer holds); build tests for DomeHardwareTaps, BBoxHardwareTaps and ExperimentLogs (L2-I1: each needs a Pieces wrapper with the subjects it reads; held meanwhile by `test_workflow_lint.py` and the setup tool's builds of every workflow).
+
+Not changed, do not raise again without new information:
+- L2-L1 `components/video.py:85` "CoenRigs.Video's VideoEncoder.Read": right, `CoenRigs.Video` has an internal `VideoEncoder` with `Read` (the Rigs one is the rig.yml model class).
+- L2-L4 the rig.yml fixtures' `$schema` line: the fixtures stay byte for byte with the share; they move after the share's rig.yml files do.
+- L4-I3 the v6 manifest fixture's `CoenRigs.Records 0.1.1-example.1`: an example version, read by nothing.
+
 ## Audit 2026-12-10 (/audit-rigs, full)
 
 Changed (tests and docs only; no package source, so no package is changed since built):

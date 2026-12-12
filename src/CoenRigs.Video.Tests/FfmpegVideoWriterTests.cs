@@ -124,7 +124,7 @@ namespace CoenRigs.Video.Tests
             }
         }
 
-        // CoenRigs.Devices' TriggeredSpinnaker include gives a type of its own with VideoDataFrame's
+        // CoenRigs.Devices' SpinnakerCamera include gives a type of its own with VideoDataFrame's
         // members, not a VideoDataFrame; the writer reads it by member name and passes it on as it came.
         // A Mono8 camera's 256 grey levels, 256 flat 16 x 16 blocks, come back as 256 levels: the
         // video is full range (-color_range pc). Limited range (16 to 235) kept 220 of them.

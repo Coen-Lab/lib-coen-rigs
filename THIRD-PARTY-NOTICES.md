@@ -2,7 +2,7 @@
 
 The coen-rigs wheel, a release's one artefact, carries the lab's packages built from `src/` (`patches/README.md`). Those that grew from other projects are redistributed under their own licence, given below. The rest are under this repository's `LICENSE`.
 
-## CoenRigs.Core, CoenRigs.Devices, CoenRigs.Logging, CoenRigs.Streaming, CoenRigs.Video
+## CoenRigs.Core, CoenRigs.Devices, CoenRigs.Logging, CoenRigs.Rigs, CoenRigs.Streaming, CoenRigs.Video, CoenRigs.Vision
 
 These packages, built from `src/`, grew from [open-rigs](https://github.com/open-rigs/open-rigs) and carry this repository's changes to it (`patches/README.md`). They are redistributed under the open-rigs BSD 3-Clause License:
 

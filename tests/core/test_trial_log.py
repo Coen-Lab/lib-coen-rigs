@@ -230,6 +230,23 @@ def test_a_level_s_mute_is_logged_as_nan(tmp_path):
         trial_log.check(run)
 
 
+def test_a_converted_run_s_text_nan_level_is_held_as_nan_and_read_as_written(tmp_path):
+    # A converted run's table holds a level not known as the text "NaN" (738 runs), beside "mute".
+    path = "auditoryStimulus.initialLevelDbfs"
+    columns = {**TABLE_COLUMNS, "auditoryInitialLevelDbfs": {"type": "double", "copyOf": path}}
+    table = {"rows": [{**row, "values": {**row["values"], path: level}} for row, level in zip(TABLE["rows"], ("NaN", -40, "mute"))]}
+    log = [{**row, "auditoryInitialLevelDbfs": level} for row, level in zip(TABLE_LOG, ("NaN", "-40", "NaN"))]
+    run = table_run(tmp_path / "clean", log=log, table=table)
+    manifest(run, trial_columns={"columns": columns})
+    trial_log.check(run)
+    assert [r["task." + path] for r in trial_log.read(run)] == ["NaN", -40, "mute"]  # as the table holds them
+    log[0]["auditoryInitialLevelDbfs"] = "-40"
+    run = table_run(tmp_path / "planted", log=log, table=table)
+    manifest(run, trial_columns={"columns": columns})
+    with pytest.raises(ValueError, match=f"trial 1: auditoryInitialLevelDbfs -40.0, its combination 0's {path} is 'NaN'"):
+        trial_log.check(run)
+
+
 def test_copy_of_comes_from_the_manifest_only(tmp_path):
     # Without copyOf in the manifest's columns, only trialConditionId and trialType are held to the table.
     run = table_run(tmp_path, log=[{**TABLE_LOG[1], "visualInitialContrast": "0.5"}])

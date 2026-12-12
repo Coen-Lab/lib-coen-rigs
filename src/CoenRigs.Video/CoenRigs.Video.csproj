@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <Description>CoenRigs Logging Bonsai library.</Description>
-    <PackageTags>$(PackageTags) Logging</PackageTags>
+    <Description>Cameras and video: TriggeredSpinnaker, UsbCamera and FfmpegVideoWriter (an H.264 .mkv through ffmpeg, on rig.yml's videoEncoder).</Description>
+    <PackageTags>$(PackageTags) Video</PackageTags>
     <TargetFrameworks>net472</TargetFrameworks>
   </PropertyGroup>
 

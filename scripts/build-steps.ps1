@@ -109,13 +109,15 @@ function Get-TagDigest([string]$Repo, [string]$Tag) {
 }
 
 # Why the workflow update $Script cannot take a release, one line each, or nothing: its param block must have -Force,
-# as a switch; its clone, fetched here, must be clean and at origin/main.
+# as a switch, and -LibCoenRigs; its clone, fetched here, must be clean and at origin/main.
 function Get-UpdateWorkflowsRefusals([string]$Script) {
     $tokens = $errors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$tokens, [ref]$errors)
     if ($errors) { return "$Script does not parse: $($errors[0].Message)" }
     $switches = @(if ($ast.ParamBlock) { $ast.ParamBlock.Parameters | Where-Object { $_.StaticType -eq [switch] } | ForEach-Object { $_.Name.VariablePath.UserPath } })
     if ($switches -notcontains 'Force') { "$Script has no -Force switch for this release to pass it" }
+    $names = @(if ($ast.ParamBlock) { $ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath } })
+    if ($names -notcontains 'LibCoenRigs') { "$Script has no -LibCoenRigs parameter for this release to name its own clone" }
     $clone = Get-NativeResult git -C (Split-Path -Parent $Script) rev-parse --show-toplevel
     if ($clone.Exit -ne 0) { return "$Script is not in a git clone" }
     $fetch = Get-NativeResult git -C $clone.Said fetch -q origin

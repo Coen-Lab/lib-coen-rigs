@@ -34,7 +34,7 @@ from coen_rigs.core import conditions
 from coen_rigs.opto import OPTO_EXPERIMENT_FIELDS, ZAPIT_MATLAB_RECORD, BankTiming, Optogenetics, optogenetics_problems
 from coen_rigs.components.zapit import ramp_down_from
 
-ALL_SPEAKERS = "all"  # an auditoryStimulus.initialAzimuthDeg entry: every rig.yml speaker plays (CoenRigs.Audio SoundAzimuths.AllSpeakers)
+ALL_SPEAKERS = "all"  # an auditoryStimulus.initialAzimuthDeg entry: every rig.yml speaker plays (CoenRigs.Trials SoundAzimuths.AllSpeakers)
 # A sound azimuth or "all". oneOf, not pydantic's anyOf: Bonsai.Sgen makes an empty class of an anyOf item, object of a oneOf.
 SoundAzimuth = Annotated[Double | Literal["all"], WithJsonSchema({"oneOf": [{"type": "number"}, {"const": ALL_SPEAKERS, "type": "string"}]})]
 SIDELESS = [0, ALL_SPEAKERS]  # sound azimuths with no side
@@ -206,7 +206,7 @@ class AuditoryStimulus(TaskBlock):
     @field_validator("initial_azimuth_deg")
     @classmethod
     def _in_range(cls, value: list) -> list:
-        # CoenRigs.Audio SoundAzimuths' same rule.
+        # CoenRigs.Trials SoundAzimuths' same rule.
         for azimuth in value:
             if azimuth != ALL_SPEAKERS and not -180 <= azimuth <= 180:
                 raise ValueError(f"initial_azimuth_deg value {azimuth} is outside [-180, 180]")

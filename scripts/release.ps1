@@ -2,8 +2,8 @@ param(
     # Everything but the release itself: the checks (a refusal is said, not thrown), the build, every test, the wheel
     # and its check, and the version commit in the throwaway worktree. No tag, no push, no GitHub release, no workflow update.
     [switch]$DryRun,
-    # Lets this release out within 90 minutes of the last one: skips the 90-minute rule here and, passed on, the same rule
-    # in update-workflows (its -Force means just that). Only on the release owner's word.
+    # Lets this release out within 90 minutes of the last one: skips the 90-minute rule, which only this script holds;
+    # passed on to update-workflows, which marks its log's header (-Force). Only on the release owner's word.
     [switch]$Force,
     # Publishes without the workflow update: no check of update-workflows before the build and no call after the publish.
     # The run ends by printing the update-workflows line to run later, with -Force when passed here. For a
@@ -29,7 +29,7 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'build-steps.ps1')
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'  # the builds and tests inherit it
 $repo = Split-Path -Parent $PSScriptRoot
-$GitHubRepo = 'Coen-Lab/lib-coen-rigs'  # every gh call names it: the clone also has upstream, and no gh default repo
+$GitHubRepo = 'Coen-Lab/lib-coen-rigs'  # every gh call names it: a clone may still have an upstream remote, and no gh default repo
 # Tests only (tests\test_release_scripts.py): COEN_RIGS_RELEASE_TEST_STUB names a script, dot-sourced here, that stands
 # in for the build. Taken only when origin pushes to a path that is not GitHub and the gh first on the PATH sits beside
 # the script, so a stub build can never reach GitHub.
@@ -43,7 +43,8 @@ if ($env:COEN_RIGS_RELEASE_TEST_STUB) {
     . $stub
 }
 $updateWorkflows = if ($UpdateWorkflows) { $UpdateWorkflows } else { Join-Path (Split-Path -Parent $repo) 'app-rig-setup\workflows\update-workflows.ps1' }
-$flags = @(); if ($Force) { $flags += '-Force' }  # passed to update-workflows
+# Passed to update-workflows: this clone, so it reads the lib that released, not the one beside it.
+$flags = @('-LibCoenRigs', $repo); if ($Force) { $flags += '-Force' }
 $updateLine = (@('powershell -NoProfile -ExecutionPolicy Bypass -File', $updateWorkflows) + $flags) -join ' '
 $update = if ($PublishOnly) { 'print the workflow update line' } else { "run $updateWorkflows $($flags -join ' ')" }
 function Stop-Release([string]$why) { if ($DryRun) { "Dry run: a release would stop here: $why" } else { throw $why } }
@@ -58,7 +59,7 @@ if ($branch -ne 'main') { Stop-Release "$repo is on $branch, not main" }
 $head = Get-Native git -C $repo rev-parse HEAD
 if ($head -ne (Get-Native git -C $repo rev-parse origin/main)) { Stop-Release "HEAD is not origin/main: pull or push first" }
 $origin = Get-Native git -C $repo config --get remote.origin.url
-if (-not (Test-OriginIs $origin $GitHubRepo)) { Stop-Release "origin is $origin, not $($GitHubRepo): the repo must be renamed first, then git remote set-url origin https://github.com/$GitHubRepo" }
+if (-not (Test-OriginIs $origin $GitHubRepo)) { Stop-Release "origin is $origin, not $($GitHubRepo): git remote set-url origin https://github.com/$GitHubRepo" }
 if (-not $PublishOnly) {
     if (-not (Test-Path $updateWorkflows)) { Stop-Release "no $updateWorkflows to take the release to the workflows" }
     else { foreach ($why in Get-UpdateWorkflowsRefusals $updateWorkflows) { Stop-Release $why } }
@@ -103,7 +104,7 @@ if ($finish) {
     $next = Get-NextVersion $released
     $tags = @((Get-Native git -C $repo tag --list --sort=-v:refname 'v[1-9]*') -split "`n" | Where-Object { $_ })
     if ($released -eq '0.0.0') {
-        if ($tags.Count) { throw "VERSION is 0.0.0, yet release tags exist ($($tags -join ', ')): re-landing the restructure after a rollback sets VERSION to the newest release tag's version, $($tags[0].Substring(1))" }
+        if ($tags.Count) { throw "VERSION is 0.0.0, yet release tags exist ($($tags -join ', ')): set VERSION to the newest release tag's version, $($tags[0].Substring(1))" }
     } else {
         if ($tags -contains "v$released") { & git -C $repo merge-base --is-ancestor "v$released" HEAD }
         if (-not ($tags -contains "v$released") -or $LASTEXITCODE -ne 0) { throw "VERSION is $released, and v$released is not a tag HEAD comes from" }
