@@ -62,14 +62,22 @@ namespace CoenRigs.Core
     public static class TaskYaml
     {
         /// <summary>The task file's text read as Bonsai's DeserializeFromYaml reads it, except that a typed object (a trial
-        /// condition's set) keeps its YAML types, numbers and bools, where DeserializeFromYaml reads them as text.</summary>
+        /// condition's set) keeps its YAML types, numbers and bools, where DeserializeFromYaml reads them as text. A value that
+        /// does not convert (the text NaN in a number field) throws a YamlException naming its line and column and the reason.</summary>
         public static T Read<T>(string text)
         {
             var deserializer = new YamlDotNet.Serialization.DeserializerBuilder()
                 .WithTypeConverter(new YamlDotNet.Serialization.Converters.DateTimeOffsetConverter())
                 .WithAttemptingUnquotedStringTypeDeserialization()
                 .Build();
-            return deserializer.Deserialize<T>(new YamlDotNet.Core.MergingParser(new YamlDotNet.Core.Parser(new StringReader(text))));
+            try
+            {
+                return deserializer.Deserialize<T>(new YamlDotNet.Core.MergingParser(new YamlDotNet.Core.Parser(new StringReader(text))));
+            }
+            catch (YamlDotNet.Core.YamlException e) when (e.InnerException != null)
+            {
+                throw new YamlDotNet.Core.YamlException(e.Start, e.End, string.Format("line {0}, column {1}: {2}", e.Start.Line, e.Start.Column, e.InnerException.Message), e.InnerException);
+            }
         }
 
         /// <summary>A task logic as a task file's text (as SerializeToYaml writes it), which Read reads back.</summary>

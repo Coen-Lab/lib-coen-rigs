@@ -143,7 +143,8 @@ namespace CoenRigs.Trials
         /// weight, a YAML merge key, a set that is not a map or a key that is not a path, a bad pairs group, a set giving a list
         /// field one value instead of a list, a set giving a block (a map: its lists would not be combined), a combination
         /// whose list field does not hold exactly one entry (a trial reads [0]), a combination holding a NaN or infinite value
-        /// (YAML .nan or .inf, which the Python task model refuses too). Adds a problem for
+        /// (YAML .nan or .inf, which the Python task model refuses too; one in the task's own values is named once, by its
+        /// path, without a condition). Adds a problem for
         /// each condition that cannot be built, and returns null then.</summary>
         public static List<BuiltTrialCondition<TTask>> Build<TTask>(string taskText, IConditionedTask task, Func<string, TTask> read, ConditionsSchema schema, List<string> problems)
         {
@@ -167,6 +168,9 @@ namespace CoenRigs.Trials
             stripped.Save(writer, false);
             var baseText = writer.ToString();
             var leaves = TaskYaml.Flatten(task, new string[0]);
+            // A NaN in the task's own values is reported once, by its path, not once for each condition that draws it.
+            var taskNotFinite = leaves.Where(leaf => leaf.Key != "trialConditions").SelectMany(leaf => NotFinite(leaf.Key, leaf.Value)).ToList();
+            problems.AddRange(taskNotFinite);
             var built = new List<BuiltTrialCondition<TTask>>();
             int id = 0;
             for (int i = 0; i < typed.Count; i++)
@@ -272,7 +276,7 @@ namespace CoenRigs.Trials
                         problems.Add(string.Format("{0}{1}: its values do not read as the task's fields ({2})", where, picks, e.InnerException != null ? e.InnerException.Message : e.Message));
                         break;
                     }
-                    var uncombined = Uncombined(combination, schema.ListFields).Concat(NotFinite(combination)).ToList();
+                    var uncombined = Uncombined(combination, schema.ListFields).Concat(NotFinite(combination).Except(taskNotFinite)).ToList();
                     problems.AddRange(uncombined.Select(problem => where + picks + ": " + problem));
                     if (uncombined.Count > 0) break;
                     condition.Combinations.Add(new TrialConditionCombination<TTask> { Task = combination, Picks = string.Join(", ", named), Id = id++ });
