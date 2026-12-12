@@ -13,7 +13,11 @@ Changed (Python, tests, docs, comments and metadata; the `.bonsai` Description a
 - L4-L1: the penalty summarise test holds a null block at the task, the shape the build writes.
 - `fixtures\lab-settings\v1\as-on-k.yml` recopied byte for byte from its other reader (lib-coen-rigs on line 1).
 
-Open: whether to write NaN in Settings_Combinations as text, refuse it, or switch to null (the release owner's call); whether to delete the unused upstream includes now that the repo takes no upstream merges (the 16 Nov line below gives a reason that no longer holds); build tests for DomeHardwareTaps, BBoxHardwareTaps and ExperimentLogs (L2-I1: each needs a Pieces wrapper with the subjects it reads; held meanwhile by `test_workflow_lint.py` and the setup tool's builds of every workflow).
+Decided (12 Dec 2026, for 1.1.0):
+- Q1 (a): `TrialConditions.Build` refuses a combination holding a NaN or infinite value (YAML `.nan` or `.inf`, which `TaskBlock` refuses in Python), naming the path, and `CombinationsJson` throws on one rather than write a bare `NaN` (`ANaNOrInfiniteTaskValueIsRefusedAtTheBuildAndByTheWriter`). Converted runs keep the text "NaN"; no reader changed.
+- Q2: the unused upstream pieces are deleted, after a grep of every workflow repo and the lab's apps: LogVideo and LogRawVideo (with their test, docs page and the lint rule that refused them), FrameFlip, SyncQuad (with its docs page and the Python `SyncQuad` and `RandomFlip`), RandomInterval, CreateSoftwareEvent, ConvertByteArrayToString, CreateStepperMessage (CreateRepository was already gone). Kept: Hobgoblin and ScreenConfiguration, as the reaction-time tutorial is built on them (with the Python `HarpHobgoblin` and the copier template; deleting them is deleting the tutorial); WriteCalibrationArtefact, as the rig app's calibrations module names it as the artefact's format and calibration.md as the writer of an artefact made in Bonsai.
+
+Open: build tests for DomeHardwareTaps, BBoxHardwareTaps and ExperimentLogs (L2-I1: each needs a Pieces wrapper with the subjects it reads; held meanwhile by `test_workflow_lint.py` and the setup tool's builds of every workflow).
 
 Not changed, do not raise again without new information:
 - L2-L1 `components/video.py:85` "CoenRigs.Video's VideoEncoder.Read": right, `CoenRigs.Video` has an internal `VideoEncoder` with `Read` (the Rigs one is the rig.yml model class).
@@ -211,7 +215,7 @@ CoenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, an
 ## Audit rounds 1 to 3, 16 Nov 2026 (not recommended)
 
 - A held lick holding the trial start: not changed, decided 16 Nov 2026.
-- Deleting the upstream includes and types no lab workflow uses (LogVideo, LogRawVideo, ScreenConfiguration, FrameFlip, Hobgoblin, WriteCalibrationArtefact, RandomInterval, SyncQuad, CreateRepository, CreateSoftwareEvent, ConvertByteArrayToString, CreateStepperMessage): not done, as they are kept for upstream merges; the lint refuses LogVideo and LogRawVideo in lab workflows instead (`RETIRED_LOGS`).
+- Deleting the upstream includes and types no lab workflow uses: done 12 Dec 2026, for 1.1.0, except Hobgoblin, ScreenConfiguration and WriteCalibrationArtefact (see Audit 2026-12-12).
 - Stopping the camera triggers (sending `StopCameras`): not done, as it needs firmware evidence first; no piece sends it.
 - Renaming the PulseController and CameraTriggerController subjects: not done, as they are upstream files, unpatched.
 - A runtime Kind check in RigDevice: not done, as the lint covers it.

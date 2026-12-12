@@ -8,7 +8,7 @@ namespace CoenRigs.Video
     /// <summary>
     /// Reads a camera frame of any type as a <see cref="VideoDataFrame"/>, by member name: its
     /// <c>Image</c> (an IplImage) and its <c>ChunkData</c>'s <c>FrameID</c> and <c>Timestamp</c>. So the writer takes
-    /// what LogVideo takes: CoenRigs.Devices' SpinnakerCamera include gives an anonymous type of
+    /// a camera's frames as they come: CoenRigs.Devices' SpinnakerCamera include gives an anonymous type of
     /// those members, not a VideoDataFrame.
     /// </summary>
     internal static class FrameReader<TFrame>

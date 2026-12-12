@@ -1079,12 +1079,6 @@ def test_the_raw_projector_display_is_a_piece_of_its_own(tmp_path):
     assert lint.hardware_problems(early) == ["RawProjectorDisplay comes before ReadyGate"]
 
 
-@pytest.mark.parametrize("log", ["LogVideo", "LogRawVideo"])
-def test_upstream_s_video_logs_are_refused(tmp_path, log):
-    # The files stay for upstream merges; a lab camera logs itself.
-    wf = workflow(tmp_path, MIXED + include(f"CoenRigs.Logging:{log}.bonsai"))
-    assert lint.hardware_problems(wf) == [f"the workflow includes {log}, which a lab workflow does not use: each camera piece logs itself (LogVideoFfmpeg)"]
-
 def test_rewards_checks_each_request_against_the_valves_and_logs_each_delivery():
     text = (ROOT / "src" / "CoenRigs.Devices" / "Rewards.bonsai").read_text(encoding="utf-8-sig")
     root = lint.ET.fromstring(text.encode("utf-8"))

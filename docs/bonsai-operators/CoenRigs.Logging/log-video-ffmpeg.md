@@ -1,14 +1,14 @@
 # Log Video (FFmpeg)
 
-`LogVideoFfmpeg` writes a camera stream to disk as an H.264 video in a Matroska (`.mkv`) file and a CSV with one row per frame, through an `ffmpeg.exe` child process. It takes what [LogVideo](log-video.md) takes, so a workflow swaps one for the other by changing the include's path. The encoding happens in `ffmpeg.exe`, on the GPU where the rig has one, so the camera never waits for it, and the file is closed before the workflow lets the process end.
+`LogVideoFfmpeg` writes a camera stream to disk as an H.264 video in a Matroska (`.mkv`) file and a CSV with one row per frame, through an `ffmpeg.exe` child process. The encoding happens in `ffmpeg.exe`, on the GPU where the rig has one, so the camera never waits for it, and the file is closed before the workflow lets the process end.
 
 ---
 
 ## Bonsai workflow
 
-The workflow is `LogVideo`'s with the writer swapped. It keys every frame to the experiment start (`GroupByTime` with `ChunkSize = 0`, one chunk for the whole run; 1 cuts hourly chunks), and for each chunk [FfmpegVideoWriter](xref:CoenRigs.Video.FfmpegVideoWriter) writes `<LogName>\<LogName>_<DateTime>.mkv` and `.csv` under the `PathPrefix` subject published by [LogController](log-controller.md). File names come from `FormatFileName`.
+It keys every frame to the experiment start (`GroupByTime` with `ChunkSize = 0`, one chunk for the whole run; 1 cuts hourly chunks), and for each chunk [FfmpegVideoWriter](xref:CoenRigs.Video.FfmpegVideoWriter) writes `<LogName>\<LogName>_<DateTime>.mkv` and `.csv` under the `PathPrefix` subject published by [LogController](log-controller.md). File names come from `FormatFileName`.
 
-To use it in place of `LogVideo`, change the include's path from `CoenRigs.Logging:LogVideo.bonsai` to `CoenRigs.Logging:LogVideoFfmpeg.bonsai` and keep its `LogName` and `FrameRate`. The input is the same: `Timestamped<VideoDataFrame>` from [Triggered Spinnaker](../CoenRigs.Devices/triggered-spinnaker.md). The workflow needs the CoenRigs.Video package, which a workflow with a Spinnaker camera already has.
+Its properties are `LogName` and `FrameRate`. The input is `Timestamped<VideoDataFrame>` from [Triggered Spinnaker](../CoenRigs.Devices/triggered-spinnaker.md). The workflow needs the CoenRigs.Video package, which a workflow with a Spinnaker camera already has.
 
 ### Externalized properties
 

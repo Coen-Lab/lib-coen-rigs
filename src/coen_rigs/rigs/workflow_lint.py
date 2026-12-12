@@ -155,8 +155,6 @@ READY_STAGES = {CLOCK_FROM_GENERATOR: "HarpClockSet", CLOCK_FROM_BOARD: "HarpClo
 # same rig list serves workflows that record nothing (NoExperimentFolder), which have no LabClockReady.
 # A lick detector's lick state subject is LickState<Instance> (LicketySplit-Left: LickStateLeft), the name TrialLoop's tasks read.
 LICK_STATE = "LickState"
-# Upstream's video logs, kept for upstream merges: a lab camera logs itself (SpinnakerCamera, LogVideoFfmpeg).
-RETIRED_LOGS = {"CoenRigs.Logging:LogVideo.bonsai": "LogVideoFfmpeg", "CoenRigs.Logging:LogRawVideo.bonsai": "LogVideoFfmpeg"}
 # ClockFromBoard also announces HarpClockRead at the board's first heartbeat. With SetClock false it never sets the
 # board's clock, so Ready waits for that in place of HarpClockSet, and the workflow records nothing (NoExperimentFolder).
 CLOCK_READ = "HarpClockRead"
@@ -591,8 +589,6 @@ def hardware_problems(wf: Workflow) -> list[str]:
     wheels = [props.get("WheelDistanceSubjectName", "") for p, props in pieces if p == RUNNING_WHEEL]
     problems += ["RunningWheel's WheelDistanceSubjectName is not set" for w in wheels if not w]
     problems += [f"two RunningWheels publish WheelDistanceSubjectName {w}" for w in sorted({w for w in wheels if w and wheels.count(w) > 1})]
-    problems += [f"the workflow includes {path.split(':')[1].removesuffix('.bonsai')}, which a lab workflow does not use: each camera "
-                 f"piece logs itself ({use})" for path, use in RETIRED_LOGS.items() if f'Path="{path}"' in wf.text]
     gate = paths.index(READY_GATE) if READY_GATE in paths else len(paths)
     if READ_LAB_RIG in paths[gate:]:
         problems.append("ReadLabRig comes after ReadyGate")
@@ -1265,7 +1261,7 @@ FIXED_LOGS[TASK_LOGS_ZAPIT_DAQ] = [("Settings_Task", None), *FIXED_LOGS["CoenRig
 # The conditions file's copy is the agent's, named with ConnectOptoForTask (OPTO_EXPECTED_FILES).
 FIXED_LOGS[CONDITIONED_TASK_LOGS_OPTO] = [("Settings_Combinations", None), *FIXED_LOGS[TASK_LOGS_ZAPIT_DAQ]]
 DEVICE_LOGS = ("CoenRigs.Logging:LogHarpDevice.bonsai", "CoenRigs.Logging:LogHarp.bonsai", "CoenRigs.Logging:LogHarpDemux.bonsai",
-               "CoenRigs.Logging:LogVideoFfmpeg.bonsai", "CoenRigs.Logging:LogVideo.bonsai", "CoenRigs.Logging:LogRawVideo.bonsai",
+               "CoenRigs.Logging:LogVideoFfmpeg.bonsai",
                *DEVICE_GROUPS, LICK_SPOUT_STAGE, REWARD_VALVE, MICROPHONE, *RIG_LISTS)  # a device's folder: ExpectedFiles' auto (each piece logs itself)
 NO_FILES = ("CoenRigs.Logging:LogController.bonsai", "CoenRigs.Logging:FormatFileName.bonsai", "CoenRigs.Logging:LogControlEvents.bonsai",
             LOG_RNG_SEED, LAB_CLOCK_READY)

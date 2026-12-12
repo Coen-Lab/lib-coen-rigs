@@ -71,7 +71,7 @@ namespace CoenRigs.Video
 
         // A string, not PixelFormatEnums, so rig.yml's pixelFormat maps onto it; the camera refuses an
         // unknown name when it opens.
-        [Description("The pixel format the camera sends, a Spinnaker PixelFormat name LogVideo can write such as Mono8 (rig.yml's pixelFormat). Blank keeps the format stored on the camera. Taken only when the camera opens.")]
+        [Description("The pixel format the camera sends, a Spinnaker PixelFormat name such as Mono8 (rig.yml's pixelFormat). Blank keeps the format stored on the camera. Taken only when the camera opens.")]
         public string PixelFormat { get; set; }
 
         bool IsOpen()

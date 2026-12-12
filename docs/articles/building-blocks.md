@@ -249,7 +249,7 @@ Keep a task's outcome logic (what counts as the response, and the reward, penalt
 
 ## Video logging
 
-Each `SpinnakerCamera` logs its own video with `CoenRigs.Logging:LogVideoFfmpeg.bonsai` as `<Name>` (`workflow_lint` refuses upstream's `LogVideo` and `LogRawVideo`, which lab workflows never use), at its trigger's frequency, from its first frame once `PathPrefix` exists. Every video and its CSV include the first frame, and a dropped frame is a jump in `frameId` with the triggers around it kept. A frame counter that goes back stops the workflow, naming the camera.
+Each `SpinnakerCamera` logs its own video with `CoenRigs.Logging:LogVideoFfmpeg.bonsai` as `<Name>`, at its trigger's frequency, from its first frame once `PathPrefix` exists. Every video and its CSV include the first frame, and a dropped frame is a jump in `frameId` with the triggers around it kept. A frame counter that goes back stops the workflow, naming the camera.
 
 ## A workflow's checks
 

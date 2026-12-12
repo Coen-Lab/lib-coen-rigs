@@ -47,8 +47,6 @@
     href: CoenRigs.Logging/log-events.md
   - name: Log Harp Device
     href: CoenRigs.Logging/log-harp-device.md
-  - name: Log Video
-    href: CoenRigs.Logging/log-video.md
   - name: Log Video (FFmpeg)
     href: CoenRigs.Logging/log-video-ffmpeg.md
 - name: CoenRigs.Streaming
@@ -65,7 +63,3 @@
     href: CoenRigs.Streaming/receive-stream.md
   - name: Receive Video
     href: CoenRigs.Streaming/receive-video.md
-- name: CoenRigs.Vision
-  items:
-  - name: Sync Quad
-    href: CoenRigs.Vision/sync-quad.md
