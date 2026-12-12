@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "coen-rigs"
 dynamic = ["version"]
-description = "Environment to generate and extend shared and reuseable schemas and a DSL for coen-rigs experiments"
+description = "The Coen Lab's rig library: the CoenRigs Bonsai packages and the coen_rigs Python package, one version."
 readme = "README.md"
 license = "BSD-3-Clause AND LGPL-2.1-only"
 license-files = ["LICENSE", "src/coen_rigs/zapit/LICENSE", "THIRD-PARTY-NOTICES.md"]

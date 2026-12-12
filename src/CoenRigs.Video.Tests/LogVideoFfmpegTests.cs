@@ -60,7 +60,7 @@ namespace CoenRigs.Video.Tests
             Assert.AreEqual(@"D:\Configs", writer.ConfigRoot);
         }
 
-        // The frames as CoenRigs.Devices' TriggeredSpinnaker include gives them, and so as every
+        // The frames as CoenRigs.Devices' SpinnakerCamera include gives them, and so as every
         // workflow's LogVideo takes them: a dynamic type its ExpressionTransform makes, not a
         // VideoDataFrame (a rig run of LogVideoFfmpeg failed to build on this).
         const string SpinnakerHarness = @"<?xml version=""1.0"" encoding=""utf-8""?>

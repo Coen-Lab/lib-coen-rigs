@@ -143,7 +143,7 @@ def _number(value: Any) -> Optional[float]:
 
 def _same(recorded: Any, expected: Any) -> bool:
     """Equal, numbers by value (to 1e-6 relative), bare NaN and the text "NaN" both NaN: a converted run's combinations
-    table holds a value not known as the text "NaN" (jacuzzi-ingest's combinations_nan), a task file may hold it too."""
+    table holds a value not known as the text "NaN", as a task file may."""
     a, b = _number(recorded), _number(expected)
     if a is not None and b is not None:
         return (math.isnan(a) and math.isnan(b)) or math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-12)

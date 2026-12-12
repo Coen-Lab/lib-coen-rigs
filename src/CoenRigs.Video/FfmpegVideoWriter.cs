@@ -52,7 +52,7 @@ namespace CoenRigs.Video
         /// returns at once and the file closes on its own, the process kept open until it has.
         /// A frame is a <see cref="VideoDataFrame"/> or any type with the same members (Image, and
         /// ChunkData with FrameID and Timestamp), as
-        /// CoenRigs.Devices' TriggeredSpinnaker include gives.
+        /// CoenRigs.Devices' SpinnakerCamera include gives.
         /// </summary>
         public IObservable<Timestamped<TFrame>> Process<TFrame>(IObservable<Timestamped<TFrame>> source)
         {

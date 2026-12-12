@@ -231,7 +231,7 @@ def test_a_level_s_mute_is_logged_as_nan(tmp_path):
 
 
 def test_a_converted_run_s_text_nan_level_is_held_as_nan_and_read_as_written(tmp_path):
-    # jacuzzi-ingest's combinations_nan writes a level not known as the text "NaN" (738 converted runs), beside "mute".
+    # A converted run's table holds a level not known as the text "NaN" (738 runs), beside "mute".
     path = "auditoryStimulus.initialLevelDbfs"
     columns = {**TABLE_COLUMNS, "auditoryInitialLevelDbfs": {"type": "double", "copyOf": path}}
     table = {"rows": [{**row, "values": {**row["values"], path: level}} for row, level in zip(TABLE["rows"], ("NaN", -40, "mute"))]}
