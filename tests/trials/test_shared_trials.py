@@ -540,17 +540,17 @@ def test_summarise_reads_only_chunk_names_and_notes_the_rest(tmp_path):
 
 def test_a_penalised_trial_costs_its_kind_s_timeout_and_a_combination_s_value_is_its_trial_s(tmp_path):
     trials, start = [], 1000.0
-    for i, (outcome, timeout) in enumerate([("incorrect", 4.0), ("noResponse", 1.0), ("incorrect", 6.0), ("noResponse", 4.0)], 1):
+    for i, (outcome, timeout) in enumerate([("incorrect", 4.0), ("incorrect", 4.0), ("incorrect", 6.0), ("noResponse", 4.0)], 1):
         t = _trial(i, start, 2.5, 3.0, outcome=outcome, timeout=timeout)
         t["trialCombinationId"] = 0 if i < 3 else 1
         trials.append(t)
         start = t["outcomeTime"] + timeout
-    task = {**TASK, "penalty": {"incorrect": {"timeoutSeconds": [4.0], "sound": {"levelDbfs": [-45]}}, "noResponse": {"timeoutSeconds": [1.0], "sound": {"levelDbfs": ["mute"]}}}}
+    task = {**TASK, "penalty": {"incorrect": {"timeoutSeconds": [4.0], "sound": {"levelDbfs": [-45]}}, "noResponse": None}}  # never penalises a miss (go/no-go)
     folder = _experiment(tmp_path, trials, [], columns=COLUMNS + ["trialCombinationId"], task=task)
     combinations = {"rows": [{"trialCombinationId": 0, "values": {}},
-                             {"trialCombinationId": 1, "values": {"penalty.incorrect.timeoutSeconds": 6.0, "penalty.noResponse": None}}]}
+                             {"trialCombinationId": 1, "values": {"penalty.incorrect.timeoutSeconds": 6.0}}]}  # a null block is the task's, never a combination's
     (folder / "Settings" / "Settings_Combinations_2026-11-14T01-00-00.json").write_text(json.dumps(combinations))
-    # trial 3 costs its combination's 6 s; trial 4, a penalised miss where its combination never penalises one, is named
+    # trial 3 costs its combination's 6 s; trial 4, a penalised miss where the task never penalises one, is named
     assert summarise(folder).problems == ["trial 4: a penalised miss, but penalty.noResponse is null, so its timeout is not checked"]
 
 
