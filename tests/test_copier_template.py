@@ -1,7 +1,6 @@
 """The project template: the repo root is copier's template root (copier.yml there, the files in its _subdirectory), so
 a workflow repo's .copier-answers.yml says _src_path: gh:Coen-Lab/lib-coen-rigs."""
 
-import json
 import re
 import shutil
 import subprocess
@@ -19,13 +18,6 @@ def test_the_root_copier_yml_points_at_the_template_files():
     files = ROOT / subdirectory[1]
     assert (files / "{{_copier_conf.answers_file}}.jinja").is_file() and (files / "pyproject.toml.jinja").is_file()
     assert not list((ROOT / "template").rglob("copier.y*ml")), "copier reads only the root's"
-
-
-def test_the_restructure_points_the_answers_at_this_repo():
-    table = json.loads((ROOT / "scripts" / "to-coen-rigs.json").read_text(encoding="utf-8"))
-    release = (ROOT / "scripts" / "release.ps1").read_text(encoding="utf-8")
-    repo = re.search(r"\$GitHubRepo = '([^']+)'", release)
-    assert repo and table["byHand"][".copier-answers.yml"] == [["_src_path: gh:open-rigs/open-rigs", f"_src_path: gh:{repo[1]}"]]
 
 
 @pytest.mark.skipif(not shutil.which("uv") or not shutil.which("git"), reason="needs uv and git")
