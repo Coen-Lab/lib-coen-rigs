@@ -3,7 +3,8 @@
 else task*.yml against src\\DataSchemas\\*_task.json, valve-calibration.yml against calibration.json and
 rig-template.yml against the other schema there. A task file the generated DeserializeFromYaml would
 refuse at Go (an unknown or misspelt key) ended the experiment early; this finds it at commit. A NaN or
-infinite value (`.nan`, `.inf`), which the build refuses at Go since 1.1.0, fails here too, naming its path.
+infinite value (`.nan`, `.inf`) in any checked file fails here too, naming its path, before the schema is read
+(the build refuses one in a task file at Go since 1.1.0; no rig or calibration config has a use for one).
 
     uv run --no-project --with jsonschema --with pyyaml python scripts\\check-config-schemas.py <workflow repo>
 
