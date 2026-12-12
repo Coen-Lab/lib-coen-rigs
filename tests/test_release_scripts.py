@@ -244,7 +244,7 @@ def test_a_release_refuses_before_building_off_a_clean_main_equal_to_origin(lib)
     old = "https://github.com/Coen-Lab/lib-open-rigs.git"
     git(lib, "config", "--add", f"url.{(lib.parent / 'origin.git').as_posix()}.insteadOf", old)
     git(lib, "config", "remote.origin.url", old)
-    assert "the repo must be renamed first" in release(lib).stderr
+    assert "not Coen-Lab/lib-coen-rigs: git remote set-url origin https://github.com/Coen-Lab/lib-coen-rigs" in " ".join(release(lib).stderr.split())
     git(lib, "config", "remote.origin.url", GITHUB)
     git(lib, "switch", "-q", "work")
     # A dry run says each refusal and goes on, here to the build, which needs the checkout's Bonsai.
@@ -260,23 +260,22 @@ def test_a_release_refuses_a_version_its_tags_do_not_back(lib):
     assert "v1.0.0 is a tag here but not on origin" in run.stdout and "git tag -d v1.0.0" in run.stdout, run.stdout + run.stderr
     git(lib, "push", "-q", "origin", "v1.0.0")
     run = release(lib, "-DryRun")
-    assert ("VERSION is 0.0.0, yet release tags exist (v1.0.0): re-landing the restructure after a rollback sets VERSION to the "
-            "newest release tag's version, 1.0.0") in " ".join(run.stderr.split()), run.stdout + run.stderr
+    assert "VERSION is 0.0.0, yet release tags exist (v1.0.0): set VERSION to the newest release tag's version, 1.0.0" in " ".join(run.stderr.split()), run.stdout + run.stderr
     (lib / "VERSION").write_text("1.1.0\n", encoding="utf-8")
     git(lib, "commit", "-q", "-am", "1.1.0 by hand")
     assert "VERSION is 1.1.0, and v1.1.0 is not a tag HEAD comes from" in release(lib, "-DryRun").stderr
 
 
-def setup_clone(tmp_path: Path, params: str = "[switch]$Force") -> Path:
+def setup_clone(tmp_path: Path, params: str = "[string]$LibCoenRigs = '',\n    [switch]$Force") -> Path:
     """The setup tool's clone, clean at origin/main, with a workflow update taking $params; returns the script. The
-    update writes the switches it was given to updated.txt beside the clone, and exits 3 when UPDATE_WORKFLOWS_FAIL is set."""
+    update writes the -Force and -LibCoenRigs it was given to updated.txt beside the clone, and exits 3 when UPDATE_WORKFLOWS_FAIL is set."""
     origin, clone = tmp_path / "setup.git", tmp_path / "setup-tool"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     git(tmp_path, "clone", "-q", str(origin), str(clone))
     script = clone / "workflows" / "update-workflows.ps1"
     script.parent.mkdir()
     script.write_text(f"param(\n    [string]$Work = '',\n    {params}\n)\n"
-                      f"\"Force=$Force\" | Set-Content '{tmp_path / 'updated.txt'}'\n"
+                      f"\"Force=$Force Lib=$LibCoenRigs\" | Set-Content '{tmp_path / 'updated.txt'}'\n"
                       "if ($env:UPDATE_WORKFLOWS_FAIL) { exit 3 }\n", encoding="utf-8")
     git(clone, "add", ".")
     git(clone, "commit", "-q", "-m", "setup")
@@ -290,8 +289,8 @@ def test_the_workflow_update_must_take_the_switch_and_be_at_origin_main(tmp_path
     assert out(refusals.format(script)) == ""
     script.write_text("param([string]$Force)\n", encoding="utf-8")
     said = out(refusals.format(script))
-    assert f"{script} has no -Force switch" in said and "has changes or untracked files" in said, said
-    script.write_text("param([switch]$force)\n", encoding="utf-8")
+    assert f"{script} has no -Force switch" in said and "has no -LibCoenRigs parameter" in said and "has changes or untracked files" in said, said
+    script.write_text("param([string]$libcoenrigs, [switch]$force)\n", encoding="utf-8")
     git(script.parents[1], "commit", "-q", "-am", "another case, unpushed")
     said = out(refusals.format(script))
     assert said.endswith("is not at origin/main: git pull --ff-only on its main") and "switch" not in said, said
@@ -299,7 +298,7 @@ def test_the_workflow_update_must_take_the_switch_and_be_at_origin_main(tmp_path
     script.write_text("'no param block'\n", encoding="utf-8")
     assert "has no -Force switch" in out(refusals.format(script))
     loose = tmp_path / "loose.ps1"
-    loose.write_text("param([switch]$Force)\n", encoding="utf-8")
+    loose.write_text("param([string]$LibCoenRigs, [switch]$Force)\n", encoding="utf-8")
     assert out(refusals.format(loose)) == f"{loose} is not in a git clone"
 
 
@@ -452,14 +451,14 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     assert out(f"Get-TagDigest '{lib}' 'v1.0.0'") == digest
     create = next(c for c in state["calls"] if c[:2] == ["release", "create"])
     assert "--verify-tag" in create and create[create.index("--repo") + 1] == "Coen-Lab/lib-coen-rigs"
-    assert updated.read_text().strip() == "Force=False"
+    assert updated.read_text().strip() == f"Force=False Lib={lib}"  # the clone that released
     assert "coen-rigs-build-" not in git(lib, "worktree", "list")
     # Run again, without -Force inside 90 minutes: the digest checked again, and the update's line, not the 90-minute rule.
     updated.unlink()
     gh_state(lib, calls=[])
     said = " ".join(ship(lib).stderr.split())
     assert "HEAD is v1.0.0, released with its tag's digest: nothing new to release (to take it to the workflows, run on its own:" in said, said
-    assert "update-workflows.ps1)" in said and "went out less than" not in said
+    assert "update-workflows.ps1 -LibCoenRigs " in said and "went out less than" not in said
     assert gh_state(lib)["calls"][-1][:3] == ["release", "view", "v1.0.0"] and not updated.exists()
     # The published asset no longer the tag's: refused, and never the workflow update.
     gh_state(lib, releases={"v1.0.0": {"draft": False, "assets": {"coen_rigs-1.0.0-py3-none-any.whl": "sha256:" + "1" * 64}}})
@@ -477,13 +476,13 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     assert run.returncode == 0, run.stdout + run.stderr
     assert "Releasing coen-rigs 1.1.0 (after 1.0.0)" in run.stdout and origin_ref(lib, "refs/tags/v1.1.0")
     assert gh_state(lib)["releases"]["v1.1.0"]["assets"] == {"coen_rigs-1.1.0-py3-none-any.whl": wheel_digest(lib, "1.1.0")}
-    assert updated.read_text().strip() == "Force=True"
+    assert updated.read_text().strip() == f"Force=True Lib={lib}"
 
 
 def test_publish_only_needs_no_workflow_update_and_prints_the_line_a_rerun_prints(lib):
     (lib.parent / "bin" / "build-stub.ps1").write_text(STUB, encoding="utf-8")
     update = lib.parent / "setup-tool" / "workflows" / "update-workflows.ps1"
-    line = f"powershell -NoProfile -ExecutionPolicy Bypass -File {update} -Force"
+    line = f"powershell -NoProfile -ExecutionPolicy Bypass -File {update} -LibCoenRigs {lib} -Force"
     run = ship(lib, "-DryRun", "-PublishOnly")
     assert "would stop here" not in run.stdout and "and print the workflow update line." in run.stdout, run.stdout + run.stderr
     assert "update-workflows" not in run.stdout + run.stderr
