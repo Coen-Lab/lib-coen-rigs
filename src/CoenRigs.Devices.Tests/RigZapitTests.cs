@@ -6,24 +6,43 @@ using CoenRigs.Rigs;
 
 namespace CoenRigs.Devices.Tests
 {
-    /// <summary>rig.yml's zapit block as the workflow reads it at Start: the four rigs' files as they are on the share (no zapit
-    /// block), and a blue rig carrying ZapitDaq's fields.</summary>
+    /// <summary>rig.yml as the workflow reads it at Start: every fixture, including the four rigs' files copied byte for byte
+    /// from the share on 12 Dec 2026 (a reversed motor, the Zapit camera and zapit block on one, a microphone on each), and a
+    /// blue rig carrying ZapitDaq's fields.</summary>
     [TestClass]
     public class RigZapitTests
     {
-        static LabRig Fixture(string rig)
+        static string Fixtures()
         {
             var folder = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
             while (!File.Exists(Path.Combine(folder.FullName, "CoenRigs.sln"))) folder = folder.Parent;
-            return LabRigTests.Deserialize(File.ReadAllText(Path.Combine(folder.FullName, "fixtures", "rig-yml", rig + ".yml")));
+            return Path.Combine(folder.FullName, "fixtures", "rig-yml");
+        }
+
+        static LabRig Fixture(string rig)
+        {
+            return LabRigTests.Deserialize(File.ReadAllText(Path.Combine(Fixtures(), rig + ".yml")));
         }
 
         [TestMethod]
-        public void TheRigsFilesAsTheyAreHaveNoZapitBlock()
+        public void EveryFixtureDeserializes()
         {
-            foreach (var rig in new[] { "B1", "B2", "G1", "G2" })
+            foreach (var path in Directory.GetFiles(Fixtures(), "*.yml"))
             {
-                Assert.IsNull(Fixture(rig).Zapit, rig + ": no ZapitDaq, so ConnectForTaskZapitDaq opens nothing");
+                Assert.IsNotNull(LabRigTests.Deserialize(File.ReadAllText(path)).BehaviorBoard, path);
+            }
+        }
+
+        [TestMethod]
+        public void TheCopiesKeepAReversedMotorTheZapitCameraAndAMicrophone()
+        {
+            foreach (var (rig, reversed, zapit) in new[] { ("B1", (bool?)true, false), ("B2", null, true), ("G1", true, false), ("G2", null, false) })
+            {
+                var model = Fixture(rig);
+                Assert.AreEqual(reversed, model.StepperDriver["a"].Wiring.Motor0.Reversed, rig);
+                Assert.AreEqual(zapit, model.Zapit != null, rig + ": a zapit block, so ConnectForTaskZapitDaq opens ZapitDaq");
+                Assert.AreEqual(zapit, model.Camera.TryGetValue("zapit", out var camera) && camera is PylonCamera, rig);
+                Assert.AreEqual(192000, model.Microphone["ultraMic"].SampleRate, rig);
             }
         }
 

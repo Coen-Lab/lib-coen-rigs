@@ -11,21 +11,20 @@ rigId: G2                 # app-rig-control's session numbering (G for green)
 
 behaviorBoard:
   main:
-    portName: COM10
-    usbSerial: BG01WA06
+    portName: COM3          # replacement board, 7 Dec 2026 (was COM10, BG01WA06: dead DIPort0)
+    usbSerial: B0020FFF
     pulseController:
-      outputPulseEnable: "DO1, DO2, DO3"   # DO3, the ZapitTrigger line: the board ends it after its width if the workflow dies
+      outputPulseEnable: "DO1, DO2"
       outputs:
         DO1: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Left.json }   # left reward valve
         DO2: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Right.json }   # right reward valve
-        DO3: { discriminatorType: TaskPulse }   # ZapitTrigger line: its width the task's, written at Go
-    # What each line drives (lab rig model): one RewardValve per spout, named left and right, and the ZapitTrigger.
+        DO3: { discriminatorType: FixedPulse, pulseWidthMs: 0 }   # unused
+    # What each line drives (lab rig model): one RewardValve per spout, named left and right. No Zapit on this rig.
     wiring:
       DIPort0: { device: Photodiode }
       DO0: { device: CameraTrigger, targets: [Camera-Face, Camera-Pupil, Camera-Body] }
       DO1: { device: RewardValve, name: left }
       DO2: { device: RewardValve, name: right }
-      DO3: { device: ZapitTrigger, note: also the masking light }
     cameraTriggerController:
       trigger0Enabled: true     # camera trigger 0 shares the DO0 pin
       trigger0Frequency: 50     # Hz
@@ -52,7 +51,7 @@ stepperDriver:
     microstepResolution: Microstep8
     maximumRunCurrent: 0.5
     wiring:
-      Motor0: { device: BaseTransverse, maxSteps: 15000 }
+      Motor0: { device: BaseTransverse, maxSteps: 15000 }   # not reversed: raw + steps move the spouts to the mouse's left on this rig (checked 29 Nov 2026)
       Motor1: { device: Radial, side: left, maxSteps: 15000 }
       Motor2: { device: Radial, side: right, maxSteps: 15000 }
       Input0: { device: BaseTransverseHome }
@@ -70,8 +69,7 @@ stepperDriver:
       Input0: { device: ElevationHome, side: left }
       Input1: { device: ElevationHome, side: right }
 
-# Both Lickety Splits were unplugged at the 7 Nov scan: these usbSerials are what Windows last saw
-# on COM11 and COM12. Check them against the next scan.
+# Both Lickety Splits confirmed on COM11 and COM12 with these usbSerials (WhoAmI 1400), 7 Dec 2026.
 licketySplit:
   left:
     portName: COM11
@@ -139,7 +137,7 @@ speakerArray:
       channel: 2
       filter: calibration/Speaker-Centre.json
 
-# Default absolute stage position at experiment start (steps)
+# Default absolute stage position at session start (steps)
 lickSpoutDefaultPosition:
   baseTransverse: 5900
   radialLeft: 6040
@@ -150,3 +148,13 @@ lickSpoutDefaultPosition:
 # Every camera's video is encoded on the NVIDIA GPU (RTX 5060).
 videoEncoder:
   codec: h264_nvenc
+
+# Microphones by name, each recorded from Go to stop (CoenRigs.Devices Microphone): ultraMic is Microphone-UltraMic,
+# the ultrasonic microphone. deviceName is the capture device's name in full or cut to 31 characters. It is opened in
+# WASAPI exclusive mode at sampleRate; a device that is missing, will not open at sampleRate or another program has
+# open stops at Start. A rig without a microphone leaves this out.
+microphone:
+  ultraMic:
+    deviceName: Microphone (UltraMic 192K 16 bi
+    sampleRate: 192000        # Hz
+    bufferLengthMs: 100       # ms; one row of the buffers' CSV each
