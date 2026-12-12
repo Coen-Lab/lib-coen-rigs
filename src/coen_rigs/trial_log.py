@@ -142,7 +142,8 @@ def _number(value: Any) -> Optional[float]:
 
 
 def _same(recorded: Any, expected: Any) -> bool:
-    """Equal, numbers by value (to 1e-6 relative), bare NaN and the text "NaN" both NaN."""
+    """Equal, numbers by value (to 1e-6 relative), bare NaN and the text "NaN" both NaN: a converted run's combinations
+    table holds a value not known as the text "NaN" (jacuzzi-ingest's combinations_nan), a task file may hold it too."""
     a, b = _number(recorded), _number(expected)
     if a is not None and b is not None:
         return (math.isnan(a) and math.isnan(b)) or math.isclose(a, b, rel_tol=1e-6, abs_tol=1e-12)
@@ -232,7 +233,7 @@ def check(experiment: Union[str, Path]) -> None:
     """Raises ValueError listing every trial whose recorded columns disagree with its row of the experiment's combinations
     table (Settings/Settings_Combinations_<time>.json): its trialConditionId and trialType, and each column whose entry in
     the manifest's own trial_columns has copyOf, a task path: the row's value, else Settings_Task's (a one-entry list its
-    entry; a level's mute is NaN), or NaN on the trials nanWhen {column, equals} names. A column or table key it holds that is missing is a problem,
+    entry; a level's mute and the text "NaN" are NaN), or NaN on the trials nanWhen {column, equals} names. A column or table key it holds that is missing is a problem,
     never skipped. A log without trialCombinationId has nothing to check."""
     experiment = Path(experiment)
     rows = _typed(experiment, None, True)
@@ -247,7 +248,9 @@ def read(experiment: Union[str, Path], repo: Union[str, Path, None] = None, deco
     is no rows, without looking for its columns.
 
     A log with trialCombinationId also gets its combination's values from the combinations table
-    (Settings/Settings_Combinations_<time>.json), each as a column `task.<dotted path>`, once `check` passes. Raises
+    (Settings/Settings_Combinations_<time>.json), each as a column `task.<dotted path>`, once `check` passes. Each value is
+    as the table holds it, so one column may mix numbers and texts: a level's "mute", and in a converted run the text "NaN"
+    for a value not known. Raises
     ValueError for no or several tables, an id not in it, a recorded value that disagrees (check), a recorded column of a
     `task.` name. A log without trialCombinationId is read as written."""
     experiment = Path(experiment)

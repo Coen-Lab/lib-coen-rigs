@@ -261,7 +261,7 @@ def shared_block_problems(columns: Dict[str, Any], blocks: Iterable[str]) -> Lis
 
 
 OUTCOMES = ("correct", "incorrect", "noResponse", "probe", "auto")  # in the task's camelCase, as its targets and trialType
-GO_NO_GO = ("go", "noGo", "noReward")  # a go/no-go task's targets: one spout by design, noReward its probe
+GO_NO_GO = ("go", "noGo")  # a go/no-go task's own targets (one spout by design); noReward is a probe in either kind
 
 
 def _auto(r: Dict[str, Any]) -> bool:
@@ -287,7 +287,7 @@ def performance(rows: Iterable[Dict[str, Any]], licks: Optional[Dict[int, bool]]
     Performance is correct / (correct + incorrect) over the trials not offered a single spout as a guide (singleSpoutOffered
     False, as where the task does not record it) and every go/no-go trial (target go or noGo; one spout by design), a go
     trial with no lick (noResponse) counted incorrect. The response rate is the share of trials the mouse responded to: in
-    a go/no-go task (a target go, noGo or noReward) the go trials, else every trial, probes too, of those the ones responded to:
+    a go/no-go task (a target go or noGo; a noReward probe alone does not make one) the go trials, else every trial, probes too, of those the ones responded to:
     where the row has a choice, any choice but noResponse (a withheld noGo is none; an auto-reward trial where the mouse
     chose a side is one); with no choice column, an outcome not noResponse. A trial the auto-reward answered (outcome auto,
     or in an older log autoReward and rewarded with no choice made, or correct with no choice column: a trial the drift

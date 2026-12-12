@@ -346,6 +346,14 @@ def test_go_no_go_counts_its_one_spout_a_go_miss_as_incorrect_and_responds_on_go
     assert trials_module.performance(typed) == (0.5, 0.5)  # typed rows (coen_rigs.trial_log.read) read the same
 
 
+def test_a_no_reward_probe_in_a_two_spout_run_keeps_its_response_rate():
+    rows = [{"outcome": "correct", "target": "left", "choice": "left"},
+            {"outcome": "incorrect", "target": "right", "choice": "left"},
+            {"outcome": "noResponse", "target": "left", "choice": "noResponse"},
+            {"outcome": "probe", "target": "noReward", "choice": "right"}]
+    assert trials_module.performance(rows) == (0.5, 0.75)  # not go/no-go: every trial asked, the probe responded
+
+
 def test_an_old_auto_rewarded_trial_is_left_out_of_the_response_rate(tmp_path):
     # Navigation before outcome auto: the drift carries the trial into the zone, correct and auto-rewarded, with no
     # movement by the mouse, so it is an auto trial and not asked.
