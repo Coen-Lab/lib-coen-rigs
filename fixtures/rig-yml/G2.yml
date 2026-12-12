@@ -149,7 +149,7 @@ lickSpoutDefaultPosition:
 videoEncoder:
   codec: h264_nvenc
 
-# Microphones by name, each recorded from Go to stop (OpenRigs.Devices Microphone): ultraMic is Microphone-UltraMic,
+# Microphones by name, each recorded from Go to stop (CoenRigs.Devices Microphone): ultraMic is Microphone-UltraMic,
 # the ultrasonic microphone. deviceName is the capture device's name in full or cut to 31 characters. It is opened in
 # WASAPI exclusive mode at sampleRate; a device that is missing, will not open at sampleRate or another program has
 # open stops at Start. A rig without a microphone leaves this out.
