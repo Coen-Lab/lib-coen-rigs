@@ -5,12 +5,9 @@ param(
     # Lets this release out within 90 minutes of the last one: skips the 90-minute rule here and, passed on, the same rule
     # in update-workflows (its -Force means just that). Only on the release owner's word.
     [switch]$Force,
-    # One-off, for the first CoenRigs release: passed to update-workflows, which runs its restructure of the workflow repos
-    # (its workflows\to-coen-rigs.ps1, driven by this repo's scripts\to-coen-rigs.json).
-    [switch]$ToCoenRigs,
     # Publishes without the workflow update: no check of update-workflows before the build and no call after the publish.
-    # The run ends by printing the update-workflows line to run later, with -Force and -ToCoenRigs as passed here. For the
-    # cut-over, where the consumer apps are relocked against the published wheel before the workflows move.
+    # The run ends by printing the update-workflows line to run later, with -Force when passed here. For a
+    # release the consumer apps must lock before the workflows move.
     [switch]$PublishOnly,
     # The workflow update that takes the release to the workflows. Empty for the one in the setup tool's sibling clone.
     [string]$UpdateWorkflows = ''
@@ -27,7 +24,7 @@ param(
 # A leftover draft, or an asset whose digest is not the tag's: refused, with what to do. Published with the tag's digest
 # and HEAD at its tag: nothing to release (the refusal names the update-workflows line to rerun).
 # The commit goes straight to main, so it needs the ruleset bypass (the release owner). Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 [-DryRun] [-Force] [-ToCoenRigs] [-PublishOnly]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 [-DryRun] [-Force] [-PublishOnly]
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'build-steps.ps1')
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'  # the builds and tests inherit it
@@ -46,7 +43,7 @@ if ($env:COEN_RIGS_RELEASE_TEST_STUB) {
     . $stub
 }
 $updateWorkflows = if ($UpdateWorkflows) { $UpdateWorkflows } else { Join-Path (Split-Path -Parent $repo) 'app-rig-setup\workflows\update-workflows.ps1' }
-$flags = @(); if ($Force) { $flags += '-Force' }; if ($ToCoenRigs) { $flags += '-ToCoenRigs' }  # passed to update-workflows
+$flags = @(); if ($Force) { $flags += '-Force' }  # passed to update-workflows
 $updateLine = (@('powershell -NoProfile -ExecutionPolicy Bypass -File', $updateWorkflows) + $flags) -join ' '
 $update = if ($PublishOnly) { 'print the workflow update line' } else { "run $updateWorkflows $($flags -join ' ')" }
 function Stop-Release([string]$why) { if ($DryRun) { "Dry run: a release would stop here: $why" } else { throw $why } }
@@ -64,7 +61,7 @@ $origin = Get-Native git -C $repo config --get remote.origin.url
 if (-not (Test-OriginIs $origin $GitHubRepo)) { Stop-Release "origin is $origin, not $($GitHubRepo): the repo must be renamed first, then git remote set-url origin https://github.com/$GitHubRepo" }
 if (-not $PublishOnly) {
     if (-not (Test-Path $updateWorkflows)) { Stop-Release "no $updateWorkflows to take the release to the workflows" }
-    else { foreach ($why in Get-UpdateWorkflowsRefusals $updateWorkflows -ToCoenRigs:$ToCoenRigs) { Stop-Release $why } }
+    else { foreach ($why in Get-UpdateWorkflowsRefusals $updateWorkflows) { Stop-Release $why } }
 }
 foreach ($tag in Get-LocalOnlyTags -Repo $repo) { Stop-Release "$tag is a tag here but not on origin, left by a release stopped before its push: git tag -d $tag" }
 # The active account only: without --active, any bad stored account fails the check.
