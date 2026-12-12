@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <TargetFrameworks>net472</TargetFrameworks>
-    <!-- Pulls in the native OpenCV binaries used to generate and inspect test videos -->
+    <!-- Pulls in the native OpenCV binaries Bonsai.Vision needs (LogDataTest's CreatePoint3d) -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
   </PropertyGroup>
 

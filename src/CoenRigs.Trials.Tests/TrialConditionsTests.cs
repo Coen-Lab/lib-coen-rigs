@@ -244,6 +244,31 @@ namespace CoenRigs.Trials.Tests
             CollectionAssert.Contains(problems, "trialConditions[0]: no x-trial-types entry matches the condition's values");
         }
 
+        // A NaN or infinite task value is refused at the build, as the Python task model refuses YAML .nan and .inf, and the
+        // writer throws on one rather than write a bare NaN to Settings_Combinations, which the summary build refuses.
+        [TestMethod]
+        public void ANaNOrInfiniteTaskValueIsRefusedAtTheBuildAndByTheWriter()
+        {
+            var cases = new Dictionary<string, string>
+            {
+                { Text("  - {weight: 1}\n").Replace("delaySeconds: 0", "delaySeconds: .nan"), "delaySeconds is NaN: a task value must be a finite number" },
+                { Text("  - {weight: 1, set: {delaySeconds: [1, .inf]}}\n"), "delaySeconds is Infinity: a task value must be a finite number" },
+                { Text("  - {weight: 1, set: {contrasts: [0.5, .nan]}}\n"), "contrasts is NaN: a task value must be a finite number" },
+            };
+            foreach (var c in cases)
+            {
+                var problems = new List<string>();
+                Assert.IsNull(Build(c.Key, problems), c.Key);
+                Assert.IsTrue(problems.Any(p => p.StartsWith("trialConditions[0] (visual)") && p.EndsWith(c.Value)), string.Join(" | ", problems));
+            }
+            var text = Text("  - {weight: 1, set: {delaySeconds: [1, 2]}}\n");
+            var task = TaskYaml.Read<Logic>(text).TaskParameters;
+            var built = Build(text, new List<string>());
+            built[0].Combinations[1].Task.DelaySeconds = double.NaN;
+            var refused = Assert.ThrowsException<InvalidOperationException>(() => TrialConditions.CombinationsJson(task, built, Schema));
+            Assert.AreEqual("Settings_Combinations: delaySeconds is NaN: a task value must be a finite number", refused.Message);
+        }
+
         [TestMethod]
         public void TooManyCombinationsAreRefused()
         {

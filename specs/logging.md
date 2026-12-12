@@ -74,7 +74,7 @@ Rationale: a single file per device per experiment does not scale to video or el
 
 Loggers MAY expose `ChunkSize` so that a rig can choose a different whole-hour chunk size. They MUST NOT offer an option to disable chunking.
 
-Exception in this library: `ChunkSize` 0 is one chunk for the whole run, every record keyed to the start, so each device writes one file named as chunk 0 is, `<Device>_<start>`. It is the default of every logger here (`LogHarp`, `LogHarpDemux`, `LogData`, `LogVideo`, `LogVideoFfmpeg`, `LogRawVideo`); a workflow can still give 1. A video cut short by a crash keeps what was written (`LogVideoFfmpeg`'s Matroska all but its last cluster, about a second; an `.avi` all but its last frame), but has no index: read it frame by frame, or remux it (`ffmpeg -i in.mkv -c copy out.mkv`) before seeking to a frame.
+Exception in this library: `ChunkSize` 0 is one chunk for the whole run, every record keyed to the start, so each device writes one file named as chunk 0 is, `<Device>_<start>`. It is the default of every logger here (`LogHarp`, `LogHarpDemux`, `LogData`, `LogVideoFfmpeg`); a workflow can still give 1. A video cut short by a crash keeps what was written (`LogVideoFfmpeg`'s Matroska all but its last cluster, about a second; an `.avi` all but its last frame), but has no index: read it frame by frame, or remux it (`ffmpeg -i in.mkv -c copy out.mkv`) before seeking to a frame.
 
 Exception in this library: the workflow's own logs, a row per trial or event, are small, so they are one file per experiment. They are written by `LogWorkflowData` (`GroupByExperiment` in place of `GroupByTime`) into `WorkflowData/WorkflowData_<What>_<DateTime>.csv`, where `<DateTime>` is the experiment directory's own start time, not a chunk's: `WorkflowData_Trials` (`LogTrials`), `WorkflowData_Events` (`LogEvents`) and a task's own, such as `WorkflowData_StimulusState`.
 
@@ -82,7 +82,7 @@ Exception in this library: the workflow's own logs, a row per trial or event, ar
 
 Every logged record MUST carry a timestamp column named `harpTime`, in seconds on the Harp clock (seconds since 1904-01-01T00:00:00 UTC). For tabular formats it MUST be the first column. For Harp binary files the timestamp is part of the message encoding.
 
-The column is named for its clock, so a file itself says which clock its times are on. Upstream ucl-open names it `Seconds`, after Bonsai.Harp's `Timestamped.Seconds`; this library's readers take only `harpTime`. `LogVideo` and `LogRawVideo` are upstream's and still write `Seconds`, and `LogVideo` names its files `<Name>\<Name>.<extension>`, without the `_<DateTime>` of section 2, so its second chunk's file already exists (no lab workflow uses them; cameras log through `LogVideoFfmpeg`).
+The column is named for its clock, so a file itself says which clock its times are on. Upstream ucl-open names it `Seconds`, after Bonsai.Harp's `Timestamped.Seconds`; this library's readers take only `harpTime`.
 
 `harpTime` is the time the record was complete: the event's time for an event, the outcome for a trial (a trial's row is built and written once, when its outcome is known). It is for splitting a device's files into chunks (section 3) and lining files up with each other. A record spanning several moments, such as a trial, also names each moment as its own column ending in `Time` (`trialStartTime`, `stimulusOnsetTime`, `outcomeTime`), so an analysis reads a moment by its name, never by what the record's timestamp happens to be.
 

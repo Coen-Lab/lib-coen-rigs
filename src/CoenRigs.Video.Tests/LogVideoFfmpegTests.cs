@@ -17,7 +17,7 @@ namespace CoenRigs.Video.Tests
         public override IObservable<Timestamped<VideoDataFrame>> Generate() => Observable.Empty<Timestamped<VideoDataFrame>>();
     }
 
-    /// <summary>CoenRigs.Logging's LogVideoFfmpeg include, built (not run) as a workflow uses it in place of LogVideo.</summary>
+    /// <summary>CoenRigs.Logging's LogVideoFfmpeg include, built (not run) as a workflow uses it.</summary>
     [TestClass]
     public class LogVideoFfmpegTests
     {
@@ -60,8 +60,8 @@ namespace CoenRigs.Video.Tests
             Assert.AreEqual(@"D:\Configs", writer.ConfigRoot);
         }
 
-        // The frames as CoenRigs.Devices' SpinnakerCamera include gives them, and so as every
-        // workflow's LogVideo takes them: a dynamic type its ExpressionTransform makes, not a
+        // The frames as CoenRigs.Devices' SpinnakerCamera include gives them, and so as
+        // LogVideoFfmpeg takes them: a dynamic type its ExpressionTransform makes, not a
         // VideoDataFrame (a rig run of LogVideoFfmpeg failed to build on this).
         const string SpinnakerHarness = @"<?xml version=""1.0"" encoding=""utf-8""?>
 <WorkflowBuilder Version=""2.9.0""

@@ -142,7 +142,8 @@ namespace CoenRigs.Trials
         /// condition no x-trial-types entry names, an experiment field, a path that is not a task field, an optogenetics path with optogenetics off, a missing
         /// weight, a YAML merge key, a set that is not a map or a key that is not a path, a bad pairs group, a set giving a list
         /// field one value instead of a list, a set giving a block (a map: its lists would not be combined), a combination
-        /// whose list field does not hold exactly one entry (a trial reads [0]). Adds a problem for
+        /// whose list field does not hold exactly one entry (a trial reads [0]), a combination holding a NaN or infinite value
+        /// (YAML .nan or .inf, which the Python task model refuses too). Adds a problem for
         /// each condition that cannot be built, and returns null then.</summary>
         public static List<BuiltTrialCondition<TTask>> Build<TTask>(string taskText, IConditionedTask task, Func<string, TTask> read, ConditionsSchema schema, List<string> problems)
         {
@@ -271,7 +272,7 @@ namespace CoenRigs.Trials
                         problems.Add(string.Format("{0}{1}: its values do not read as the task's fields ({2})", where, picks, e.InnerException != null ? e.InnerException.Message : e.Message));
                         break;
                     }
-                    var uncombined = Uncombined(combination, schema.ListFields);
+                    var uncombined = Uncombined(combination, schema.ListFields).Concat(NotFinite(combination)).ToList();
                     problems.AddRange(uncombined.Select(problem => where + picks + ": " + problem));
                     if (uncombined.Count > 0) break;
                     condition.Combinations.Add(new TrialConditionCombination<TTask> { Task = combination, Picks = string.Join(", ", named), Id = id++ });
@@ -286,7 +287,8 @@ namespace CoenRigs.Trials
         /// trialCombinationId), with its trialConditionId, trialType, conditionWeight and values. Each task is serialised as
         /// SerializeToJson serialises Settings_Task and flattened to dotted paths, a one-entry list unwrapped only at a list
         /// field (an x-whole list stays a list); a path is in values when it differs between rows or from the task's own, so a
-        /// set every condition shares is kept; experiment fields are left out. NaN is written as JSON NaN.</summary>
+        /// set every condition shares is kept; experiment fields are left out. Throws on a NaN or infinite value, which JSON
+        /// cannot hold and Build refuses first.</summary>
         public static string CombinationsJson<TTask>(TTask task, IList<BuiltTrialCondition<TTask>> conditions, ConditionsSchema schema)
         {
             var own = TaskYaml.Flatten(task, schema.ListFields);
@@ -295,6 +297,8 @@ namespace CoenRigs.Trials
                 .Where(path => !schema.ExperimentFields.Any(f => path == f || path.StartsWith(f + ".")))
                 .Where(path => all.Any(r => !TaskYaml.Same(r, own, path) || !TaskYaml.Same(r, all[0], path)))
                 .OrderBy(p => p, StringComparer.Ordinal).ToList();
+            var notFinite = all.SelectMany(r => kept.Where(r.ContainsKey).SelectMany(path => NotFinite(path, r[path]))).FirstOrDefault();
+            if (notFinite != null) throw new InvalidOperationException("Settings_Combinations: " + notFinite);
             var rows = new Newtonsoft.Json.Linq.JArray();
             int n = 0;
             for (int i = 0; i < conditions.Count; i++)
@@ -313,7 +317,7 @@ namespace CoenRigs.Trials
                 }
             }
             var text = new StringWriter(System.Globalization.CultureInfo.InvariantCulture);
-            var json = new Newtonsoft.Json.JsonTextWriter(text) { Formatting = Newtonsoft.Json.Formatting.Indented, FloatFormatHandling = Newtonsoft.Json.FloatFormatHandling.Symbol };
+            var json = new Newtonsoft.Json.JsonTextWriter(text) { Formatting = Newtonsoft.Json.Formatting.Indented };
             new Newtonsoft.Json.Linq.JObject(new Newtonsoft.Json.Linq.JProperty("rows", rows)).WriteTo(json);
             json.Flush();
             return text.ToString();
@@ -334,6 +338,22 @@ namespace CoenRigs.Trials
                     found.Add(string.Format("{0} is {1}, not one entry: a trial reads one entry of each list", path, value.ToString(Newtonsoft.Json.Formatting.None)));
             }
             return found;
+        }
+
+        // A combination's NaN or infinite values (a YAML .nan or .inf), each named: no task value may be one (TaskBlock in
+        // coen_rigs.core.task refuses them), and Settings_Combinations could only write it as a bare NaN no reader takes.
+        static IEnumerable<string> NotFinite(object task)
+        {
+            return TaskYaml.Flatten(task, new string[0]).SelectMany(leaf => NotFinite(leaf.Key, leaf.Value));
+        }
+
+        static IEnumerable<string> NotFinite(string path, Newtonsoft.Json.Linq.JToken value)
+        {
+            var container = value as Newtonsoft.Json.Linq.JContainer;
+            return (container != null ? container.DescendantsAndSelf() : new[] { value })
+                .Where(t => t.Type == Newtonsoft.Json.Linq.JTokenType.Float && (double.IsNaN((double)t) || double.IsInfinity((double)t)))
+                .Select(t => string.Format("{0} is {1}: a task value must be a finite number", path, ((double)t).ToString(System.Globalization.CultureInfo.InvariantCulture)))
+                .Take(1);
         }
 
         // Whether a parent of the dotted path is there but not a map: a null block (conditioned_task._under_null).
