@@ -2,7 +2,8 @@
 `# yaml-language-server: $schema=` line names, a `#/$defs/<Name>` fragment taking that definition;
 else task*.yml against src\\DataSchemas\\*_task.json, valve-calibration.yml against calibration.json and
 rig-template.yml against the other schema there. A task file the generated DeserializeFromYaml would
-refuse at Go (an unknown or misspelt key) ended the experiment early; this finds it at commit.
+refuse at Go (an unknown or misspelt key) ended the experiment early; this finds it at commit. A NaN or
+infinite value (`.nan`, `.inf`), which the build refuses at Go since 1.1.0, fails here too, naming its path.
 
     uv run --no-project --with jsonschema --with pyyaml python scripts\\check-config-schemas.py <workflow repo>
 
@@ -12,6 +13,7 @@ Prints one line a file; exit 0 when every file with a schema fits it. A file wit
 from __future__ import annotations
 
 import json
+import math
 import re
 import sys
 from pathlib import Path
@@ -70,6 +72,17 @@ def closed(node: Any) -> Any:
     return node
 
 
+def not_finite(node: Any, path: str = "") -> list[str]:
+    """Each NaN or infinite value's path and what it is, as the build's refusal names them."""
+    if isinstance(node, float) and not math.isfinite(node):
+        return [f"{path or 'the file'} is {'NaN' if math.isnan(node) else ('-' if node < 0 else '') + 'Infinity'}"]
+    if isinstance(node, dict):
+        return [p for k, v in node.items() for p in not_finite(v, f"{path}.{k}" if path else str(k))]
+    if isinstance(node, list):
+        return [p for i, v in enumerate(node) for p in not_finite(v, f"{path}.{i}" if path else str(i))]
+    return []
+
+
 def problem(config: Path, schema_path: Path, definition: str) -> str:
     """Why the schema refuses the file, naming the field; "" when it takes it."""
     schema = closed(json.loads(schema_path.read_text(encoding="utf-8-sig")))
@@ -78,6 +91,9 @@ def problem(config: Path, schema_path: Path, definition: str) -> str:
             return f"{schema_path.name} has no $defs/{definition}"
         schema = {"$schema": schema.get("$schema"), "$defs": schema["$defs"], "$ref": f"#/$defs/{definition}"}
     doc = yaml.load(config.read_text(encoding="utf-8-sig"), Loader=WorkflowLoader)  # noqa: S506 (a SafeLoader)
+    if bad := not_finite(doc):
+        more = f" (and {len(bad) - 1} more)" if len(bad) > 1 else ""
+        return f"{bad[0]}: a value must be a finite number{more}"
     errors = sorted(jsonschema.Draft202012Validator(schema).iter_errors(doc), key=lambda e: list(e.absolute_path))
     if not errors:
         return ""

@@ -2,12 +2,31 @@
 
 Changes considered and not made, with the reason, so they are not proposed again without a new one.
 
+## Audit 2026-12-12 second run (/audit-rigs, changed repos and seams)
+
+Rigs run 1.1.0 for Monday's recordings, so nothing a workflow runs changed: no package source, no `coen_rigs` runtime code, no version.
+
+Changed (fixtures, tests, a check script and docs):
+- S4-H1 / L2-M1 / L3-M1: `fixtures\rig-yml\{B1,B2,G1,G2}.yml` recopied byte for byte (Copy-Item) from the share's machines folder on 12 Dec 2026; they had drifted in their bodies (Motor0 `reversed: true` on two rigs, the blue rig's Zapit camera and `zapit` block, the green rig's replacement board, the `microphone:` blocks, DO3 unused on the green rigs). The docstrings say when and how they were taken rather than that they equal the share. `test_every_fixture_loads` and `test_the_copies_keep_a_reversed_motor_the_zapit_camera_and_a_microphone` (Python), `EveryFixtureDeserializes` and `TheCopiesKeepAReversedMotorTheZapitCameraAndAMicrophone` (C#, `RigZapitTests`) load every fixture through the real models and fail if a copy loses those fields. `B2-both.yml`'s first line says it is a test input, not a copy. No other repo holds a copy of these fixtures.
+- L3-L2: `scripts\check-config-schemas.py` refuses a NaN or infinite value anywhere in a config file, naming its path, as the build does at Go (`test_a_nan_or_infinite_value_fails_naming_its_path`).
+- L2-L1 (this repo's docs): `log-video-ffmpeg.md` says the `.avi` reading is for older runs, LogVideo deleted in 1.1.0; `specs\logging.md` no longer lists an `.avi` among this library's writers. L1-L1: the first run's Setup.ps1 line says the workflow repos carry it.
+
+Questions (shipped code: for 1.2.0, after Monday's recordings):
+- L2-L1 `src\coen_rigs\video\video_frames.py:3,45` still name LogVideo as a current writer. Line 3: "A camera logs <Device>/<Device>_<time>.mkv (CoenRigs.Logging's LogVideoFfmpeg); a run from before 1.1.0 may hold .avi (LogVideo, since deleted), each with a .csv". Line 45: "# The frame counter's column: FfmpegVideoWriter's, LogVideo's (runs before 1.1.0; Bonsai member paths), then old behaviour-box CSVs'." Line 5 stays (the reason older AVIs are counted).
+- L4-M1: a number field holding the text `NaN`, `Infinity` or `1e400` stops at Go with "Exception during deserialization", no field named (only reachable by hand-editing the run's task copy; the rig app refuses all three at launch). Smallest fix: `TaskYaml.Read` (`CoenRigs.Core\TaskFiles.cs:72`) rethrows a YamlException with its inner exception as "line L, column C: <inner message>", with a TrialConditionsTests case expecting "line". Recommendation: 1.2.0.
+- L4-L1: a task-level NaN is reported once per condition, each blamed on that condition. Smallest fix: in `TrialConditions.Build`, check the task's own leaves (less trialConditions) once before the loop and leave those paths out of each combination's `NotFinite`; test: a task-level `.nan` with two conditions gives one problem. Recommendation: 1.2.0.
+
+Not changed, do not raise again without new information:
+- The second behaviour box's rig.yml as a fixture: its share file still holds CHANGE-ME placeholders; the model's refusal of them is already tested in `test_lab_rig.py`.
+- The share's microphone comment "OpenRigs.Devices Microphone" (L4-L2) is in the B1, B2, G1 and G2 copies because they are byte copies; it changes here when the share's files change and are recopied.
+- A desk test diffing the fixtures against the share: the share is not on CI and its path would break `test_lab_free.py`; the copies are dated instead.
+
 ## Audit 2026-12-12 (/audit-rigs, full, after the lib-coen-rigs cut-over and task values as lists)
 
 Changed (Python, tests, docs, comments and metadata; the `.bonsai` Description and the `.csproj`/`.cs` text reach rigs only with the next release):
 - L4-M1: `performance()` decides go/no-go from `go`/`noGo` targets only, so a `noReward` probe in a two-spout run no longer makes its response rate NaN in `summarise-experiment` (test `test_a_no_reward_probe_in_a_two_spout_run_keeps_its_response_rate`).
 - L4-M3 / S5-M3: `trial_log` says a converted run's combinations table holds a value not known as the text "NaN" (read as NaN by `check`) and that `read` gives `task.` values as the table holds them (numbers, "mute", "NaN"); a test holds a row in that exact form. `read` is not changed: converting would change what readers get.
-- L3-M1: the template's `.bonsai\Setup.ps1` refuses `UV_PROJECT_ENVIRONMENT` with a sentence naming it (test in `test_copier_template.py`); the workflow repos take it at their next template update.
+- L3-M1: the template's `.bonsai\Setup.ps1` refuses `UV_PROJECT_ENVIRONMENT` with a sentence naming it (test in `test_copier_template.py`); all seven workflow repos carry it since 12 Dec 2026.
 - L3-L1, L3-L2, L3-L3: `release.ps1` passes `-LibCoenRigs` (this clone) to update-workflows and refuses an update-workflows without that parameter; `-Force` and rollback wording made true; the origin refusal no longer says the repo must be renamed.
 - L3-L4, L2-L2, L2-L3, L1-L1, S2-L1, L2-L1, S5-L3, S5-L4, S5-L6: wheel description, Video package metadata, notices heading (Rigs, Vision), Control README, package names in comments and the SpeakerMixer Description, fork-era wording, "Test Rig", the docs site line.
 - L4-L1: the penalty summarise test holds a null block at the task, the shape the build writes.
@@ -21,7 +40,7 @@ Open: build tests for DomeHardwareTaps, BBoxHardwareTaps and ExperimentLogs (L2-
 
 Not changed, do not raise again without new information:
 - L2-L1 `components/video.py:85` "CoenRigs.Video's VideoEncoder.Read": right, `CoenRigs.Video` has an internal `VideoEncoder` with `Read` (the Rigs one is the rig.yml model class).
-- L2-L4 the rig.yml fixtures' `$schema` line: the fixtures stay byte for byte with the share; they move after the share's rig.yml files do.
+- L2-L4 the rig.yml fixtures' `$schema` line: the fixtures move after the share's rig.yml files do (they had drifted in their bodies; recopied byte for byte in the second run, below).
 - L4-I3 the v6 manifest fixture's `CoenRigs.Records 0.1.1-example.1`: an example version, read by nothing.
 
 ## Audit 2026-12-10 (/audit-rigs, full)

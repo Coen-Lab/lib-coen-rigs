@@ -27,3 +27,10 @@ def test_an_exponent_without_a_dot_fits_a_number_and_a_date_like_value_a_string(
 
 def test_an_unknown_key_fails(tmp_path):
     assert check.main(workflow(tmp_path, "rate: 1.5\nrats: 2\n")) == 1
+
+
+def test_a_nan_or_infinite_value_fails_naming_its_path(tmp_path, capsys):
+    # The schema takes a NaN as a number; the build refuses it at Go.
+    assert check.main(workflow(tmp_path, "rate: .nan\n")) == 1
+    assert "task.yml against x_task.json: rate is NaN: a value must be a finite number" in capsys.readouterr().out
+    assert check.not_finite({"a": [1.0, float("inf")], "b": {"c": float("-inf")}}) == ["a.1 is Infinity", "b.c is -Infinity"]

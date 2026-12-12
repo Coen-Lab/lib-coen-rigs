@@ -13,18 +13,18 @@ behaviorBoard:
     portName: COM6
     usbSerial: BG000OS0
     pulseController:
-      outputPulseEnable: "DO1, DO2, DO3"   # DO3, the ZapitTrigger line: the board ends it after its width if the workflow dies
+      outputPulseEnable: "DO1, DO2, DO3"   # DO3, the ZapitTrigger line: the board ends it after its width if Bonsai dies
       outputs:
         DO1: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Left.json }   # left reward valve
         DO2: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Right.json }   # right reward valve
-        DO3: { discriminatorType: TaskPulse }   # ZapitTrigger line: its width the task's, written at Go
+        DO3: { discriminatorType: TaskPulse }   # ZapitTrigger line: held until the workflow clears it, at most this long
     # What each line drives (lab rig model): one RewardValve per spout, named left and right, and the ZapitTrigger.
     wiring:
       DIPort0: { device: Photodiode }
       DO0: { device: CameraTrigger, targets: [Camera-Face, Camera-Pupil, Camera-Body] }
       DO1: { device: RewardValve, name: left }
       DO2: { device: RewardValve, name: right }
-      DO3: { device: ZapitTrigger }
+      DO3: { device: ZapitTrigger, note: also the masking light }
     cameraTriggerController:
       trigger0Enabled: true     # camera trigger 0 shares the DO0 pin
       trigger0Frequency: 50     # Hz
@@ -51,7 +51,7 @@ stepperDriver:
     microstepResolution: Microstep8
     maximumRunCurrent: 0.5
     wiring:
-      Motor0: { device: BaseTransverse, maxSteps: 15000 }
+      Motor0: { device: BaseTransverse, maxSteps: 15000, reversed: true }   # raw + steps move the spouts to the mouse's right on this rig (checked 29 Nov 2026)
       Motor1: { device: Radial, side: left, maxSteps: 15000 }
       Motor2: { device: Radial, side: right, maxSteps: 15000 }
       Input0: { device: BaseTransverseHome }
@@ -136,7 +136,7 @@ speakerArray:
       channel: 2
       filter: calibration/Speaker-Centre.json
 
-# Default absolute stage position at experiment start (steps)
+# Default absolute stage position at session start (steps)
 lickSpoutDefaultPosition:
   baseTransverse: 2300
   radialLeft: 7150
@@ -147,3 +147,13 @@ lickSpoutDefaultPosition:
 # Every camera's video is encoded on the NVIDIA GPU (RTX 5060).
 videoEncoder:
   codec: h264_nvenc
+
+# Microphones by name, each recorded from Go to stop (OpenRigs.Devices Microphone): ultraMic is Microphone-UltraMic,
+# the ultrasonic microphone. deviceName is the capture device's name in full or cut to 31 characters. It is opened in
+# WASAPI exclusive mode at sampleRate; a device that is missing, will not open at sampleRate or another program has
+# open stops at Start. A rig without a microphone leaves this out.
+microphone:
+  ultraMic:
+    deviceName: Microphone (UltraMic 192K 16 bi
+    sampleRate: 192000        # Hz
+    bufferLengthMs: 100       # ms; one row of the buffers' CSV each

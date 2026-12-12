@@ -32,9 +32,9 @@ NAMES_THE_LAB = {
     "fixtures/manifest/v3/refuse/version-2.json": 2,
     "fixtures/manifest/v3/running.json": 1,
     "fixtures/manifest/v3/stopped-not-final.json": 2,
-    "fixtures/rig-yml/B1.yml": 5,  # four rigs' rig.yml as they are on the share, byte for byte: real records
+    "fixtures/rig-yml/B1.yml": 5,  # four rigs' rig.yml, byte copies of the share's taken 12 Dec 2026: real records
     "fixtures/rig-yml/B2-both.yml": 4,  # B2 with ZapitDaq's fields
-    "fixtures/rig-yml/B2.yml": 3,
+    "fixtures/rig-yml/B2.yml": 6,  # its zapit block's dated decisions
     "fixtures/rig-yml/G1.yml": 8,
     "fixtures/rig-yml/G2.yml": 6,
     "fixtures/lab-settings/v1/as-on-k.yml": 1,  # the share's lab.yml as it is, copied byte for byte from its other reader

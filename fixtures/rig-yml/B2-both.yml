@@ -1,4 +1,4 @@
-# BLUE-OPTO-2's rig.yml as it is on the share, with ZapitDaq's fields added.
+# A test input, not a copy: BLUE-OPTO-2's rig.yml before its zapit block was filed, with ZapitDaq's fields added.
 # yaml-language-server: $schema=https://raw.githubusercontent.com/Coen-Lab/lib-coen-rigs/main/src/coen_rigs/schemas/lab_rig.json
 # BLUE-OPTO-2, in the lab rig model (lib-coen-rigs coen_rigs.rigs.lab_rig, laid out as its rig-template.yml).
 # Production (ActiveExperiments) does not read this file.
