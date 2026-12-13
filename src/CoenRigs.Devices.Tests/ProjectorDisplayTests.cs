@@ -46,10 +46,12 @@ namespace CoenRigs.Devices.Tests
                 var edges = display.Root.Element(Bonsai + "Workflow").Element(Bonsai + "Edges").Elements(Bonsai + "Edge").ToList();
                 int Index(string type) => nodes.FindIndex(n => (string)n.Element(Bonsai + "Combinator")?.Attribute(Xsi + "type") == type);
                 var check = Index("vis:RequireDisplay");
+                var onTop = Index("vis:KeepWindowOnTop");
                 var dispose = Index("vis:DisposeOnRenderThread");
                 Assert.AreEqual(name, (string)nodes[check].Element(Bonsai + "Combinator").Element(Vision + "Name"), name + "'s refusal names it");
-                Assert.IsTrue(edges.Any(e => (int)e.Attribute("From") == check && (int)e.Attribute("To") == dispose),
-                    name + " checks the display inside its render-thread disposal");
+                Assert.IsTrue(edges.Any(e => (int)e.Attribute("From") == check && (int)e.Attribute("To") == onTop)
+                    && edges.Any(e => (int)e.Attribute("From") == onTop && (int)e.Attribute("To") == dispose),
+                    name + " checks the display and keeps its window on top inside its render-thread disposal");
             }
         }
 
@@ -213,19 +215,47 @@ namespace CoenRigs.Devices.Tests
 
             FrameSeen.Seen.Reset();
             Exception error = null;
-            bool rendered;
+            bool rendered, onTop = false;
             try
             {
                 using (builder.Workflow.BuildObservable().Subscribe(_ => { }, e => error = e))
                 {
                     rendered = FrameSeen.Seen.Wait(TimeSpan.FromSeconds(20));
+                    if (rendered) onTop = WaitOnTop(Window());
                 }
             }
             finally { try { Directory.Delete(root, true); } catch (IOException) { } }
 
             Assert.IsNull(error, "ProjectorDisplay stopped: " + error);
             Assert.IsTrue(rendered, "ProjectorDisplay rendered no frame in 20 s: no window was created.");
+            Assert.IsTrue(onTop, "ProjectorDisplay's window was not on top of every other window within 5 s of its first frame.");
         }
+
+        // The running shader window's handle, or zero if none ran within 20 s.
+        internal static IntPtr Window()
+        {
+            var handle = IntPtr.Zero;
+            var ran = new ManualResetEventSlim();
+            using (global::Bonsai.Shaders.ShaderManager.WindowSource.Subscribe(w => w.Update(() => { handle = w.WindowInfo.Handle; ran.Set(); })))
+            {
+                ran.Wait(TimeSpan.FromSeconds(20));
+            }
+            return handle;
+        }
+
+        // Whether the window is always on top (WS_EX_TOPMOST) within 5 s.
+        internal static bool WaitOnTop(IntPtr window)
+        {
+            const int ExtendedStyle = -20, Topmost = 0x8;
+            for (var clock = System.Diagnostics.Stopwatch.StartNew(); clock.Elapsed < TimeSpan.FromSeconds(5); Thread.Sleep(50))
+            {
+                if ((GetWindowLong(window, ExtendedStyle) & Topmost) != 0) return true;
+            }
+            return false;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        static extern int GetWindowLong(IntPtr window, int index);
 
         // GitHub's runner has only Windows' software OpenGL 1.1 ("GDI Generic"), where the first GL.GenBuffers is an
         // access violation that kills the test host; RequireDisplay refuses it at Start (the test below).

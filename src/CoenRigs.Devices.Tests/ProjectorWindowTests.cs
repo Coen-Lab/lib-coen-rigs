@@ -98,6 +98,30 @@ namespace CoenRigs.Devices.Tests
             }
         }
 
+        // KeepWindowOnTop, on the projector's window as ProjectorWindow creates it (64 px and windowed): the window is put above
+        // every window not itself always on top, so no window opened later can cover it (Windows slows a covered window's frames).
+        [TestMethod]
+        public void KeepWindowOnTop_PutsTheWindowAboveEveryOther()
+        {
+            ProjectorDisplayTests.RequireHardwareGL();
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(new StringReader(TestWorkflow(windowOnly: true).ToString())))
+            {
+                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            }
+            Exception error = null;
+            bool onTop;
+            using (builder.Workflow.BuildObservable().Subscribe(_ => { }, _ => { }))
+            using (new CoenRigs.Vision.KeepWindowOnTop().Process(Observable.Never<Unit>()).Subscribe(_ => { }, e => error = e))
+            {
+                var window = ProjectorDisplayTests.Window();
+                if (window == IntPtr.Zero) Assert.Inconclusive("No shader window ran here.");
+                onTop = ProjectorDisplayTests.WaitOnTop(window);
+            }
+            Assert.IsNull(error, "KeepWindowOnTop stopped: " + error);
+            Assert.IsTrue(onTop, "the window was not on top of every other window within 5 s");
+        }
+
         static XElement TestWorkflow(bool windowOnly = false)
         {
             var assembly = typeof(CoenRigs.Vision.DisposeOnRenderThread).Assembly;
