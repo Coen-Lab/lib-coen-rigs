@@ -142,15 +142,14 @@ def test_a_penalty_flash_is_off_by_default_and_held_to_its_rules():
 
 
 def test_the_projector_renders_at_the_rate_the_flash_limit_assumes():
-    # PROJECTOR_RENDER_HZ (and CoenRigs.Trials PenaltyFlash.RenderLoopHz) is the projector's refresh, which VSync paces the
-    # render at (TargetRenderFrequency 0: a timer at the refresh lags it and repeats frames), and the window's update rate
+    # PROJECTOR_RENDER_HZ (and CoenRigs.Trials PenaltyFlash.RenderLoopHz) is the projector window's render and update rate
     vision = Path(__file__).parents[2] / "src" / "CoenRigs.Vision"
     penalties = (vision.parent / "CoenRigs.Trials" / "Penalties.cs").read_text(encoding="utf-8")
     assert f"public const double RenderLoopHz = {task.PROJECTOR_RENDER_HZ:g};" in penalties
     for name in ("ProjectorDisplay", "ProjectorWindow"):
         xml = (vision / f"{name}.bonsai").read_text(encoding="utf-8")
-        for setting, hz in (("VSync", "On"), ("TargetRenderFrequency", "0"), ("TargetUpdateFrequency", f"{task.PROJECTOR_RENDER_HZ:g}")):
-            assert re.findall(rf"<gl:{setting}>([^<]*)</gl:{setting}>", xml) == [hz], (name, setting)
+        for setting in ("TargetRenderFrequency", "TargetUpdateFrequency"):
+            assert re.findall(rf"<gl:{setting}>([^<]*)</gl:{setting}>", xml) == [f"{task.PROJECTOR_RENDER_HZ:g}"], (name, setting)
 
 
 def test_reward_holds_its_tone_and_no_consumption():

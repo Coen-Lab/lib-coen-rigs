@@ -45,7 +45,7 @@
                 <gl:WindowBorder>Fixed</gl:WindowBorder>
                 <gl:WindowState>Fullscreen</gl:WindowState>
                 <gl:DisplayDevice>First</gl:DisplayDevice>
-                <gl:TargetRenderFrequency>0</gl:TargetRenderFrequency>
+                <gl:TargetRenderFrequency>240</gl:TargetRenderFrequency>
                 <gl:TargetUpdateFrequency>240</gl:TargetUpdateFrequency>
                 <gl:RenderState />
                 <gl:GraphicsMode>
