@@ -17,7 +17,9 @@ param(
 #   1. the checks; 2. in a fresh worktree, VERSION set, one build, every test; 3. the packages packed into the wheel;
 #   4. the wheel's contents checked and the version committed there, the tree removed; 5. the commit tagged v1.N.0
 #   (the wheel's sha256 in the tag's message), main and the tag pushed atomically;
-#   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run (-PublishOnly: its line printed).
+#   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run (-PublishOnly: its line printed);
+#   8. this machine's own clones refreshed (scripts\refresh-local-clones.ps1: lib's .venv and the workflow clones beside
+#      the lab root, which the release leaves stale); a failure there is said with the line to rerun, never thrown.
 # Everything that can fail before the publish happens before the push; a failed push leaves the checkout as it was.
 # A run reads the last release's GitHub state first. Pushed but with no GitHub release, or published without its wheel:
 # this run finishes it with dist\'s wheel when its sha256 is the tag's, then checks the digest and runs update-workflows.
@@ -29,6 +31,12 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'build-steps.ps1')
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'  # the builds and tests inherit it
 $repo = Split-Path -Parent $PSScriptRoot
+# Step 8's refresh of this machine's own clones (refresh-local-clones.ps1, told this clone); its exit code. The tests' stub replaces it.
+$refreshLine = "powershell -NoProfile -ExecutionPolicy Bypass -File $(Join-Path $PSScriptRoot 'refresh-local-clones.ps1') -LibCoenRigs $repo"
+function Invoke-LocalRefresh {
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'refresh-local-clones.ps1') -LibCoenRigs $repo | Out-Host
+    $LASTEXITCODE
+}
 $GitHubRepo = 'Coen-Lab/lib-coen-rigs'  # every gh call names it: a clone may still have an upstream remote, and no gh default repo
 # Tests only (tests\test_release_scripts.py): COEN_RIGS_RELEASE_TEST_STUB names a script, dot-sourced here, that stands
 # in for the build. Taken only when origin pushes to a path that is not GitHub and the gh first on the PATH sits beside
@@ -46,7 +54,7 @@ $updateWorkflows = if ($UpdateWorkflows) { $UpdateWorkflows } else { Join-Path (
 # Passed to update-workflows: this clone, so it reads the lib that released, not the one beside it.
 $flags = @('-LibCoenRigs', $repo); if ($Force) { $flags += '-Force' }
 $updateLine = (@('powershell -NoProfile -ExecutionPolicy Bypass -File', $updateWorkflows) + $flags) -join ' '
-$update = if ($PublishOnly) { 'print the workflow update line' } else { "run $updateWorkflows $($flags -join ' ')" }
+$update = if ($PublishOnly) { 'print the workflow update line' } else { "run $updateWorkflows $($flags -join ' '), then refresh this machine's own clones" }
 function Stop-Release([string]$why) { if ($DryRun) { "Dry run: a release would stop here: $why" } else { throw $why } }
 # GitHub's release $tag (Get-GitHubRelease); $null, said, when gh cannot tell in a dry run.
 function Get-Release([string]$tag) { try { Get-GitHubRelease $GitHubRepo $tag (Get-WheelName $tag.Substring(1)) } catch { Stop-Release "$_" | Out-Host; $null } }
@@ -165,6 +173,15 @@ if ($published.State -ne 'published' -or $published.Digest -ne $digest) {
 "Released coen-rigs $next, its digest checked: $url"
 
 # 7. The workflows, or with -PublishOnly the line that takes the release to them later.
-if ($PublishOnly) { "-PublishOnly: the workflows are not updated. To take v$next to them, run: $updateLine"; return }
+if ($PublishOnly) {
+    "-PublishOnly: the workflows are not updated. To take v$next to them, run: $updateLine"
+    "Then refresh this machine's own clones: $refreshLine"
+    return
+}
 & powershell -NoProfile -ExecutionPolicy Bypass -File $updateWorkflows @flags
-if ($LASTEXITCODE -ne 0) { throw "update-workflows exited $LASTEXITCODE; v$next is out: run it again on its own: $updateLine" }
+if ($LASTEXITCODE -ne 0) { throw "update-workflows exited $LASTEXITCODE; v$next is out: run it again on its own: $updateLine, then refresh this machine's own clones: $refreshLine" }
+
+# 8. lib's .venv and the workflow clones beside the lab root, which the release just made stale. A failure here is said,
+# never thrown: the release is out and the workflows updated.
+$refreshed = try { Invoke-LocalRefresh } catch { "$_" | Out-Host; 1 }
+if ($refreshed -ne 0) { Write-Warning "v$next is out and the workflows updated, but this machine's own clones were not all refreshed (above): run it again on its own: $refreshLine" }

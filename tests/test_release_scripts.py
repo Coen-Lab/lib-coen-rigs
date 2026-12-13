@@ -399,6 +399,7 @@ function Build-Wheel([string]$Tree, [string]$Version, [string]$Out, [switch]$Tes
     [IO.File]::WriteAllText($wheel, "coen-rigs $Version, built in $Tree")
     $wheel
 }
+function Invoke-LocalRefresh { Add-Content (Join-Path (Split-Path -Parent $repo) 'refreshed.txt') $repo; [int]$env:STUB_REFRESH_EXIT }
 """
 
 
@@ -452,6 +453,7 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     create = next(c for c in state["calls"] if c[:2] == ["release", "create"])
     assert "--verify-tag" in create and create[create.index("--repo") + 1] == "Coen-Lab/lib-coen-rigs"
     assert updated.read_text().strip() == f"Force=False Lib={lib}"  # the clone that released
+    assert "then refresh this machine's own clones: " in said and not (lib.parent / "refreshed.txt").exists()
     assert "coen-rigs-build-" not in git(lib, "worktree", "list")
     # Run again, without -Force inside 90 minutes: the digest checked again, and the update's line, not the 90-minute rule.
     updated.unlink()
@@ -477,6 +479,7 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     assert "Releasing coen-rigs 1.1.0 (after 1.0.0)" in run.stdout and origin_ref(lib, "refs/tags/v1.1.0")
     assert gh_state(lib)["releases"]["v1.1.0"]["assets"] == {"coen_rigs-1.1.0-py3-none-any.whl": wheel_digest(lib, "1.1.0")}
     assert updated.read_text().strip() == f"Force=True Lib={lib}"
+    assert (lib.parent / "refreshed.txt").read_text().strip() == str(lib), "this machine's own clones refreshed last"
 
 
 def test_publish_only_needs_no_workflow_update_and_prints_the_line_a_rerun_prints(lib):
@@ -489,7 +492,10 @@ def test_publish_only_needs_no_workflow_update_and_prints_the_line_a_rerun_print
     run = ship(lib, "-PublishOnly", "-Force")
     said = " ".join(run.stdout.split())
     assert run.returncode == 0, run.stdout + run.stderr
-    assert said.endswith(f"-PublishOnly: the workflows are not updated. To take v1.0.0 to them, run: {line}"), said
+    refresh_line = f"powershell -NoProfile -ExecutionPolicy Bypass -File {lib / 'scripts' / 'refresh-local-clones.ps1'} -LibCoenRigs {lib}"
+    assert said.endswith(f"-PublishOnly: the workflows are not updated. To take v1.0.0 to them, run: {line} "
+                         f"Then refresh this machine's own clones: {refresh_line}"), said
+    assert not (lib.parent / "refreshed.txt").exists()
     assert gh_state(lib)["releases"]["v1.0.0"]["assets"] == {"coen_rigs-1.0.0-py3-none-any.whl": wheel_digest(lib, "1.0.0")}
     assert not (lib.parent / "updated.txt").exists()
     # Later, with the setup tool's clone beside it: a rerun with the same switches refuses and prints the same line.
@@ -497,6 +503,15 @@ def test_publish_only_needs_no_workflow_update_and_prints_the_line_a_rerun_print
     said = "".join(ship(lib, "-Force").stderr.split())  # stderr wraps inside words
     assert "".join(f"nothing new to release (to take it to the workflows, run on its own: {line})".split()) in said, said
     assert not (lib.parent / "updated.txt").exists()
+
+
+def test_a_failed_refresh_of_this_machine_s_clones_is_said_and_never_fails_the_release(staged):
+    lib, updated = staged
+    run = ship(lib, STUB_REFRESH_EXIT="1")
+    said = " ".join((run.stdout + run.stderr).split())
+    assert run.returncode == 0 and updated.exists() and (lib.parent / "refreshed.txt").exists(), said
+    assert "v1.0.0 is out and the workflows updated, but this machine's own clones were not all refreshed (above): run it again on its own:" in said, said
+    assert "refresh-local-clones.ps1 -LibCoenRigs " in said
 
 
 def test_a_rejected_push_leaves_the_checkout_as_it_was(staged):
@@ -557,3 +572,66 @@ def test_a_build_that_rewrites_a_tracked_file_is_refused_before_the_commit(stage
     said = " ".join(ship(lib, STUB_TOUCH=".gitignore").stderr.split())
     assert "the build or its tests changed .gitignore in" in said, said
     assert git(lib, "tag", "--list") == "" and not gh_state(lib)["releases"] and "coen-rigs-build-" not in git(lib, "worktree", "list")
+
+
+def refresh(lib: Path, workflows: Path, *flags: str, **env: str) -> subprocess.CompletedProcess:
+    """scripts/refresh-local-clones.ps1, with the stand-in uv in lib's parent's bin first on the PATH."""
+    env = {**os.environ, "PATH": f"{lib.parent / 'bin'}{os.pathsep}{os.environ['PATH']}", **env}
+    return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(ROOT / "scripts" / "refresh-local-clones.ps1"),
+                           "-LibCoenRigs", str(lib), "-Workflows", str(workflows), *flags],
+                          stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
+
+
+def workflow_clone(workflows: Path, name: str, setup: str = "'set up' | Set-Content (Join-Path $PSScriptRoot 'ran.txt')") -> Path:
+    """A workflow clone on main, fetched, one commit behind its origin; its Setup.ps1 runs $setup."""
+    origin, clone, other = workflows.parent / f"{name}.git", workflows / name, workflows.parent / f"{name}-other"
+    git(workflows, "init", "-q", "--bare", "-b", "main", str(origin))
+    git(workflows, "clone", "-q", str(origin), str(clone))
+    (clone / ".bonsai").mkdir()
+    (clone / ".bonsai" / "Setup.ps1").write_text(setup + "\n", encoding="utf-8")
+    (clone / ".gitignore").write_text(".bonsai/ran.txt\n")
+    git(clone, "add", ".")
+    git(clone, "commit", "-q", "-m", "a")
+    git(clone, "push", "-q", "origin", "HEAD:main")
+    git(workflows, "clone", "-q", str(origin), str(other))
+    git(other, "commit", "-q", "--allow-empty", "-m", "the release's pins")
+    git(other, "push", "-q", "origin", "HEAD:main")
+    git(clone, "fetch", "-q")
+    return clone
+
+
+def test_the_refresh_pulls_and_sets_up_only_clean_clones_on_main_and_syncs_lib(tmp_path):
+    lib, workflows = tmp_path / "lib-coen-rigs", tmp_path / "UCL-Open"
+    for folder in (lib, workflows, tmp_path / "bin"):
+        folder.mkdir()
+    (tmp_path / "bin" / "uv.cmd").write_text(f'@echo %* > "{tmp_path / "uv.txt"}"\r\n@exit /b %UV_EXIT%\r\n')
+    fresh, branch, dirty, ahead = (workflow_clone(workflows, n) for n in ("fresh", "branch", "dirty", "ahead"))
+    slow = workflow_clone(workflows, "slow", setup="Start-Sleep 120")
+    git(branch, "switch", "-q", "-c", "work")
+    (dirty / "stray.txt").write_text("x")
+    git(ahead, "commit", "-q", "--allow-empty", "-m", "unpushed")
+    (workflows / "not-a-workflow").mkdir()
+    heads = {c: git(c, "rev-parse", "HEAD") for c in (fresh, branch, dirty, ahead, slow)}
+    run = refresh(lib, workflows, "-DryRun")
+    said = run.stdout
+    assert run.returncode == 0, said + run.stderr
+    assert f"lib-coen-rigs: would run uv sync --locked --all-extras in {lib}" in " ".join(said.split()), said
+    assert "fresh: would git pull --ff-only (1 commits behind origin/main as last fetched) and run" in said, said
+    assert "branch: skipped, on work, not main" in said and "dirty: skipped, it has changes or untracked files" in said
+    assert "ahead: skipped, 1 commits ahead of origin/main" in said and "not-a-workflow" not in said
+    assert not (tmp_path / "uv.txt").exists() and not (fresh / ".bonsai" / "ran.txt").exists()
+    assert {c: git(c, "rev-parse", "HEAD") for c in heads} == heads, "a dry run changes nothing"
+    run = refresh(lib, workflows, "-TimeoutMinutes", "0.1", UV_EXIT="0")
+    said = " ".join(run.stdout.split())
+    assert run.returncode == 1, said + run.stderr
+    assert "lib-coen-rigs: refreshed (uv sync --locked --all-extras)" in said, said
+    assert (tmp_path / "uv.txt").read_text().strip() == "sync --locked --all-extras"
+    assert "fresh: refreshed (pulled " in said and (fresh / ".bonsai" / "ran.txt").exists()
+    assert git(fresh, "rev-parse", "HEAD") == git(fresh, "rev-parse", "origin/main") != heads[fresh]
+    assert "slow: FAILED, pulled to " in said and "timed out after 0.1 min, its process tree killed" in said, said
+    for clone in (branch, dirty, ahead):
+        assert git(clone, "rev-parse", "HEAD") == heads[clone], f"{clone.name} untouched"
+    run = refresh(lib, workflows, "-TimeoutMinutes", "0.1", UV_EXIT="3")
+    said = " ".join(run.stdout.split())
+    assert run.returncode == 1 and "lib-coen-rigs: FAILED, uv sync --locked --all-extras exited 3" in said, said
+    assert "fresh: refreshed (already at " in said, said

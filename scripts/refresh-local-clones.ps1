@@ -1,0 +1,102 @@
+param(
+    # This machine's lib-coen-rigs clone, whose .venv is synced. Empty for the one holding this script.
+    [string]$LibCoenRigs = '',
+    # The folder of workflow clones, each <Workflows>\<repo>. Empty for UCL-Open beside the lab root (lib's parent).
+    [string]$Workflows = '',
+    # Each step's time limit; a step over it has its process tree killed and its clone named as failed.
+    [double]$TimeoutMinutes = 6,
+    # Says what a run would do, from what is on disk now: no fetch, pull, sync or setup, nothing written.
+    [switch]$DryRun
+)
+# Refreshes this machine's own clones after a release, which leaves them stale: release.ps1 runs it last, and it runs
+# alone (Windows PowerShell 5.1):
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\refresh-local-clones.ps1 [-DryRun]
+# lib's .venv: uv sync --locked --all-extras (an app's tests may run uv run --project <lib>). Each workflow clone
+# (a git clone with .bonsai\Setup.ps1): git pull --ff-only, then .bonsai\Setup.ps1 (not Setup.cmd, which exits 0
+# whatever happened), so .bonsai\Packages and the .venv match the Bonsai.config and uv.lock the release pushed. Only a
+# clone on main, clean, not ahead of origin/main and with no Bonsai running from it; any other is skipped and named,
+# never touched. No app's environment: their pins move through pull requests, and uv run syncs them.
+# One line per clone. Exits 1 when any step failed, 0 otherwise (a skipped clone is not a failure).
+$ErrorActionPreference = 'Stop'
+$env:GIT_TERMINAL_PROMPT = '0'  # a pull that needs a sign-in fails rather than waits
+if (-not $LibCoenRigs) { $LibCoenRigs = Split-Path -Parent $PSScriptRoot }
+$lib = (Resolve-Path -LiteralPath $LibCoenRigs).Path
+if (-not $Workflows) { $Workflows = Join-Path (Split-Path -Parent (Split-Path -Parent $lib)) 'UCL-Open' }
+$script:failed = $false
+
+# A native command's exit code and output, never throwing (5.1 turns redirected stderr into errors).
+function Get-Result {
+    $ErrorActionPreference = 'Continue'
+    $command, $arguments = $args
+    $said = (& $command @arguments 2>&1 | ForEach-Object { "$_" }) -join "`n"
+    [pscustomobject]@{ Exit = $LASTEXITCODE; Said = $said.Trim() }
+}
+
+# Runs $File $Arguments in $Dir under the time limit, its output in a log; '' when it exits 0, else why (the log kept).
+function Invoke-Limited([string]$Dir, [string]$File, [string]$Arguments) {
+    $exe = (Get-Command $File -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
+    if (-not $exe) { return "$File is not on PATH" }
+    $log = Join-Path $env:TEMP "refresh-local-clones-$(Split-Path -Leaf $Dir)-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+    $empty = "$log.in"
+    [IO.File]::WriteAllText($empty, '')
+    $p = Start-Process -FilePath $exe -ArgumentList $Arguments -WorkingDirectory $Dir -NoNewWindow -PassThru `
+        -RedirectStandardInput $empty -RedirectStandardOutput "$log.out" -RedirectStandardError "$log.err"
+    $null = $p.Handle  # 5.1 reads ExitCode only through a handle taken before the exit
+    $why = ''
+    if (-not $p.WaitForExit([int]($TimeoutMinutes * 60000))) {
+        $null = Get-Result taskkill /T /F /PID $p.Id
+        $null = $p.WaitForExit(30000)
+        $why = "timed out after $TimeoutMinutes min, its process tree killed"
+    } elseif ($p.ExitCode -ne 0) {
+        $last = @(Get-Content "$log.err", "$log.out" -ErrorAction SilentlyContinue | Where-Object { $_.Trim() }) | Select-Object -Last 1
+        $why = "exited $($p.ExitCode)$(if ($last) { ": $($last.Trim())" })"
+    }
+    Remove-Item $empty -ErrorAction SilentlyContinue
+    if ($why) { return "$File $Arguments $why (log $log.out, $log.err)" }
+    Remove-Item "$log.out", "$log.err" -ErrorAction SilentlyContinue
+    ''
+}
+
+function Write-Row([string]$Name, [string]$What) { "  $($Name): $What" }
+function Write-Failed([string]$Name, [string]$Why) { $script:failed = $true; Write-Row $Name "FAILED, $Why" }
+
+# Every Bonsai.exe's path now, '?' for one whose path cannot be read (another account's).
+$bonsais = @(try { Get-CimInstance Win32_Process -Filter "Name = 'Bonsai.exe'" | ForEach-Object { if ($_.ExecutablePath) { $_.ExecutablePath } else { '?' } } } catch { '?' })
+
+"Refreshing this machine's own clones$(if ($DryRun) { ' (dry run: nothing is fetched, pulled, synced or set up)' }):"
+$name = Split-Path -Leaf $lib
+if ($DryRun) { Write-Row $name "would run uv sync --locked --all-extras in $lib" }
+else {
+    $why = Invoke-Limited $lib 'uv' 'sync --locked --all-extras'
+    if ($why) { Write-Failed $name $why } else { Write-Row $name 'refreshed (uv sync --locked --all-extras)' }
+}
+
+$clones = @(if (Test-Path -LiteralPath $Workflows) {
+    Get-ChildItem -LiteralPath $Workflows -Directory | Where-Object { (Test-Path (Join-Path $_.FullName '.git')) -and (Test-Path (Join-Path $_.FullName '.bonsai\Setup.ps1')) }
+})
+if (-not $clones.Count) { Write-Row $Workflows 'no workflow clones (a git clone with .bonsai\Setup.ps1) here' }
+foreach ($clone in $clones) {
+    $dir = $clone.FullName; $name = $clone.Name
+    $branch = Get-Result git -C $dir rev-parse --abbrev-ref HEAD
+    if ($branch.Exit -ne 0) { Write-Failed $name "git could not read its branch: $($branch.Said)"; continue }
+    if ($branch.Said -ne 'main') { Write-Row $name "skipped, on $($branch.Said), not main"; continue }
+    $status = Get-Result git -C $dir --no-optional-locks status --porcelain
+    if ($status.Exit -ne 0) { Write-Failed $name "git status failed: $($status.Said)"; continue }
+    if ($status.Said) { Write-Row $name "skipped, it has changes or untracked files"; continue }
+    $counts = Get-Result git -C $dir rev-list --left-right --count 'HEAD...refs/remotes/origin/main'
+    if ($counts.Exit -ne 0) { Write-Row $name "skipped, it has no origin/main to compare with"; continue }
+    $ahead, $behind = $counts.Said -split '\s+'
+    if ([int]$ahead) { Write-Row $name "skipped, $ahead commits ahead of origin/main"; continue }
+    if ($bonsais -contains '?') { Write-Row $name "skipped, a Bonsai is running whose folder could not be read"; continue }
+    if ($bonsais | Where-Object { $_.StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase) }) { Write-Row $name "skipped, Bonsai is running from it"; continue }
+    $setup = Join-Path $dir '.bonsai\Setup.ps1'
+    if ($DryRun) { Write-Row $name "would git pull --ff-only ($behind commits behind origin/main as last fetched) and run $setup"; continue }
+    $before = (Get-Result git -C $dir rev-parse --short HEAD).Said
+    $why = Invoke-Limited $dir 'git' 'pull --ff-only'
+    if ($why) { Write-Failed $name $why; continue }
+    $after = (Get-Result git -C $dir rev-parse --short HEAD).Said
+    $why = Invoke-Limited $dir 'powershell' "-NoProfile -ExecutionPolicy Bypass -File `"$setup`""
+    if ($why) { Write-Failed $name "pulled to $after, then $why"; continue }
+    Write-Row $name "refreshed ($(if ($before -eq $after) { "already at $after" } else { "pulled $before..$after" }), Setup.ps1 ran)"
+}
+if ($script:failed) { exit 1 }
