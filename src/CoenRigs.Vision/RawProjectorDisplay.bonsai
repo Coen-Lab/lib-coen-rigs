@@ -3,7 +3,7 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:vis="clr-namespace:CoenRigs.Vision;assembly=CoenRigs.Vision"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>A projector's raw display, for calibrating the projector: the projector's window (ProjectorWindow), as ProjectorDisplay has it, with no mesh mapping and no gamma correction, so what is drawn reaches the projector untouched, black where nothing is drawn. Stimuli draw on the DrawStimuli subject in the same orthographic view (azimuth -135 to 135, elevation -22.5 to 82.5), which spans the whole window unmapped: a quad of extent 270 by 105 at (0, 30) fills it. Needs no projector. Stops the workflow at start, saying so, if DisplayDevice is not a display on this machine (RequireDisplay). Kept in front of every other window (KeepWindowOnTop), since Windows slows a covered window's frames. Disposed on the render thread (DisposeOnRenderThread).</Description>
+  <Description>A projector's raw display, for calibrating the projector: the projector's window (ProjectorWindow), as ProjectorDisplay has it, with no mesh mapping and no gamma correction, so what is drawn reaches the projector untouched, black where nothing is drawn. Stimuli draw on the DrawStimuli subject in the same orthographic view (azimuth -135 to 135, elevation -22.5 to 82.5), which spans the whole window unmapped: a quad of extent 270 by 105 at (0, 30) fills it. Needs no projector. Stops the workflow at start, saying so, if DisplayDevice is not a display on this machine (RequireDisplay). Kept in front of every other window (KeepWindowOnTop), since Windows slows a covered window's frames. Each frame waits for the last to be on screen before drawing (WaitForLastFrame), as ProjectorDisplay's does, so calibrations see the same timing. Disposed on the render thread (DisposeOnRenderThread).</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
@@ -31,6 +31,9 @@
         <Combinator xsi:type="vis:KeepWindowOnTop" />
       </Expression>
       <Expression xsi:type="Combinator">
+        <Combinator xsi:type="vis:WaitForLastFrame" />
+      </Expression>
+      <Expression xsi:type="Combinator">
         <Combinator xsi:type="vis:DisposeOnRenderThread">
           <vis:TimeoutSeconds>2</vis:TimeoutSeconds>
         </Combinator>
@@ -45,6 +48,7 @@
       <Edge From="3" To="4" Label="Source1" />
       <Edge From="4" To="5" Label="Source1" />
       <Edge From="5" To="6" Label="Source1" />
+      <Edge From="6" To="7" Label="Source1" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>
