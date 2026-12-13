@@ -28,8 +28,8 @@
           <gl:WindowBorder>Fixed</gl:WindowBorder>
           <gl:WindowState>Fullscreen</gl:WindowState>
           <gl:DisplayDevice>First</gl:DisplayDevice>
-          <gl:TargetRenderFrequency>60</gl:TargetRenderFrequency>
-          <gl:TargetUpdateFrequency>60</gl:TargetUpdateFrequency>
+          <gl:TargetRenderFrequency>240</gl:TargetRenderFrequency>
+          <gl:TargetUpdateFrequency>240</gl:TargetUpdateFrequency>
           <gl:RenderState />
           <gl:GraphicsMode>
             <gl:ColorFormat>
