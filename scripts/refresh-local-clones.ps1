@@ -11,7 +11,8 @@ param(
 # Refreshes this machine's own clones after a release, which leaves them stale: release.ps1 runs it last, and it runs
 # alone (Windows PowerShell 5.1):
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\refresh-local-clones.ps1 [-DryRun]
-# lib's .venv: uv sync --locked --all-extras (an app's tests may run uv run --project <lib>). Each workflow clone
+# lib's .venv: uv sync --locked --all-extras --reinstall-package coen-rigs (an app's tests may run uv run --project <lib>;
+# the reinstall because uv rebuilds lib only when pyproject.toml changes, and its version is read from VERSION). Each workflow clone
 # (a git clone with .bonsai\Setup.ps1): git pull --ff-only, then .bonsai\Setup.ps1 (not Setup.cmd, which exits 0
 # whatever happened), so .bonsai\Packages and the .venv match the Bonsai.config and uv.lock the release pushed. Only a
 # clone on main, clean, not ahead of origin/main and with no Bonsai running from it; any other is skipped and named,
@@ -60,15 +61,18 @@ function Invoke-Limited([string]$Dir, [string]$File, [string]$Arguments) {
 function Write-Row([string]$Name, [string]$What) { "  $($Name): $What" }
 function Write-Failed([string]$Name, [string]$Why) { $script:failed = $true; Write-Row $Name "FAILED, $Why" }
 
-# Every Bonsai.exe's path now, '?' for one whose path cannot be read (another account's).
-$bonsais = @(try { Get-CimInstance Win32_Process -Filter "Name = 'Bonsai.exe'" | ForEach-Object { if ($_.ExecutablePath) { $_.ExecutablePath } else { '?' } } } catch { '?' })
+# Every Bonsai.exe's path now, '?' for one whose path cannot be read (another account's). Asked again for each clone, just
+# before it is touched: lib's sync and each earlier clone may take minutes (ClaudioVisual on #64).
+function Get-BonsaiPaths {
+    @(try { Get-CimInstance Win32_Process -Filter "Name = 'Bonsai.exe'" | ForEach-Object { if ($_.ExecutablePath) { $_.ExecutablePath } else { '?' } } } catch { '?' })
+}
 
 "Refreshing this machine's own clones$(if ($DryRun) { ' (dry run: nothing is fetched, pulled, synced or set up)' }):"
 $name = Split-Path -Leaf $lib
-if ($DryRun) { Write-Row $name "would run uv sync --locked --all-extras in $lib" }
+if ($DryRun) { Write-Row $name "would run uv sync --locked --all-extras --reinstall-package coen-rigs in $lib" }
 else {
-    $why = Invoke-Limited $lib 'uv' 'sync --locked --all-extras'
-    if ($why) { Write-Failed $name $why } else { Write-Row $name 'refreshed (uv sync --locked --all-extras)' }
+    $why = Invoke-Limited $lib 'uv' 'sync --locked --all-extras --reinstall-package coen-rigs'
+    if ($why) { Write-Failed $name $why } else { Write-Row $name 'refreshed (uv sync --locked --all-extras --reinstall-package coen-rigs)' }
 }
 
 $clones = @(if (Test-Path -LiteralPath $Workflows) {
@@ -87,6 +91,7 @@ foreach ($clone in $clones) {
     if ($counts.Exit -ne 0) { Write-Row $name "skipped, it has no origin/main to compare with"; continue }
     $ahead, $behind = $counts.Said -split '\s+'
     if ([int]$ahead) { Write-Row $name "skipped, $ahead commits ahead of origin/main"; continue }
+    $bonsais = Get-BonsaiPaths
     if ($bonsais -contains '?') { Write-Row $name "skipped, a Bonsai is running whose folder could not be read"; continue }
     if ($bonsais | Where-Object { $_.StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase) }) { Write-Row $name "skipped, Bonsai is running from it"; continue }
     $setup = Join-Path $dir '.bonsai\Setup.ps1'

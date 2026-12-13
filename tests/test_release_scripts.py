@@ -21,6 +21,15 @@ GITHUB = "https://github.com/Coen-Lab/lib-coen-rigs.git"
 pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the release scripts are Windows PowerShell")
 
 
+@pytest.fixture(autouse=True)
+def _git_identity(monkeypatch):
+    """These tests commit, and CI's runner has no git user ("Author identity unknown"): one for every git they start,
+    the release scripts' own included."""
+    for name in ("GIT_AUTHOR", "GIT_COMMITTER"):
+        monkeypatch.setenv(f"{name}_NAME", "Release Test")
+        monkeypatch.setenv(f"{name}_EMAIL", "release-test@example.invalid")
+
+
 def ps(command: str, cwd: Path = ROOT) -> subprocess.CompletedProcess:
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", f". '{STEPS}'; {command}"],
                           cwd=cwd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
@@ -615,7 +624,7 @@ def test_the_refresh_pulls_and_sets_up_only_clean_clones_on_main_and_syncs_lib(t
     run = refresh(lib, workflows, "-DryRun")
     said = run.stdout
     assert run.returncode == 0, said + run.stderr
-    assert f"lib-coen-rigs: would run uv sync --locked --all-extras in {lib}" in " ".join(said.split()), said
+    assert f"lib-coen-rigs: would run uv sync --locked --all-extras --reinstall-package coen-rigs in {lib}" in " ".join(said.split()), said
     assert "fresh: would git pull --ff-only (1 commits behind origin/main as last fetched) and run" in said, said
     assert "branch: skipped, on work, not main" in said and "dirty: skipped, it has changes or untracked files" in said
     assert "ahead: skipped, 1 commits ahead of origin/main" in said and "not-a-workflow" not in said
@@ -624,8 +633,8 @@ def test_the_refresh_pulls_and_sets_up_only_clean_clones_on_main_and_syncs_lib(t
     run = refresh(lib, workflows, "-TimeoutMinutes", "0.1", UV_EXIT="0")
     said = " ".join(run.stdout.split())
     assert run.returncode == 1, said + run.stderr
-    assert "lib-coen-rigs: refreshed (uv sync --locked --all-extras)" in said, said
-    assert (tmp_path / "uv.txt").read_text().strip() == "sync --locked --all-extras"
+    assert "lib-coen-rigs: refreshed (uv sync --locked --all-extras --reinstall-package coen-rigs)" in said, said
+    assert (tmp_path / "uv.txt").read_text().strip() == "sync --locked --all-extras --reinstall-package coen-rigs"
     assert "fresh: refreshed (pulled " in said and (fresh / ".bonsai" / "ran.txt").exists()
     assert git(fresh, "rev-parse", "HEAD") == git(fresh, "rev-parse", "origin/main") != heads[fresh]
     assert "slow: FAILED, pulled to " in said and "timed out after 0.1 min, its process tree killed" in said, said
@@ -633,5 +642,5 @@ def test_the_refresh_pulls_and_sets_up_only_clean_clones_on_main_and_syncs_lib(t
         assert git(clone, "rev-parse", "HEAD") == heads[clone], f"{clone.name} untouched"
     run = refresh(lib, workflows, "-TimeoutMinutes", "0.1", UV_EXIT="3")
     said = " ".join(run.stdout.split())
-    assert run.returncode == 1 and "lib-coen-rigs: FAILED, uv sync --locked --all-extras exited 3" in said, said
+    assert run.returncode == 1 and "lib-coen-rigs: FAILED, uv sync --locked --all-extras --reinstall-package coen-rigs exited 3" in said, said
     assert "fresh: refreshed (already at " in said, said
