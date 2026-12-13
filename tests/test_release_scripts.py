@@ -22,7 +22,7 @@ pytestmark = pytest.mark.skipif(sys.platform != "win32", reason="the release scr
 
 
 @pytest.fixture(autouse=True)
-def _git_identity(monkeypatch):
+def git_identity(monkeypatch):
     """These tests commit, and CI's runner has no git user ("Author identity unknown"): one for every git they start,
     the release scripts' own included."""
     for name in ("GIT_AUTHOR", "GIT_COMMITTER"):

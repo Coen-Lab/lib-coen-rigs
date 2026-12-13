@@ -19,19 +19,30 @@ param(
 # never touched. No app's environment: their pins move through pull requests, and uv run syncs them.
 # One line per clone. Exits 1 when any step failed, 0 otherwise (a skipped clone is not a failure).
 $ErrorActionPreference = 'Stop'
-$env:GIT_TERMINAL_PROMPT = '0'  # a pull that needs a sign-in fails rather than waits
+# A pull that needs a sign-in fails rather than waits: no terminal prompt, and no Git Credential Manager window either.
+$env:GIT_TERMINAL_PROMPT = '0'
+$env:GCM_INTERACTIVE = 'never'
 if (-not $LibCoenRigs) { $LibCoenRigs = Split-Path -Parent $PSScriptRoot }
 $lib = (Resolve-Path -LiteralPath $LibCoenRigs).Path
 if (-not $Workflows) { $Workflows = Join-Path (Split-Path -Parent (Split-Path -Parent $lib)) 'UCL-Open' }
 $script:failed = $false
 
-# A native command's exit code and output, never throwing (5.1 turns redirected stderr into errors).
+# A native command's exit code, its stdout (Said, the only part read as an answer) and its stderr (Err, kept for a
+# failure's words: a git warning, an offline home drive's say, must never read as a branch or a change), never throwing.
 function Get-Result {
     $ErrorActionPreference = 'Continue'
     $command, $arguments = $args
-    $said = (& $command @arguments 2>&1 | ForEach-Object { "$_" }) -join "`n"
-    [pscustomobject]@{ Exit = $LASTEXITCODE; Said = $said.Trim() }
+    $errFile = [IO.Path]::GetTempFileName()
+    try {
+        $said = (& $command @arguments 2>$errFile | ForEach-Object { "$_" }) -join "`n"
+        $code = $LASTEXITCODE
+        $err = "$(Get-Content -LiteralPath $errFile -Raw -ErrorAction SilentlyContinue)"
+    } finally { Remove-Item -LiteralPath $errFile -ErrorAction SilentlyContinue }
+    [pscustomobject]@{ Exit = $code; Said = $said.Trim(); Err = $err.Trim() }
 }
+
+# A failed git call's words: its stderr, else its stdout.
+function Get-Why($Result) { if ($Result.Err) { $Result.Err } else { $Result.Said } }
 
 # Runs $File $Arguments in $Dir under the time limit, its output in a log; '' when it exits 0, else why (the log kept).
 function Invoke-Limited([string]$Dir, [string]$File, [string]$Arguments) {
@@ -82,14 +93,15 @@ if (-not $clones.Count) { Write-Row $Workflows 'no workflow clones (a git clone 
 foreach ($clone in $clones) {
     $dir = $clone.FullName; $name = $clone.Name
     $branch = Get-Result git -C $dir rev-parse --abbrev-ref HEAD
-    if ($branch.Exit -ne 0) { Write-Failed $name "git could not read its branch: $($branch.Said)"; continue }
+    if ($branch.Exit -ne 0) { Write-Failed $name "git could not read its branch: $(Get-Why $branch)"; continue }
     if ($branch.Said -ne 'main') { Write-Row $name "skipped, on $($branch.Said), not main"; continue }
     $status = Get-Result git -C $dir --no-optional-locks status --porcelain
-    if ($status.Exit -ne 0) { Write-Failed $name "git status failed: $($status.Said)"; continue }
+    if ($status.Exit -ne 0) { Write-Failed $name "git status failed: $(Get-Why $status)"; continue }
     if ($status.Said) { Write-Row $name "skipped, it has changes or untracked files"; continue }
     $counts = Get-Result git -C $dir rev-list --left-right --count 'HEAD...refs/remotes/origin/main'
     if ($counts.Exit -ne 0) { Write-Row $name "skipped, it has no origin/main to compare with"; continue }
     $ahead, $behind = $counts.Said -split '\s+'
+    if ($ahead -notmatch '^\d+$' -or $behind -notmatch '^\d+$') { Write-Failed $name "git rev-list gave no counts: $($counts.Said)"; continue }
     if ([int]$ahead) { Write-Row $name "skipped, $ahead commits ahead of origin/main"; continue }
     $bonsais = Get-BonsaiPaths
     if ($bonsais -contains '?') { Write-Row $name "skipped, a Bonsai is running whose folder could not be read"; continue }
