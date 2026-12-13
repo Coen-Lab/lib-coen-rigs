@@ -28,8 +28,9 @@ namespace CoenRigs.Trials
     /// </summary>
     public class PenaltyFlash
     {
-        /// <summary>ProjectorDisplay's (and ProjectorWindow's) render loop, in Hz: their TargetRenderFrequency and
-        /// TargetUpdateFrequency, with VSync on (coen_rigs.core.task PROJECTOR_RENDER_HZ, the same; a test holds the workflows to it).</summary>
+        /// <summary>ProjectorDisplay's (and ProjectorWindow's) render loop, in Hz: the projector's refresh, which VSync paces it at
+        /// (TargetRenderFrequency 0), and their TargetUpdateFrequency (coen_rigs.core.task PROJECTOR_RENDER_HZ, the same; a test
+        /// holds the workflows to it).</summary>
         public const double RenderLoopHz = 240;
 
         /// <summary>The highest rate, half the render loop (<see cref="RenderLoopHz"/>): the lib knows no display's own refresh,
