@@ -131,14 +131,25 @@ def test_each_penalty_kind_has_its_own_full_values_and_no_response_may_be_null()
 
 
 def test_a_penalty_flash_is_off_by_default_and_held_to_its_rules():
-    # brightness 0 to 1 of full white (0: no flash, the default), rateHz above 0 and at most 30 Hz (half the 60 Hz render loop)
-    flash = Penalty.model_validate({"noResponse": {"flash": {"brightness": [1], "rateHz": [30]}}}).no_response.flash
-    assert (flash.brightness, flash.rate_hz) == ([1], [30])
+    # brightness 0 to 1 of full white (0: no flash, the default), rateHz above 0 and at most 120 Hz (half the 240 Hz render loop)
+    flash = Penalty.model_validate({"noResponse": {"flash": {"brightness": [1], "rateHz": [120]}}}).no_response.flash
+    assert (flash.brightness, flash.rate_hz) == ([1], [120])
     assert Penalty().incorrect.flash.brightness == [0]
-    for refused in ({"brightness": [1.5]}, {"brightness": [-0.1]}, {"brightness": [float("nan")]}, {"rateHz": [0]}, {"rateHz": [31]}, {"rateHz": [float("inf")]}):
+    for refused in ({"brightness": [1.5]}, {"brightness": [-0.1]}, {"brightness": [float("nan")]}, {"rateHz": [0]}, {"rateHz": [121]}, {"rateHz": [float("inf")]}):
         with pytest.raises(ValidationError):
             Penalty.model_validate({"incorrect": {"flash": refused}})
-    assert task.PENALTY_FLASH_MAX_RATE_HZ == 30 and task.PENALTY_FLASH_RATE_HZ == 10  # CoenRigs.Trials PenaltyFlash.MaxRateHz, DefaultRateHz
+    assert task.PENALTY_FLASH_MAX_RATE_HZ == 120 and task.PENALTY_FLASH_RATE_HZ == 10  # CoenRigs.Trials PenaltyFlash.MaxRateHz, DefaultRateHz
+
+
+def test_the_projector_renders_at_the_rate_the_flash_limit_assumes():
+    # PROJECTOR_RENDER_HZ (and CoenRigs.Trials PenaltyFlash.RenderLoopHz) is the projector window's render and update rate
+    vision = Path(__file__).parents[2] / "src" / "CoenRigs.Vision"
+    penalties = (vision.parent / "CoenRigs.Trials" / "Penalties.cs").read_text(encoding="utf-8")
+    assert f"public const double RenderLoopHz = {task.PROJECTOR_RENDER_HZ:g};" in penalties
+    for name in ("ProjectorDisplay", "ProjectorWindow"):
+        xml = (vision / f"{name}.bonsai").read_text(encoding="utf-8")
+        for setting in ("TargetRenderFrequency", "TargetUpdateFrequency"):
+            assert re.findall(rf"<gl:{setting}>([^<]*)</gl:{setting}>", xml) == [f"{task.PROJECTOR_RENDER_HZ:g}"], (name, setting)
 
 
 def test_reward_holds_its_tone_and_no_consumption():

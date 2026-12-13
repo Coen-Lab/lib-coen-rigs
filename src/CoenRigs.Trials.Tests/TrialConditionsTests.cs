@@ -486,17 +486,17 @@ namespace CoenRigs.Trials.Tests
             CollectionAssert.AreEqual(new[] { "penalty.noResponse is null, but this task penalises a miss: give penalty.noResponse its timeoutSeconds and sound" }, Penalties.Problems(true, false));
         }
 
-        // The flash's rules: brightness 0 to 1, rateHz above 0 and at most 30 Hz; its cycle to the tick, on for half.
+        // The flash's rules: brightness 0 to 1, rateHz above 0 and at most 120 Hz; its cycle to the tick, on for half.
         [TestMethod]
         public void APenaltyFlashsRulesAndCycle()
         {
-            Assert.AreEqual(0, PenaltyFlash.Problems("penalty.incorrect.flash", 0, 10).Count + PenaltyFlash.Problems("p", 1, 30).Count);
+            Assert.AreEqual(0, PenaltyFlash.Problems("penalty.incorrect.flash", 0, 10).Count + PenaltyFlash.Problems("p", 1, 120).Count);
             CollectionAssert.AreEqual(new[] { "p.brightness is 1.5, not 0 to 1 (of the projector's full white; 0: no flash)" }, PenaltyFlash.Problems("p", 1.5, 10));
             Assert.AreEqual(1, PenaltyFlash.Problems("p", -0.1, 10).Count);
             Assert.AreEqual(1, PenaltyFlash.Problems("p", double.NaN, 10).Count);
             Assert.AreEqual(1, PenaltyFlash.Problems("p", 0.5, 0).Count);
             Assert.AreEqual(1, PenaltyFlash.Problems("p", 0.5, double.PositiveInfinity).Count);
-            StringAssert.Contains(PenaltyFlash.Problems("p", 0.5, 31)[0], "p.rateHz is 31, not above 0 and at most 30 (half the projector's 60 Hz render loop)");
+            StringAssert.Contains(PenaltyFlash.Problems("p", 0.5, 121)[0], "p.rateHz is 121, not above 0 and at most 120 (half the projector's 240 Hz render loop)");
             var flash = new PenaltyFlash(1, 30);
             Assert.AreEqual(333333, flash.Period.Ticks, "1/30 s to the tick, not rounded to 33 ms");
             Assert.AreEqual(166667, flash.OnTime.Ticks);
@@ -531,13 +531,13 @@ namespace CoenRigs.Trials.Tests
                 flashed.ProblemsWith(2.5));
             StringAssert.Contains(flashed.ProblemsWith(double.NaN)[0], "names no penaltySound");
 
-            var broken = rules("taskParameters:\n  penalty:\n    incorrect: {flash: {brightness: 2, rateHz: 60}}\n  trialConditions:\n  - {weight: 1}\n  - {weight: 1}\n");
+            var broken = rules("taskParameters:\n  penalty:\n    incorrect: {flash: {brightness: 2, rateHz: 240}}\n  trialConditions:\n  - {weight: 1}\n  - {weight: 1}\n");
             CollectionAssert.AreEqual(new[]
             {
                 "penalty.incorrect.flash.brightness is 2, not 0 to 1 (of the projector's full white; 0: no flash) (trialConditions[0] (any))",
-                "penalty.incorrect.flash.rateHz is 60, not above 0 and at most 30 (half the projector's 60 Hz render loop) (trialConditions[0] (any))",
+                "penalty.incorrect.flash.rateHz is 240, not above 0 and at most 120 (half the projector's 240 Hz render loop) (trialConditions[0] (any))",
                 "penalty.incorrect.flash.brightness is 2, not 0 to 1 (of the projector's full white; 0: no flash) (trialConditions[1] (any))",
-                "penalty.incorrect.flash.rateHz is 60, not above 0 and at most 30 (half the projector's 60 Hz render loop) (trialConditions[1] (any))",
+                "penalty.incorrect.flash.rateHz is 240, not above 0 and at most 120 (half the projector's 240 Hz render loop) (trialConditions[1] (any))",
             }, broken.Problems);
 
             var check = new CheckPenaltyFlashes();

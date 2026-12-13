@@ -28,9 +28,13 @@ namespace CoenRigs.Trials
     /// </summary>
     public class PenaltyFlash
     {
-        /// <summary>The highest rate, half ProjectorDisplay's 60 Hz render loop (its TargetRenderFrequency, with VSync on): the
-        /// lib knows no display's own refresh, so every on and off half is at least one frame.</summary>
-        public const double MaxRateHz = 30;
+        /// <summary>ProjectorDisplay's (and ProjectorWindow's) render loop, in Hz: their TargetRenderFrequency and
+        /// TargetUpdateFrequency, with VSync on (coen_rigs.core.task PROJECTOR_RENDER_HZ, the same; a test holds the workflows to it).</summary>
+        public const double RenderLoopHz = 240;
+
+        /// <summary>The highest rate, half the render loop (<see cref="RenderLoopHz"/>): the lib knows no display's own refresh,
+        /// so every on and off half is at least one frame.</summary>
+        public const double MaxRateHz = RenderLoopHz / 2;
 
         /// <summary>The lab's default rate, in Hz.</summary>
         public const double DefaultRateHz = 10;
@@ -69,7 +73,7 @@ namespace CoenRigs.Trials
             if (double.IsNaN(brightness) || brightness < 0 || brightness > 1)
                 problems.Add(string.Format(CultureInfo.InvariantCulture, "{0}.brightness is {1}, not 0 to 1 (of the projector's full white; 0: no flash)", block, brightness));
             if (double.IsNaN(rateHz) || double.IsInfinity(rateHz) || rateHz <= 0 || rateHz > MaxRateHz)
-                problems.Add(string.Format(CultureInfo.InvariantCulture, "{0}.rateHz is {1}, not above 0 and at most {2} (half the projector's {3} Hz render loop)", block, rateHz, MaxRateHz, 2 * MaxRateHz));
+                problems.Add(string.Format(CultureInfo.InvariantCulture, "{0}.rateHz is {1}, not above 0 and at most {2} (half the projector's {3} Hz render loop)", block, rateHz, MaxRateHz, RenderLoopHz));
             return problems;
         }
     }
@@ -180,7 +184,7 @@ namespace CoenRigs.Trials
 
     /// <summary>Checks a task's penalty flashes at Go against the penalty sound (<see cref="PenaltyFlashRules.ProblemsWith"/>).</summary>
     [Combinator]
-    [Description("Checks the task's penalty flashes at Go (TrialRules' PenaltyFlashes) against the penalty sound's length (CoenRigs.Audio PenaltySoundSeconds) and gives that length, how long each flash lasts. Stops the workflow naming every problem: a flash block's brightness not 0 to 1 or rateHz not above 0 and at most 30 Hz, and, when a flash plays, a sound longer than the shortest timeout with a flash. Input: (the flashes, the sound's length in seconds).")]
+    [Description("Checks the task's penalty flashes at Go (TrialRules' PenaltyFlashes) against the penalty sound's length (CoenRigs.Audio PenaltySoundSeconds) and gives that length, how long each flash lasts. Stops the workflow naming every problem: a flash block's brightness not 0 to 1 or rateHz not above 0 and at most 120 Hz, and, when a flash plays, a sound longer than the shortest timeout with a flash. Input: (the flashes, the sound's length in seconds).")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class CheckPenaltyFlashes
     {

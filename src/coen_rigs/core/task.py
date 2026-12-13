@@ -229,7 +229,8 @@ STIMULUS_LEVEL_DBFS = -30.0
 PENALTY_LEVEL_DBFS = -35.0
 PENALTY_TIMEOUT_SECONDS = 4.0  # penalty.incorrect and penalty.noResponse's timeoutSeconds
 PENALTY_FLASH_RATE_HZ = 10.0  # penalty.<kind>.flash.rateHz (CoenRigs.Trials PenaltyFlash.DefaultRateHz)
-PENALTY_FLASH_MAX_RATE_HZ = 30.0  # half ProjectorDisplay's 60 Hz render loop (PenaltyFlash.MaxRateHz)
+PROJECTOR_RENDER_HZ = 240.0  # ProjectorDisplay's render loop, TargetRenderFrequency with VSync on (CoenRigs.Trials PenaltyFlash.RenderLoopHz)
+PENALTY_FLASH_MAX_RATE_HZ = PROJECTOR_RENDER_HZ / 2  # PenaltyFlash.MaxRateHz
 PEAK_LIMIT_DBFS = -1.0  # every buffer's peak stays under this after equalisation, checked as the buffer is built
 QUIETEST_LEVEL_DBFS = -120.0
 MUTE = "mute"  # a level that plays nothing (CoenRigs.Trials SoundLevels.Mute); not `off`, which YAML 1.1 reads as false
@@ -291,7 +292,7 @@ class PenaltyFlash(TaskBlock):
         default=[PENALTY_FLASH_RATE_HZ],
         description=f"Flash rate in Hz: the field is white for the first half of each 1/rateHz cycle and the normal display the other half, "
         f"from the outcome for the penalty sound's length (refused at Go when longer than timeoutSeconds); at most {PENALTY_FLASH_MAX_RATE_HZ:g}, "
-        "half the projector's 60 Hz render loop",
+        f"half the projector's {PROJECTOR_RENDER_HZ:g} Hz render loop",
     )
 
 
