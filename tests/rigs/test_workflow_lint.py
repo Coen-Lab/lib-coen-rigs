@@ -219,6 +219,8 @@ def test_the_dome_rig_list_is_expanded_with_the_workflow_s_settings(tmp_path):
     assert [name for name, _ in lint.required_devices(wf)] == [
         "TimestampGeneratorGen3-Main", "BehaviorBoard-Main", "LicketySplit-Left", "LicketySplit-Right",
         "StepperDriver-A", "StepperDriver-B", "Camera-Face", "Camera-Pupil", "Camera-Body"]
+    # ProjectorDisplay logs every frame in Projector-Display/, which ExperimentManifest expects with the devices' folders.
+    assert lint.filled_rig(wf, tmp_path, "RIG")[2][-1] == "Projector-Display/"
     # The speakers and projector are the rig list's: a task that includes them again has two.
     twice = workflow(tmp_path / "b", include(lint.READ_LAB_RIG) + rig_list + include(lint.SPEAKER_MIXER) + include(lint.PROJECTOR_DISPLAY))
     assert lint.hardware_problems(twice) == ["the workflow includes SpeakerMixer more than once",
