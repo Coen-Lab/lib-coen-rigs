@@ -63,12 +63,27 @@ namespace CoenRigs.Devices.Tests
             var ticks = new Subject<DeviceTick>();
             var reports = new DeviceReports { OpenSeconds = 0 }.Process(Observable.Return(devices), ticks)
                 .Do(_ => ticks.OnNext(new DeviceTick { Device = "BehaviorBoard-Main" }))
-                .Take(4).ToList().Wait().Skip(2).ToList();
+                .Take(6).ToList().Wait().Skip(4).ToList();  // the third interval: the board's first full one
             var board = reports.Single(r => r.Device == "BehaviorBoard-Main");
             var missing = reports.Single(r => r.Device == "LicketySplit-Left");
             Assert.IsTrue(board.Settled && board.Error == null && board.Count > 0);
             Assert.IsTrue(missing.Settled);
             StringAssert.Contains(missing.Error, "rig.yml has LicketySplit-Left but nothing has come from it");
+        }
+
+        // BBOX-1, 14 Dec 2026: a check sent at Ready counted the camera's first interval, which it sent in for only part
+        // of, at the whole interval's seconds (47 frames/s on a 50 Hz trigger). That interval is not settled; the next is.
+        [TestMethod]
+        public void TheIntervalADeviceStartsInIsNotSettled()
+        {
+            var devices = new[] { new PreflightDevice { Kind = "camera", Name = "Camera-Overhead", Measure = "frames" } };
+            var ticks = new Subject<DeviceTick>();
+            var reports = new DeviceReports { OpenSeconds = 30 }.Process(Observable.Return(devices), ticks)
+                .Do(_ => ticks.OnNext(new DeviceTick { Device = "Camera-Overhead" }))
+                .Take(3).ToList().Wait();
+            Assert.IsFalse(reports[0].Settled, "nothing sent yet");
+            Assert.IsTrue(reports[1].Count > 0 && !reports[1].Settled, "the interval it started in is counted as settled");
+            Assert.IsTrue(reports[2].Settled && reports[2].Error == null && reports[2].Count > 0);
         }
 
         // Tapped is not working: a device whose piece sends nothing has its error, as one the rig list lacks does.

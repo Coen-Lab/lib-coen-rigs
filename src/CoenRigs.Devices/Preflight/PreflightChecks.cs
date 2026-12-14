@@ -60,7 +60,8 @@ namespace CoenRigs.Devices
         public long Count { get; set; }
         /// <summary>The interval's length, by a stopwatch: intervals follow one another with no gap.</summary>
         public double Seconds { get; set; }
-        /// <summary>Whether the device has sent its first item, or has its error.</summary>
+        /// <summary>Whether the device sent before this interval began, or has its error: the interval it first sends in
+        /// is not settled, as it sent for only part of it.</summary>
         public bool Settled { get; set; }
         /// <summary>Why the device has no count; null once it has sent its first item.</summary>
         public string Error { get; set; }
@@ -223,7 +224,10 @@ namespace CoenRigs.Devices
 
     /// <summary>
     /// Each counted device's report about once a second, from the ticks: the items it sent in that interval, or, for a
-    /// device rig.yml has that has sent nothing within OpenSeconds, its error, until its first item.
+    /// device rig.yml has that has sent nothing within OpenSeconds, its error, until its first item. A device's reports are
+    /// settled from the first interval that began after its first item: the interval it started in has its count over the
+    /// whole interval's seconds, so it read low (BBOX-1, 14 Dec 2026: a check sent at Ready counted Camera-Overhead at
+    /// 47 frames/s on a 50 Hz trigger, every time; 3 s later, 50).
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
@@ -251,6 +255,7 @@ namespace CoenRigs.Devices
                 PreflightDevice[] list = null;
                 var counts = new Dictionary<string, long>();
                 var seen = new HashSet<string>();
+                var seenBefore = new HashSet<string>();  // seen by the start of the interval being reported
                 var listed = devices.Take(1).Subscribe(l => { lock (gate) list = l.Where(d => !skip.Contains(d.Kind)).ToArray(); }, observer.OnError);
                 var heard = ticks.Subscribe(t =>
                 {
@@ -275,8 +280,8 @@ namespace CoenRigs.Devices
                             counts.TryGetValue(device.Name, out count);
                             counts[device.Name] = 0;
                             var report = new DeviceReport { Device = device.Name, Measure = device.Measure, Count = count, Seconds = (now - last).TotalSeconds };
-                            if (seen.Contains(device.Name)) report.Settled = true;
-                            else if (now >= open)
+                            if (seenBefore.Contains(device.Name)) report.Settled = true;
+                            else if (!seen.Contains(device.Name) && now >= open)
                             {
                                 report.Settled = true;
                                 report.Error = Preflight.Clean("rig.yml has " + device.Name + " but nothing has come from it in " +
@@ -285,6 +290,7 @@ namespace CoenRigs.Devices
                             reports.Add(report);
                         }
                         last = now;
+                        seenBefore.UnionWith(seen);
                     }
                     foreach (var report in reports) observer.OnNext(report);
                 });
