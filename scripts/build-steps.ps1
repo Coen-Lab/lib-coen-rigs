@@ -51,21 +51,29 @@ function Get-GitHubRelease([string]$GitHubRepo, [string]$Tag, [string]$Name) {
     }
 }
 
-# The release after $Released (VERSION on main): 0.0.0, before the first, is followed by 1.0.0, and 1.N.0 by 1.N+1.0.
-function Get-NextVersion([string]$Released) {
-    if ($Released -notmatch '^(\d+)\.(\d+)\.0$') { throw "VERSION holds '$Released', not a released 1.N.0 (0.0.0 before the first)" }
-    if ($Matches[1] -eq '0') { return '1.0.0' }
-    "$($Matches[1]).$([int]$Matches[2] + 1).0"
+# The release after $Released (VERSION on main), MAJOR.MINOR.PATCH with the part $Bump raises: patch for fixes and small
+# changes with no new interface (1.8.0 to 1.8.1), minor for new features (1.8.1 to 1.9.0), major for changes that break
+# older workflows or rig.yml files (1.9.0 to 2.0.0). 0.0.0, before the first, is followed by 1.0.0 whatever $Bump says.
+function Get-NextVersion([string]$Released, [string]$Bump) {
+    if ($Released -notmatch '^(\d+)\.(\d+)\.(\d+)$') { throw "VERSION holds '$Released', not a released MAJOR.MINOR.PATCH (0.0.0 before the first)" }
+    $major, $minor, $patch = [int]$Matches[1], [int]$Matches[2], [int]$Matches[3]
+    if ($major -eq 0) { return '1.0.0' }
+    switch ($Bump) {
+        'major' { "$($major + 1).0.0" }
+        'minor' { "$major.$($minor + 1).0" }
+        'patch' { "$major.$minor.$($patch + 1)" }
+        default { throw "-Bump is '$Bump': patch (fixes, small changes, no new interface), minor (new features) or major (breaks older workflows or rig.yml files)" }
+    }
 }
 
-# NuGet's form of a Python version, as Directory.Build.props and scripts\wheel_check.py write it: a release's 1.N.0 as it
-# is, a dev build's 1.N.0.dev0+g<sha> as 1.N.0-dev.g<sha>.
+# NuGet's form of a Python version, as Directory.Build.props and scripts\wheel_check.py write it: a release's
+# MAJOR.MINOR.PATCH as it is, a dev build's MAJOR.MINOR.PATCH.dev0+g<sha> as MAJOR.MINOR.PATCH-dev.g<sha>.
 function ConvertTo-NuGetVersion([string]$Version) {
-    if ($Version -notmatch '^(\d+\.\d+\.\d+)(\.dev0\+(g[0-9a-f]+))?$') { throw "'$Version' is neither a release's 1.N.0 nor a dev build's 1.N.0.dev0+g<sha>" }
+    if ($Version -notmatch '^(\d+\.\d+\.\d+)(\.dev0\+(g[0-9a-f]+))?$') { throw "'$Version' is neither a release's MAJOR.MINOR.PATCH nor a dev build's MAJOR.MINOR.PATCH.dev0+g<sha>" }
     $Matches[1] + $(if ($Matches[3]) { '-dev.' + $Matches[3] } else { '' })
 }
 
-# The release rule: a release at most every 90 minutes, counted from the newest release tag v1.N.0 (its tag
+# The release rule: a release at most every 90 minutes, counted from the newest release tag vMAJOR.MINOR.PATCH (its tag
 # time, set just before its push). Returns '' when this release may go, else why not and when it may, in UK time.
 # Reads the tags as they are: fetch first. -NowUtc is the tests' clock.
 function Get-ReleaseRefusal {
@@ -79,7 +87,7 @@ function Get-ReleaseRefusal {
     "$tag went out less than $Minutes minutes ago: the next release may go at $($uk.ToString('HH:mm')) UK time (-Force only on the release owner's word)"
 }
 
-# The release tags (v1.N.0) here that origin does not have: what a release stopped between its tag and its push leaves.
+# The release tags (vMAJOR.MINOR.PATCH) here that origin does not have: what a release stopped between its tag and its push leaves.
 # Fetch first.
 function Get-LocalOnlyTags([string]$Repo) {
     $remote = @((Get-Native git -C $Repo ls-remote --tags --refs origin) -split "`n" | ForEach-Object { ($_ -split '\s+')[-1] -replace '^refs/tags/', '' })

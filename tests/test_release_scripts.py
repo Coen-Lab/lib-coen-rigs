@@ -46,11 +46,14 @@ def git(repo: Path, *args: str, date: str = "") -> str:
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, check=True, env=env).stdout.strip()
 
 
-def test_the_next_version_and_its_nuget_form():
-    assert out("Get-NextVersion '0.0.0'; Get-NextVersion '1.0.0'; Get-NextVersion '1.9.0'").split() == ["1.0.0", "1.1.0", "1.10.0"]
-    for wrong in ("1.1.1", "1.1.0.dev0+gab12cd3", ""):
-        assert ps(f"Get-NextVersion '{wrong}'").returncode != 0, wrong
-    for version in ("1.4.0", "1.5.0.dev0+gab12cd3"):
+def test_the_next_version_raises_the_part_bump_names_and_has_a_nuget_form():
+    nexts = {("0.0.0", "patch"): "1.0.0", ("0.0.0", "major"): "1.0.0", ("1.8.0", "patch"): "1.8.1", ("1.8.1", "patch"): "1.8.2",
+             ("1.8.1", "minor"): "1.9.0", ("1.9.0", "minor"): "1.10.0", ("1.8.1", "major"): "2.0.0"}
+    for (released, bump), want in nexts.items():
+        assert out(f"Get-NextVersion '{released}' {bump}") == want, (released, bump)
+    for released, bump in (("1.1.0.dev0+gab12cd3", "patch"), ("1.1", "patch"), ("", "minor"), ("1.1.0", ""), ("1.1.0", "micro")):
+        assert ps(f"Get-NextVersion '{released}' '{bump}'").returncode != 0, (released, bump)
+    for version in ("1.4.0", "1.8.1", "1.5.0.dev0+gab12cd3", "1.8.2.dev0+gab12cd3"):
         assert out(f"ConvertTo-NuGetVersion '{version}'") == wheel_check.nuget_version(version)
     assert ps("ConvertTo-NuGetVersion '1.5.0-dev.gab12cd3'").returncode != 0
 
@@ -233,8 +236,10 @@ def gh_state(repo: Path, **change) -> dict:
 
 
 def release(repo: Path, *flags: str, **env: str) -> subprocess.CompletedProcess:
+    """release.ps1 with flags, -Bump minor unless they say -Bump (or NO_BUMP is passed)."""
     env = {**os.environ, "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}", **env}
-    return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(repo / "scripts" / "release.ps1"), *flags],
+    bump = () if "-Bump" in flags or env.pop("NO_BUMP", "") else ("-Bump", "minor")
+    return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(repo / "scripts" / "release.ps1"), *bump, *flags],
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
 
 
@@ -261,6 +266,13 @@ def test_a_release_refuses_before_building_off_a_clean_main_equal_to_origin(lib)
     assert "Dry run: a release would stop here:" in run.stdout and "is on work, not main" in run.stdout
     assert "Releasing coen-rigs 1.0.0 (after 0.0.0)" in run.stdout and "has no Bonsai.exe" in run.stderr, run.stdout + run.stderr
     assert "coen-rigs-build-" not in git(lib, "worktree", "list"), "the build's worktree removed"
+
+
+def test_a_release_must_say_which_part_it_raises(lib):
+    run = release(lib, "-DryRun", NO_BUMP="1")
+    assert run.returncode != 0 and "-Bump is required: patch" in run.stderr and "Releasing" not in run.stdout, run.stdout + run.stderr
+    run = release(lib, "-DryRun", "-Bump", "micro")
+    assert run.returncode != 0 and "micro" in run.stderr and "Releasing" not in run.stdout, run.stdout + run.stderr
 
 
 def test_a_release_refuses_a_version_its_tags_do_not_back(lib):
@@ -476,17 +488,18 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     said = " ".join(ship(lib).stderr.split())
     assert "not the " + digest + " its tag records: never run update-workflows for v1.0.0" in said, said
     gh_state(lib, releases={"v1.0.0": {"draft": False, "assets": {"coen_rigs-1.0.0-py3-none-any.whl": digest}}})
-    # Something new: refused inside 90 minutes, then 1.1.0 with -Force, which reaches the update.
+    # Something new: refused inside 90 minutes, then the patch 1.0.1 with -Force, which reaches the update.
     (lib / "new.txt").write_text("new\n")
     git(lib, "add", "new.txt")
     git(lib, "commit", "-q", "-m", "new")
     git(lib, "push", "-q", "origin", "HEAD:main")
     said = " ".join(ship(lib).stderr.split())
     assert "v1.0.0 went out less than 90 minutes ago" in said, said
-    run = ship(lib, "-Force")
+    run = ship(lib, "-Force", "-Bump", "patch")
     assert run.returncode == 0, run.stdout + run.stderr
-    assert "Releasing coen-rigs 1.1.0 (after 1.0.0)" in run.stdout and origin_ref(lib, "refs/tags/v1.1.0")
-    assert gh_state(lib)["releases"]["v1.1.0"]["assets"] == {"coen_rigs-1.1.0-py3-none-any.whl": wheel_digest(lib, "1.1.0")}
+    assert "Releasing coen-rigs 1.0.1 (after 1.0.0)" in run.stdout and origin_ref(lib, "refs/tags/v1.0.1")
+    assert git(lib, "show", "HEAD:VERSION") == "1.0.1" and 'default: "1.0.1"' in git(lib, "show", "HEAD:copier.yml")
+    assert gh_state(lib)["releases"]["v1.0.1"]["assets"] == {"coen_rigs-1.0.1-py3-none-any.whl": wheel_digest(lib, "1.0.1")}
     assert updated.read_text().strip() == f"Force=True Lib={lib}"
     assert (lib.parent / "refreshed.txt").read_text().strip() == str(lib), "this machine's own clones refreshed last"
 

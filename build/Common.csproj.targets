@@ -25,7 +25,7 @@
   <!-- The version is VERSION's (Directory.Build.props), never a project's or the command line's. -->
   <Target Name="VersionSanityChecks" BeforeTargets="Build">
     <Error Condition="'$(Version)' != '$(LabVersion)'" Text="Version is $(Version), not $(LabVersion) from VERSION: no project or command line sets it." />
-    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(LabVersion)', '^\d+\.\d+\.\d+(-dev\.g[0-9a-f]+)?$'))" Text="VERSION holds $(LabVersion): a release's 1.N.0 or a dev build's 1.N.0.dev0+g&lt;sha&gt;." />
+    <Error Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch('$(LabVersion)', '^\d+\.\d+\.\d+(-dev\.g[0-9a-f]+)?$'))" Text="VERSION holds $(LabVersion): a release's MAJOR.MINOR.PATCH or a dev build's MAJOR.MINOR.PATCH.dev0+g&lt;sha&gt;." />
     <Error Condition="'$(PackageVersion)' != '' and '$(PackageVersion)' != '$(Version)'" Text="Do not manually specify PackageVersion." />
   </Target>
 
