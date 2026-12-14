@@ -897,10 +897,10 @@ def test_the_background_noise_plays_from_ready_at_the_lab_s_level_reading_no_tas
     bypassed = text.replace('<Edge From="7" To="8" Label="Source1" />', '<Edge From="6" To="8" Label="Source1" />')
     assert rules.background_noise_include_problems(lint.ET.fromstring(bypassed.encode("utf-8"))) == [
         "the noise's level is not mapped from the speakers' BackgroundNoiseLevelDbfs (rig.yml)"]
-    # Equalised like the stimuli, so a tone's level over the noise per Hz at the mouse is the files' own.
-    flat = text.replace("<aud:Equalise>true</aud:Equalise>", "<aud:Equalise>false</aud:Equalise>")
-    assert flat != text
-    assert rules.background_noise_include_problems(lint.ET.fromstring(flat.encode("utf-8"))) == ["the noise is not one SpeakerBuffer, equalised"]
+    # Laid out by BackgroundNoiseBuffer, so every speaker plays unrelated noise; a SpeakerBuffer would play the same noise on each.
+    same = text.replace('<Combinator xsi:type="aud:BackgroundNoiseBuffer">', '<Combinator xsi:type="aud:SpeakerBuffer">')
+    assert same != text
+    assert rules.background_noise_include_problems(lint.ET.fromstring(same.encode("utf-8"))) == ["the noise is not one BackgroundNoiseBuffer"]
     read = text.replace("<Name>Ready</Name>", "<Name>TaskConfig</Name>", 1)
     assert "the noise reads the task file, which has no background setting" in rules.background_noise_include_problems(lint.ET.fromstring(read.encode("utf-8")))
     a_file = text.replace('<Combinator xsi:type="aud:ReadBackgroundNoise" />', '<Combinator xsi:type="aud:CheckWaveRate" />')
