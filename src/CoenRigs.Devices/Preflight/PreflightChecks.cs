@@ -69,17 +69,17 @@ namespace CoenRigs.Devices
     /// <summary>A rig kind's check, its task file: how long the counted devices are counted.</summary>
     public class PreflightTask
     {
-        /// <summary>Seconds the counted devices are counted in each check, 1 to 60.</summary>
+        /// <summary>Seconds the counted devices are counted in each check, 1 to 45: the count's limit (countSeconds + 5) then stays well inside RunChecks' 60 s deadline.</summary>
         public double CountSeconds { get; set; }
 
-        /// <summary>The task file's text read, or an exception naming the field it refuses: an unknown key, a count outside 1 to 60 s.</summary>
+        /// <summary>The task file's text read, or an exception naming the field it refuses: an unknown key, a count outside 1 to 45 s.</summary>
         public static PreflightTask Parse(string text)
         {
             var task = new DeserializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).Build()
                 .Deserialize<PreflightTask>(text ?? string.Empty);
             if (task == null) throw new InvalidDataException("The preflight's task file is empty: give countSeconds.");
-            if (!(task.CountSeconds >= 1 && task.CountSeconds <= 60))
-                throw new InvalidDataException("The preflight's task file has countSeconds " + task.CountSeconds.ToString(CultureInfo.InvariantCulture) + ": give 1 to 60.");
+            if (!(task.CountSeconds >= 1 && task.CountSeconds <= 45))
+                throw new InvalidDataException("The preflight's task file has countSeconds " + task.CountSeconds.ToString(CultureInfo.InvariantCulture) + ": give 1 to 45.");
             return task;
         }
     }
@@ -415,6 +415,7 @@ namespace CoenRigs.Devices
         {
             public CheckStarted Started;
             public double Window;
+            public double Deadline;
             public List<Tally> Counted;
             public bool Counting;
             public List<string> Waiting;
@@ -456,7 +457,9 @@ namespace CoenRigs.Devices
                     // A device's latest error: one that has since sent its first item has none.
                     if (report.Error != null) errors[report.Device] = report.Error;
                     else errors.Remove(report.Device);
-                    if (ended || check == null || !check.Counting) return;
+                    // A device not yet settled sends count 0 with no error: it is not counted, so a check at Ready never
+                    // records a slow camera as frames 0 (ClaudioVisual, #77)
+                    if (ended || check == null || !check.Counting || !report.Settled) return;
                     var tally = check.Counted.FirstOrDefault(t => t.Device.Name == report.Device);
                     if (tally == null || tally.Done) return;
                     if (report.Error != null)
@@ -538,6 +541,7 @@ namespace CoenRigs.Devices
                 {
                     Started = started,
                     Window = task.CountSeconds,
+                    Deadline = settings.DeadlineSeconds,
                     Counted = chosen.Where(d => !skip.Contains(d.Kind)).Select(d => new Tally { Device = d }).ToList(),
                     Waiting = parts.Where(k => started.Kinds.Contains(k)).ToList(),
                 };
@@ -550,7 +554,7 @@ namespace CoenRigs.Devices
                 }
                 check = running;
                 Console.Error.WriteLine("preflight: check " + id + " started: " + string.Join(",", started.Devices));
-                running.Timers.Add(Observable.Timer(TimeSpan.FromSeconds(settings.DeadlineSeconds)).Subscribe(_ => Deadline(running)));
+                running.Timers.Add(Observable.Timer(TimeSpan.FromSeconds(running.Deadline)).Subscribe(_ => Deadline(running)));
                 running.Timers.Add(Observable.Timer(TimeSpan.FromSeconds(task.CountSeconds + 5)).Subscribe(_ => CountLimit(running)));
                 if (running.Counting && running.Counted.All(t => t.Done)) running.Counting = false;
                 Next(running, started);
@@ -581,7 +585,7 @@ namespace CoenRigs.Devices
                     }
                     foreach (var kind in running.Waiting)
                     {
-                        Console.Error.WriteLine("preflight: check " + running.Started.Id + " part " + Preflight.Pascal(kind) + " did not finish in " + settings.DeadlineSeconds.ToString(Preflight.Invariant) + " s");
+                        Console.Error.WriteLine("preflight: check " + running.Started.Id + " part " + Preflight.Pascal(kind) + " did not finish in " + running.Deadline.ToString(Preflight.Invariant) + " s");
                         foreach (var device in list.Where(d => d.Kind == kind && running.Started.Devices.Contains(d.Name)))
                             running.Late.Add(Row(device.Name, "error", string.Empty, detail));
                     }
@@ -696,7 +700,9 @@ namespace CoenRigs.Devices
 
     /// <summary>
     /// A workflow part's end, for CheckPartDone: once the part's output (its writer's) has completed and CloseSeconds
-    /// more have passed, so its file is closed, the check's Id with Kind; then completes.
+    /// more have passed, so its file is closed, the check's Id with Kind; then completes. Use it once per check, inside
+    /// the part's SelectMany: wired straight into the CheckPartDone subject, its completion would end that subject and
+    /// every later check's parts would end at the deadline.
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]

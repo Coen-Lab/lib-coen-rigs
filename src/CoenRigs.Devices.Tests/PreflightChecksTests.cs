@@ -40,7 +40,7 @@ namespace CoenRigs.Devices.Tests
 
         [DataTestMethod]
         [DataRow("countSeconds: 5\nseconds: 5\n", "seconds")]
-        [DataRow("countSeconds: 0\n", "give 1 to 60")]
+        [DataRow("countSeconds: 0\n", "give 1 to 45")]
         [DataRow("countSeconds: 5\nquestions: {}\n", "questions")]
         public void TheTaskFileRefusesWhatItDoesNotKnow(string text, string message)
         {
@@ -111,12 +111,14 @@ namespace CoenRigs.Devices.Tests
             readonly IDisposable subscription;
             public Exception Error;
 
-            public Bench(string partKinds, double deadlineSeconds = 60)
+            public Bench(string partKinds, double deadlineSeconds = 60, int unsettled = 0)
             {
                 Directory.CreateDirectory(Root);
                 File.WriteAllText(Path.Combine(Root, "task.yml"), "countSeconds: 1\n");
-                var reports = Observable.Interval(TimeSpan.FromMilliseconds(200)).Select(_ =>
-                    new DeviceReport { Device = Board.Name, Measure = Board.Measure, Count = 10, Seconds = 0.2, Settled = true });
+                // The first `unsettled` reports are a device not yet heard from: count 0, no error, not settled
+                var reports = Observable.Interval(TimeSpan.FromMilliseconds(200)).Select(i => i < unsettled
+                    ? new DeviceReport { Device = Board.Name, Measure = Board.Measure, Count = 0, Seconds = 0.2 }
+                    : new DeviceReport { Device = Board.Name, Measure = Board.Measure, Count = 10, Seconds = 0.2, Settled = true });
                 var checks = new RunChecks { ChecksFolder = Path.Combine(Root, "checks"), TaskPath = Path.Combine(Root, "task.yml"), PartKinds = partKinds, DeadlineSeconds = deadlineSeconds };
                 subscription = checks.Process(Observable.Return(new[] { Board, Speakers }), reports, Commands, Parts)
                     .Subscribe(s => { lock (states) states.Add(s); }, e => Error = e);
@@ -147,6 +149,22 @@ namespace CoenRigs.Devices.Tests
             {
                 subscription.Dispose();
                 try { Directory.Delete(Root, true); } catch (IOException) { }
+            }
+        }
+
+        // A check sent before a device has settled counts it from its first item, never its unsettled zeros (ClaudioVisual, #77).
+        [TestMethod]
+        [Timeout(15000)]
+        public void ACheckBeforeADeviceSettlesCountsOnlyItsSettledReports()
+        {
+            using (var bench = new Bench("", unsettled: 3))
+            {
+                bench.Commands.OnNext("BehaviorBoard-Main");
+                bench.WaitFor(() => bench.Metrics.Any(m => m.StartsWith("done ")));
+                var raw = bench.Raw(bench.Started.Single().Id);
+                var count = long.Parse(raw[1].Split(',')[2], System.Globalization.CultureInfo.InvariantCulture);
+                var seconds = double.Parse(raw[2].Split(',')[2], System.Globalization.CultureInfo.InvariantCulture);
+                Assert.AreEqual(seconds * 50, count, 1, "every second counted is a settled one, 10 messages each 0.2 s: " + string.Join(" | ", raw));
             }
         }
 
@@ -256,7 +274,8 @@ namespace CoenRigs.Devices.Tests
                 var full = checks("");
                 var waited = clock.Elapsed;
                 Assert.IsTrue(waited >= TimeSpan.FromSeconds(3), "done before the 2 s part and its 1 s close: " + waited);
-                Assert.IsTrue(full.Metrics.Any(m => m == "running " + full.Id + " Microphone"), string.Join(" | ", full.Metrics));
+                // The part awaited, before or after the counting ends (a device counts from its first item, ClaudioVisual #77)
+                Assert.IsTrue(full.Metrics.Any(m => m.StartsWith("running " + full.Id + " ") && m.Contains("Microphone")), string.Join(" | ", full.Metrics));
                 Assert.IsFalse(full.RawBeforeDone, "raw.csv was there before done");
                 CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main", "Microphone-UltraMic" }, full.Raw.Skip(1).Select(l => l.Split(',')[0]).Distinct().ToArray(), string.Join(" | ", full.Raw));
                 Assert.IsTrue((bool)full.Json["Full"]);
@@ -279,7 +298,8 @@ namespace CoenRigs.Devices.Tests
             Harness("microphone", 55764, (ask, checks) =>
             {
                 var full = checks("");
-                Assert.IsTrue(full.Metrics.Any(m => m == "running " + full.Id + " Microphone"), string.Join(" | ", full.Metrics));
+                // The part awaited, before or after the counting ends (a device counts from its first item, ClaudioVisual #77)
+                Assert.IsTrue(full.Metrics.Any(m => m.StartsWith("running " + full.Id + " ") && m.Contains("Microphone")), string.Join(" | ", full.Metrics));
                 CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main", "Microphone-UltraMic", "SpeakerArray" }, full.Json["Devices"].Select(d => (string)d).ToArray());
                 Assert.IsTrue((bool)full.Json["Full"]);
 
