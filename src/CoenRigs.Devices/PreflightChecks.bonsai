@@ -7,7 +7,7 @@
                  xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
                  xmlns:orcl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>A preflight's check, the same for every rig kind, after the rig list: its rows are rig.yml's devices (RigConfigs: PreflightDevices), so a device rig.yml has that sends nothing still has a row, its error. Each device is counted from its piece's own data through a PreflightTap the workflow multicasts into DeviceTicks (declared here), and the devices metric gives each one's rate once a second once every device has sent or has its error. At Go: Recording, the task file TaskPath read (countSeconds, questions by rig.yml kind: ReadPreflightTask), each device counted in turn for countSeconds (step metric), then each device of a kind the task asks about asked in turn (prompt metric) until the controller's Confirm (declared here: DeclareControls; each also on Confirms, for the workflow's own), a speaker array's test sounds (SpeakerSounds, which the workflow multicasts) given before the person's answer. The rows (device,measure,value,detail) go to RawFile, closed before Finished. Needs RigConfigs, ExperimentGo and ControlEvents from the workflow.</Description>
+  <Description>A preflight's check, the same for every rig kind, after the rig list: its rows are rig.yml's devices (RigConfigs: PreflightDevices), so a device rig.yml has that sends nothing still has a row, its error. Each device is counted from its piece's own data through a PreflightTap the workflow multicasts into DeviceTicks (declared here), and the devices metric gives each one's rate once a second once every device has sent or has its error. At Go: Recording, the task file TaskPath read (countSeconds, questions by rig.yml kind: ReadPreflightTask), each device counted in turn for countSeconds (step metric), then each device of a kind the task asks about asked in turn (prompt metric) until the controller's Confirm (declared here: DeclareControls; each also on Confirms, for the workflow's own), a speaker array's test sounds (SpeakerSounds, which the workflow multicasts) given before the person's answer. Devices (a retest) names the only devices counted and asked about, every device when empty; the selection is on PreflightSelection for the workflow's own checks (WhenChecked). The rows (device,measure,value,detail) go to RawFile, closed before Finished. Needs RigConfigs, ExperimentGo and ControlEvents from the workflow.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
@@ -199,6 +199,20 @@
           </orcl:Commands>
         </Combinator>
       </Expression>
+      <Expression xsi:type="ExternalizedMapping">
+        <Property Name="Devices" Description="The devices this run checks, by rig.yml name separated by commas (a retest, such as Projector); empty checks every device. Every device opens either way." />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:SelectPreflightDevices">
+          <dev:Devices />
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject">
+        <Name>PreflightSelection</Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>PreflightSelection</Name>
+      </Expression>
     </Nodes>
     <Edges>
       <Edge From="4" To="5" Label="Source1" />
@@ -233,6 +247,9 @@
       <Edge From="39" To="40" Label="Source1" />
       <Edge From="40" To="41" Label="Source1" />
       <Edge From="41" To="42" Label="Source1" />
+      <Edge From="44" To="45" Label="Source1" />
+      <Edge From="45" To="46" Label="Source1" />
+      <Edge From="47" To="26" Label="Source6" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>

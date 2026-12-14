@@ -101,6 +101,42 @@ namespace CoenRigs.Devices.Tests
             }
         }
 
+        // A retest (Devices) counts only the devices it names, its step out of their count; a name rig.yml lacks stops it.
+        [TestMethod]
+        [Timeout(15000)]
+        public void ARetestCountsOnlyTheDevicesItNames()
+        {
+            var devices = new[]
+            {
+                new PreflightDevice { Kind = "behaviorBoard", Name = "BehaviorBoard-Main", Measure = "messages" },
+                new PreflightDevice { Kind = "licketySplit", Name = "LicketySplit-Left", Measure = "messages" },
+                new PreflightDevice { Kind = "speakerArray", Name = "SpeakerArray", Measure = "sounds" },
+            };
+            var reports = Observable.Interval(TimeSpan.FromMilliseconds(100)).SelectMany(_ => devices.Take(2).Select(d =>
+                new DeviceReport { Device = d.Name, Measure = d.Measure, Count = 10, Seconds = 0.5, Settled = true }));
+            Func<string, IObservable<CheckState>> run = names => new RunCheck().Process(Observable.Return(devices), reports,
+                Observable.Return(PreflightTask.Parse("countSeconds: 1\n")), Observable.Never<string>(), Observable.Never<SpeakerSounds>(),
+                new SelectPreflightDevices { Devices = names }.Process());
+
+            var states = run("SpeakerArray, LicketySplit-Left").ToList().Wait();
+            CollectionAssert.AreEqual(new[] { "1/1 LicketySplit-Left" }, states.Select(s => s.Step).Where(s => !string.IsNullOrEmpty(s)).ToArray());
+            Assert.IsTrue(states.Where(s => s.Row != null).All(s => s.Row.device == "LicketySplit-Left"));
+            Assert.IsTrue(states.Last().Done);
+            Assert.AreEqual(2, run("").ToList().Wait().Select(s => s.Step).Count(s => !string.IsNullOrEmpty(s)), "empty checks every device");
+            var error = Assert.ThrowsException<InvalidOperationException>(() => run("Projector").ToList().Wait());
+            StringAssert.Contains(error.Message, "names Projector, which rig.yml does not have");
+        }
+
+        [TestMethod]
+        public void WhenCheckedPassesOnlyTheChosenDevicesItems()
+        {
+            var chosen = new SelectPreflightDevices { Devices = "Projector" }.Process();
+            Assert.AreEqual(1, new WhenChecked { Device = "Projector" }.Process(Observable.Return(1), chosen).ToList().Wait().Count);
+            Assert.AreEqual(0, new WhenChecked { Device = "SpeakerArray" }.Process(Observable.Return(1), chosen)
+                .TakeUntil(Observable.Timer(TimeSpan.FromMilliseconds(200))).ToList().Wait().Count);
+            Assert.AreEqual(1, new WhenChecked { Device = "SpeakerArray" }.Process(Observable.Return(1), new SelectPreflightDevices().Process()).ToList().Wait().Count);
+        }
+
         /// <summary>
         /// The check from Go to Finished, headless, through the controller as a rig's agent drives it: a board stand-in
         /// counted for countSeconds, its question answered with Confirm, then Finished with the raw file closed and whole.

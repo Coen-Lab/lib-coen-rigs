@@ -152,6 +152,53 @@ namespace CoenRigs.Devices
         }
     }
 
+    /// <summary>The devices a run checks, by name: none named checks every device (a full check), else only those (a retest).</summary>
+    public class PreflightSelection
+    {
+        /// <summary>The devices' names, such as Projector; empty for every device.</summary>
+        public string[] Devices { get; set; }
+
+        /// <summary>Whether this run checks the device.</summary>
+        public bool Checks(string device)
+        {
+            return Devices == null || Devices.Length == 0 || Devices.Contains(device);
+        }
+    }
+
+    /// <summary>The devices a run checks, from the launch's Devices: once, then completes.</summary>
+    [Combinator]
+    [WorkflowElementCategory(ElementCategory.Source)]
+    [Description("The devices this run checks, by rig.yml name separated by commas, such as Projector or SpeakerArray,LicketySplit-Left; empty checks every device.")]
+    public class SelectPreflightDevices
+    {
+        /// <summary>The devices to check, separated by commas; empty for every device.</summary>
+        [Description("The devices to check, by rig.yml name separated by commas; empty for every device.")]
+        public string Devices { get; set; }
+
+        /// <summary>The selection, once.</summary>
+        public IObservable<PreflightSelection> Process()
+        {
+            return Observable.Defer(() => Observable.Return(new PreflightSelection { Devices = Preflight.Kinds(Devices).ToArray() }));
+        }
+    }
+
+    /// <summary>The source's items when the run checks Device, else nothing, never completing: a check's own stimulus gated by the selection.</summary>
+    [Combinator]
+    [WorkflowElementCategory(ElementCategory.Combinator)]
+    [Description("The source's items when the run checks Device (the PreflightSelection), else nothing, never completing.")]
+    public class WhenChecked
+    {
+        /// <summary>The device's name, such as Projector.</summary>
+        [Description("The device's name, such as Projector.")]
+        public string Device { get; set; }
+
+        /// <summary>The source's items, or none.</summary>
+        public IObservable<TSource> Process<TSource>(IObservable<TSource> source, IObservable<PreflightSelection> selection)
+        {
+            return selection.Take(1).SelectMany(s => s.Checks(Device) ? source : Observable.Never<TSource>());
+        }
+    }
+
     /// <summary>The rig.yml devices a preflight covers, in the order of Kinds and each kind's entries in rig.yml's order.</summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Transform)]
@@ -396,8 +443,9 @@ namespace CoenRigs.Devices
         public string NotCounted { get; set; } = "speakerArray";
 
         /// <summary>The check's states. A speaker array's rows are, before its person row, one per rig.yml speaker:
-        /// SpeakerArray,sounds:&lt;speaker&gt;,n, the test sounds sent to the mixer on that speaker's channel by the answer.</summary>
-        public IObservable<CheckState> Process(IObservable<PreflightDevice[]> devices, IObservable<DeviceReport> reports, IObservable<PreflightTask> task, IObservable<string> confirms, IObservable<SpeakerSounds> sounds)
+        /// SpeakerArray,sounds:&lt;speaker&gt;,n, the test sounds sent to the mixer on that speaker's channel by the answer.
+        /// Only the devices the selection names are counted and asked about (a retest); all of them when it names none.</summary>
+        public IObservable<CheckState> Process(IObservable<PreflightDevice[]> devices, IObservable<DeviceReport> reports, IObservable<PreflightTask> task, IObservable<string> confirms, IObservable<SpeakerSounds> sounds, IObservable<PreflightSelection> selection)
         {
             var skip = Preflight.Kinds(NotCounted);
             return Observable.Create<CheckState>(observer =>
@@ -410,7 +458,8 @@ namespace CoenRigs.Devices
                     reports.Subscribe(r => inbox.Add(r), fail),
                     task.Take(1).Subscribe(t => inbox.Add(t), fail),
                     confirms.Subscribe(c => inbox.Add(c ?? string.Empty), fail),
-                    sounds.Subscribe(s => inbox.Add(s), fail));
+                    sounds.Subscribe(s => inbox.Add(s), fail),
+                    selection.Take(1).Subscribe(s => inbox.Add(s), fail));
                 var thread = new Thread(() =>
                 {
                     try { new Run(inbox, cancel.Token, observer, skip).Check(); }
@@ -433,6 +482,7 @@ namespace CoenRigs.Devices
             readonly Dictionary<string, bool> answers = new Dictionary<string, bool>();
             PreflightDevice[] list;
             PreflightTask task;
+            PreflightSelection chosen;
             SpeakerSounds sent;
 
             public Run(BlockingCollection<object> inbox, CancellationToken token, IObserver<CheckState> observer, HashSet<string> skip)
@@ -446,7 +496,15 @@ namespace CoenRigs.Devices
             public void Check()
             {
                 Send(null, string.Empty, string.Empty, false);
-                while (list == null || task == null) Next(Timeout.InfiniteTimeSpan);
+                while (list == null || task == null || chosen == null) Next(Timeout.InfiniteTimeSpan);
+                var unknown = (chosen.Devices ?? new string[0]).Where(n => !list.Any(d => d.Name == n)).ToArray();
+                if (unknown.Length > 0)
+                {
+                    observer.OnError(new InvalidOperationException("The preflight's Devices names " + string.Join(", ", unknown) +
+                        ", which rig.yml does not have: give names from " + string.Join(", ", list.Select(d => d.Name)) + "."));
+                    return;
+                }
+                list = list.Where(d => chosen.Checks(d.Name)).ToArray();
                 var counted = list.Where(d => !skip.Contains(d.Kind)).ToList();
                 for (var i = 0; i < counted.Count; i++)
                 {
@@ -513,6 +571,7 @@ namespace CoenRigs.Devices
                 if (error != null) { observer.OnError(error); throw new OperationCanceledException(); }
                 if (item is PreflightDevice[]) list = (PreflightDevice[])item;
                 else if (item is PreflightTask) task = (PreflightTask)item;
+                else if (item is PreflightSelection) chosen = (PreflightSelection)item;
                 else if (item is SpeakerSounds) sent = (SpeakerSounds)item;
                 var report = item as DeviceReport;
                 // A device's latest error: one that has since sent its first item has none.
