@@ -270,6 +270,38 @@ namespace CoenRigs.Devices.Tests
             });
         }
 
+        // Three checks in one session, the third naming only a device that is not counted (SpeakerArray, whose part the
+        // piece does not have): each its own folder, check.json and raw.csv, each waiting only for its own parts.
+        [TestMethod]
+        [Timeout(60000)]
+        public void ThreeChecksInOneSessionEachHaveTheirOwnFolderAndParts()
+        {
+            Harness("microphone", 55764, (ask, checks) =>
+            {
+                var full = checks("");
+                Assert.IsTrue(full.Metrics.Any(m => m == "running " + full.Id + " Microphone"), string.Join(" | ", full.Metrics));
+                CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main", "Microphone-UltraMic", "SpeakerArray" }, full.Json["Devices"].Select(d => (string)d).ToArray());
+                Assert.IsTrue((bool)full.Json["Full"]);
+
+                var mic = checks("Microphone-UltraMic");
+                // Counting may be over at once (the stand-in microphone sends nothing, so its error is its row): the part is awaited.
+                Assert.IsTrue(mic.Metrics.Any(m => m.StartsWith("running " + mic.Id + " ") && m.EndsWith("Microphone")), string.Join(" | ", mic.Metrics));
+                Assert.IsTrue(mic.Raw.Skip(1).All(l => l.StartsWith("Microphone-UltraMic,")), string.Join(" | ", mic.Raw));
+                CollectionAssert.AreEqual(new[] { "Microphone-UltraMic" }, mic.Json["Devices"].Select(d => (string)d).ToArray());
+
+                var speakers = checks("SpeakerArray");
+                CollectionAssert.AreEqual(new[] { "done " + speakers.Id }, speakers.Metrics, "no Counting and no part: done at once");
+                CollectionAssert.AreEqual(new[] { RunChecks.Header }, speakers.Raw);
+                CollectionAssert.AreEqual(new[] { "SpeakerArray" }, speakers.Json["Devices"].Select(d => (string)d).ToArray());
+                Assert.IsFalse((bool)speakers.Json["Full"]);
+
+                var ids = new[] { full.Id, mic.Id, speakers.Id };
+                Assert.AreEqual(3, ids.Distinct().Count(), string.Join(", ", ids));
+                CollectionAssert.AreEqual(ids.OrderBy(i => i, StringComparer.Ordinal).ToArray(), ids, "Ids in order");
+                Assert.IsFalse(full.Raw.Concat(mic.Raw).Any(l => l.Contains("did not finish")), "a deadline row");
+            });
+        }
+
         // The box: no workflow parts (PartKinds empty), so a rig.yml with a microphone is done on its count, no deadline row.
         [TestMethod]
         [Timeout(40000)]
@@ -294,13 +326,16 @@ namespace CoenRigs.Devices.Tests
             public bool RawBeforeDone;
         }
 
-        // Pieces\PreflightCheck.bonsai on a rig.yml with a board and a microphone, at Ready; checks(text) sends Check and
+        // Pieces\PreflightCheck.bonsai on a rig.yml with a board, a microphone and a speaker array (nothing reads its
+        // speakers here: it is a row, never counted, and no part of the piece's), at Ready; checks(text) sends Check and
         // waits for its done, the phase Ready at every status read.
         static void Harness(string partKinds, int port, Action<Func<object, JObject>, Func<string, Done>> body)
         {
             var root = Path.Combine(Path.GetTempPath(), "PreflightChecksTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(root, Environment.MachineName));
-            File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), "rootPath: C:\\nowhere\nrigId: D1\nbehaviorBoard:\n  main:\n    portName: COM97\nmicrophone:\n  ultraMic:\n    deviceName: Mic\n");
+            File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), "rootPath: C:\\nowhere\nrigId: D1\nbehaviorBoard:\n  main:\n    portName: COM97\nmicrophone:\n  ultraMic:\n    deviceName: Mic\n" +
+                "speakerArray:\n  device:\n    sampleRate: 48000\n    channelCount: 2\n  speakers:\n" +
+                "    left:\n      position: {azimuth: -90.0, elevation: 15.0, radius: 1.0}\n      channel: 0\n      filter: calibration/Speaker-Left.json\n");
             File.WriteAllText(Path.Combine(root, "task.yml"), "countSeconds: 1\n");
             var folder = Path.Combine(Path.GetDirectoryName(typeof(PreflightChecksTests).Assembly.Location), "Pieces");
             var xml = File.ReadAllText(Path.Combine(folder, "PreflightCheck.bonsai")).Replace("CONFIG_ROOT", SecurityElement.Escape(root))
