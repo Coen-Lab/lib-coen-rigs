@@ -171,7 +171,7 @@ def manual_rewards_drop_problems(root: ET.Element) -> list[str]:
 
 def background_noise_include_problems(root: ET.Element) -> list[str]:
     """BackgroundNoise sends into BackgroundNoise only at Ready, rig.yml's noise read with the speakers (ReadBackgroundNoise), laid out
-    equalised for each speaker, as the stimuli are, at rig.yml's backgroundNoiseLevelDbfs (the speakers'
+    by BackgroundNoiseBuffer (equalised for each speaker, each from its own point in the loop), at rig.yml's backgroundNoiseLevelDbfs (the speakers'
     BackgroundNoiseLevelDbfs, InputMapping LevelDbfs), reading no task file. `root` is CoenRigs.Audio's BackgroundNoise.bonsai."""
     nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
     sends = [i for i, n in enumerate(nodes) if n.get(XSI) == "MulticastSubject" and _name(n) == "BackgroundNoise"]
@@ -180,15 +180,15 @@ def background_noise_include_problems(root: ET.Element) -> list[str]:
     up = [nodes[a] for a in upstream(edges, sends[0])]
     subjects = {_name(n) for n in up if n.get(XSI) == "SubscribeSubject"}
     problems = [f"the noise sent does not wait for {s}" for s in ("Ready", "Speakers") if s not in subjects]
-    buffers = [i for i in upstream(edges, sends[0]) if kind(nodes[i]) == "aud:SpeakerBuffer"]
-    if len(buffers) != 1 or child(nodes[buffers[0]], W + "Combinator").findtext(AUDIO + "Equalise") != "true":
-        problems.append("the noise is not one SpeakerBuffer, equalised")
+    buffers = [i for i in upstream(edges, sends[0]) if kind(nodes[i]) in ("aud:SpeakerBuffer", "aud:BackgroundNoiseBuffer")]
+    if len(buffers) != 1 or kind(nodes[buffers[0]]) != "aud:BackgroundNoiseBuffer":
+        problems.append("the noise is not one BackgroundNoiseBuffer")
     elif not any(nodes[a].get(XSI) == "InputMapping" and b == buffers[0]
                  and any(p.get("Name") == "LevelDbfs" for p in nodes[a].iter(W + "Property"))
                  and any(nodes[s].get(XSI) == "MemberSelector" and nodes[s].findtext(W + "Selector") == "BackgroundNoiseLevelDbfs"
                          for s in upstream(edges, a))
                  for a, b, _ in edges):
-        # SpeakerBuffer lays a NaN level out as silence without stopping, so an unmapped level would play no noise.
+        # BackgroundNoiseBuffer lays a NaN level out as silence without stopping, so an unmapped level would play no noise.
         problems.append("the noise's level is not mapped from the speakers' BackgroundNoiseLevelDbfs (rig.yml)")
     if subjects & {"TaskConfig", "LaunchTaskConfig"}:
         problems.append("the noise reads the task file, which has no background setting")

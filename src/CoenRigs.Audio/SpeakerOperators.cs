@@ -40,7 +40,7 @@ namespace CoenRigs.Audio
         public double LevelDbfs { get; set; } = SoundLevel.StimulusDbfs;
 
         /// <summary>Whether each channel's copy is equalised for its speaker.</summary>
-        [Description("Whether each channel's copy is equalised for its speaker with its filter (a stimulus, the background noise); false plays the sound as it is on each.")]
+        [Description("Whether each channel's copy is equalised for its speaker with its filter (a stimulus); false plays the sound as it is on each.")]
         public bool Equalise { get; set; } = true;
 
         /// <summary>Gets or sets whether each buffer carries the sound's sync copy on rig.yml's syncChannel.</summary>
@@ -132,6 +132,23 @@ namespace CoenRigs.Audio
         public IObservable<Mat> Process(IObservable<SpeakerSet> source)
         {
             return source.Select(BackgroundNoiseSound.Read);
+        }
+    }
+
+    /// <summary>Lays the lab's background noise out as the mixer's buffer (<see cref="BackgroundNoiseSound.Buffer"/>).</summary>
+    [Combinator]
+    [Description("The mixer's buffer for the lab's background noise at LevelDbfs: on every rig.yml speaker, equalised for it, speaker k of n starting k/n of the way through the loop, so the speakers play unrelated noise whose powers add at the mouse instead of interfering. Stops the workflow when a peak reaches -1 dBFS after equalisation. A NaN level gives an empty buffer that never plays. Input: (the speakers, the noise from ReadBackgroundNoise).")]
+    [WorkflowElementCategory(ElementCategory.Transform)]
+    public class BackgroundNoiseBuffer
+    {
+        /// <summary>The noise's level in dBFS RMS: map it from the speakers' BackgroundNoiseLevelDbfs.</summary>
+        [Description("The noise's level in dBFS RMS, before equalisation: map it from the speakers' BackgroundNoiseLevelDbfs (rig.yml's speakerArray.backgroundNoiseLevelDbfs). NaN until mapped: an empty buffer.")]
+        public double LevelDbfs { get; set; } = double.NaN;
+
+        /// <summary>The noise's buffer for each input.</summary>
+        public IObservable<Mat> Process(IObservable<Tuple<SpeakerSet, Mat>> source)
+        {
+            return source.Select(input => double.IsNaN(LevelDbfs) ? new Mat(input.Item1.ChannelCount, 1, Depth.F32, 1) : BackgroundNoiseSound.Buffer(input.Item1, input.Item2, LevelDbfs));
         }
     }
 

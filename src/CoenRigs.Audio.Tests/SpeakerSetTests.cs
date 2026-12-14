@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reactive.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
@@ -172,6 +173,23 @@ namespace CoenRigs.Audio.Tests
             var buffer = SpeakerSet.Load(Rig(), "TEST-RIG").Layout(Row(0, 4, 0), null, 0.5, equalise: false);
             foreach (var channel in new[] { 0, 1, 2 }) CollectionAssert.AreEqual(new float[] { 0, 2, 0 }, Values(buffer, channel));
             CollectionAssert.AreEqual(new float[3], Values(buffer, 31));
+        }
+
+        [TestMethod]
+        public void TheBackgroundNoiseStartsEachSpeakerAtItsOwnPointInTheLoop()
+        {
+            var set = SpeakerSet.Load(Rig(taps: new[] { 0.0, 1.0, 0.0 }), "TEST-RIG");
+            var noise = Row(Enumerable.Range(0, 4800).Select(i => (float)Math.Sin(i * 0.37) * 0.1f).ToArray());
+            var buffer = BackgroundNoiseSound.Buffer(set, noise, -30);
+            var first = Values(buffer, 0);
+            // Speaker k of 3 starts k/3 of the way through: unrelated noise on each, every sample still played.
+            foreach (var k in new[] { 1, 2 })
+            {
+                CollectionAssert.AreEqual(first.Skip(1600 * k).Concat(first.Take(1600 * k)).ToArray(), Values(buffer, k));
+            }
+            Assert.AreEqual(-30, SoundLevel.RmsDbfs(buffer.GetRow(0), 48000), 0.01);
+            CollectionAssert.AreEqual(new float[4800], Values(buffer, 31));
+            Assert.AreEqual(1, new BackgroundNoiseBuffer().Process(Observable.Return(Tuple.Create(set, noise))).Wait().Cols);  // NaN until mapped: empty
         }
 
         [TestMethod]

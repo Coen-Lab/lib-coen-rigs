@@ -110,6 +110,49 @@ namespace CoenRigs.Audio
         {
             return RigSound.Read(speakers.BackgroundNoiseFile, "backgroundNoise", "the lab's background noise every task plays", "background_noise.wav", speakers.SampleRate);
         }
+
+        /// <summary>
+        /// The mixer's buffer for the noise (a loop that runs without a seam) at a level in dBFS RMS: on every speaker,
+        /// equalised for it, speaker k of n starting k/n of the way through the loop. The speakers play unrelated stretches
+        /// of noise, so at the mouse their powers add instead of interfering into peaks and notches that move with the head.
+        /// </summary>
+        public static Mat Buffer(SpeakerSet speakers, Mat noise, double levelDbfs)
+        {
+            var gain = SoundLevel.Gain(noise, levelDbfs, speakers.SampleRate);
+            var channels = speakers.SpeakerChannels;
+            var buffer = Mat.Zeros(speakers.ChannelCount, noise.Cols, Depth.F32, 1);
+            for (int k = 0; k < channels.Length; k++)
+            {
+                using (var turned = Turn(noise, (int)((long)k * noise.Cols / channels.Length)))
+                using (var equalised = speakers.Equalise(turned, channels[k]))
+                using (var row = buffer.GetRow(channels[k]))
+                {
+                    CV.ConvertScale(equalised, row, gain, 0);
+                }
+            }
+            SoundLevel.CheckPeak(buffer, "The background noise at " + levelDbfs.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " dBFS RMS");
+            return buffer;
+        }
+
+        // The loop started `start` samples in: noise[start..] then noise[..start].
+        static Mat Turn(Mat noise, int start)
+        {
+            var output = new Mat(1, noise.Cols, Depth.F32, 1);
+            using (var tail = noise.GetSubRect(new Rect(start, 0, noise.Cols - start, 1)))
+            using (var front = output.GetSubRect(new Rect(0, 0, noise.Cols - start, 1)))
+            {
+                CV.Convert(tail, front);
+            }
+            if (start > 0)
+            {
+                using (var head = noise.GetSubRect(new Rect(0, 0, start, 1)))
+                using (var back = output.GetSubRect(new Rect(noise.Cols - start, 0, start, 1)))
+                {
+                    CV.Convert(head, back);
+                }
+            }
+            return output;
+        }
     }
 
     /// <summary>The lab's penalty sound, the same file in every task, named by rig.yml's speakerArray.penaltySound.</summary>
