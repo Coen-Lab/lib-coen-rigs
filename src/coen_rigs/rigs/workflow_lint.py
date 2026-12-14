@@ -170,7 +170,7 @@ BLOCKS = "CoenRigs.Blocks:"
 # Lab includes read from the package (never from the workflow), found in its DLL by the start of their
 # Description: a rig list holds only pieces, and is expanded in place.
 RIG_LISTS = {BLOCKS + "DomeHardware.bonsai": "The hardware of a two-spout rig with a lick spout stage, projector and speakers", BLOCKS + "BBoxHardware.bonsai": "The behaviour boxes' hardware"}
-# A preflight's check, the same for every rig kind: it declares the Confirm command (DeclareControls).
+# A preflight's check, the same for every rig kind: it declares the Check command (DeclareControls).
 PREFLIGHT_CHECKS = DEVICES + "PreflightChecks.bonsai"
 # Each rig list's taps: its devices' data as a preflight's ticks (PreflightTap into DeviceTicks), so a preflight names none.
 RIG_LIST_TAPS = {path: path.removesuffix(".bonsai") + "Taps.bonsai" for path in RIG_LISTS}

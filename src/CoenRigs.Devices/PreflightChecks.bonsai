@@ -2,26 +2,22 @@
 <WorkflowBuilder Version="2.9.0"
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
-                 xmlns:io="clr-namespace:Bonsai.IO;assembly=Bonsai.System"
                  xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
-                 xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
                  xmlns:orcl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>A preflight's check, the same for every rig kind, after the rig list: its rows are rig.yml's devices (RigConfigs: PreflightDevices), so a device rig.yml has that sends nothing still has a row, its error. Each device is counted from its piece's own data through a PreflightTap the workflow multicasts into DeviceTicks (declared here), and the devices metric gives each one's rate once a second once every device has sent or has its error. At Go: Recording, the task file TaskPath read (countSeconds, questions by rig.yml kind: ReadPreflightTask), each device counted in turn for countSeconds (step metric), then each device of a kind the task asks about asked in turn (prompt metric) until the controller's Confirm (declared here: DeclareControls; each also on Confirms, for the workflow's own), a speaker array's test sounds (SpeakerSounds, which the workflow multicasts) given before the person's answer. Devices (a retest) names the only devices counted and asked about, every device when empty; the selection is on PreflightSelection for the workflow's own checks (WhenChecked). The rows (device,measure,value,detail) go to RawFile, closed before Finished. Needs RigConfigs, ExperimentGo and ControlEvents from the workflow.</Description>
+  <Description>A preflight's check, the same for every rig kind, after the rig list: its rows are rig.yml's devices (RigConfigs: PreflightDevices), so a device rig.yml has that sends nothing still has a row, its error. Each device is counted from its piece's own data through a PreflightTap the workflow multicasts into DeviceTicks (declared here), and the devices metric gives each counted device's rate once a second once every one has sent or has its error. Every check is the controller's Check command (declared here: DeclareControls), taken at Ready with no Go, its text the rig.yml names separated by commas, empty for every device (RunChecks): each check gets its folder ChecksFolder\&lt;Id&gt;\ with check.json, then CheckStarted (declared here: Id, Folder, Devices, Kinds) for the workflow's own parts; every counted device it names is counted over one window of TaskPath's countSeconds, and each part of a kind in both PartKinds and the check's Kinds is awaited on CheckPartDone (declared here, which the workflow multicasts into after each part's file is closed: PartDone), 60 s at most. Then raw.csv (device,measure,value,detail) is written whole and the check metric, running &lt;Id&gt; &lt;parts left&gt; as parts end, says done &lt;Id&gt;. A Check while one runs is dropped with a stderr line. Needs RigConfigs and ControlEvents from the workflow.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
-        <Property Name="FileName" DisplayName="RawFile" Description="Where the raw rows go: device,measure,value,detail." />
-      </Expression>
-      <Expression xsi:type="ExternalizedMapping">
-        <Property Name="Path" DisplayName="TaskPath" Description="The rig kind's task file, read at Go: countSeconds and questions by rig.yml kind." />
+        <Property Name="ChecksFolder" Description="The folder each check's own folder, its Id, is made in." />
+        <Property Name="TaskPath" Description="The rig kind's task file, read at each check: countSeconds." />
+        <Property Name="PartKinds" Description="The rig.yml kinds the workflow has a part for, separated by commas, each reporting its end on CheckPartDone; empty for none." />
       </Expression>
       <Expression xsi:type="rx:PublishSubject" TypeArguments="dev:DeviceTick">
         <rx:Name>DeviceTicks</rx:Name>
       </Expression>
-      <Expression xsi:type="rx:ReplaySubject" TypeArguments="dev:SpeakerSounds">
-        <rx:Name>SpeakerSounds</rx:Name>
-        <rx:BufferSize>1</rx:BufferSize>
+      <Expression xsi:type="rx:PublishSubject" TypeArguments="dev:CheckPartDone">
+        <rx:Name>CheckPartDone</rx:Name>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
         <Name>RigConfigs</Name>
@@ -55,9 +51,6 @@
       <Expression xsi:type="SubscribeSubject">
         <Name>DeviceReports</Name>
       </Expression>
-      <Expression xsi:type="SubscribeSubject">
-        <Name>SpeakerSounds</Name>
-      </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="dev:DeviceRates">
           <dev:NotCounted>speakerArray</dev:NotCounted>
@@ -69,44 +62,29 @@
         </Combinator>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>ExperimentGo</Name>
-      </Expression>
-      <Expression xsi:type="Combinator">
-        <Combinator xsi:type="orcl:ReportPhase">
-          <orcl:Phase>Recording</orcl:Phase>
-        </Combinator>
-      </Expression>
-      <Expression xsi:type="SubscribeSubject">
-        <Name>ExperimentGo</Name>
-      </Expression>
-      <Expression xsi:type="Combinator">
-        <Combinator xsi:type="dev:ReadPreflightTask">
-          <dev:Path>UNMAPPED</dev:Path>
-        </Combinator>
-      </Expression>
-      <Expression xsi:type="SubscribeSubject">
-        <Name>ControlEvents</Name>
-      </Expression>
-      <Expression xsi:type="Combinator">
-        <Combinator xsi:type="orcl:OnCommand">
-          <orcl:Name>Confirm</orcl:Name>
-        </Combinator>
-      </Expression>
-      <Expression xsi:type="rx:PublishSubject">
-        <Name>Confirms</Name>
-      </Expression>
-      <Expression xsi:type="SubscribeSubject">
         <Name>PreflightDevices</Name>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
         <Name>DeviceReports</Name>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
-        <Name>SpeakerSounds</Name>
+        <Name>ControlEvents</Name>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="dev:RunCheck">
+        <Combinator xsi:type="orcl:OnCommand">
+          <orcl:Name>Check</orcl:Name>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>CheckPartDone</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:RunChecks">
+          <dev:ChecksFolder>UNMAPPED</dev:ChecksFolder>
+          <dev:TaskPath>UNMAPPED</dev:TaskPath>
+          <dev:PartKinds />
           <dev:NotCounted>speakerArray</dev:NotCounted>
+          <dev:DeadlineSeconds>60</dev:DeadlineSeconds>
         </Combinator>
       </Expression>
       <Expression xsi:type="rx:PublishSubject">
@@ -116,76 +94,24 @@
         <Name>CheckEvents</Name>
       </Expression>
       <Expression xsi:type="MemberSelector">
-        <Selector>Step</Selector>
+        <Selector>Metric</Selector>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="rx:DistinctUntilChanged" />
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="orcl:ReportMetric">
-          <orcl:Name>step</orcl:Name>
-        </Combinator>
-      </Expression>
-      <Expression xsi:type="SubscribeSubject">
-        <Name>CheckEvents</Name>
-      </Expression>
-      <Expression xsi:type="MemberSelector">
-        <Selector>Prompt</Selector>
-      </Expression>
-      <Expression xsi:type="Combinator">
-        <Combinator xsi:type="rx:DistinctUntilChanged" />
-      </Expression>
-      <Expression xsi:type="Combinator">
-        <Combinator xsi:type="orcl:ReportMetric">
-          <orcl:Name>prompt</orcl:Name>
+          <orcl:Name>check</orcl:Name>
         </Combinator>
       </Expression>
       <Expression xsi:type="SubscribeSubject">
         <Name>CheckEvents</Name>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="dev:RowsOf" />
+        <Combinator xsi:type="dev:StartedChecks" />
       </Expression>
-      <Expression xsi:type="orl:CsvWriter">
-        <io:FileName>UNMAPPED</io:FileName>
-        <io:Append>false</io:Append>
-        <io:Overwrite>true</io:Overwrite>
-        <io:Suffix>None</io:Suffix>
-        <io:IncludeHeader>true</io:IncludeHeader>
-        <io:Selector />
-        <orl:AutoFlush>false</orl:AutoFlush>
-        <orl:PublishRows>false</orl:PublishRows>
-      </Expression>
-      <Expression xsi:type="SubscribeSubject">
-        <Name>CheckEvents</Name>
-      </Expression>
-      <Expression xsi:type="rx:Condition">
-        <Name>Done</Name>
-        <Workflow>
-          <Nodes>
-            <Expression xsi:type="WorkflowInput">
-              <Name>Source1</Name>
-            </Expression>
-            <Expression xsi:type="MemberSelector">
-              <Selector>Done</Selector>
-            </Expression>
-            <Expression xsi:type="WorkflowOutput" />
-          </Nodes>
-          <Edges>
-            <Edge From="0" To="1" Label="Source1" />
-            <Edge From="1" To="2" Label="Source1" />
-          </Edges>
-        </Workflow>
-      </Expression>
-      <Expression xsi:type="Combinator">
-        <Combinator xsi:type="rx:Delay">
-          <rx:DueTime>PT1.5S</rx:DueTime>
-        </Combinator>
-      </Expression>
-      <Expression xsi:type="Combinator">
-        <Combinator xsi:type="orcl:ReportPhase">
-          <orcl:Phase>Finished</orcl:Phase>
-        </Combinator>
+      <Expression xsi:type="rx:PublishSubject">
+        <Name>CheckStarted</Name>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="orcl:DeclareControls">
@@ -193,63 +119,34 @@
           <orcl:Parameters />
           <orcl:Commands>
             <orcl:Command>
-              <orcl:Name>Confirm</orcl:Name>
-              <orcl:Description>The person's answer for a device the check asks about, after Go: the text is the device and yes or no, such as SpeakerArray yes.</orcl:Description>
+              <orcl:Name>Check</orcl:Name>
+              <orcl:Description>Checks the devices named, by rig.yml name separated by commas, such as Projector,SpeakerArray; empty checks every device. Taken at Ready, one check at a time.</orcl:Description>
             </orcl:Command>
           </orcl:Commands>
         </Combinator>
       </Expression>
-      <Expression xsi:type="ExternalizedMapping">
-        <Property Name="Devices" Description="The devices this run checks, by rig.yml name separated by commas (a retest, such as Projector); empty checks every device. Every device opens either way." />
-      </Expression>
-      <Expression xsi:type="Combinator">
-        <Combinator xsi:type="dev:SelectPreflightDevices">
-          <dev:Devices />
-        </Combinator>
-      </Expression>
-      <Expression xsi:type="rx:AsyncSubject">
-        <Name>PreflightSelection</Name>
-      </Expression>
-      <Expression xsi:type="SubscribeSubject">
-        <Name>PreflightSelection</Name>
-      </Expression>
     </Nodes>
     <Edges>
+      <Edge From="3" To="4" Label="Source1" />
       <Edge From="4" To="5" Label="Source1" />
-      <Edge From="5" To="6" Label="Source1" />
-      <Edge From="7" To="9" Label="Source1" />
-      <Edge From="8" To="9" Label="Source2" />
-      <Edge From="9" To="10" Label="Source1" />
-      <Edge From="11" To="14" Label="Source1" />
-      <Edge From="12" To="14" Label="Source2" />
-      <Edge From="13" To="14" Label="Source3" />
-      <Edge From="14" To="15" Label="Source1" />
+      <Edge From="6" To="8" Label="Source1" />
+      <Edge From="7" To="8" Label="Source2" />
+      <Edge From="8" To="9" Label="Source1" />
+      <Edge From="10" To="12" Label="Source1" />
+      <Edge From="11" To="12" Label="Source2" />
+      <Edge From="12" To="13" Label="Source1" />
+      <Edge From="14" To="19" Label="Source1" />
+      <Edge From="15" To="19" Label="Source2" />
       <Edge From="16" To="17" Label="Source1" />
-      <Edge From="18" To="19" Label="Source1" />
-      <Edge From="1" To="19" Label="Source2" />
-      <Edge From="20" To="21" Label="Source1" />
+      <Edge From="17" To="19" Label="Source3" />
+      <Edge From="18" To="19" Label="Source4" />
+      <Edge From="0" To="19" Label="Source5" />
+      <Edge From="19" To="20" Label="Source1" />
       <Edge From="21" To="22" Label="Source1" />
-      <Edge From="23" To="26" Label="Source1" />
-      <Edge From="24" To="26" Label="Source2" />
-      <Edge From="19" To="26" Label="Source3" />
-      <Edge From="22" To="26" Label="Source4" />
-      <Edge From="25" To="26" Label="Source5" />
+      <Edge From="22" To="23" Label="Source1" />
+      <Edge From="23" To="24" Label="Source1" />
+      <Edge From="25" To="26" Label="Source1" />
       <Edge From="26" To="27" Label="Source1" />
-      <Edge From="28" To="29" Label="Source1" />
-      <Edge From="29" To="30" Label="Source1" />
-      <Edge From="30" To="31" Label="Source1" />
-      <Edge From="32" To="33" Label="Source1" />
-      <Edge From="33" To="34" Label="Source1" />
-      <Edge From="34" To="35" Label="Source1" />
-      <Edge From="36" To="37" Label="Source1" />
-      <Edge From="37" To="38" Label="Source1" />
-      <Edge From="0" To="38" Label="Source2" />
-      <Edge From="39" To="40" Label="Source1" />
-      <Edge From="40" To="41" Label="Source1" />
-      <Edge From="41" To="42" Label="Source1" />
-      <Edge From="44" To="45" Label="Source1" />
-      <Edge From="45" To="46" Label="Source1" />
-      <Edge From="47" To="26" Label="Source6" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>

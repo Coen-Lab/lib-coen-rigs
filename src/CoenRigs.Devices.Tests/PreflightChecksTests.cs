@@ -33,18 +33,15 @@ namespace CoenRigs.Devices.Tests
         }
 
         [TestMethod]
-        public void TheTaskFileGivesTheCountAndTheQuestions()
+        public void TheTaskFileGivesTheCount()
         {
-            var task = PreflightTask.Parse("# written at Go\ncountSeconds: 5\nquestions:\n  speakerArray: Did each speaker play?\n");
-            Assert.AreEqual(5, task.CountSeconds);
-            Assert.AreEqual("Did each speaker play?", task.Questions["speakerArray"]);
-            Assert.AreEqual(0, PreflightTask.Parse("countSeconds: 2\n").Questions.Count);
+            Assert.AreEqual(5, PreflightTask.Parse("# written before the launch\ncountSeconds: 5\n").CountSeconds);
         }
 
         [DataTestMethod]
         [DataRow("countSeconds: 5\nseconds: 5\n", "seconds")]
-        [DataRow("countSeconds: 0\n", "give 1 to 60")]
-        [DataRow("countSeconds: 5\nquestions:\n  wheel: Did it turn?\n", "asks about wheel")]
+        [DataRow("countSeconds: 0\n", "give 1 to 45")]
+        [DataRow("countSeconds: 5\nquestions: {}\n", "questions")]
         public void TheTaskFileRefusesWhatItDoesNotKnow(string text, string message)
         {
             var error = Assert.ThrowsException<Exception>(() =>
@@ -101,56 +98,268 @@ namespace CoenRigs.Devices.Tests
             }
         }
 
-        // A retest (Devices) counts only the devices it names, its step out of their count; a name rig.yml lacks stops it.
-        [TestMethod]
-        [Timeout(15000)]
-        public void ARetestCountsOnlyTheDevicesItNames()
-        {
-            var devices = new[]
-            {
-                new PreflightDevice { Kind = "behaviorBoard", Name = "BehaviorBoard-Main", Measure = "messages" },
-                new PreflightDevice { Kind = "licketySplit", Name = "LicketySplit-Left", Measure = "messages" },
-                new PreflightDevice { Kind = "speakerArray", Name = "SpeakerArray", Measure = "sounds" },
-            };
-            var reports = Observable.Interval(TimeSpan.FromMilliseconds(100)).SelectMany(_ => devices.Take(2).Select(d =>
-                new DeviceReport { Device = d.Name, Measure = d.Measure, Count = 10, Seconds = 0.5, Settled = true }));
-            Func<string, IObservable<CheckState>> run = names => new RunCheck().Process(Observable.Return(devices), reports,
-                Observable.Return(PreflightTask.Parse("countSeconds: 1\n")), Observable.Never<string>(), Observable.Never<SpeakerSounds>(),
-                new SelectPreflightDevices { Devices = names }.Process());
+        static readonly PreflightDevice Board = new PreflightDevice { Kind = "behaviorBoard", Name = "BehaviorBoard-Main", Measure = "messages" };
+        static readonly PreflightDevice Speakers = new PreflightDevice { Kind = "speakerArray", Name = "SpeakerArray", Measure = "sounds" };
 
-            var states = run("SpeakerArray, LicketySplit-Left").ToList().Wait();
-            CollectionAssert.AreEqual(new[] { "1/1 LicketySplit-Left" }, states.Select(s => s.Step).Where(s => !string.IsNullOrEmpty(s)).ToArray());
-            Assert.IsTrue(states.Where(s => s.Row != null).All(s => s.Row.device == "LicketySplit-Left"));
-            Assert.IsTrue(states.Last().Done);
-            Assert.AreEqual(2, run("").ToList().Wait().Select(s => s.Step).Count(s => !string.IsNullOrEmpty(s)), "empty checks every device");
-            var error = Assert.ThrowsException<InvalidOperationException>(() => run("Projector").ToList().Wait());
-            StringAssert.Contains(error.Message, "names Projector, which rig.yml does not have");
+        /// <summary>RunChecks alone: the board reporting 10 messages each 0.2 s, commands and part ends sent by hand.</summary>
+        sealed class Bench : IDisposable
+        {
+            public readonly string Root = Path.Combine(Path.GetTempPath(), "PreflightChecksTests", Guid.NewGuid().ToString("N"));
+            public readonly Subject<string> Commands = new Subject<string>();
+            public readonly Subject<CheckPartDone> Parts = new Subject<CheckPartDone>();
+            readonly System.Collections.Generic.List<CheckState> states = new System.Collections.Generic.List<CheckState>();
+            readonly IDisposable subscription;
+            public Exception Error;
+
+            public Bench(string partKinds, double deadlineSeconds = 60, int unsettled = 0)
+            {
+                Directory.CreateDirectory(Root);
+                File.WriteAllText(Path.Combine(Root, "task.yml"), "countSeconds: 1\n");
+                // The first `unsettled` reports are a device not yet heard from: count 0, no error, not settled
+                var reports = Observable.Interval(TimeSpan.FromMilliseconds(200)).Select(i => i < unsettled
+                    ? new DeviceReport { Device = Board.Name, Measure = Board.Measure, Count = 0, Seconds = 0.2 }
+                    : new DeviceReport { Device = Board.Name, Measure = Board.Measure, Count = 10, Seconds = 0.2, Settled = true });
+                var checks = new RunChecks { ChecksFolder = Path.Combine(Root, "checks"), TaskPath = Path.Combine(Root, "task.yml"), PartKinds = partKinds, DeadlineSeconds = deadlineSeconds };
+                subscription = checks.Process(Observable.Return(new[] { Board, Speakers }), reports, Commands, Parts)
+                    .Subscribe(s => { lock (states) states.Add(s); }, e => Error = e);
+            }
+
+            public CheckState[] States { get { lock (states) return states.ToArray(); } }
+
+            public string[] Metrics { get { return States.Select(s => s.Metric).ToArray(); } }
+
+            public CheckStarted[] Started { get { return States.Where(s => s.Started != null).Select(s => s.Started).ToArray(); } }
+
+            public void WaitFor(Func<bool> until, double seconds = 10)
+            {
+                var clock = Stopwatch.StartNew();
+                while (!until())
+                {
+                    if (Error != null || clock.Elapsed > TimeSpan.FromSeconds(seconds))
+                        Assert.Fail("Waited " + clock.Elapsed.TotalSeconds.ToString("0.0") + " s; metrics " + string.Join(" | ", Metrics) + (Error == null ? "" : "; error " + Error));
+                    Thread.Sleep(50);
+                }
+            }
+
+            public string[] Raw(string id) { return File.ReadAllLines(Path.Combine(Root, "checks", id, "raw.csv")); }
+
+            public JObject CheckJson(string id) { return JObject.Parse(File.ReadAllText(Path.Combine(Root, "checks", id, "check.json"))); }
+
+            public void Dispose()
+            {
+                subscription.Dispose();
+                try { Directory.Delete(Root, true); } catch (IOException) { }
+            }
         }
 
+        // A check sent before a device has settled counts it from its first item, never its unsettled zeros (ClaudioVisual, #77).
         [TestMethod]
-        public void WhenCheckedPassesOnlyTheChosenDevicesItems()
+        [Timeout(15000)]
+        public void ACheckBeforeADeviceSettlesCountsOnlyItsSettledReports()
         {
-            var chosen = new SelectPreflightDevices { Devices = "Projector" }.Process();
-            Assert.AreEqual(1, new WhenChecked { Device = "Projector" }.Process(Observable.Return(1), chosen).ToList().Wait().Count);
-            Assert.AreEqual(0, new WhenChecked { Device = "SpeakerArray" }.Process(Observable.Return(1), chosen)
-                .TakeUntil(Observable.Timer(TimeSpan.FromMilliseconds(200))).ToList().Wait().Count);
-            Assert.AreEqual(1, new WhenChecked { Device = "SpeakerArray" }.Process(Observable.Return(1), new SelectPreflightDevices().Process()).ToList().Wait().Count);
+            using (var bench = new Bench("", unsettled: 3))
+            {
+                bench.Commands.OnNext("BehaviorBoard-Main");
+                bench.WaitFor(() => bench.Metrics.Any(m => m.StartsWith("done ")));
+                var raw = bench.Raw(bench.Started.Single().Id);
+                var count = long.Parse(raw[1].Split(',')[2], System.Globalization.CultureInfo.InvariantCulture);
+                var seconds = double.Parse(raw[2].Split(',')[2], System.Globalization.CultureInfo.InvariantCulture);
+                Assert.AreEqual(seconds * 50, count, 1, "every second counted is a settled one, 10 messages each 0.2 s: " + string.Join(" | ", raw));
+            }
+        }
+
+        // A check of a device that is not counted, alone: no Counting part, raw.csv its header only.
+        [TestMethod]
+        [Timeout(15000)]
+        public void ACheckOfAnUncountedDeviceAloneHasNoCountingAndAHeaderOnlyRawFile()
+        {
+            using (var bench = new Bench(""))
+            {
+                bench.Commands.OnNext("SpeakerArray");
+                bench.WaitFor(() => bench.Metrics.Any(m => m.StartsWith("done ")));
+                var started = bench.Started.Single();
+                CollectionAssert.AreEqual(new[] { "done " + started.Id }, bench.Metrics, "nothing to wait for: done at once");
+                CollectionAssert.AreEqual(new[] { "SpeakerArray" }, started.Devices);
+                CollectionAssert.AreEqual(new[] { "speakerArray" }, started.Kinds);
+                StringAssert.EndsWith(started.Folder, started.Id + Path.DirectorySeparatorChar);
+                CollectionAssert.AreEqual(new[] { RunChecks.Header }, bench.Raw(started.Id));
+                var json = bench.CheckJson(started.Id);
+                Assert.AreEqual(started.Id, (string)json["Id"]);
+                Assert.IsFalse((bool)json["Full"]);
+                CollectionAssert.AreEqual(new[] { "SpeakerArray" }, json["Devices"].Select(d => (string)d).ToArray());
+            }
+        }
+
+        // A part of a kind in both PartKinds and the check's kinds is awaited; a part's end for another check counts for nothing.
+        [TestMethod]
+        [Timeout(15000)]
+        public void APartIsAwaitedAndOneForAnotherCheckIsIgnored()
+        {
+            using (var bench = new Bench("microphone,speakerArray,projector"))
+            {
+                bench.Commands.OnNext(" SpeakerArray ");
+                bench.WaitFor(() => bench.Started.Length == 1);
+                var id = bench.Started[0].Id;
+                Assert.AreEqual("running " + id + " SpeakerArray", bench.Metrics.Last());
+                bench.Parts.OnNext(new CheckPartDone { Id = "20000101-000000", Kind = "speakerArray" });
+                bench.Parts.OnNext(new CheckPartDone { Id = id, Kind = "projector" });
+                Thread.Sleep(200);
+                Assert.IsFalse(File.Exists(Path.Combine(bench.Root, "checks", id, "raw.csv")), "done before its part");
+                bench.Parts.OnNext(new CheckPartDone { Id = id, Kind = "speakerArray" });
+                bench.WaitFor(() => bench.Metrics.Last() == "done " + id);
+                CollectionAssert.AreEqual(new[] { RunChecks.Header }, bench.Raw(id));
+            }
+        }
+
+        // Every counted device over one window, a part awaited after it; a Check while one runs, or naming a device
+        // rig.yml lacks, is dropped and the metric never says so.
+        [TestMethod]
+        [Timeout(15000)]
+        public void AFullCheckCountsThenWaitsForItsPartAndDropsAStrayCheck()
+        {
+            using (var bench = new Bench("speakerArray"))
+            {
+                bench.Commands.OnNext("");
+                bench.WaitFor(() => bench.Started.Length == 1);
+                var id = bench.Started[0].Id;
+                CollectionAssert.AreEqual(new[] { "behaviorBoard", "speakerArray" }, bench.Started[0].Kinds);
+                Assert.AreEqual("running " + id + " Counting,SpeakerArray", bench.Metrics[0]);
+                bench.Commands.OnNext("");
+                bench.WaitFor(() => bench.Metrics.Last() == "running " + id + " SpeakerArray");
+                bench.Parts.OnNext(new CheckPartDone { Id = id, Kind = "speakerArray" });
+                bench.WaitFor(() => bench.Metrics.Last() == "done " + id);
+                Assert.AreEqual(1, bench.Started.Length, "the Check sent while one ran started nothing");
+                var raw = bench.Raw(id);
+                CollectionAssert.AreEqual(new[] { RunChecks.Header, "BehaviorBoard-Main,messages", "BehaviorBoard-Main,seconds" },
+                    raw.Select(l => l == RunChecks.Header ? l : string.Join(",", l.Split(',').Take(2))).ToArray(), string.Join(" | ", raw));
+                Assert.IsTrue(double.Parse(raw[2].Split(',')[2], System.Globalization.CultureInfo.InvariantCulture) >= 1, raw[2]);
+                Assert.IsTrue((bool)bench.CheckJson(id)["Full"]);
+                bench.Commands.OnNext("Projector");
+                Thread.Sleep(300);
+                Assert.AreEqual(1, bench.Started.Length, "a name rig.yml lacks starts nothing");
+                Assert.AreEqual("done " + id, bench.Metrics.Last());
+            }
+        }
+
+        // A part that never reports: at the deadline its device has an error row and the check is done, so the next is taken.
+        [TestMethod]
+        [Timeout(15000)]
+        public void ThePartDeadlineWritesAnErrorRowAndFreesTheNextCheck()
+        {
+            using (var bench = new Bench("speakerArray", deadlineSeconds: 2.5))
+            {
+                bench.Commands.OnNext("");
+                bench.WaitFor(() => bench.Metrics.Any(m => m.StartsWith("done ")));
+                var id = bench.Started[0].Id;
+                var raw = bench.Raw(id);
+                Assert.AreEqual("SpeakerArray,error,,its part did not finish", raw.Last(), string.Join(" | ", raw));
+                Assert.AreEqual(4, raw.Length, "the board's two rows kept: " + string.Join(" | ", raw));
+                bench.Commands.OnNext("BehaviorBoard-Main");
+                bench.WaitFor(() => bench.Started.Length == 2 && bench.Metrics.Last() == "done " + bench.Started[1].Id);
+                Assert.AreNotEqual(id, bench.Started[1].Id);
+            }
         }
 
         /// <summary>
-        /// The check from Go to Finished, headless, through the controller as a rig's agent drives it: a board stand-in
-        /// counted for countSeconds, its question answered with Confirm, then Finished with the raw file closed and whole.
+        /// Checks at Ready through the controller, as a rig's agent sends them, headless: no Go, the phase Ready throughout.
+        /// The piece's microphone part is a 2 s timer; the board stand-in is counted for countSeconds 1.
         /// </summary>
         [TestMethod]
-        [Timeout(30000)]
-        public void TheCheckCountsAsksAndFinishesWithItsFileClosed()
+        [Timeout(40000)]
+        public void ChecksRunAtReadyEachInItsOwnFolderAndDoneWaitsForThePart()
+        {
+            Harness("microphone", 55762, (ask, checks) =>
+            {
+                var clock = Stopwatch.StartNew();
+                var full = checks("");
+                var waited = clock.Elapsed;
+                Assert.IsTrue(waited >= TimeSpan.FromSeconds(3), "done before the 2 s part and its 1 s close: " + waited);
+                // The part awaited, before or after the counting ends (a device counts from its first item, ClaudioVisual #77)
+                Assert.IsTrue(full.Metrics.Any(m => m.StartsWith("running " + full.Id + " ") && m.Contains("Microphone")), string.Join(" | ", full.Metrics));
+                Assert.IsFalse(full.RawBeforeDone, "raw.csv was there before done");
+                CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main", "Microphone-UltraMic" }, full.Raw.Skip(1).Select(l => l.Split(',')[0]).Distinct().ToArray(), string.Join(" | ", full.Raw));
+                Assert.IsTrue((bool)full.Json["Full"]);
+
+                var retest = checks("BehaviorBoard-Main");
+                Assert.AreNotEqual(full.Id, retest.Id);
+                Assert.IsTrue(retest.Raw.Skip(1).All(l => l.StartsWith("BehaviorBoard-Main,")), string.Join(" | ", retest.Raw));
+                Assert.IsFalse((bool)retest.Json["Full"]);
+                CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main" }, retest.Json["Devices"].Select(d => (string)d).ToArray());
+                Assert.IsFalse(retest.Metrics.Any(m => m.Contains("Microphone")), "the retest waited for the microphone's part: " + string.Join(" | ", retest.Metrics));
+            });
+        }
+
+        // Three checks in one session, the third naming only a device that is not counted (SpeakerArray, whose part the
+        // piece does not have): each its own folder, check.json and raw.csv, each waiting only for its own parts.
+        [TestMethod]
+        [Timeout(60000)]
+        public void ThreeChecksInOneSessionEachHaveTheirOwnFolderAndParts()
+        {
+            Harness("microphone", 55764, (ask, checks) =>
+            {
+                var full = checks("");
+                // The part awaited, before or after the counting ends (a device counts from its first item, ClaudioVisual #77)
+                Assert.IsTrue(full.Metrics.Any(m => m.StartsWith("running " + full.Id + " ") && m.Contains("Microphone")), string.Join(" | ", full.Metrics));
+                CollectionAssert.AreEqual(new[] { "BehaviorBoard-Main", "Microphone-UltraMic", "SpeakerArray" }, full.Json["Devices"].Select(d => (string)d).ToArray());
+                Assert.IsTrue((bool)full.Json["Full"]);
+
+                var mic = checks("Microphone-UltraMic");
+                // Counting may be over at once (the stand-in microphone sends nothing, so its error is its row): the part is awaited.
+                Assert.IsTrue(mic.Metrics.Any(m => m.StartsWith("running " + mic.Id + " ") && m.EndsWith("Microphone")), string.Join(" | ", mic.Metrics));
+                Assert.IsTrue(mic.Raw.Skip(1).All(l => l.StartsWith("Microphone-UltraMic,")), string.Join(" | ", mic.Raw));
+                CollectionAssert.AreEqual(new[] { "Microphone-UltraMic" }, mic.Json["Devices"].Select(d => (string)d).ToArray());
+
+                var speakers = checks("SpeakerArray");
+                CollectionAssert.AreEqual(new[] { "done " + speakers.Id }, speakers.Metrics, "no Counting and no part: done at once");
+                CollectionAssert.AreEqual(new[] { RunChecks.Header }, speakers.Raw);
+                CollectionAssert.AreEqual(new[] { "SpeakerArray" }, speakers.Json["Devices"].Select(d => (string)d).ToArray());
+                Assert.IsFalse((bool)speakers.Json["Full"]);
+
+                var ids = new[] { full.Id, mic.Id, speakers.Id };
+                Assert.AreEqual(3, ids.Distinct().Count(), string.Join(", ", ids));
+                CollectionAssert.AreEqual(ids.OrderBy(i => i, StringComparer.Ordinal).ToArray(), ids, "Ids in order");
+                Assert.IsFalse(full.Raw.Concat(mic.Raw).Any(l => l.Contains("did not finish")), "a deadline row");
+            });
+        }
+
+        // The box: no workflow parts (PartKinds empty), so a rig.yml with a microphone is done on its count, no deadline row.
+        [TestMethod]
+        [Timeout(40000)]
+        public void WithNoPartKindsACheckIsDoneOnItsCountThoughRigYmlListsAMicrophone()
+        {
+            Harness("", 55763, (ask, checks) =>
+            {
+                var clock = Stopwatch.StartNew();
+                var full = checks("");
+                Assert.IsTrue(clock.Elapsed < TimeSpan.FromSeconds(10), "Took " + clock.Elapsed);
+                Assert.IsFalse(full.Raw.Any(l => l.Contains("did not finish")), string.Join(" | ", full.Raw));
+                Assert.IsTrue(full.Raw.Any(l => l.StartsWith("Microphone-UltraMic,")), string.Join(" | ", full.Raw));
+            });
+        }
+
+        sealed class Done
+        {
+            public string Id;
+            public string[] Metrics;
+            public string[] Raw;
+            public JObject Json;
+            public bool RawBeforeDone;
+        }
+
+        // Pieces\PreflightCheck.bonsai on a rig.yml with a board, a microphone and a speaker array (nothing reads its
+        // speakers here: it is a row, never counted, and no part of the piece's), at Ready; checks(text) sends Check and
+        // waits for its done, the phase Ready at every status read.
+        static void Harness(string partKinds, int port, Action<Func<object, JObject>, Func<string, Done>> body)
         {
             var root = Path.Combine(Path.GetTempPath(), "PreflightChecksTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(Path.Combine(root, Environment.MachineName));
-            File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), "rootPath: C:\\nowhere\nrigId: D1\nbehaviorBoard:\n  main:\n    portName: COM97\n");
-            File.WriteAllText(Path.Combine(root, "task.yml"), "countSeconds: 1\nquestions:\n  behaviorBoard: Did its light flash?\n");
+            File.WriteAllText(Path.Combine(root, Environment.MachineName, "rig.yml"), "rootPath: C:\\nowhere\nrigId: D1\nbehaviorBoard:\n  main:\n    portName: COM97\nmicrophone:\n  ultraMic:\n    deviceName: Mic\n" +
+                "speakerArray:\n  device:\n    sampleRate: 48000\n    channelCount: 2\n  speakers:\n" +
+                "    left:\n      position: {azimuth: -90.0, elevation: 15.0, radius: 1.0}\n      channel: 0\n      filter: calibration/Speaker-Left.json\n");
+            File.WriteAllText(Path.Combine(root, "task.yml"), "countSeconds: 1\n");
             var folder = Path.Combine(Path.GetDirectoryName(typeof(PreflightChecksTests).Assembly.Location), "Pieces");
-            var xml = File.ReadAllText(Path.Combine(folder, "PreflightCheckGo.bonsai")).Replace("CONFIG_ROOT", SecurityElement.Escape(root));
+            var xml = File.ReadAllText(Path.Combine(folder, "PreflightCheck.bonsai")).Replace("CONFIG_ROOT", SecurityElement.Escape(root))
+                .Replace("PART_KINDS", partKinds).Replace("PORT", port.ToString());
             WorkflowBuilder builder;
             using (var reader = XmlReader.Create(new StringReader(xml))) builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
 
@@ -158,35 +367,55 @@ namespace CoenRigs.Devices.Tests
             var subscription = builder.Workflow.BuildObservable().Subscribe(_ => { }, e => error = e);
             try
             {
-                using (var socket = new RequestSocket(">tcp://127.0.0.1:55762"))
+                using (var socket = new RequestSocket(">tcp://127.0.0.1:" + port))
                 {
-                    var clock = Stopwatch.StartNew();
-                    Func<Func<JObject, bool>, JObject> waitFor = until =>
+                    Func<object, JObject> ask = request => Ask(socket, request);
+                    Func<Func<JObject, bool>, double, JObject> waitFor = (until, seconds) =>
                     {
+                        var clock = Stopwatch.StartNew();
                         while (true)
                         {
-                            var status = Ask(socket, new { cmd = "status" });
+                            var status = ask(new { cmd = "status" });
+                            if ((bool)status["ok"] && status["phase"] != null)
+                                Assert.AreEqual("Ready", (string)status["phase"], "the phase left Ready: " + status);
                             if (until(status)) return status;
-                            if (error != null || clock.Elapsed > TimeSpan.FromSeconds(20))
+                            if (error != null || clock.Elapsed > TimeSpan.FromSeconds(seconds))
                                 Assert.Fail("Waited " + clock.Elapsed.TotalSeconds.ToString("0") + " s; status " + status + (error == null ? "" : "; error " + error));
-                            Thread.Sleep(100);
+                            Thread.Sleep(50);
                         }
                     };
-                    waitFor(s => (bool)s["ok"]);
+                    Func<JObject, string> metric = s => s["metrics"] == null || s["metrics"]["check"] == null ? "" : (string)s["metrics"]["check"];
+                    ask(new { cmd = "status" });
                     ControlState.Current.SetPhase(ExperimentPhase.Ready);
-                    Assert.IsTrue((bool)Ask(socket, new { cmd = "go" })["ok"], "Go refused");
-                    var asked = waitFor(s => (string)s["metrics"]["prompt"] == "BehaviorBoard-Main: Did its light flash?");
-                    Assert.AreEqual("Recording", (string)asked["phase"]);
-                    Assert.IsTrue((bool)Ask(socket, new { cmd = "command", name = "Confirm", args = "BehaviorBoard-Main yes" })["ok"], "Confirm refused");
-                    waitFor(s => (string)s["phase"] == "Finished");
-
-                    // Rows reach the file only as the writer closes (CsvWriter never flushes), so a whole file at Finished is a closed one.
-                    var lines = File.ReadAllLines(Path.Combine(root, "preflight-raw.csv"));
-                    Assert.AreEqual("device,measure,value,detail", lines[0]);
-                    CollectionAssert.AreEqual(new[] { "messages", "seconds", "person" }, lines.Skip(1).Select(l => l.Split(',')[1]).ToArray(), string.Join(" | ", lines));
-                    Assert.IsTrue(long.Parse(lines[1].Split(',')[2]) >= 5, "The board stand-in sends 10 a second: " + lines[1]);
-                    Assert.AreEqual("BehaviorBoard-Main,person,1,", lines[3]);
-                    Assert.IsTrue(clock.Elapsed < TimeSpan.FromSeconds(10), "Took " + clock.Elapsed);
+                    waitFor(s => (bool)s["ok"] && (string)s["phase"] == "Ready", 20);
+                    Func<string, Done> checks = text =>
+                    {
+                        var before = metric(ask(new { cmd = "status" }));
+                        var reply = ask(new { cmd = "command", name = "Check", args = text });
+                        Assert.IsTrue((bool)reply["ok"], "Check refused: " + reply);
+                        var seen = new System.Collections.Generic.List<string>();
+                        var rawBeforeDone = false;
+                        var done = waitFor(s =>
+                        {
+                            var m = metric(s);
+                            if (m == before || m.Length == 0) return false;
+                            if (seen.Count == 0 || seen.Last() != m) seen.Add(m);
+                            var id = m.Split(' ')[1];
+                            if (m.StartsWith("running ") && File.Exists(Path.Combine(root, "checks", id, "raw.csv"))) rawBeforeDone = true;
+                            return m.StartsWith("done ");
+                        }, 20);
+                        var checkId = metric(done).Split(' ')[1];
+                        var checkFolder = Path.Combine(root, "checks", checkId);
+                        return new Done
+                        {
+                            Id = checkId,
+                            Metrics = seen.ToArray(),
+                            Raw = File.ReadAllLines(Path.Combine(checkFolder, "raw.csv")),
+                            Json = JObject.Parse(File.ReadAllText(Path.Combine(checkFolder, "check.json"))),
+                            RawBeforeDone = rawBeforeDone,
+                        };
+                    };
+                    body(ask, checks);
                 }
             }
             finally
