@@ -1293,13 +1293,30 @@
           "type": "number"
         },
         "size": {
-          "description": "The square's side, in degrees.",
+          "description": "The square's width, in degrees; its height too unless height is given.",
           "examples": [
             30
           ],
           "exclusiveMinimum": 0,
           "title": "Size",
           "type": "number"
+        },
+        "height": {
+          "anyOf": [
+            {
+              "exclusiveMinimum": 0,
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "description": "The square's height, in degrees; left out, the same as size (Pip, 14 Dec 2026: 30 wide by 40 tall on the domes).",
+          "examples": [
+            40
+          ],
+          "title": "Height"
         }
       },
       "required": [
