@@ -20,10 +20,10 @@ PROPS = "Directory.Packages.props"
 
 
 def nuget_version(version: str) -> str:
-    """NuGet's form of a Python version: a release's 1.N.0 as it is, a dev build's 1.N.0.dev0+g<sha> as 1.N.0-dev.g<sha>."""
+    """NuGet's form of a Python version: a release's MAJOR.MINOR.PATCH as it is, a dev build's MAJOR.MINOR.PATCH.dev0+g<sha> as MAJOR.MINOR.PATCH-dev.g<sha>."""
     m = re.fullmatch(r"(\d+\.\d+\.\d+)(?:\.dev0\+(g[0-9a-f]+))?", version)
     if not m:
-        raise ValueError(f"{version!r} is neither a release's 1.N.0 nor a dev build's 1.N.0.dev0+g<sha>")
+        raise ValueError(f"{version!r} is neither a release's MAJOR.MINOR.PATCH nor a dev build's MAJOR.MINOR.PATCH.dev0+g<sha>")
     return m[1] + (f"-dev.{m[2]}" if m[2] else "")
 
 

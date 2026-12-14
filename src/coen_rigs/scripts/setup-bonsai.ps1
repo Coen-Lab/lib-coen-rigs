@@ -19,7 +19,7 @@ $reinstall = 'Reinstall coen-rigs (uv sync --reinstall-package coen-rigs).'
 $info = @(Get-ChildItem (Split-Path -Parent $package) -Directory -Filter 'coen_rigs-*.dist-info')
 if ($info.Count -ne 1) { Stop-Setup "found $($info.Count) coen_rigs-*.dist-info beside $package, not one: run this from an installed coen-rigs (uv sync)" }
 $m = [regex]::Match([IO.File]::ReadAllText((Join-Path $info[0].FullName 'METADATA')), '(?m)^Version: (\d+\.\d+\.\d+)(\.dev0\+(g[0-9a-f]+))?\r?$')
-if (-not $m.Success) { Stop-Setup "$($info[0].Name)\METADATA has no release (1.N.0) or dev build (1.N.0.dev0+g<sha>) version" }
+if (-not $m.Success) { Stop-Setup "$($info[0].Name)\METADATA has no release (MAJOR.MINOR.PATCH) or dev build (MAJOR.MINOR.PATCH.dev0+g<sha>) version" }
 $version = $m.Groups[1].Value + $(if ($m.Groups[3].Success) { '-dev.' + $m.Groups[3].Value } else { '' })
 $record = Join-Path $info[0].FullName 'RECORD'
 if (-not (Test-Path $record)) { Stop-Setup "$($info[0].Name) has no RECORD. $reinstall" }

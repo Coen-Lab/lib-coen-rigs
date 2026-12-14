@@ -1,4 +1,8 @@
 param(
+    # Which part of MAJOR.MINOR.PATCH this release raises, always said: patch for fixes and small changes with no new
+    # interface (1.8.0 to 1.8.1), minor for new features (1.8.1 to 1.9.0), major for changes that break older workflows
+    # or rig.yml files (1.9.0 to 2.0.0). A run that finishes a pushed release keeps that release's number.
+    [ValidateSet('patch', 'minor', 'major')][string]$Bump = '',
     # Everything but the release itself: the checks (a refusal is said, not thrown), the build, every test, the wheel
     # and its check, and the version commit in the throwaway worktree. No tag, no push, no GitHub release, no workflow update.
     [switch]$DryRun,
@@ -12,10 +16,10 @@ param(
     # The workflow update that takes the release to the workflows. Empty for the one in the setup tool's sibling clone.
     [string]$UpdateWorkflows = ''
 )
-# One release of coen-rigs, Python and C# together, at the next 1.N.0 (plan section 1.4). From a clean main equal to
+# One release of coen-rigs, Python and C# together, at the next MAJOR.MINOR.PATCH (-Bump). From a clean main equal to
 # origin/main, at most once every 90 minutes:
 #   1. the checks; 2. in a fresh worktree, VERSION set, one build, every test; 3. the packages packed into the wheel;
-#   4. the wheel's contents checked and the version committed there, the tree removed; 5. the commit tagged v1.N.0
+#   4. the wheel's contents checked and the version committed there, the tree removed; 5. the commit tagged vM.M.P
 #   (the wheel's sha256 in the tag's message), main and the tag pushed atomically;
 #   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run (-PublishOnly: its line printed);
 #   8. this machine's own clones refreshed (scripts\refresh-local-clones.ps1: lib's .venv and the workflow clones beside
@@ -26,8 +30,9 @@ param(
 # A leftover draft, or an asset whose digest is not the tag's: refused, with what to do. Published with the tag's digest
 # and HEAD at its tag: nothing to release (the refusal names the update-workflows line to rerun).
 # The commit goes straight to main, so it needs the ruleset bypass (the release owner). Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 [-DryRun] [-Force] [-PublishOnly]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 -Bump patch|minor|major [-DryRun] [-Force] [-PublishOnly]
 $ErrorActionPreference = 'Stop'
+if (-not $Bump) { throw '-Bump is required: patch (fixes and small changes, no new interface), minor (new features) or major (breaks older workflows or rig.yml files)' }
 . (Join-Path $PSScriptRoot 'build-steps.ps1')
 (Get-Process -Id $PID).PriorityClass = 'BelowNormal'  # the builds and tests inherit it
 $repo = Split-Path -Parent $PSScriptRoot
@@ -109,7 +114,7 @@ if ($finish) {
     $refusal = Get-ReleaseRefusal -Repo $repo
     if ($refusal -and $Force) { "-Force: $refusal" } elseif ($refusal) { Stop-Release $refusal }
     $released = Get-Native git -C $repo show HEAD:VERSION
-    $next = Get-NextVersion $released
+    $next = Get-NextVersion $released $Bump
     $tags = @((Get-Native git -C $repo tag --list --sort=-v:refname 'v[1-9]*') -split "`n" | Where-Object { $_ })
     if ($released -eq '0.0.0') {
         if ($tags.Count) { throw "VERSION is 0.0.0, yet release tags exist ($($tags -join ', ')): set VERSION to the newest release tag's version, $($tags[0].Substring(1))" }

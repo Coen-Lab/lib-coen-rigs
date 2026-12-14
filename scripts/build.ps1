@@ -5,9 +5,10 @@ param(
     # Runs every test on the build first, as a release does.
     [switch]$Test
 )
-# A dev build of the committed HEAD: the next release's number with the commit, 1.N.0.dev0+g<sha> (NuGet 1.N.0-dev.g<sha>),
-# so it can never equal a release. Builds, packs and checks the wheel in a fresh worktree (scripts\build-steps.ps1), writing
-# VERSION only there, and leaves it in dist\. Pushes nothing. Windows PowerShell 5.1:
+# A dev build of the committed HEAD: the next patch release's number with the commit, MAJOR.MINOR.PATCH.dev0+g<sha> (NuGet
+# MAJOR.MINOR.PATCH-dev.g<sha>; 1.8.1.dev0+g<sha> after 1.8.0), so it can never equal a release and sorts below any
+# next one. Builds, packs and checks the wheel in a fresh worktree (scripts\build-steps.ps1), writing VERSION only there,
+# and leaves it in dist\. Pushes nothing. Windows PowerShell 5.1:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build.ps1 [-Install <workflow repo>] [-Test]
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'build-steps.ps1')
@@ -15,7 +16,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 if (Get-Native git -C $repo status --porcelain --untracked-files=no) { throw "$repo has uncommitted changes: a dev build is of HEAD, named by its commit; commit first" }
 $sha = Get-Native git -C $repo rev-parse --short=7 HEAD
-$version = "$(Get-NextVersion (Get-Native git -C $repo show HEAD:VERSION)).dev0+g$sha"
+$version = "$(Get-NextVersion (Get-Native git -C $repo show HEAD:VERSION) patch).dev0+g$sha"
 "Building coen-rigs $version"
 $tree = New-BuildTree $repo $sha -Bonsai:$Test
 try { $wheel = Build-Wheel -Tree $tree -Version $version -Out (Join-Path $repo 'dist') -Test:$Test }
