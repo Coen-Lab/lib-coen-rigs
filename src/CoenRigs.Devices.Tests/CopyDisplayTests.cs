@@ -221,10 +221,13 @@ namespace CoenRigs.Devices.Tests
             ProjectorDisplayTests.WriteIdentityMesh(Path.Combine(rig, "calibration", "Projector-Mesh.csv"));
             ProjectorDisplayTests.WriteGammaRamp(Path.Combine(rig, "calibration", "Projector-Gamma.bmp"));
             File.WriteAllText(Path.Combine(rig, "rig.yml"), "rootPath: " + root + "\nprojector:\n  meshPath: calibration/Projector-Mesh.csv\n"
-                + "  gammaPath: calibration/Projector-Gamma.bmp\n" + liveView);
-            var xml = $@"<WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""{Xsi}"" xmlns:t=""clr-namespace:CoenRigs.Devices.Tests;assembly=CoenRigs.Devices.Tests"" xmlns=""{Bonsai}"">
+                + "  gammaPath: calibration/Projector-Gamma.bmp\n  syncSquare: {azimuth: -130, elevation: -22.5, size: 30}\n" + liveView);
+            var xml = $@"<WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""{Xsi}"" xmlns:t=""clr-namespace:CoenRigs.Devices.Tests;assembly=CoenRigs.Devices.Tests"" xmlns:rx=""clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"" xmlns:sys=""clr-namespace:System;assembly=mscorlib"" xmlns=""{Bonsai}"">
   <Workflow>
     <Nodes>
+      <Expression xsi:type=""rx:BehaviorSubject"" TypeArguments=""sys:Double"">
+        <rx:Name>Timestamp</rx:Name>
+      </Expression>
       <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Rigs:ReadLabRig.bonsai"">
         <ConfigRoot>{System.Security.SecurityElement.Escape(root)}</ConfigRoot>
       </Expression>
@@ -248,9 +251,9 @@ namespace CoenRigs.Devices.Tests
       </Expression>
     </Nodes>
     <Edges>
-      <Edge From=""1"" To=""2"" Label=""Source1"" />
       <Edge From=""2"" To=""3"" Label=""Source1"" />
-      <Edge From=""4"" To=""5"" Label=""Source1"" />
+      <Edge From=""3"" To=""4"" Label=""Source1"" />
+      <Edge From=""5"" To=""6"" Label=""Source1"" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>";

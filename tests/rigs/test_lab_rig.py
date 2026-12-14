@@ -32,7 +32,8 @@ RIG = {
     "stepperDriver": {"a": HARP, "b": HARP},
     "licketySplit": {"left": HARP, "right": HARP},
     "camera": {"face": {**SPINNAKER, "serialNumber": "1"}, "pupil": {**SPINNAKER, "serialNumber": "2"}, "body": {**SPINNAKER, "serialNumber": "3"}},
-    "projector": {"meshPath": "calibration/Projector-Mesh.csv", "gammaPath": "calibration/Projector-Gamma.bmp"},
+    "projector": {"meshPath": "calibration/Projector-Mesh.csv", "gammaPath": "calibration/Projector-Gamma.bmp",
+                  "syncSquare": {"azimuth": -130, "elevation": -22.5, "size": 30}},
     "speakerArray": {
         "device": {"deviceName": "Speakers"},
         "speakers": {"centre": {"position": {"azimuth": 0, "elevation": 15}, "channel": 2, "filter": "calibration/Speaker-Centre.json"}},

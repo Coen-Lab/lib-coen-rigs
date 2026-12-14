@@ -31,6 +31,8 @@
     <ProjectReference Include="..\CoenRigs.Logging\CoenRigs.Logging.csproj" />
     <ProjectReference Include="..\CoenRigs.Audio\CoenRigs.Audio.csproj" />
     <ProjectReference Include="..\CoenRigs.Vision\CoenRigs.Vision.csproj" />
+    <!-- SyncSquareTests: DomeHardware's LogProjectorFrames -->
+    <ProjectReference Include="..\CoenRigs.Blocks\CoenRigs.Blocks.csproj" />
     <ProjectReference Include="..\CoenRigs.Control\CoenRigs.Control.csproj" />
     <ProjectReference Include="..\CoenRigs.Streaming\CoenRigs.Streaming.csproj" />
     <ProjectReference Include="..\CoenRigs.Records\CoenRigs.Records.csproj" />

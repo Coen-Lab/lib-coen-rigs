@@ -111,10 +111,13 @@ namespace CoenRigs.Devices.Tests
             Directory.CreateDirectory(Path.Combine(rig, "calibration"));
             File.WriteAllText(Path.Combine(rig, "calibration", "Projector-Gamma.bmp"), "");
             File.WriteAllText(Path.Combine(rig, "rig.yml"),
-                "rootPath: " + root + "\nprojector:\n  meshPath: " + meshPath + "\n  gammaPath: calibration/Projector-Gamma.bmp\n");
-            var xml = $@"<WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""{Xsi}"" xmlns=""{Bonsai}"">
+                "rootPath: " + root + "\nprojector:\n  meshPath: " + meshPath + "\n  gammaPath: calibration/Projector-Gamma.bmp\n  syncSquare: {azimuth: -130, elevation: -22.5, size: 30}\n");
+            var xml = $@"<WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""{Xsi}"" xmlns:rx=""clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"" xmlns:sys=""clr-namespace:System;assembly=mscorlib"" xmlns=""{Bonsai}"">
   <Workflow>
     <Nodes>
+      <Expression xsi:type=""rx:BehaviorSubject"" TypeArguments=""sys:Double"">
+        <rx:Name>Timestamp</rx:Name>
+      </Expression>
       <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Rigs:ReadLabRig.bonsai"">
         <ConfigRoot>{System.Security.SecurityElement.Escape(root)}</ConfigRoot>
       </Expression>
@@ -132,8 +135,8 @@ namespace CoenRigs.Devices.Tests
       </Expression>
     </Nodes>
     <Edges>
-      <Edge From=""1"" To=""2"" Label=""Source1"" />
       <Edge From=""2"" To=""3"" Label=""Source1"" />
+      <Edge From=""3"" To=""4"" Label=""Source1"" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>";
@@ -174,10 +177,13 @@ namespace CoenRigs.Devices.Tests
             WriteIdentityMesh(Path.Combine(rig, "calibration", "Projector-Mesh.csv"));
             WriteGammaRamp(Path.Combine(rig, "calibration", "Projector-Gamma.bmp"));
             File.WriteAllText(Path.Combine(rig, "rig.yml"), "rootPath: " + root
-                + "\nprojector:\n  meshPath: calibration/Projector-Mesh.csv\n  gammaPath: calibration/Projector-Gamma.bmp\n");
-            var xml = $@"<WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""{Xsi}"" xmlns:t=""clr-namespace:CoenRigs.Devices.Tests;assembly=CoenRigs.Devices.Tests"" xmlns=""{Bonsai}"">
+                + "\nprojector:\n  meshPath: calibration/Projector-Mesh.csv\n  gammaPath: calibration/Projector-Gamma.bmp\n  syncSquare: {azimuth: -130, elevation: -22.5, size: 30}\n");
+            var xml = $@"<WorkflowBuilder Version=""2.9.0"" xmlns:xsi=""{Xsi}"" xmlns:t=""clr-namespace:CoenRigs.Devices.Tests;assembly=CoenRigs.Devices.Tests"" xmlns:rx=""clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"" xmlns:sys=""clr-namespace:System;assembly=mscorlib"" xmlns=""{Bonsai}"">
   <Workflow>
     <Nodes>
+      <Expression xsi:type=""rx:BehaviorSubject"" TypeArguments=""sys:Double"">
+        <rx:Name>Timestamp</rx:Name>
+      </Expression>
       <Expression xsi:type=""IncludeWorkflow"" Path=""CoenRigs.Rigs:ReadLabRig.bonsai"">
         <ConfigRoot>{System.Security.SecurityElement.Escape(root)}</ConfigRoot>
       </Expression>
@@ -201,9 +207,9 @@ namespace CoenRigs.Devices.Tests
       </Expression>
     </Nodes>
     <Edges>
-      <Edge From=""1"" To=""2"" Label=""Source1"" />
       <Edge From=""2"" To=""3"" Label=""Source1"" />
-      <Edge From=""4"" To=""5"" Label=""Source1"" />
+      <Edge From=""3"" To=""4"" Label=""Source1"" />
+      <Edge From=""5"" To=""6"" Label=""Source1"" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>";
@@ -279,13 +285,13 @@ namespace CoenRigs.Devices.Tests
             else Assert.AreEqual("ProjectorDisplay cannot draw: this session has no hardware OpenGL (" + software + "). Is it an RDP session?", error?.Message);
         }
 
-        // BonVision's mesh: 30 by 30 rows of x, y, u, v, intensity, u fastest; here the identity map.
-        internal static void WriteIdentityMesh(string path)
+        // BonVision's mesh: 30 by 30 rows of x, y, u, v, intensity, u fastest; here the identity map, or mirrored left to right.
+        internal static void WriteIdentityMesh(string path, bool mirrored = false)
         {
             const int n = 30;
             var rows = from v in Enumerable.Range(0, n) from u in Enumerable.Range(0, n)
                        select string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2},{3},1",
-                           2.0 * u / (n - 1) - 1, 2.0 * v / (n - 1) - 1, (double)u / (n - 1), (double)v / (n - 1));
+                           2.0 * u / (n - 1) - 1, 2.0 * v / (n - 1) - 1, (double)(mirrored ? n - 1 - u : u) / (n - 1), (double)v / (n - 1));
             File.WriteAllLines(path, rows);
         }
 

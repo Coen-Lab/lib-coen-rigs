@@ -194,6 +194,7 @@ BLOCK_SUBJECTS = {
                        "StepperDriver-A.Commands": "rx:BehaviorSubject", "StepperDriver-B.Commands": "rx:BehaviorSubject"},
     CLOCK_FROM_GENERATOR: {"Timestamp": "rx:BehaviorSubject"},
     CLOCK_FROM_BOARD: {"Timestamp": "rx:BehaviorSubject"},
+    PROJECTOR_DISPLAY: {"SyncSquare": "rx:BehaviorSubject", "ProjectorFrames": "rx:PublishSubject"},
 }
 # Lab includes that include a BLOCK_SUBJECTS block, so a workflow including one has that block's subjects.
 # Each lab include that includes others, with those: a check counting an include counts it inside these too (includes).
@@ -947,6 +948,25 @@ def _top(wf: Workflow) -> tuple[list[ET.Element], list[tuple[int, int, str]]]:
         return out, out_edges + [(at[a], at[b], label) for a, b, label in edges]
 
     return flat(child(wf.root, W + "Workflow"))
+
+
+SYNC_SQUARE_LAYER = 450  # ProjectorDisplay's sync square, over every stimulus and PlayPenaltyFlash (400)
+
+
+def layer_problems(wf: Workflow) -> list[str]:
+    """No node of the workflow draws at ProjectorDisplay's sync square's Layer or above: it would hide the square from
+    the photodiode."""
+    layers = (e.text or "" for e in wf.root.iter() if e.tag.rsplit("}", 1)[-1] == "Layer")
+    return [f"a node draws at Layer {layer}, at or over ProjectorDisplay's sync square ({SYNC_SQUARE_LAYER})"
+            for layer in layers if _number(layer) >= SYNC_SQUARE_LAYER]
+
+
+def _number(text: str) -> float:
+    """The text as a number; minus infinity for none (a mapped value, set at Start)."""
+    try:
+        return float(text)
+    except ValueError:
+        return float("-inf")
 
 
 def live_view_problems(wf: Workflow) -> list[str]:

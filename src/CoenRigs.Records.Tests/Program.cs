@@ -511,6 +511,12 @@ namespace CoenRigs.Records.Tests
                 Check("a folder is not met by a file another entry names", ExpectedPlan.Matches(board, new[] { "Board/Board.yml" }, both) == 0
                     && ExpectedPlan.Matches(map, new[] { "Board/Board.yml" }, both) == 1, "the register map stood in for the board's data");
                 Check("... and is by any other file in it", ExpectedPlan.Matches(board, new[] { "Board/Board.yml", "Board/Board_44_x.bin" }, both) == 1, "not met");
+                // The projector's frames: a folder when rig.yml has a projector and ProjectorDisplay publishes ProjectorFrames.
+                Func<string, Type> frames = n => n == "ProjectorFrames" ? typeof(object) : null;
+                var withProjector = ExpectedPlan.Create("auto", tokenRig, frames).Entries.Select(e => e.Path).ToList();
+                Check("a projector's drawn frames are expected in Projector-Display/", withProjector.Contains("Projector-Display/"), string.Join(", ", withProjector));
+                Check("... and not without ProjectorFrames", !ExpectedPlan.Create("auto", tokenRig, n => null).Entries.Any(e => e.Path == "Projector-Display/"), "expected");
+                Check("... nor without a projector in rig.yml", !ExpectedPlan.Create("auto", cfgPath, frames).Entries.Any(e => e.Path == "Projector-Display/"), "expected");
                 // Each settings file expected on its own, by a prefix entry, in Settings/.
                 var schemas = ExpectedPlan.Create("Settings/Settings_Rig_;Settings/Settings_Task_;Settings/", null, n => null).Entries;
                 var inSchemas = new[] { "Settings/Settings_Rig_2026-11-07T09-30-12.json" };
