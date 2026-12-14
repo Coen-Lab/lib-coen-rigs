@@ -197,7 +197,7 @@ namespace CoenRigs.Devices.Tests
             Assert.IsTrue(edges.Any(e => (int)e.Attribute("From") == copy && (int)e.Attribute("To") == publish), "the copy is not published on Projector-Display.Data");
             Assert.AreEqual("rx:PublishSubject", (string)nodes[publish].Attribute(Xsi + "type"));
             Assert.AreEqual("Gamma", (string)nodes[copy].Element(Bonsai + "Combinator").Element(Vision + "ShaderName"), "the copy follows another shader than the gamma correction's");
-            var mappings = display.Descendants(Bonsai + "Property").Where(p => p.Parent.Name == Bonsai + "PropertyMappings")
+            var mappings = display.Descendants(Bonsai + "Property").Where(p => p.Parent.Name == Bonsai + "PropertyMappings" && ((string)p.Attribute("Name")).StartsWith("LiveView"))
                 .ToDictionary(p => (string)p.Attribute("Name"), p => (string)p.Attribute("Selector"));
             Assert.AreEqual("Enabled", mappings["LiveViewEnabled"]);
             Assert.AreEqual("Rate", mappings["LiveViewRate"]);

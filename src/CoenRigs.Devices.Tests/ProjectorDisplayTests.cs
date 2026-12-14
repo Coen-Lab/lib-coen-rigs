@@ -285,13 +285,13 @@ namespace CoenRigs.Devices.Tests
             else Assert.AreEqual("ProjectorDisplay cannot draw: this session has no hardware OpenGL (" + software + "). Is it an RDP session?", error?.Message);
         }
 
-        // BonVision's mesh: 30 by 30 rows of x, y, u, v, intensity, u fastest; here the identity map, or mirrored left to right.
+        // BonVision's mesh: 30 by 30 rows of x, y, u, v, intensity, u fastest; here the identity map, or turned (mirrored left to right and top to bottom).
         internal static void WriteIdentityMesh(string path, bool mirrored = false)
         {
             const int n = 30;
             var rows = from v in Enumerable.Range(0, n) from u in Enumerable.Range(0, n)
                        select string.Format(System.Globalization.CultureInfo.InvariantCulture, "{0},{1},{2},{3},1",
-                           2.0 * u / (n - 1) - 1, 2.0 * v / (n - 1) - 1, (double)(mirrored ? n - 1 - u : u) / (n - 1), (double)v / (n - 1));
+                           2.0 * u / (n - 1) - 1, 2.0 * v / (n - 1) - 1, (double)(mirrored ? n - 1 - u : u) / (n - 1), (double)(mirrored ? n - 1 - v : v) / (n - 1));
             File.WriteAllLines(path, rows);
         }
 

@@ -131,7 +131,7 @@ projector:
   gammaPath: calibration/Projector-Gamma.bmp
   # The sync square ProjectorDisplay draws over every stimulus for the photodiode, in the view's degrees (azimuth -135
   # to 135, elevation -22.5 to 82.5): its centre on the side the photodiode is on, and its side.
-  syncSquare: {azimuth: -130, elevation: -22.5, size: 30}
+  syncSquare: {azimuth: 130, elevation: -22.5, size: 30}
   # A small copy of what the projector shows, after both corrections, for a controller's window; view only, never
   # recorded. Copies a second (at most 60) and width in pixels (shrunk to the display's if wider), the height keeping the
   # display's shape; enabled: false for none. Left out, it is on at 10 a second and 480 pixels wide.

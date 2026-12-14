@@ -17,7 +17,7 @@ class ProjectorSyncSquare(BaseSchema):
     """Where ProjectorDisplay draws the sync square, over every stimulus, for the photodiode: in the view's degrees
     (azimuth -135 to 135, elevation -22.5 to 82.5) before mesh mapping. White while SyncSquare is true, else black."""
 
-    azimuth: float = Field(examples=[-130], description="The square's centre, in degrees of azimuth: on the side the photodiode is on.")
+    azimuth: float = Field(examples=[130], description="The square's centre, in degrees of azimuth: its distance from the centre; drawn mirrored on both sides.")
     elevation: float = Field(examples=[-22.5], description="The square's centre, in degrees of elevation.")
     size: float = Field(gt=0, examples=[30], description="The square's side, in degrees.")
 

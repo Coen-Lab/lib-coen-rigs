@@ -1277,9 +1277,9 @@
       "description": "Where ProjectorDisplay draws the sync square, over every stimulus, for the photodiode: in the view's degrees\n(azimuth -135 to 135, elevation -22.5 to 82.5) before mesh mapping. White while SyncSquare is true, else black.",
       "properties": {
         "azimuth": {
-          "description": "The square's centre, in degrees of azimuth: on the side the photodiode is on.",
+          "description": "The square's centre, in degrees of azimuth: its distance from the centre; drawn mirrored on both sides.",
           "examples": [
-            -130
+            130
           ],
           "title": "Azimuth",
           "type": "number"
