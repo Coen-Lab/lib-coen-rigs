@@ -1220,6 +1220,11 @@
           "type": "string",
           "x-rig-artefact": true
         },
+        "syncSquare": {
+          "$ref": "#/$defs/ProjectorSyncSquare",
+          "description": "The sync square the photodiode reads, placed on this rig's sensor.",
+          "title": "SyncSquare"
+        },
         "liveView": {
           "$ref": "#/$defs/ProjectorLiveView",
           "default": {
@@ -1233,7 +1238,8 @@
       },
       "required": [
         "meshPath",
-        "gammaPath"
+        "gammaPath",
+        "syncSquare"
       ],
       "title": "Projector",
       "type": "object"
@@ -1265,6 +1271,43 @@
         }
       },
       "title": "ProjectorLiveView",
+      "type": "object"
+    },
+    "ProjectorSyncSquare": {
+      "description": "Where ProjectorDisplay draws the sync square, over every stimulus, for the photodiode: in the view's degrees\n(azimuth -135 to 135, elevation -22.5 to 82.5) before mesh mapping. White while SyncSquare is true, else black.",
+      "properties": {
+        "azimuth": {
+          "description": "The square's centre, in degrees of azimuth: on the side the photodiode is on.",
+          "examples": [
+            -130
+          ],
+          "title": "Azimuth",
+          "type": "number"
+        },
+        "elevation": {
+          "description": "The square's centre, in degrees of elevation.",
+          "examples": [
+            -22.5
+          ],
+          "title": "Elevation",
+          "type": "number"
+        },
+        "size": {
+          "description": "The square's side, in degrees.",
+          "examples": [
+            30
+          ],
+          "exclusiveMinimum": 0,
+          "title": "Size",
+          "type": "number"
+        }
+      },
+      "required": [
+        "azimuth",
+        "elevation",
+        "size"
+      ],
+      "title": "ProjectorSyncSquare",
       "type": "object"
     },
     "PulseController": {

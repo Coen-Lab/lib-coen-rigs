@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using CoenRigs.Shared;
+using YamlDotNet.RepresentationModel;
 
 namespace CoenRigs.Records
 {
@@ -185,6 +186,24 @@ namespace CoenRigs.Records
                 }
                 Add(name + "/", entry + ", published as " + published);
             }
+            // The projector is one section, not device entries: ProjectorDisplay publishes ProjectorFrames, which DomeHardware logs.
+            if (publishedType(ProjectorFrames) != null && HasProjector(rigConfig))
+                Add("Projector-Display/", "rig.yml projector:, every frame drawn (" + ProjectorFrames + ") logged as Projector-Display_Frames");
+        }
+
+        const string ProjectorFrames = "ProjectorFrames";
+
+        static bool HasProjector(string rigConfig)
+        {
+            try
+            {
+                var yaml = new YamlStream();
+                using (var reader = new StreamReader(rigConfig)) yaml.Load(reader);
+                var root = yaml.Documents.Count > 0 ? yaml.Documents[0].RootNode as YamlMappingNode : null;
+                YamlNode projector;
+                return root != null && root.Children.TryGetValue(new YamlScalarNode("projector"), out projector) && projector is YamlMappingNode;
+            }
+            catch (Exception) { return false; }  // RigDevices.Read has already said why it cannot be read
         }
 
         /// <summary>

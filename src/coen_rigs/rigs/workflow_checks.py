@@ -68,6 +68,7 @@ def tests(root: Path) -> dict[str, Callable[[], None]]:
         "test_every_file_the_workflow_writes_is_in_the_manifest_s_expected_files": lint.expected_files_problems,
         "test_the_task_logs_are_the_shared_include": lint.task_logs_problems,
         "test_the_hardware_is_the_lab_s_pieces": lint.hardware_problems,
+        "test_no_stimulus_draws_over_the_sync_square": lint.layer_problems,
     }
 
     def no_problems(check: Callable[[lint.Workflow], list[str]], name: str) -> Callable[[], None]:

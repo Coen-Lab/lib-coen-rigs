@@ -2846,10 +2846,13 @@ namespace CoenRigs.Rigs
     
         private string _gammaPath;
     
+        private ProjectorSyncSquare _syncSquare;
+    
         private ProjectorLiveView _liveView;
     
         public Projector()
         {
+            _syncSquare = new ProjectorSyncSquare();
             _liveView = new ProjectorLiveView();
         }
     
@@ -2857,6 +2860,7 @@ namespace CoenRigs.Rigs
         {
             _meshPath = other._meshPath;
             _gammaPath = other._gammaPath;
+            _syncSquare = other._syncSquare;
             _liveView = other._liveView;
         }
     
@@ -2899,6 +2903,25 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
+        /// The sync square the photodiode reads, placed on this rig's sensor.
+        /// </summary>
+        [System.Xml.Serialization.XmlIgnoreAttribute()]
+        [Newtonsoft.Json.JsonPropertyAttribute("syncSquare", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="syncSquare")]
+        [System.ComponentModel.DescriptionAttribute("The sync square the photodiode reads, placed on this rig\'s sensor.")]
+        public ProjectorSyncSquare SyncSquare
+        {
+            get
+            {
+                return _syncSquare;
+            }
+            set
+            {
+                _syncSquare = value;
+            }
+        }
+    
+        /// <summary>
         /// The copy of the display a controller's window shows; left out, on at 10 a second and 480 pixels wide.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
@@ -2932,6 +2955,7 @@ namespace CoenRigs.Rigs
         {
             stringBuilder.Append("MeshPath = " + _meshPath + ", ");
             stringBuilder.Append("GammaPath = " + _gammaPath + ", ");
+            stringBuilder.Append("SyncSquare = " + _syncSquare + ", ");
             stringBuilder.Append("LiveView = " + _liveView);
             return true;
         }
@@ -3054,6 +3078,123 @@ namespace CoenRigs.Rigs
             stringBuilder.Append("Enabled = " + _enabled + ", ");
             stringBuilder.Append("Rate = " + _rate + ", ");
             stringBuilder.Append("Width = " + _width);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    /// <summary>
+    /// Where ProjectorDisplay draws the sync square, over every stimulus, for the photodiode: in the view's degrees
+    ///(azimuth -135 to 135, elevation -22.5 to 82.5) before mesh mapping. White while SyncSquare is true, else black.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute("Where ProjectorDisplay draws the sync square, over every stimulus, for the photod" +
+        "iode: in the view\'s degrees\n(azimuth -135 to 135, elevation -22.5 to 82.5) befor" +
+        "e mesh mapping. White while SyncSquare is true, else black.")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class ProjectorSyncSquare
+    {
+    
+        private double _azimuth;
+    
+        private double _elevation;
+    
+        private double _size;
+    
+        public ProjectorSyncSquare()
+        {
+        }
+    
+        protected ProjectorSyncSquare(ProjectorSyncSquare other)
+        {
+            _azimuth = other._azimuth;
+            _elevation = other._elevation;
+            _size = other._size;
+        }
+    
+        /// <summary>
+        /// The square's centre, in degrees of azimuth: on the side the photodiode is on.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("azimuth", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="azimuth")]
+        [System.ComponentModel.DescriptionAttribute("The square\'s centre, in degrees of azimuth: on the side the photodiode is on.")]
+        public double Azimuth
+        {
+            get
+            {
+                return _azimuth;
+            }
+            set
+            {
+                _azimuth = value;
+            }
+        }
+    
+        /// <summary>
+        /// The square's centre, in degrees of elevation.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("elevation", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="elevation")]
+        [System.ComponentModel.DescriptionAttribute("The square\'s centre, in degrees of elevation.")]
+        public double Elevation
+        {
+            get
+            {
+                return _elevation;
+            }
+            set
+            {
+                _elevation = value;
+            }
+        }
+    
+        /// <summary>
+        /// The square's side, in degrees.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("size", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="size")]
+        [System.ComponentModel.DescriptionAttribute("The square\'s side, in degrees.")]
+        public double Size
+        {
+            get
+            {
+                return _size;
+            }
+            set
+            {
+                _size = value;
+            }
+        }
+    
+        public System.IObservable<ProjectorSyncSquare> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new ProjectorSyncSquare(this)));
+        }
+    
+        public System.IObservable<ProjectorSyncSquare> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new ProjectorSyncSquare(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Azimuth = " + _azimuth + ", ");
+            stringBuilder.Append("Elevation = " + _elevation + ", ");
+            stringBuilder.Append("Size = " + _size);
             return true;
         }
     
@@ -5876,6 +6017,11 @@ namespace CoenRigs.Rigs
             return Process<ProjectorLiveView>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<ProjectorSyncSquare> source)
+        {
+            return Process<ProjectorSyncSquare>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<PulseController> source)
         {
             return Process<PulseController>(source);
@@ -5986,6 +6132,7 @@ namespace CoenRigs.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MotorLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Projector>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ProjectorLiveView>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ProjectorSyncSquare>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseController>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutput>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutputs>))]
@@ -6243,6 +6390,11 @@ namespace CoenRigs.Rigs
             return Process<ProjectorLiveView>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<ProjectorSyncSquare> source)
+        {
+            return Process<ProjectorSyncSquare>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<PulseController> source)
         {
             return Process<PulseController>(source);
@@ -6353,6 +6505,7 @@ namespace CoenRigs.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<MotorLine>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Projector>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ProjectorLiveView>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ProjectorSyncSquare>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseController>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutput>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<PulseOutputs>))]

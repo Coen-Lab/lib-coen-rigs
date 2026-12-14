@@ -1,8 +1,11 @@
 ﻿<?xml version="1.0" encoding="utf-8"?>
 <WorkflowBuilder Version="2.9.0"
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
+                 xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>The hardware of a two-spout rig with a lick spout stage, projector and speakers (every such rig has the same devices and names in rig.yml), as device pieces after the workflow's own ReadLabRig (which every workflow includes once, before this: a piece's log waits for PathPrefix, whose ExperimentLogs reads RigConfigs, so RigConfigs defined in here would be defined in terms of itself): the Ready gate (ReadyGate), the clock (TimestampGeneratorGen3-Main), the Behavior board BehaviorBoard-Main with its pulsed reward lines, Zapit trigger line (none on a rig without Zapit) and running wheel (WheelDistanceCm), the lick detectors LicketySplit-Left and -Right (LickStateLeft, LickStateRight), the lick spout stage (StepperDriver-A and -B), and the cameras Camera-Face, Camera-Pupil, Camera-Body on the board's camera triggers, the speakers and their mixer (CoenRigs.Audio SpeakerMixer: Speakers, the four sound subjects) the projector (CoenRigs.Vision ProjectorDisplay from rig.yml's projector; stimuli draw on DrawStimuli; DisplayDevice), and the microphone (Microphone-UltraMic, rig.yml's microphone ultraMic), recorded from Go to stop on a rig whose rig.yml has a microphone. Every task on these rigs has background noise and a screen, so both are the rig's, not the task's. Ready waits for the Harp clock, each Harp device's clock agreeing with it (HarpClockAgrees: the board, both lick detectors and both stage drivers), the spouts homed, each camera's first frame, the mixer started, the microphone's first buffer on a rig with one, and for the workflow's own stages (WorkflowStages, each announced by the workflow itself, such as a calibration's CalibrationReady). Each piece takes its entry from rig.yml, logs itself and stops the workflow at start, naming itself, if rig.yml lacks it. Needs CoenRigs.Audio, CoenRigs.Vision, Bonsai.Mixer and Bonsai.Audio in the workflow's environment, and ExperimentControl in the workflow (HarpClockAgrees reads its ExperimentGo: a device's clock off the rig's stops the workflow before Go, and after it warns and writes a HarpClockOff row into Events).</Description>
+  <Description>The hardware of a two-spout rig with a lick spout stage, projector and speakers (every such rig has the same devices and names in rig.yml), as device pieces after the workflow's own ReadLabRig (which every workflow includes once, before this: a piece's log waits for PathPrefix, whose ExperimentLogs reads RigConfigs, so RigConfigs defined in here would be defined in terms of itself): the Ready gate (ReadyGate), the clock (TimestampGeneratorGen3-Main), the Behavior board BehaviorBoard-Main with its pulsed reward lines, Zapit trigger line (none on a rig without Zapit) and running wheel (WheelDistanceCm), the lick detectors LicketySplit-Left and -Right (LickStateLeft, LickStateRight), the lick spout stage (StepperDriver-A and -B), and the cameras Camera-Face, Camera-Pupil, Camera-Body on the board's camera triggers, the speakers and their mixer (CoenRigs.Audio SpeakerMixer: Speakers, the four sound subjects) the projector (CoenRigs.Vision ProjectorDisplay from rig.yml's projector; stimuli draw on DrawStimuli, the sync square follows SyncSquare; DisplayDevice) with every frame it draws logged (LogProjectorFrames: ProjectorFrames to Projector-Display_Frames, harpTime, frameNumber, syncSquareWhite), and the microphone (Microphone-UltraMic, rig.yml's microphone ultraMic), recorded from Go to stop on a rig whose rig.yml has a microphone. Every task on these rigs has background noise and a screen, so both are the rig's, not the task's. Ready waits for the Harp clock, each Harp device's clock agreeing with it (HarpClockAgrees: the board, both lick detectors and both stage drivers), the spouts homed, each camera's first frame, the mixer started, the microphone's first buffer on a rig with one, and for the workflow's own stages (WorkflowStages, each announced by the workflow itself, such as a calibration's CalibrationReady). Each piece takes its entry from rig.yml, logs itself and stops the workflow at start, naming itself, if rig.yml lacks it. Needs CoenRigs.Audio, CoenRigs.Vision, Bonsai.Mixer and Bonsai.Audio in the workflow's environment, and ExperimentControl in the workflow (HarpClockAgrees reads its ExperimentGo: a device's clock off the rig's stops the workflow before Go, and after it warns and writes a HarpClockOff row into Events).</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
@@ -113,6 +116,51 @@
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:Microphone.bonsai">
         <Name>Microphone-UltraMic</Name>
         <DataSubjectName>Microphone-UltraMic.Data</DataSubjectName>
+      </Expression>
+      <Expression xsi:type="GroupWorkflow">
+        <Name>LogProjectorFrames</Name>
+        <Description>Every frame ProjectorDisplay draws, with the Harp time it was drawn at (ProjectorFrames), written off the render thread to Projector-Display_Frames: harpTime, frameNumber, syncSquareWhite. Rows still queued off the render thread when the workflow stops may be lost (the last few frames).</Description>
+        <Workflow>
+          <Nodes>
+            <Expression xsi:type="SubscribeSubject">
+              <Name>ProjectorFrames</Name>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:ObserveOn">
+                <rx:Scheduler>TaskPoolScheduler</rx:Scheduler>
+              </Combinator>
+            </Expression>
+            <Expression xsi:type="scr:ExpressionTransform">
+              <scr:Expression>new(Value.FrameNumber as frameNumber, Value.SyncSquareWhite as syncSquareWhite)</scr:Expression>
+            </Expression>
+            <Expression xsi:type="MemberSelector">
+              <Selector>Seconds</Selector>
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="rx:Zip" />
+            </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="harp:CreateTimestamped" />
+            </Expression>
+            <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Logging:LogData.bonsai">
+              <ChunkSize>0</ChunkSize>
+              <ClosingDuration xsi:nil="true" />
+              <LogName>Projector-Display_Frames</LogName>
+              <Selector>Seconds, Value.frameNumber, Value.syncSquareWhite</Selector>
+              <AutoFlush>false</AutoFlush>
+              <PublishRows>false</PublishRows>
+            </Expression>
+          </Nodes>
+          <Edges>
+            <Edge From="0" To="1" Label="Source1" />
+            <Edge From="1" To="2" Label="Source1" />
+            <Edge From="1" To="3" Label="Source1" />
+            <Edge From="2" To="4" Label="Source1" />
+            <Edge From="3" To="4" Label="Source2" />
+            <Edge From="4" To="5" Label="Source1" />
+            <Edge From="5" To="6" Label="Source1" />
+          </Edges>
+        </Workflow>
       </Expression>
     </Nodes>
     <Edges>

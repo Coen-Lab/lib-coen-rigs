@@ -87,6 +87,18 @@ def test_a_per_trial_multicast_into_a_publish_subject_is_found_and_a_block_s_beh
     assert lint.subjects_closed_by_a_nested_multicast(wf) == ["Trial"]
 
 
+
+def test_no_stimulus_draws_at_or_over_the_sync_square_s_layer(tmp_path):
+    def quad(layer: str) -> str:
+        return f'<Expression xsi:type="IncludeWorkflow" Path="BonVision:Primitives.DrawQuad.bonsai"><Layer>{layer}</Layer></Expression>'
+
+    assert lint.layer_problems(workflow(tmp_path, quad("0") + quad("449.5"))) == []
+    assert lint.layer_problems(workflow(tmp_path / "b", quad("450"))) == [
+        "a node draws at Layer 450, at or over ProjectorDisplay's sync square (450)"]
+    # PlayPenaltyFlash draws at 400, under the square, and is the lab's, not the task's.
+    flash = (ROOT / "src" / "CoenRigs.Blocks" / "PlayPenaltyFlash.bonsai").read_text(encoding="utf-8-sig")
+    assert "<Layer>400</Layer>" in flash and lint.SYNC_SQUARE_LAYER > 400
+
 LAYOUT = '<VisualizerLayout xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" />'
 SHIM = ("$repo = Split-Path -Parent $PSScriptRoot\r\n& uv sync --project $repo -q\r\n"
         "& powershell -File (Join-Path $repo '.venv\\Lib\\site-packages\\coen_rigs\\scripts\\setup-bonsai.ps1') -Environment $PSScriptRoot\r\n")
