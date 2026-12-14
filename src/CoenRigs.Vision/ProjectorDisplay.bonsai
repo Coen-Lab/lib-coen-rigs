@@ -306,7 +306,7 @@
         <Selector>SyncSquare</Selector>
       </Expression>
       <Expression xsi:type="scr:ExpressionTransform">
-        <scr:Expression>Size &gt; 0 ? new(Math.Abs(Azimuth) as Azimuth, -Math.Abs(Azimuth) as LeftAzimuth, Elevation, Size) : null</scr:Expression>
+        <scr:Expression>Size &gt; 0 ? new(Math.Abs(Azimuth) as Azimuth, -Math.Abs(Azimuth) as LeftAzimuth, Elevation, Size, (Height.HasValue ? Height.Value : Size) as Tall) : null</scr:Expression>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="core:RequireValue">
@@ -319,10 +319,10 @@
           <Property Name="SyncSquareLeftAzimuth" Selector="LeftAzimuth" />
           <Property Name="SyncSquareElevation" Selector="Elevation" />
           <Property Name="SyncSquareWidth" Selector="Size" />
-          <Property Name="SyncSquareHeight" Selector="Size" />
+          <Property Name="SyncSquareHeight" Selector="Tall" />
           <Property Name="SyncSquareLeftElevation" Selector="Elevation" />
           <Property Name="SyncSquareLeftWidth" Selector="Size" />
-          <Property Name="SyncSquareLeftHeight" Selector="Size" />
+          <Property Name="SyncSquareLeftHeight" Selector="Tall" />
         </PropertyMappings>
       </Expression>
     </Nodes>

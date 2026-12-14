@@ -140,6 +140,22 @@ namespace CoenRigs.Devices.Tests
             Assert.IsTrue(middle < 200 && unmapped < 200, "between the squares reads " + middle + ", their unmapped places " + unmapped);
         }
 
+        // height makes it taller than wide (Pip, 14 Dec 2026): 30 wide by 60 tall at elevation 60 spans 30 to 90, so
+        // elevation 35 is white, (82.5 - 35) / 105 = 45% from the top, turned to 55%; a 30 square there (45 to 75) is not.
+        [TestMethod]
+        public void HeightMakesTheSquareTaller()
+        {
+            const string Draw = @"
+      <Expression xsi:type=""SubscribeSubject""><Name>DrawStimuli</Name></Expression>
+      <Expression xsi:type=""scr:ExpressionTransform""><scr:Expression>true</scr:Expression></Expression>
+      <Expression xsi:type=""MulticastSubject""><Name>SyncSquare</Name></Expression>";
+            var tall = Copy("  syncSquare: {azimuth: -100, elevation: 60, size: 30, height: 60}\n", Draw, "8-9,9-10", mirrored: true);
+            var square = Copy("  syncSquare: {azimuth: -100, elevation: 60, size: 30}\n", Draw, "8-9,9-10", mirrored: true);
+            int row = (int)(tall.Height * 0.55), left = (int)(tall.Width * 0.13);
+            Assert.IsTrue(tall[row, left].Val0 >= 250, "the tall square reads " + tall[row, left].Val0 + " at elevation 35");
+            Assert.IsTrue(square[row, left].Val0 < 200, "the 30 square reads " + square[row, left].Val0 + " at elevation 35");
+        }
+
         // A projector with no syncSquare stops at Start, naming it.
         [TestMethod]
         public void AProjectorWithNoSyncSquareStopsAtStart()

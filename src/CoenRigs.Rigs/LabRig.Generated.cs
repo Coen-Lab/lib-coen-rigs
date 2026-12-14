@@ -3115,6 +3115,8 @@ namespace CoenRigs.Rigs
     
         private double _size;
     
+        private double? _height;
+    
         public ProjectorSyncSquare()
         {
         }
@@ -3124,6 +3126,7 @@ namespace CoenRigs.Rigs
             _azimuth = other._azimuth;
             _elevation = other._elevation;
             _size = other._size;
+            _height = other._height;
         }
     
         /// <summary>
@@ -3164,11 +3167,11 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The square's side, in degrees.
+        /// The square's width, in degrees; its height too unless height is given.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("size", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="size")]
-        [System.ComponentModel.DescriptionAttribute("The square\'s side, in degrees.")]
+        [System.ComponentModel.DescriptionAttribute("The square\'s width, in degrees; its height too unless height is given.")]
         public double Size
         {
             get
@@ -3178,6 +3181,25 @@ namespace CoenRigs.Rigs
             set
             {
                 _size = value;
+            }
+        }
+    
+        /// <summary>
+        /// The square's height, in degrees; left out, the same as size (Pip, 14 Dec 2026: 30 wide by 40 tall on the domes).
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("height")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="height")]
+        [System.ComponentModel.DescriptionAttribute("The square\'s height, in degrees; left out, the same as size (Pip, 14 Dec 2026: 30" +
+            " wide by 40 tall on the domes).")]
+        public double? Height
+        {
+            get
+            {
+                return _height;
+            }
+            set
+            {
+                _height = value;
             }
         }
     
@@ -3195,7 +3217,8 @@ namespace CoenRigs.Rigs
         {
             stringBuilder.Append("Azimuth = " + _azimuth + ", ");
             stringBuilder.Append("Elevation = " + _elevation + ", ");
-            stringBuilder.Append("Size = " + _size);
+            stringBuilder.Append("Size = " + _size + ", ");
+            stringBuilder.Append("Height = " + _height);
             return true;
         }
     
