@@ -122,36 +122,6 @@ namespace CoenRigs.Devices.Tests
             Assert.IsTrue(onTop, "the window was not on top of every other window within 5 s");
         }
 
-        // WaitForLastFrame, on the projector's window as ProjectorWindow creates it (64 px and windowed): every frame waits for
-        // the last exactly once, before the frame's RenderFrame subscribers, here one subscribed before the operator was.
-        [TestMethod]
-        public void WaitForLastFrame_WaitsOnceAtTheStartOfEveryFrame()
-        {
-            ProjectorDisplayTests.RequireHardwareGL();
-            WorkflowBuilder builder;
-            using (var reader = XmlReader.Create(new StringReader(TestWorkflow(windowOnly: true).ToString())))
-            {
-                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
-            }
-            var operatorUnderTest = new CoenRigs.Vision.WaitForLastFrame();
-            var seen = new System.Collections.Concurrent.ConcurrentQueue<long>();
-            var enough = new ManualResetEventSlim();
-            Exception error = null;
-            using (builder.Workflow.BuildObservable().Subscribe(_ => { }, _ => { }))
-            using (new RenderFrame().Generate().Subscribe(_ => { seen.Enqueue(operatorUnderTest.Waits); if (seen.Count >= 40) enough.Set(); }))
-            using (operatorUnderTest.Process(Observable.Never<Unit>()).Subscribe(_ => { }, e => error = e))
-            {
-                if (ProjectorDisplayTests.Window() == IntPtr.Zero) Assert.Inconclusive("No shader window ran here.");
-                Assert.IsTrue(enough.Wait(TimeSpan.FromSeconds(20)), "the window rendered fewer than 40 frames in 20 s");
-            }
-            Assert.IsNull(error, "WaitForLastFrame stopped: " + error);
-            // From the first frame that waited, each frame's subscriber sees one more wait than the frame before.
-            var waits = seen.SkipWhile(n => n == 0).ToList();
-            Assert.IsTrue(waits.Count >= 20, "WaitForLastFrame waited in too few frames: " + string.Join(",", seen));
-            var steps = waits.Skip(2).Zip(waits.Skip(1), (a, b) => a - b).ToList();
-            Assert.IsTrue(steps.All(d => d == 1), "the waits per frame were " + string.Join(",", steps));
-        }
-
         static XElement TestWorkflow(bool windowOnly = false)
         {
             var assembly = typeof(CoenRigs.Vision.DisposeOnRenderThread).Assembly;

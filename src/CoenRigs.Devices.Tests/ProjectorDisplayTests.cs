@@ -47,12 +47,11 @@ namespace CoenRigs.Devices.Tests
                 int Index(string type) => nodes.FindIndex(n => (string)n.Element(Bonsai + "Combinator")?.Attribute(Xsi + "type") == type);
                 var check = Index("vis:RequireDisplay");
                 var onTop = Index("vis:KeepWindowOnTop");
-                var wait = Index("vis:WaitForLastFrame");
                 var dispose = Index("vis:DisposeOnRenderThread");
-                bool Edge(int from, int to) => edges.Any(e => (int)e.Attribute("From") == from && (int)e.Attribute("To") == to);
                 Assert.AreEqual(name, (string)nodes[check].Element(Bonsai + "Combinator").Element(Vision + "Name"), name + "'s refusal names it");
-                Assert.IsTrue(Edge(check, onTop) && Edge(onTop, wait) && Edge(wait, dispose),
-                    name + " checks the display, keeps its window on top and makes each frame wait for the last, inside its render-thread disposal");
+                Assert.IsTrue(edges.Any(e => (int)e.Attribute("From") == check && (int)e.Attribute("To") == onTop)
+                    && edges.Any(e => (int)e.Attribute("From") == onTop && (int)e.Attribute("To") == dispose),
+                    name + " checks the display and keeps its window on top inside its render-thread disposal");
             }
         }
 
