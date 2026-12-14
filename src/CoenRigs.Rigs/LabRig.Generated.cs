@@ -3127,11 +3127,12 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The square's centre, in degrees of azimuth: on the side the photodiode is on.
+        /// The square's centre, in degrees of azimuth: its distance from the centre; drawn mirrored on both sides.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("azimuth", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="azimuth")]
-        [System.ComponentModel.DescriptionAttribute("The square\'s centre, in degrees of azimuth: on the side the photodiode is on.")]
+        [System.ComponentModel.DescriptionAttribute("The square\'s centre, in degrees of azimuth: its distance from the centre; drawn m" +
+            "irrored on both sides.")]
         public double Azimuth
         {
             get

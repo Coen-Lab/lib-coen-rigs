@@ -121,20 +121,23 @@ namespace CoenRigs.Devices.Tests
             Assert.IsTrue(max <= 5, "a pixel of the copy is " + max + ", not black");
         }
 
-        // A white square on the left of the view, through a mesh mirrored left to right: it lands on the right of the
-        // display, so it is mesh mapped as every stimulus is, never drawn straight to the screen.
+        // A white square at azimuth -100 is drawn on both sides, at 100 too, each at the same level; through a mesh turned
+        // left to right and top to bottom, both land low on the display though placed high in the view, so they are mesh
+        // mapped as every stimulus is, never drawn straight to the screen.
         [TestMethod]
-        public void TheSquareIsMeshMapped()
+        public void TheSquareIsMirroredAndMeshMapped()
         {
-            var image = Copy("  syncSquare: {azimuth: -100, elevation: 30, size: 40}\n", @"
+            var image = Copy("  syncSquare: {azimuth: -100, elevation: 60, size: 30}\n", @"
       <Expression xsi:type=""SubscribeSubject""><Name>DrawStimuli</Name></Expression>
       <Expression xsi:type=""scr:ExpressionTransform""><scr:Expression>true</scr:Expression></Expression>
       <Expression xsi:type=""MulticastSubject""><Name>SyncSquare</Name></Expression>", "8-9,9-10", mirrored: true);
-            var row = image.Height / 2;
-            // The square spans azimuth -120 to -80 of -135 to 135: 6 to 20% of the view's width, mirrored to 80 to 94%.
-            var right = image[row, (int)(image.Width * 0.87)].Val0;
-            var left = image[row, (int)(image.Width * 0.13)].Val0;
-            Assert.IsTrue(right >= 250 && left < 200, "the square's mirrored place reads " + right + ", its unmapped place " + left);
+            // The squares span azimuth -115 to -85 and 85 to 115 of -135 to 135 (7 to 19% and 81 to 93% of the width), and
+            // elevation 45 to 75 of -22.5 to 82.5 (7 to 36% from the top), turned to 64 to 93% from the top.
+            int low = (int)(image.Height * 0.78), high = (int)(image.Height * 0.21), left = (int)(image.Width * 0.13), right = (int)(image.Width * 0.87);
+            double leftLevel = image[low, left].Val0, rightLevel = image[low, right].Val0, middle = image[low, image.Width / 2].Val0;
+            double unmapped = Math.Max(image[high, left].Val0, image[high, right].Val0);
+            Assert.IsTrue(leftLevel >= 250 && rightLevel >= 250 && Math.Abs(leftLevel - rightLevel) <= 2, "the two squares read " + leftLevel + " and " + rightLevel);
+            Assert.IsTrue(middle < 200 && unmapped < 200, "between the squares reads " + middle + ", their unmapped places " + unmapped);
         }
 
         // A projector with no syncSquare stops at Start, naming it.
