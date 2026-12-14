@@ -1312,7 +1312,7 @@
             }
           ],
           "default": null,
-          "description": "The square's height, in degrees; left out, the same as size (Pip, 14 Dec 2026: 30 wide by 40 tall on the domes).",
+          "description": "The square's height, in degrees; left out, the same as size.",
           "examples": [
             40
           ],

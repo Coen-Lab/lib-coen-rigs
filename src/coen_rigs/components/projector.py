@@ -20,7 +20,7 @@ class ProjectorSyncSquare(BaseSchema):
     azimuth: float = Field(examples=[130], description="The square's centre, in degrees of azimuth: its distance from the centre; drawn mirrored on both sides.")
     elevation: float = Field(examples=[-22.5], description="The square's centre, in degrees of elevation.")
     size: float = Field(gt=0, examples=[30], description="The square's width, in degrees; its height too unless height is given.")
-    height: float | None = Field(default=None, gt=0, examples=[40], description="The square's height, in degrees; left out, the same as size (Pip, 14 Dec 2026: 30 wide by 40 tall on the domes).")
+    height: float | None = Field(default=None, gt=0, examples=[40], description="The square's height, in degrees; left out, the same as size.")
 
 
 class Projector(BaseSchema):

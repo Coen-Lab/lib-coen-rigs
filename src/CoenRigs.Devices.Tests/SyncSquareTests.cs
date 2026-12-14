@@ -140,7 +140,7 @@ namespace CoenRigs.Devices.Tests
             Assert.IsTrue(middle < 200 && unmapped < 200, "between the squares reads " + middle + ", their unmapped places " + unmapped);
         }
 
-        // height makes it taller than wide (Pip, 14 Dec 2026): 30 wide by 60 tall at elevation 60 spans 30 to 90, so
+        // height makes it taller than wide: 30 wide by 60 tall at elevation 60 spans 30 to 90, so
         // elevation 35 is white, (82.5 - 35) / 105 = 45% from the top, turned to 55%; a 30 square there (45 to 75) is not.
         [TestMethod]
         public void HeightMakesTheSquareTaller()

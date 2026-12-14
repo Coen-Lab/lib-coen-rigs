@@ -3185,12 +3185,11 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The square's height, in degrees; left out, the same as size (Pip, 14 Dec 2026: 30 wide by 40 tall on the domes).
+        /// The square's height, in degrees; left out, the same as size.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("height")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="height")]
-        [System.ComponentModel.DescriptionAttribute("The square\'s height, in degrees; left out, the same as size (Pip, 14 Dec 2026: 30" +
-            " wide by 40 tall on the domes).")]
+        [System.ComponentModel.DescriptionAttribute("The square\'s height, in degrees; left out, the same as size.")]
         public double? Height
         {
             get
