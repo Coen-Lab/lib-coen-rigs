@@ -1,7 +1,6 @@
 using Bonsai;
 using CoenRigs.Rigs;
 using System;
-using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -11,7 +10,6 @@ using System.Linq;
 using System.Reactive.Disposables;
 using System.Reactive.Linq;
 using System.Text.RegularExpressions;
-using System.Threading;
 using YamlDotNet.Serialization;
 using YamlDotNet.Serialization.NamingConventions;
 
@@ -27,7 +25,7 @@ namespace CoenRigs.Devices
         public string Kind { get; set; }
         /// <summary>The device's name in the data, such as Camera-Body; SpeakerArray for a single section.</summary>
         public string Name { get; set; }
-        /// <summary>What its count is of: messages (a Harp board), frames (a camera, a projector), buffers (a microphone), sounds (a speaker array).</summary>
+        /// <summary>What its count is of: messages (a Harp board), frames (a camera, a projector), buffers (a microphone); sounds for a speaker array, which is not counted.</summary>
         public string Measure { get; set; }
     }
 
@@ -38,27 +36,12 @@ namespace CoenRigs.Devices
         public string Device { get; set; }
     }
 
-    /// <summary>How many test sounds the mixer has been sent for each rig.yml speaker, in rig.yml's order.</summary>
-    public class SpeakerSounds
-    {
-        /// <summary>Each speaker's rig.yml name, such as left.</summary>
-        public string[] Names { get; set; }
-        /// <summary>The test sounds sent to the mixer on each speaker's channel, by Names.</summary>
-        public int[] Counts { get; set; }
-
-        /// <summary>The fewest sent to any one speaker: every speaker has been sent at least this many; 0 with no speakers.</summary>
-        public int Fewest
-        {
-            get { return Counts == null || Counts.Length == 0 ? 0 : Counts.Min(); }
-        }
-    }
-
     /// <summary>One raw measurement, a row of the preflight's CSV: device,measure,value,detail.</summary>
     public class PreflightRow
     {
         /// <summary>The device's name.</summary>
         public string device { get; set; }
-        /// <summary>What was measured: messages, frames, buffers, seconds, sounds:&lt;speaker&gt;, person, error.</summary>
+        /// <summary>What was measured: messages, frames, buffers, seconds, error.</summary>
         public string measure { get; set; }
         /// <summary>The number measured.</summary>
         public string value { get; set; }
@@ -83,43 +66,53 @@ namespace CoenRigs.Devices
         public string Error { get; set; }
     }
 
-    /// <summary>A rig kind's check, its task file: how long each device is counted and what a person is asked, by rig.yml kind.</summary>
+    /// <summary>A rig kind's check, its task file: how long the counted devices are counted.</summary>
     public class PreflightTask
     {
-        /// <summary>Seconds each device is counted after Go, 1 to 60.</summary>
+        /// <summary>Seconds the counted devices are counted in each check, 1 to 60.</summary>
         public double CountSeconds { get; set; }
-        /// <summary>What a person is asked about each device of a kind, by rig.yml key, such as speakerArray.</summary>
-        public Dictionary<string, string> Questions { get; set; }
 
-        /// <summary>The task file's text read, or an exception naming the field it refuses: an unknown key, a count outside 1 to 60 s, a question for a kind no preflight lists.</summary>
+        /// <summary>The task file's text read, or an exception naming the field it refuses: an unknown key, a count outside 1 to 60 s.</summary>
         public static PreflightTask Parse(string text)
         {
             var task = new DeserializerBuilder().WithNamingConvention(CamelCaseNamingConvention.Instance).Build()
                 .Deserialize<PreflightTask>(text ?? string.Empty);
-            if (task == null) throw new InvalidDataException("The preflight's task file is empty: give countSeconds and questions.");
+            if (task == null) throw new InvalidDataException("The preflight's task file is empty: give countSeconds.");
             if (!(task.CountSeconds >= 1 && task.CountSeconds <= 60))
                 throw new InvalidDataException("The preflight's task file has countSeconds " + task.CountSeconds.ToString(CultureInfo.InvariantCulture) + ": give 1 to 60.");
-            task.Questions = task.Questions ?? new Dictionary<string, string>();
-            foreach (var kind in task.Questions.Keys)
-            {
-                if (!PreflightDevices.AllKinds.Contains(kind))
-                    throw new InvalidDataException("The preflight's task file asks about " + kind + ", which is not a rig.yml kind a preflight lists (" + string.Join(", ", PreflightDevices.AllKinds) + ").");
-            }
             return task;
         }
     }
 
-    /// <summary>Where the check is after Go: a row to write, the step and prompt metrics, and whether it is done.</summary>
+    /// <summary>A check begun by the Check command: on CheckStarted, once per check, for the workflow's own parts.</summary>
+    public class CheckStarted
+    {
+        /// <summary>The check's id, its start as yyyyMMdd-HHmmss.</summary>
+        public string Id { get; set; }
+        /// <summary>The check's folder, ChecksFolder\Id\, ending in a separator: every file of the check goes in it.</summary>
+        public string Folder { get; set; }
+        /// <summary>The names of the devices checked, in rig.yml's order; every device for an empty command.</summary>
+        public string[] Devices { get; set; }
+        /// <summary>Those devices' rig.yml kinds, such as projector: a part runs when its kind is here.</summary>
+        public string[] Kinds { get; set; }
+    }
+
+    /// <summary>A workflow part of a check that has ended, its file closed: into CheckPartDone.</summary>
+    public class CheckPartDone
+    {
+        /// <summary>The check's id, from its CheckStarted.</summary>
+        public string Id { get; set; }
+        /// <summary>The part's rig.yml kind, as PartKinds names it, such as speakerArray.</summary>
+        public string Kind { get; set; }
+    }
+
+    /// <summary>The check's news: the check metric's text, and the check when it has just started.</summary>
     public class CheckState
     {
-        /// <summary>A raw row, or null.</summary>
-        public PreflightRow Row { get; set; }
-        /// <summary>The step metric: n/total Device while a device is counted, else empty.</summary>
-        public string Step { get; set; }
-        /// <summary>The prompt metric: Device: question while a person's answer is awaited, else empty.</summary>
-        public string Prompt { get; set; }
-        /// <summary>True once, on the last state: every row has been given.</summary>
-        public bool Done { get; set; }
+        /// <summary>The check metric: running &lt;Id&gt; &lt;parts left&gt;, then done &lt;Id&gt;.</summary>
+        public string Metric { get; set; }
+        /// <summary>The check, on the state that starts it; else null.</summary>
+        public CheckStarted Started { get; set; }
     }
 
     static class Preflight
@@ -128,7 +121,13 @@ namespace CoenRigs.Devices
 
         public static HashSet<string> Kinds(string kinds)
         {
-            return new HashSet<string>((kinds ?? string.Empty).Split(',').Select(k => k.Trim()).Where(k => k.Length > 0));
+            return new HashSet<string>(Names(kinds));
+        }
+
+        // Names separated by commas, each trimmed, the empty ones dropped, in their order.
+        public static List<string> Names(string text)
+        {
+            return (text ?? string.Empty).Split(',').Select(k => k.Trim()).Where(k => k.Length > 0).Distinct().ToList();
         }
 
         // An error's message for a CSV field and the devices metric: no commas, semicolons, quotes or line breaks.
@@ -137,65 +136,9 @@ namespace CoenRigs.Devices
             return Regex.Replace((message ?? string.Empty).Replace("\"", "'"), "[,;\\s]+", " ").Trim();
         }
 
-        // A Confirm's text, <Device> yes or <Device> no; false when it is neither.
-        public static bool ParseAnswer(string text, out string device, out bool yes)
+        public static string Pascal(string name)
         {
-            device = null;
-            yes = false;
-            var parts = (text ?? string.Empty).Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            if (parts.Length != 2) return false;
-            var word = parts[1].ToLowerInvariant();
-            if (word != "yes" && word != "no") return false;
-            device = parts[0];
-            yes = word == "yes";
-            return true;
-        }
-    }
-
-    /// <summary>The devices a run checks, by name: none named checks every device (a full check), else only those (a retest).</summary>
-    public class PreflightSelection
-    {
-        /// <summary>The devices' names, such as Projector; empty for every device.</summary>
-        public string[] Devices { get; set; }
-
-        /// <summary>Whether this run checks the device.</summary>
-        public bool Checks(string device)
-        {
-            return Devices == null || Devices.Length == 0 || Devices.Contains(device);
-        }
-    }
-
-    /// <summary>The devices a run checks, from the launch's Devices: once, then completes.</summary>
-    [Combinator]
-    [WorkflowElementCategory(ElementCategory.Source)]
-    [Description("The devices this run checks, by rig.yml name separated by commas, such as Projector or SpeakerArray,LicketySplit-Left; empty checks every device.")]
-    public class SelectPreflightDevices
-    {
-        /// <summary>The devices to check, separated by commas; empty for every device.</summary>
-        [Description("The devices to check, by rig.yml name separated by commas; empty for every device.")]
-        public string Devices { get; set; }
-
-        /// <summary>The selection, once.</summary>
-        public IObservable<PreflightSelection> Process()
-        {
-            return Observable.Defer(() => Observable.Return(new PreflightSelection { Devices = Preflight.Kinds(Devices).ToArray() }));
-        }
-    }
-
-    /// <summary>The source's items when the run checks Device, else nothing, never completing: a check's own stimulus gated by the selection.</summary>
-    [Combinator]
-    [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("The source's items when the run checks Device (the PreflightSelection), else nothing, never completing.")]
-    public class WhenChecked
-    {
-        /// <summary>The device's name, such as Projector.</summary>
-        [Description("The device's name, such as Projector.")]
-        public string Device { get; set; }
-
-        /// <summary>The source's items, or none.</summary>
-        public IObservable<TSource> Process<TSource>(IObservable<TSource> source, IObservable<PreflightSelection> selection)
-        {
-            return selection.Take(1).SelectMany(s => s.Checks(Device) ? source : Observable.Never<TSource>());
+            return name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name.Substring(1);
         }
     }
 
@@ -232,8 +175,8 @@ namespace CoenRigs.Devices
                     case "licketySplit": devices.AddRange(Each(kind, rig.LicketySplit, "messages")); break;
                     case "camera": devices.AddRange(Each(kind, rig.Camera, "frames")); break;
                     case "microphone": devices.AddRange(Each(kind, rig.Microphone, "buffers")); break;
-                    case "speakerArray": if (rig.SpeakerArray != null) devices.Add(Device(kind, Pascal(kind), "sounds")); break;
-                    case "projector": if (rig.Projector != null) devices.Add(Device(kind, Pascal(kind), "frames")); break;
+                    case "speakerArray": if (rig.SpeakerArray != null) devices.Add(Device(kind, Preflight.Pascal(kind), "sounds")); break;
+                    case "projector": if (rig.Projector != null) devices.Add(Device(kind, Preflight.Pascal(kind), "frames")); break;
                     default: throw new InvalidOperationException("PreflightDevices' Kinds names '" + kind + "', which is not one of " + string.Join(", ", AllKinds) + ".");
                 }
             }
@@ -243,17 +186,12 @@ namespace CoenRigs.Devices
         static IEnumerable<PreflightDevice> Each<T>(string kind, Dictionary<string, T> entries, string measure)
         {
             if (entries == null) yield break;
-            foreach (var entry in entries) yield return Device(kind, Pascal(kind) + "-" + Pascal(entry.Key), measure);
+            foreach (var entry in entries) yield return Device(kind, Preflight.Pascal(kind) + "-" + Preflight.Pascal(entry.Key), measure);
         }
 
         static PreflightDevice Device(string kind, string name, string measure)
         {
             return new PreflightDevice { Kind = kind, Name = name, Measure = measure };
-        }
-
-        static string Pascal(string name)
-        {
-            return name.Length == 0 ? name : char.ToUpperInvariant(name[0]) + name.Substring(1);
         }
     }
 
@@ -292,8 +230,8 @@ namespace CoenRigs.Devices
     [Description("Each counted device's report once a second from the ticks: items sent in the interval, or an error for a device rig.yml has that has sent nothing yet.")]
     public class DeviceReports
     {
-        /// <summary>Kinds with nothing to count, only a person's answer.</summary>
-        [Description("Kinds with nothing to count, only a person's answer.")]
+        /// <summary>Kinds with nothing to count, judged from a workflow part's file.</summary>
+        [Description("Kinds with nothing to count, judged from a workflow part's file.")]
         public string NotCounted { get; set; } = "speakerArray";
 
         /// <summary>Seconds after which a device that has sent nothing is reported with its error.</summary>
@@ -356,51 +294,42 @@ namespace CoenRigs.Devices
     }
 
     /// <summary>
-    /// The devices metric, once a second once every device has sent or has its error: each device in list order as
-    /// Device measure rate (per second over the last second) or Device error detail, joined by ;. A speaker array is
-    /// SpeakerArray sounds n: every rig.yml speaker has been sent at least n test sounds through the mixer.
+    /// The devices metric, once a second once every counted device has sent or has its error: each counted device in
+    /// list order as Device measure rate (per second over the last second) or Device error detail, joined by ;.
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("Each device's rate over the last second, or its error, once a second once every device has sent or has its error; a speaker array as the test sounds each speaker has been sent.")]
+    [Description("Each counted device's rate over the last second, or its error, once a second once every counted device has sent or has its error.")]
     public class DeviceRates
     {
-        /// <summary>Kinds with nothing to count: a speaker array is listed as SpeakerArray sounds n, any other as Device person 0.</summary>
-        [Description("Kinds with nothing to count: a speaker array is listed as SpeakerArray sounds n, any other as Device person 0.")]
+        /// <summary>Kinds with nothing to count, left out of the metric.</summary>
+        [Description("Kinds with nothing to count, left out of the metric.")]
         public string NotCounted { get; set; } = "speakerArray";
 
         /// <summary>The devices metric's text.</summary>
-        public IObservable<string> Process(IObservable<PreflightDevice[]> devices, IObservable<DeviceReport> reports, IObservable<SpeakerSounds> sounds)
+        public IObservable<string> Process(IObservable<PreflightDevice[]> devices, IObservable<DeviceReport> reports)
         {
             var skip = Preflight.Kinds(NotCounted);
             return Observable.Create<string>(observer =>
             {
                 var gate = new object();
                 PreflightDevice[] list = null;
-                SpeakerSounds sent = null;
                 var latest = new Dictionary<string, DeviceReport>();
-                var listed = devices.Take(1).Subscribe(l => { lock (gate) list = l; }, observer.OnError);
+                var listed = devices.Take(1).Subscribe(l => { lock (gate) list = l.Where(d => !skip.Contains(d.Kind)).ToArray(); }, observer.OnError);
                 var heard = reports.Subscribe(r => { lock (gate) latest[r.Device] = r; }, observer.OnError);
-                var played = sounds.Subscribe(s => { lock (gate) sent = s; }, observer.OnError);
                 var ticks = Observable.Interval(TimeSpan.FromSeconds(1)).Subscribe(_ =>
                 {
                     string text;
                     lock (gate)
                     {
                         DeviceReport report;
-                        if (list == null || !list.All(d => skip.Contains(d.Kind) || (latest.TryGetValue(d.Name, out report) && report.Settled))) return;
-                        text = string.Join(";", list.Select(d => skip.Contains(d.Kind) ? Unopened(d, sent) : Entry(d, latest[d.Name])));
+                        if (list == null || !list.All(d => latest.TryGetValue(d.Name, out report) && report.Settled)) return;
+                        text = string.Join(";", list.Select(d => Entry(d, latest[d.Name])));
                     }
                     observer.OnNext(text);
                 });
-                return new CompositeDisposable(listed, heard, played, ticks);
+                return new CompositeDisposable(listed, heard, ticks);
             });
-        }
-
-        static string Unopened(PreflightDevice device, SpeakerSounds sent)
-        {
-            if (device.Kind != "speakerArray") return device.Name + " person 0";
-            return device.Name + " sounds " + (sent == null ? 0 : sent.Fewest).ToString(Preflight.Invariant);
         }
 
         static string Entry(PreflightDevice device, DeviceReport report)
@@ -411,188 +340,321 @@ namespace CoenRigs.Devices
         }
     }
 
-    /// <summary>The rig kind's task file, read and checked each time its path comes (at Go).</summary>
-    [Combinator]
-    [WorkflowElementCategory(ElementCategory.Transform)]
-    [Description("Reads the preflight's task file (countSeconds, questions by rig.yml kind) at each input, refusing an unknown key, a count outside 1 to 60 s or a question for a kind no preflight lists.")]
-    public class ReadPreflightTask
-    {
-        /// <summary>The task file's path.</summary>
-        [Description("The task file's path.")]
-        public string Path { get; set; }
-
-        /// <summary>The task, once per input.</summary>
-        public IObservable<PreflightTask> Process<TSource>(IObservable<TSource> source)
-        {
-            return source.Select(_ => PreflightTask.Parse(File.ReadAllText(Path)));
-        }
-    }
-
     /// <summary>
-    /// The check, from its task (read at Go): each counted device counted in turn for the task's countSeconds from its
-    /// reports (step metric), then each device of a kind the task has a question for asked in turn (prompt metric) until
-    /// its Confirm comes. Gives the raw rows, then a Done state, then completes.
+    /// The checks, one at a time, each started by the Check command (its text the device names separated by commas, empty
+    /// for every device) and taken whenever the controller takes commands, with no Go. Each check gets its own folder,
+    /// ChecksFolder\&lt;Id&gt;\, with check.json ({Id, Devices, Full}) written at its start, then its CheckStarted. Its parts:
+    /// Counting, every counted device it names summed over one shared window of the task file's countSeconds from the
+    /// device reports, and each workflow part whose kind is in both PartKinds and the check's kinds, done on its
+    /// CheckPartDone. When every part has ended, or at DeadlineSeconds with an error row for each part that has not,
+    /// raw.csv (device,measure,value,detail) is written whole, once, and the check metric says done. A Check while
+    /// one runs, or naming a device rig.yml does not have, is dropped with a stderr line; the metric never says so.
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("From the task (read at Go): counts each device in turn, then asks the person what the task asks about each device of a kind; gives the raw rows.")]
-    public class RunCheck
+    [Description("Runs each Check command's check: its folder and check.json, CheckStarted, the counted devices summed over one countSeconds window, each workflow part awaited (PartKinds), then raw.csv written whole and the check metric's done.")]
+    public class RunChecks
     {
-        /// <summary>Kinds with nothing to count, only a person's answer.</summary>
-        [Description("Kinds with nothing to count, only a person's answer.")]
+        /// <summary>The folder each check's own folder is made in.</summary>
+        [Description("The folder each check's own folder (its Id) is made in.")]
+        public string ChecksFolder { get; set; }
+
+        /// <summary>The rig kind's task file, read at each check.</summary>
+        [Description("The rig kind's task file (countSeconds), read at each check.")]
+        public string TaskPath { get; set; }
+
+        /// <summary>The rig.yml kinds the workflow has a part for, separated by commas; each reports on CheckPartDone.</summary>
+        [Description("The rig.yml kinds the workflow has a part for, separated by commas, such as microphone,speakerArray,projector; empty for none. Each reports its end on CheckPartDone.")]
+        public string PartKinds { get; set; } = string.Empty;
+
+        /// <summary>Kinds with nothing to count.</summary>
+        [Description("Kinds with nothing to count.")]
         public string NotCounted { get; set; } = "speakerArray";
 
-        /// <summary>The check's states. A speaker array's rows are, before its person row, one per rig.yml speaker:
-        /// SpeakerArray,sounds:&lt;speaker&gt;,n, the test sounds sent to the mixer on that speaker's channel by the answer.
-        /// Only the devices the selection names are counted and asked about (a retest); all of them when it names none.</summary>
-        public IObservable<CheckState> Process(IObservable<PreflightDevice[]> devices, IObservable<DeviceReport> reports, IObservable<PreflightTask> task, IObservable<string> confirms, IObservable<SpeakerSounds> sounds, IObservable<PreflightSelection> selection)
+        /// <summary>Seconds after a check's start at which a part that has not ended gets an error row and the check is done.</summary>
+        [Description("Seconds after a check's start at which a part that has not ended gets an error row and the check is done.")]
+        public double DeadlineSeconds { get; set; } = 60;
+
+        /// <summary>The header of raw.csv.</summary>
+        public const string Header = "device,measure,value,detail";
+
+        /// <summary>The checks' states: the metric as each part ends, and each check as it starts.</summary>
+        public IObservable<CheckState> Process(IObservable<PreflightDevice[]> devices, IObservable<DeviceReport> reports, IObservable<string> commands, IObservable<CheckPartDone> partsDone)
         {
-            var skip = Preflight.Kinds(NotCounted);
             return Observable.Create<CheckState>(observer =>
             {
-                var inbox = new BlockingCollection<object>();
-                var cancel = new CancellationTokenSource();
-                Action<Exception> fail = e => inbox.Add(e);
-                var subscriptions = new CompositeDisposable(
-                    devices.Take(1).Subscribe(l => inbox.Add(l), fail),
-                    reports.Subscribe(r => inbox.Add(r), fail),
-                    task.Take(1).Subscribe(t => inbox.Add(t), fail),
-                    confirms.Subscribe(c => inbox.Add(c ?? string.Empty), fail),
-                    sounds.Subscribe(s => inbox.Add(s), fail),
-                    selection.Take(1).Subscribe(s => inbox.Add(s), fail));
-                var thread = new Thread(() =>
+                var parts = Preflight.Names(PartKinds);
+                var unknown = parts.Where(k => !PreflightDevices.AllKinds.Contains(k)).ToArray();
+                if (unknown.Length > 0)
                 {
-                    try { new Run(inbox, cancel.Token, observer, skip).Check(); }
-                    catch (OperationCanceledException) { }  // the subscription was disposed: nothing left to report to
-                });
-                thread.IsBackground = true;
-                thread.Name = "Preflight check";
-                thread.Start();
-                return new CompositeDisposable(subscriptions, Disposable.Create(cancel.Cancel));
+                    observer.OnError(new InvalidOperationException("PreflightChecks' PartKinds names " + string.Join(", ", unknown) + ", which is not one of " + string.Join(", ", PreflightDevices.AllKinds) + "."));
+                    return Disposable.Empty;
+                }
+                var runner = new Runner(this, parts, Preflight.Kinds(NotCounted), observer);
+                return new CompositeDisposable(
+                    devices.Take(1).Subscribe(runner.Listed, observer.OnError),
+                    reports.Subscribe(runner.Reported, observer.OnError),
+                    commands.Subscribe(runner.Command, observer.OnError),
+                    partsDone.Subscribe(runner.PartDone, observer.OnError),
+                    runner);
             });
         }
 
-        class Run
+        // One device's count in the running check.
+        class Tally
         {
-            readonly BlockingCollection<object> inbox;
-            readonly CancellationToken token;
-            readonly IObserver<CheckState> observer;
-            readonly HashSet<string> skip;
-            readonly Dictionary<string, string> errors = new Dictionary<string, string>();
-            readonly Dictionary<string, bool> answers = new Dictionary<string, bool>();
-            PreflightDevice[] list;
-            PreflightTask task;
-            PreflightSelection chosen;
-            SpeakerSounds sent;
+            public PreflightDevice Device;
+            public long Count;
+            public double Seconds;
+            public string Measure;
+            public string Error;
+            public bool Done;
+        }
 
-            public Run(BlockingCollection<object> inbox, CancellationToken token, IObserver<CheckState> observer, HashSet<string> skip)
+        class Check
+        {
+            public CheckStarted Started;
+            public double Window;
+            public List<Tally> Counted;
+            public bool Counting;
+            public List<string> Waiting;
+            public List<PreflightRow> Late = new List<PreflightRow>();
+            public CompositeDisposable Timers = new CompositeDisposable();
+        }
+
+        // Every change under one lock, the states given under it too, so the metric is never seen out of order.
+        class Runner : IDisposable
+        {
+            readonly RunChecks settings;
+            readonly List<string> parts;
+            readonly HashSet<string> skip;
+            readonly IObserver<CheckState> observer;
+            readonly object gate = new object();
+            readonly Dictionary<string, string> errors = new Dictionary<string, string>();
+            PreflightDevice[] list;
+            Check check;
+            string lastId;
+            bool ended;
+
+            public Runner(RunChecks settings, List<string> parts, HashSet<string> skip, IObserver<CheckState> observer)
             {
-                this.inbox = inbox;
-                this.token = token;
-                this.observer = observer;
+                this.settings = settings;
+                this.parts = parts;
                 this.skip = skip;
+                this.observer = observer;
             }
 
-            public void Check()
+            public void Listed(PreflightDevice[] devices)
             {
-                Send(null, string.Empty, string.Empty, false);
-                while (list == null || task == null || chosen == null) Next(Timeout.InfiniteTimeSpan);
-                var unknown = (chosen.Devices ?? new string[0]).Where(n => !list.Any(d => d.Name == n)).ToArray();
-                if (unknown.Length > 0)
+                lock (gate) list = devices;
+            }
+
+            public void Reported(DeviceReport report)
+            {
+                lock (gate)
                 {
-                    observer.OnError(new InvalidOperationException("The preflight's Devices names " + string.Join(", ", unknown) +
-                        ", which rig.yml does not have: give names from " + string.Join(", ", list.Select(d => d.Name)) + "."));
+                    // A device's latest error: one that has since sent its first item has none.
+                    if (report.Error != null) errors[report.Device] = report.Error;
+                    else errors.Remove(report.Device);
+                    if (ended || check == null || !check.Counting) return;
+                    var tally = check.Counted.FirstOrDefault(t => t.Device.Name == report.Device);
+                    if (tally == null || tally.Done) return;
+                    if (report.Error != null)
+                    {
+                        tally.Error = report.Error;
+                        tally.Done = true;
+                    }
+                    else
+                    {
+                        tally.Count += report.Count;
+                        tally.Seconds += report.Seconds;
+                        tally.Measure = report.Measure;
+                        tally.Done = tally.Seconds >= check.Window;
+                    }
+                    if (check.Counted.All(t => t.Done)) EndCounting(check);
+                }
+            }
+
+            public void Command(string text)
+            {
+                lock (gate)
+                {
+                    if (ended) return;
+                    if (check != null) { Drop(text, "check " + check.Started.Id + " is running"); return; }
+                    if (list == null) { Drop(text, "rig.yml's devices are not listed yet"); return; }
+                    var names = Preflight.Names(text);
+                    var missing = names.Where(n => !list.Any(d => d.Name == n)).ToArray();
+                    if (missing.Length > 0)
+                    {
+                        Drop(text, "rig.yml has no " + string.Join(", ", missing) + "; its devices are " + string.Join(", ", list.Select(d => d.Name)));
+                        return;
+                    }
+                    try { Start(names); }
+                    catch (Exception error) { Fail(error); }
+                }
+            }
+
+            public void PartDone(CheckPartDone done)
+            {
+                lock (gate)
+                {
+                    if (ended || done == null || check == null || done.Id != check.Started.Id || !check.Waiting.Remove(done.Kind)) return;
+                    Console.Error.WriteLine("preflight: check " + done.Id + " part " + Preflight.Pascal(done.Kind) + " done");
+                    Next(check);
+                }
+            }
+
+            void Drop(string text, string why)
+            {
+                Console.Error.WriteLine("preflight: Check '" + text + "' dropped: " + why);
+            }
+
+            void Start(List<string> names)
+            {
+                if (string.IsNullOrWhiteSpace(settings.ChecksFolder)) throw new InvalidOperationException("PreflightChecks has no ChecksFolder: give the folder each check's folder is made in.");
+                var task = PreflightTask.Parse(File.ReadAllText(settings.TaskPath));
+                var chosen = list.Where(d => names.Count == 0 || names.Contains(d.Name)).ToArray();
+                var id = DateTime.Now.ToString("yyyyMMdd-HHmmss", Preflight.Invariant);
+                // Two checks within a second: the second takes the next free second, so a folder is never reused.
+                while (lastId != null && string.CompareOrdinal(id, lastId) <= 0)
+                    id = DateTime.ParseExact(lastId, "yyyyMMdd-HHmmss", Preflight.Invariant).AddSeconds(1).ToString("yyyyMMdd-HHmmss", Preflight.Invariant);
+                lastId = id;
+                var folder = Path.Combine(Path.GetFullPath(settings.ChecksFolder), id) + Path.DirectorySeparatorChar;
+                Directory.CreateDirectory(folder);
+                var started = new CheckStarted
+                {
+                    Id = id,
+                    Folder = folder,
+                    Devices = chosen.Select(d => d.Name).ToArray(),
+                    Kinds = chosen.Select(d => d.Kind).Distinct().ToArray(),
+                };
+                File.WriteAllText(Path.Combine(folder, "check.json"), new Newtonsoft.Json.Linq.JObject
+                {
+                    ["Id"] = id,
+                    ["Devices"] = new Newtonsoft.Json.Linq.JArray(started.Devices),
+                    ["Full"] = names.Count == 0,
+                }.ToString(Newtonsoft.Json.Formatting.None));
+                var running = new Check
+                {
+                    Started = started,
+                    Window = task.CountSeconds,
+                    Counted = chosen.Where(d => !skip.Contains(d.Kind)).Select(d => new Tally { Device = d }).ToList(),
+                    Waiting = parts.Where(k => started.Kinds.Contains(k)).ToList(),
+                };
+                running.Counting = running.Counted.Count > 0;
+                // A device whose latest report is its error has that error as its row at once.
+                foreach (var tally in running.Counted)
+                {
+                    string error;
+                    if (errors.TryGetValue(tally.Device.Name, out error)) { tally.Error = error; tally.Done = true; }
+                }
+                check = running;
+                Console.Error.WriteLine("preflight: check " + id + " started: " + string.Join(",", started.Devices));
+                running.Timers.Add(Observable.Timer(TimeSpan.FromSeconds(settings.DeadlineSeconds)).Subscribe(_ => Deadline(running)));
+                running.Timers.Add(Observable.Timer(TimeSpan.FromSeconds(task.CountSeconds + 5)).Subscribe(_ => CountLimit(running)));
+                if (running.Counting && running.Counted.All(t => t.Done)) running.Counting = false;
+                Next(running, started);
+            }
+
+            // The counting's limit, the window and 5 s: each device not yet done keeps what it has, or has its error.
+            void CountLimit(Check running)
+            {
+                lock (gate)
+                {
+                    if (ended || check != running || !running.Counting) return;
+                    foreach (var tally in running.Counted.Where(t => !t.Done && t.Measure == null))
+                        tally.Error = "it sent no report in " + (running.Window + 5).ToString(Preflight.Invariant) + " s";
+                    EndCounting(running);
+                }
+            }
+
+            void Deadline(Check running)
+            {
+                lock (gate)
+                {
+                    if (ended || check != running) return;
+                    var detail = "its part did not finish";
+                    if (running.Counting)
+                    {
+                        foreach (var tally in running.Counted.Where(t => !t.Done)) tally.Error = detail;
+                        running.Counting = false;
+                    }
+                    foreach (var kind in running.Waiting)
+                    {
+                        Console.Error.WriteLine("preflight: check " + running.Started.Id + " part " + Preflight.Pascal(kind) + " did not finish in " + settings.DeadlineSeconds.ToString(Preflight.Invariant) + " s");
+                        foreach (var device in list.Where(d => d.Kind == kind && running.Started.Devices.Contains(d.Name)))
+                            running.Late.Add(Row(device.Name, "error", string.Empty, detail));
+                    }
+                    running.Waiting.Clear();
+                    Next(running);
+                }
+            }
+
+            void EndCounting(Check running)
+            {
+                running.Counting = false;
+                Next(running);
+            }
+
+            // The metric after a part ends, or, with none left, raw.csv and done; with the check on its first state.
+            void Next(Check running, CheckStarted started = null)
+            {
+                if (running.Counting || running.Waiting.Count > 0)
+                {
+                    observer.OnNext(new CheckState { Metric = Running(running), Started = started });
                     return;
                 }
-                list = list.Where(d => chosen.Checks(d.Name)).ToArray();
-                var counted = list.Where(d => !skip.Contains(d.Kind)).ToList();
-                for (var i = 0; i < counted.Count; i++)
+                var rows = running.Counted.SelectMany(Rows).Concat(running.Late).ToList();
+                var folder = running.Started.Folder;
+                try
                 {
-                    var device = counted[i];
-                    Send(null, (i + 1).ToString(Preflight.Invariant) + "/" + counted.Count.ToString(Preflight.Invariant) + " " + device.Name, string.Empty, false);
-                    foreach (var row in Count(device.Name)) Send(row, null, null, false);
+                    var text = Header + Environment.NewLine + string.Concat(rows.Select(r => r.device + "," + r.measure + "," + r.value + "," + r.detail + Environment.NewLine));
+                    var temporary = Path.Combine(folder, "raw.csv.tmp");
+                    File.WriteAllText(temporary, text);
+                    File.Move(temporary, Path.Combine(folder, "raw.csv"));
                 }
-                foreach (var device in list.Where(d => task.Questions.ContainsKey(d.Kind)))
-                {
-                    while (!answers.ContainsKey(device.Name))
-                    {
-                        Send(null, string.Empty, device.Name + ": " + task.Questions[device.Kind], false);
-                        Next(Timeout.InfiniteTimeSpan);
-                    }
-                    // The evidence before the person's word: the test sounds the mixer was sent for each speaker, by the answer.
-                    if (device.Kind == "speakerArray" && sent != null)
-                    {
-                        for (var i = 0; i < sent.Names.Length; i++)
-                            Send(Row(device.Name, "sounds:" + sent.Names[i], sent.Counts[i].ToString(Preflight.Invariant), string.Empty), null, null, false);
-                    }
-                    Send(Row(device.Name, "person", answers[device.Name] ? "1" : "0", string.Empty), string.Empty, string.Empty, false);
-                }
-                Send(null, string.Empty, string.Empty, true);
-                observer.OnCompleted();
+                catch (Exception error) { Fail(error); return; }
+                foreach (var row in rows) Console.Error.WriteLine("preflight: " + row.device + " " + row.measure + " " + row.value + " " + row.detail);
+                running.Timers.Dispose();
+                check = null;
+                Console.Error.WriteLine("preflight: check " + running.Started.Id + " done");
+                observer.OnNext(new CheckState { Metric = "done " + running.Started.Id, Started = started });
             }
 
-            // The device's rows: its count over whole reports adding up to the window, and their seconds.
-            IEnumerable<PreflightRow> Count(string device)
+            static IEnumerable<PreflightRow> Rows(Tally tally)
             {
-                string error;
-                if (errors.TryGetValue(device, out error)) return new[] { Row(device, "error", string.Empty, error) };
-                long count = 0;
-                double seconds = 0;
-                string measure = null;
-                var window = task.CountSeconds;
-                var deadline = Stopwatch.StartNew();
-                var limit = TimeSpan.FromSeconds(window + 5);
-                while (seconds < window)
-                {
-                    var left = limit - deadline.Elapsed;
-                    if (left <= TimeSpan.Zero) break;
-                    var report = Next(left) as DeviceReport;
-                    if (report == null || report.Device != device) continue;
-                    if (report.Error != null) return new[] { Row(device, "error", string.Empty, report.Error) };
-                    count += report.Count;
-                    seconds += report.Seconds;
-                    measure = report.Measure;
-                }
-                if (measure == null)
-                    return new[] { Row(device, "error", string.Empty, "it sent no report in " + limit.TotalSeconds.ToString(Preflight.Invariant) + " s") };
+                var name = tally.Device.Name;
+                if (tally.Error != null) return new[] { Row(name, "error", string.Empty, Preflight.Clean(tally.Error)) };
                 return new[]
                 {
-                    Row(device, measure, count.ToString(Preflight.Invariant), string.Empty),
-                    Row(device, "seconds", seconds.ToString("0.###", Preflight.Invariant), string.Empty),
+                    Row(name, tally.Measure, tally.Count.ToString(Preflight.Invariant), string.Empty),
+                    Row(name, "seconds", tally.Seconds.ToString("0.###", Preflight.Invariant), string.Empty),
                 };
             }
 
-            // The next item from the inbox, after noting what it says; null after the timeout.
-            object Next(TimeSpan timeout)
+            // running <Id> <parts left>: Counting first, then the workflow's parts in rig.yml kind order.
+            static string Running(Check running)
             {
-                object item;
-                if (!inbox.TryTake(out item, timeout.Equals(Timeout.InfiniteTimeSpan) ? Timeout.Infinite : (int)Math.Ceiling(timeout.TotalMilliseconds), token)) return null;
-                var error = item as Exception;
-                if (error != null) { observer.OnError(error); throw new OperationCanceledException(); }
-                if (item is PreflightDevice[]) list = (PreflightDevice[])item;
-                else if (item is PreflightTask) task = (PreflightTask)item;
-                else if (item is PreflightSelection) chosen = (PreflightSelection)item;
-                else if (item is SpeakerSounds) sent = (SpeakerSounds)item;
-                var report = item as DeviceReport;
-                // A device's latest error: one that has since sent its first item has none.
-                if (report != null && report.Error != null) errors[report.Device] = report.Error;
-                else if (report != null) errors.Remove(report.Device);
-                var text = item as string;
-                if (text != null && task != null)
-                {
-                    // The first answer after Go for each device is the one kept.
-                    string device;
-                    bool yes;
-                    if (!Preflight.ParseAnswer(text, out device, out yes)) Console.Error.WriteLine("preflight: Confirm '" + text + "' ignored: give <Device> yes or <Device> no");
-                    else if (!answers.ContainsKey(device)) answers[device] = yes;
-                }
-                return item;
+                var left = new List<string>();
+                if (running.Counting) left.Add("Counting");
+                left.AddRange(PreflightDevices.AllKinds.Where(running.Waiting.Contains).Select(Preflight.Pascal));
+                return "running " + running.Started.Id + " " + string.Join(",", left);
             }
 
-            void Send(PreflightRow row, string step, string prompt, bool done)
+            void Fail(Exception error)
             {
-                if (row != null) Console.Error.WriteLine("preflight: " + row.device + " " + row.measure + " " + row.value + " " + row.detail);
-                observer.OnNext(new CheckState { Row = row, Step = step, Prompt = prompt, Done = done });
+                ended = true;
+                if (check != null) check.Timers.Dispose();
+                observer.OnError(error);
+            }
+
+            public void Dispose()
+            {
+                lock (gate)
+                {
+                    ended = true;
+                    if (check != null) check.Timers.Dispose();
+                }
             }
         }
 
@@ -602,41 +664,63 @@ namespace CoenRigs.Devices
         }
     }
 
-    /// <summary>The rows of the check's states, for CsvWriter.</summary>
+    /// <summary>The checks for a workflow part: those whose devices include one of its kind.</summary>
     [Combinator]
-    [WorkflowElementCategory(ElementCategory.Transform)]
-    [Description("The rows of the check's states.")]
-    public class RowsOf
+    [WorkflowElementCategory(ElementCategory.Condition)]
+    [Description("Passes each check (CheckStarted) whose devices include one of Kind, the part's rig.yml kind.")]
+    public class ChecksOfKind
     {
-        /// <summary>Each state's row, where it has one.</summary>
-        public IObservable<PreflightRow> Process(IObservable<CheckState> source)
+        /// <summary>The part's rig.yml kind, such as projector.</summary>
+        [Description("The part's rig.yml kind, such as projector.")]
+        public string Kind { get; set; }
+
+        /// <summary>The checks that hold the kind.</summary>
+        public IObservable<CheckStarted> Process(IObservable<CheckStarted> source)
         {
-            return source.Where(s => s.Row != null).Select(s => s.Row);
+            return source.Where(c => c.Kinds != null && c.Kinds.Contains(Kind));
         }
     }
 
-    /// <summary>The first Confirm for the device after Go, the person's answer.</summary>
+    /// <summary>The checks the states start, for CheckStarted.</summary>
+    [Combinator]
+    [WorkflowElementCategory(ElementCategory.Transform)]
+    [Description("The check each state starts, for CheckStarted.")]
+    public class StartedChecks
+    {
+        /// <summary>Each state's check, where it starts one.</summary>
+        public IObservable<CheckStarted> Process(IObservable<CheckState> source)
+        {
+            return source.Where(s => s.Started != null).Select(s => s.Started);
+        }
+    }
+
+    /// <summary>
+    /// A workflow part's end, for CheckPartDone: once the part's output (its writer's) has completed and CloseSeconds
+    /// more have passed, so its file is closed, the check's Id with Kind; then completes.
+    /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("The first Confirm for the device after Go.")]
-    public class Answered
+    [Description("The part's CheckPartDone (the check's Id, Kind) CloseSeconds after the part's output completes, so its file is closed. Inputs: the part's output, the check.")]
+    public class PartDone
     {
-        /// <summary>The device's name.</summary>
-        [Description("The device's name, such as SpeakerArray.")]
-        public string Device { get; set; }
+        /// <summary>The part's rig.yml kind, as PartKinds names it.</summary>
+        [Description("The part's rig.yml kind, as PartKinds names it, such as speakerArray.")]
+        public string Kind { get; set; }
 
-        /// <summary>The Confirm's text, once.</summary>
-        public IObservable<string> Process<TGo>(IObservable<string> confirms, IObservable<TGo> go)
+        /// <summary>Seconds after the part's output completes before it is said done.</summary>
+        [Description("Seconds after the part's output completes before it is said done, for its writer to close its file.")]
+        public double CloseSeconds { get; set; } = 1;
+
+        /// <summary>One CheckPartDone, then completes.</summary>
+        public IObservable<CheckPartDone> Process<TSource>(IObservable<TSource> part, IObservable<CheckStarted> check)
         {
             return Observable.Defer(() =>
             {
-                var name = Device;
-                return confirms.SkipUntil(go).Where(text =>
-                {
-                    string device;
-                    bool yes;
-                    return Preflight.ParseAnswer(text, out device, out yes) && device == name;
-                }).Take(1);
+                var kind = Kind;
+                var close = TimeSpan.FromSeconds(CloseSeconds);
+                return Observable.CombineLatest(check.Take(1), part.LastOrDefaultAsync(), (c, _) => c)
+                    .Delay(close)
+                    .Select(c => new CheckPartDone { Id = c.Id, Kind = kind });
             });
         }
     }
