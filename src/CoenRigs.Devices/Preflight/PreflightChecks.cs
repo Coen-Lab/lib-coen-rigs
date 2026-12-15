@@ -226,7 +226,7 @@ namespace CoenRigs.Devices
     /// Each counted device's report about once a second, from the ticks: the items it sent in that interval, or, for a
     /// device rig.yml has that has sent nothing within OpenSeconds, its error, until its first item. A device's reports are
     /// settled from the first interval that began after its first item: the interval it started in has its count over the
-    /// whole interval's seconds, so it read low (BBOX-1, 14 Dec 2026: a check sent at Ready counted Camera-Overhead at
+    /// whole interval's seconds, so it read low (a behaviour box, 14 Dec 2026: a check sent at Ready counted Camera-Overhead at
     /// 47 frames/s on a 50 Hz trigger, every time; 3 s later, 50).
     /// </summary>
     [Combinator]

@@ -71,7 +71,7 @@ namespace CoenRigs.Devices.Tests
             StringAssert.Contains(missing.Error, "rig.yml has LicketySplit-Left but nothing has come from it");
         }
 
-        // BBOX-1, 14 Dec 2026: a check sent at Ready counted the camera's first interval, which it sent in for only part
+        // A behaviour box, 14 Dec 2026: a check sent at Ready counted the camera's first interval, which it sent in for only part
         // of, at the whole interval's seconds (47 frames/s on a 50 Hz trigger). That interval is not settled; the next is.
         [TestMethod]
         public void TheIntervalADeviceStartsInIsNotSettled()
