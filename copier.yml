@@ -68,6 +68,6 @@ python_class_prefix:
 
 rigs_version:
   type: str
-  default: "2.1.0"
+  default: "2.1.1"
   help: The coen-rigs release to pin (its wheel carries the Python package and every CoenRigs.* NuGet package); a release sets it to VERSION
   when: false
