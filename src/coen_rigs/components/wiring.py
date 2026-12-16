@@ -18,7 +18,7 @@ class WiredLine(BaseSchema):
     rig's reward valves and Zapit line are read from it. part and note are for people."""
 
     device: str = Field(
-        examples=["RewardValve", "CameraTrigger", "Photodiode", "ZapitTrigger"],
+        examples=["RewardValve", "CameraTrigger", "Photodiode", "ZapitTrigger", "LedArenaSync"],
         description=r"What is on the line: one of the wiredDevices in the lab's device dictionary (config\device-dictionary.json on its share). Nothing checks it against that list.",
     )
     side: Optional[Side] = Field(default=None, description="The side it serves, where that matters (a lick spout stage's motor).")

@@ -514,3 +514,63 @@ def test_the_preflight_kinds_are_one_list_the_c_sharp_holds_too():
     assert found and tuple(re.findall(r'"(\w+)"', found.group(1))) == PREFLIGHT_DEVICE_KINDS + PREFLIGHT_SINGLE_SECTIONS
     keys = {info.alias for info in LabRig.model_fields.values()}
     assert set(PREFLIGHT_DEVICE_KINDS + PREFLIGHT_SINGLE_SECTIONS) <= keys
+
+
+TILES = {"tile01": {"firstLed": 0, "ledCount": 16, "xCm": 5, "yCm": 5}, "tile02": {"firstLed": 16, "ledCount": 16, "xCm": 15, "yCm": 5}}
+
+
+TRACKING = {"threshold": 60, "mouseIsDark": True, "minAreaPixels": 200}
+TILE_MAPPING = {"threshold": 128, "settleFrames": 5}
+
+
+def arena_rig(sync="DI3", **arena):
+    rig = rig_with(DO1={"device": "RewardValve", "name": "left"}, DO2={"device": "RewardValve", "name": "right"}, DO3={"device": "ZapitTrigger"})
+    if sync:
+        rig["behaviorBoard"]["main"]["wiring"][sync] = {"device": "LedArenaSync"}
+    rig["ledArena"] = {"main": {"portName": "COM11", "ledCount": 32, "camera": "Camera-Face", "tracking": dict(TRACKING),
+                                "tileMapping": dict(TILE_MAPPING), "tiles": copy.deepcopy(TILES), "spoutTiles": {"left": "tile02"}, **arena}}
+    return rig
+
+
+def test_an_led_arena_names_its_tiles_and_the_tile_under_each_spout():
+    arena = LabRig.model_validate(arena_rig()).led_arena["main"]
+    assert (arena.baud_rate, arena.led_count, arena.tiles["tile02"].first_led, arena.spout_tiles) == (115200, 32, 16, {"left": "tile02"})
+    assert (arena.camera, arena.tracking.threshold, arena.tracking.mouse_is_dark, arena.tracking.min_area_pixels) == ("Camera-Face", 60, True, 200)
+    assert (arena.tile_mapping.threshold, arena.tile_mapping.settle_frames) == (128, 5)
+    # Both blocks are required: a rig with an arena states its thresholds.
+    for block in ("tracking", "tileMapping"):
+        rig = arena_rig()
+        del rig["ledArena"]["main"][block]
+        with pytest.raises(ValidationError, match=rf"ledArena\.main\.{block}\n  Field required"):
+            LabRig.model_validate(rig)
+
+
+@pytest.mark.parametrize("arena, message", [
+    ({"ledCount": 30}, r"ledArena main: tile tile02 runs from LED 16 to LED 31, past the strip's ledCount 30 \(lab rig model, coen_rigs.rigs.lab_rig\)\. Give tile02"),
+    ({"tiles": {**TILES, "tile03": {"firstLed": 10, "ledCount": 4, "xCm": 0, "yCm": 0}}}, r"ledArena main: tiles tile01 and tile03 both have LED 10 \(lab rig model"),
+    ({"spoutTiles": {"left": "tile09"}}, r"ledArena main: spoutTiles names left: tile09, and tiles has no such tile \(lab rig model.*`spoutTiles: \{ left: tile02 \}`"),
+    ({"camera": "Camera-Overhead"}, r"ledArena main: camera is Camera-Overhead, and rig.yml has no such camera \(lab rig model.*one of Camera-Body, Camera-Face, Camera-Pupil"),
+    ({"tracking": {**TRACKING, "threshold": 256}}, r"ledArena\.main\.tracking\.threshold\n  Input should be less than or equal to 255"),
+    ({"tracking": {**TRACKING, "minAreaPixels": 0}}, r"ledArena\.main\.tracking\.minAreaPixels\n  Input should be greater than 0"),
+    ({"tileMapping": {**TILE_MAPPING, "settleFrames": 0}}, r"ledArena\.main\.tileMapping\.settleFrames\n  Input should be greater than or equal to 1"),
+    ({"tileMapping": None}, r"ledArena\.main\.tileMapping\n  Input should be a valid dictionary"),
+    ({"spoutTiles": {"centre": "tile01"}}, r"ledArena main: spoutTiles names centre, and no board wires a RewardValve by that name \(lab rig model.*\(left, right\)"),
+])
+def test_led_arena_tiles_and_spout_tiles_are_refused_as_wrong(arena, message):
+    with pytest.raises(ValidationError, match=message):
+        LabRig.model_validate(arena_rig(**arena))
+
+
+def test_the_led_arena_s_sync_line_is_one_digital_input_and_required_with_an_arena():
+    with pytest.raises(ValidationError, match=r"rig.yml has ledArena, so a board's wiring needs its LedArenaSync line.*\(lab rig model.*`DI3: \{ device: LedArenaSync \}`"):
+        LabRig.model_validate(arena_rig(sync=None))
+    with pytest.raises(ValidationError, match=r"behaviorBoard main: wiring has a LedArenaSync on DOPort0, and a board reads it on a digital input \(lab rig model"):
+        LabRig.model_validate(arena_rig(sync="DOPort0"))
+    twice = arena_rig()
+    twice["behaviorBoard"]["main"]["wiring"]["DIO1"] = {"device": "LedArenaSync"}
+    with pytest.raises(ValidationError, match=r"wiring has a LedArenaSync on main DI3, main DIO1, and the LED arena has one sync line \(lab rig model"):
+        LabRig.model_validate(twice)
+    # A sync line without an arena is only wiring.
+    alone = arena_rig()
+    del alone["ledArena"]
+    LabRig.model_validate(alone)

@@ -31,7 +31,10 @@ namespace CoenRigs.Devices.Tests
         public void TheTemplateDeserializes()
         {
             var rig = Deserialize(Template());
-            Assert.AreEqual(3, rig.Camera.Count);
+            Assert.AreEqual(4, rig.Camera.Count);
+            Assert.AreEqual(25, rig.LedArena["main"].Tiles.Count);
+            Assert.AreEqual(60, rig.LedArena["main"].Tracking.Threshold);
+            Assert.AreEqual(5, rig.LedArena["main"].TileMapping.SettleFrames);
             Assert.AreEqual(2, rig.SpeakerArray.PenaltySoundChannel);
             Assert.AreEqual("../shared/sounds/background_noise.wav", rig.SpeakerArray.BackgroundNoise);
             Assert.IsNull(rig.Zapit);

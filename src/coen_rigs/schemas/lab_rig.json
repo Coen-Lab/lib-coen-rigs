@@ -1,5 +1,62 @@
 {
   "$defs": {
+    "ArenaTileMapping": {
+      "description": "How a task finds each tile in the arena camera's image before Ready, by lighting it.",
+      "properties": {
+        "threshold": {
+          "description": "The grey level, 0 to 255, above which a pixel is a lit tile's.",
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Threshold",
+          "type": "integer"
+        },
+        "settleFrames": {
+          "description": "The camera frames to wait after a tile is lit or cleared before reading the image.",
+          "maximum": 2147483647,
+          "minimum": 1,
+          "title": "SettleFrames",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "threshold",
+        "settleFrames"
+      ],
+      "title": "ArenaTileMapping",
+      "type": "object"
+    },
+    "ArenaTracking": {
+      "description": "How a task finds the mouse in the arena camera's image.",
+      "properties": {
+        "threshold": {
+          "description": "The grey level, 0 to 255, that tells the mouse from the floor.",
+          "maximum": 255,
+          "minimum": 0,
+          "title": "Threshold",
+          "type": "integer"
+        },
+        "mouseIsDark": {
+          "description": "Whether the mouse is darker than the floor (true) or lighter (false).",
+          "title": "MouseIsDark",
+          "type": "boolean"
+        },
+        "minAreaPixels": {
+          "description": "The smallest blob taken as the mouse, in pixels.",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "title": "MinAreaPixels",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "threshold",
+        "mouseIsDark",
+        "minAreaPixels"
+      ],
+      "title": "ArenaTracking",
+      "type": "object"
+    },
     "AudioDevice": {
       "description": "A multi-channel audio output device driven through the mixer.",
       "properties": {
@@ -797,7 +854,7 @@
       "type": "object"
     },
     "LabRig": {
-      "description": "A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, microphones, Zapit and the video encoder.",
+      "description": "A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, microphones, LED arenas, Zapit and the video encoder.",
       "properties": {
         "rootPath": {
           "description": "The root path on which to log all data.",
@@ -887,6 +944,14 @@
           "title": "Microphone",
           "type": "object"
         },
+        "ledArena": {
+          "additionalProperties": {
+            "$ref": "#/$defs/LedArena"
+          },
+          "description": "LED arenas by name, such as main (LedArena-Main): the strip's Arduino, its tiles and the tile under each lick spout; a rig with one wires its sync line (device LedArenaSync) on a board's digital input.",
+          "title": "LedArena",
+          "type": "object"
+        },
         "lickSpoutDefaultPosition": {
           "anyOf": [
             {
@@ -931,6 +996,123 @@
         "rootPath"
       ],
       "title": "LabRig",
+      "type": "object"
+    },
+    "LedArena": {
+      "description": "An LED arena: one strip of WS2812B LEDs under the floor's tiles, driven by an Arduino over USB serial\n(CoenRigs.Devices LedArena, the sketch firmware/LedArena).",
+      "properties": {
+        "portName": {
+          "description": "The Arduino's serial port.",
+          "examples": [
+            "COM11"
+          ],
+          "title": "PortName",
+          "type": "string"
+        },
+        "baudRate": {
+          "default": 115200,
+          "description": "The serial rate, in bits a second: the sketch's BAUD_RATE.",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "title": "BaudRate",
+          "type": "integer"
+        },
+        "ledCount": {
+          "description": "The LEDs on the strip: the sketch's NUM_LEDS, which its ready line says.",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "title": "LedCount",
+          "type": "integer"
+        },
+        "camera": {
+          "description": "The camera that sees the arena, by its Kind-Instance name: a camera in this rig.yml.",
+          "examples": [
+            "Camera-Overhead"
+          ],
+          "title": "Camera",
+          "type": "string"
+        },
+        "tracking": {
+          "$ref": "#/$defs/ArenaTracking",
+          "description": "Finding the mouse in the camera's image (read by the task, not the LedArena piece).",
+          "title": "Tracking"
+        },
+        "tileMapping": {
+          "$ref": "#/$defs/ArenaTileMapping",
+          "description": "Finding each tile in the camera's image before Ready (read by the task, not the LedArena piece).",
+          "title": "TileMapping"
+        },
+        "tiles": {
+          "additionalProperties": {
+            "$ref": "#/$defs/LedTile"
+          },
+          "description": "The arena's tiles by name, such as tile01: each tile's LEDs on the strip and its centre in cm. No two tiles share an LED.",
+          "title": "Tiles",
+          "type": "object"
+        },
+        "spoutTiles": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "The tile each lick spout and its reward valve sits on, by the valve's wiring name (left: the RewardValve named left).",
+          "examples": [
+            {
+              "left": "tile02",
+              "right": "tile10"
+            }
+          ],
+          "title": "SpoutTiles",
+          "type": "object"
+        }
+      },
+      "required": [
+        "portName",
+        "ledCount",
+        "camera",
+        "tracking",
+        "tileMapping"
+      ],
+      "title": "LedArena",
+      "type": "object"
+    },
+    "LedTile": {
+      "description": "One tile of an LED arena: its LEDs on the strip and its centre on the arena's floor.",
+      "properties": {
+        "firstLed": {
+          "description": "The tile's first LED on the strip, counted from 0.",
+          "maximum": 2147483647,
+          "minimum": 0,
+          "title": "FirstLed",
+          "type": "integer"
+        },
+        "ledCount": {
+          "description": "How many LEDs the tile has, in a run from firstLed.",
+          "exclusiveMinimum": 0,
+          "maximum": 2147483647,
+          "minimum": -2147483648,
+          "title": "LedCount",
+          "type": "integer"
+        },
+        "xCm": {
+          "description": "The tile's centre across the arena, in cm from its lower left corner.",
+          "title": "XCm",
+          "type": "number"
+        },
+        "yCm": {
+          "description": "The tile's centre up the arena, in cm from its lower left corner.",
+          "title": "YCm",
+          "type": "number"
+        }
+      },
+      "required": [
+        "firstLed",
+        "ledCount",
+        "xCm",
+        "yCm"
+      ],
+      "title": "LedTile",
       "type": "object"
     },
     "LicketySplit": {
@@ -1091,7 +1273,8 @@
             "RewardValve",
             "CameraTrigger",
             "Photodiode",
-            "ZapitTrigger"
+            "ZapitTrigger",
+            "LedArenaSync"
           ],
           "title": "Device",
           "type": "string"
@@ -1892,7 +2075,8 @@
             "RewardValve",
             "CameraTrigger",
             "Photodiode",
-            "ZapitTrigger"
+            "ZapitTrigger",
+            "LedArenaSync"
           ],
           "title": "Device",
           "type": "string"
