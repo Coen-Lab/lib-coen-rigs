@@ -6,9 +6,10 @@ namespace CoenRigs.Core
     /// <summary>
     /// A trial's quiet waits on the Harp clock, counted from the interval's start: the trial start needs every spout released for
     /// lickQuietSeconds (a held contact blocks it), and the wheel's distance (forward and back added) within wheelQuietCm over
-    /// the last wheelQuietSeconds; the start is the first moment at or after earliest at which both hold. With both off, the start is
+    /// the last wheelQuietSeconds; with a start gate (a freely moving mouse in its start zone, say), the gate open as well. The start
+    /// is the first moment at or after earliest at which all of them hold. With every wait off and no gate, the start is
     /// earliest. One class for every task, so all of them wait alike. Not thread-safe, as a List is not: a task calls it
-    /// under the one lock its lick, wheel and clock inputs share.
+    /// under the one lock its lick, wheel, gate and clock inputs share.
     /// </summary>
     public class QuietWait
     {
@@ -49,11 +50,12 @@ namespace CoenRigs.Core
                 problems.Add(string.Format("{0} is {1}, not from 0 to {2} {3}", name, value, max, unit));
         }
         readonly Queue<KeyValuePair<double, double>> moves = new Queue<KeyValuePair<double, double>>();  // (Harp time, cm) in the window
-        double lickSince, wheelSince, lastWheel, recentCm;
-        bool held;
+        double lickSince, wheelSince, lastWheel, recentCm, gateSince;
+        bool held, gateOpen;
+        readonly bool gated;
 
         /// <summary>
-        /// Starts the waits for one interval.
+        /// Starts the waits for one interval, with no start gate.
         /// </summary>
         /// <param name="intervalStart">Harp time the interval began, where both waits start.</param>
         /// <param name="earliest">The soonest the trial may start: the interval's end less the lead.</param>
@@ -63,6 +65,24 @@ namespace CoenRigs.Core
         /// <param name="wheelAtStart">The wheel's distance in cm at the interval's start, NaN if none has been read.</param>
         /// <param name="lickHeld">Whether a spout is touched at the interval's start.</param>
         public QuietWait(double intervalStart, double earliest, double lickQuietSeconds, double wheelQuietSeconds, double wheelQuietCm, double wheelAtStart, bool lickHeld)
+            : this(intervalStart, earliest, lickQuietSeconds, wheelQuietSeconds, wheelQuietCm, wheelAtStart, lickHeld, false, false)
+        {
+        }
+
+        /// <summary>
+        /// Starts the waits for one interval as the constructor above, with a start gate when <paramref name="gated"/>: the trial
+        /// starts only while the gate is open, and no sooner than it last opened.
+        /// </summary>
+        /// <param name="intervalStart">Harp time the interval began, where the waits start.</param>
+        /// <param name="earliest">The soonest the trial may start: the interval's end less the lead.</param>
+        /// <param name="lickQuietSeconds">How long every spout must be released before the trial starts; 0 for no lick wait.</param>
+        /// <param name="wheelQuietSeconds">The window the wheel's travel is counted over; 0 for no wheel wait.</param>
+        /// <param name="wheelQuietCm">The most travel, in cm, the window may hold; 0 for none.</param>
+        /// <param name="wheelAtStart">The wheel's distance in cm at the interval's start, NaN if none has been read.</param>
+        /// <param name="lickHeld">Whether a spout is touched at the interval's start.</param>
+        /// <param name="gated">Whether the start waits for a gate; false for no gate (gateOpen is then ignored).</param>
+        /// <param name="gateOpen">Whether the gate is open at the interval's start; open then holds nothing.</param>
+        public QuietWait(double intervalStart, double earliest, double lickQuietSeconds, double wheelQuietSeconds, double wheelQuietCm, double wheelAtStart, bool lickHeld, bool gated, bool gateOpen)
         {
             var problems = LickProblems(lickQuietSeconds);
             problems.AddRange(WheelProblems(wheelQuietSeconds, wheelQuietCm));
@@ -73,9 +93,20 @@ namespace CoenRigs.Core
             this.lickQuietSeconds = lickQuietSeconds;
             this.wheelQuietSeconds = wheelQuietSeconds;
             this.wheelQuietCm = wheelQuietCm;
-            lickSince = wheelSince = intervalStart;
+            lickSince = wheelSince = gateSince = intervalStart;
             lastWheel = wheelAtStart;
             held = lickHeld;
+            this.gated = gated;
+            this.gateOpen = gated && gateOpen;
+        }
+
+        /// <summary>The start gate opened or closed at Harp time now: closed holds the start; opening lets it come no sooner than
+        /// now. Opening while open changes nothing. Refused on a wait with no gate.</summary>
+        public void Gate(bool open, double now)
+        {
+            if (!gated) throw new InvalidOperationException("QuietWait: this wait has no start gate.");
+            if (open && !gateOpen) gateSince = Math.Max(gateSince, now);
+            gateOpen = open;
         }
 
         /// <summary>A spout touched or released at Harp time now (anyHeld: any spout still touched) restarts the lick wait.</summary>
@@ -106,13 +137,15 @@ namespace CoenRigs.Core
             if (moves.Count == 0) recentCm = 0;   // no rounding left over from the moves dropped
         }
 
-        /// <summary>When the trial starts if nothing more restarts a wait (infinity while a spout is held): exact, not rounded to a clock tick.</summary>
+        /// <summary>When the trial starts if nothing more restarts a wait (infinity while a spout is held or the start gate is closed): exact, not rounded to a clock tick.</summary>
         public double TrialStartTime
         {
             get
             {
                 if (lickQuietSeconds > 0 && held) return double.PositiveInfinity;
-                return Math.Max(earliest, Math.Max(lickQuietSeconds > 0 ? lickSince + lickQuietSeconds : 0, wheelSince + wheelQuietSeconds));
+                if (gated && !gateOpen) return double.PositiveInfinity;
+                var quiet = Math.Max(earliest, Math.Max(lickQuietSeconds > 0 ? lickSince + lickQuietSeconds : 0, wheelSince + wheelQuietSeconds));
+                return gated ? Math.Max(quiet, gateSince) : quiet;
             }
         }
 

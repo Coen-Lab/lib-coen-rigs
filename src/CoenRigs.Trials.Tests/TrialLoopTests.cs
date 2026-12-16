@@ -881,5 +881,111 @@ namespace CoenRigs.Trials.Tests
             Assert.IsTrue(double.IsNaN(stopping.Seconds) && stopping.Trial == null);
             Assert.AreEqual(0, rules.Previous.Count);
         }
+
+        static LoopRig Gated()
+        {
+            return new LoopRig(new StubRules { Plan = n => Timing(0.5) }, startGate: true);
+        }
+
+        [TestMethod]
+        public void AClosedStartGateNeverStartsATrial()
+        {
+            var rig = Gated();
+            rig.Until(110);
+            Assert.AreEqual(1, rig.Of(TrialEventKind.Iti).Count());
+            Assert.IsFalse(rig.Of(TrialEventKind.Start).Any(), "closed until first given");
+        }
+
+        [TestMethod]
+        public void AStartGateOpenedMidIntervalStartsAtTheIntervalsEnd()
+        {
+            var rig = Gated();
+            rig.Until(101);
+            rig.Gate(true);
+            Assert.AreEqual(101.501, rig.RunTo(TrialEventKind.Start).Seconds, 1e-9);
+            Assert.AreEqual(0, rig.RunTo(TrialEventKind.Outcome).Outcome.Times.QuietWaitSeconds, 1e-9);
+        }
+
+        [TestMethod]
+        public void AStartGateOpenedLateStartsAtItsOpeningAndCountsTheHold()
+        {
+            var rig = Gated();
+            rig.Until(103.5);
+            Assert.IsFalse(rig.Of(TrialEventKind.Start).Any());
+            rig.Gate(true);
+            Assert.AreEqual(0, rig.Of(TrialEventKind.Start).Count(), "no events of its own");
+            Assert.AreEqual(103.5, rig.RunTo(TrialEventKind.Start).Seconds, 1e-9);
+            Assert.AreEqual(103.501, rig.Now, 1e-9, "seen on the first tick after it");
+            Assert.AreEqual(103.5 - 101.501, rig.RunTo(TrialEventKind.Outcome).Outcome.Times.QuietWaitSeconds, 1e-9);
+        }
+
+        [TestMethod]
+        public void TheStartGateClosingLeavesTheRunningTrialAndHoldsTheNext()
+        {
+            var rig = Gated();
+            rig.Gate(true);
+            rig.RunTo(TrialEventKind.Start);
+            rig.Gate(false);
+            Assert.AreEqual(102.001, rig.RunTo(TrialEventKind.Stimulus).Seconds, 1e-9);
+            var outcome = rig.RunTo(TrialEventKind.Outcome);
+            Assert.AreEqual("noResponse", outcome.Outcome.Choice, "the trial ran to its window's end");
+            rig.Until(rig.Now + 10);
+            Assert.AreEqual(1, rig.Of(TrialEventKind.Start).Count(), "trial 2 held by the closed gate");
+            rig.Gate(true);
+            var start = rig.RunTo(TrialEventKind.Start);
+            Assert.AreEqual(2, start.Trial.TrialNumber);
+            Assert.AreEqual(rig.Now - 0.001, start.Seconds, 1e-9);
+        }
+
+        [TestMethod]
+        public void AStartGateLeftOpenHoldsNoLaterTrial()
+        {
+            var rig = Gated();
+            rig.Until(101);
+            rig.Gate(true);
+            rig.RunTo(TrialEventKind.Outcome);
+            var interval = rig.Of(TrialEventKind.Iti).Last();
+            Assert.AreEqual(2, interval.Trial.TrialNumber);
+            Assert.AreEqual(interval.Seconds + 1.5, rig.RunTo(TrialEventKind.Start).Seconds, 1e-9);
+            Assert.AreEqual(0, rig.RunTo(TrialEventKind.Outcome).Outcome.Times.QuietWaitSeconds, 1e-9);
+        }
+
+        [TestMethod]
+        public void AStartGateOnALoopWithoutOneIsRefused()
+        {
+            var rig = new LoopRig(new StubRules());
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => rig.Gate(true)).Message, "no start gate");
+        }
+
+        [TestMethod]
+        public void AfterTheStopTheStartGateChangesNothing()
+        {
+            var rig = Gated();
+            rig.Until(101);
+            rig.Events.AddRange(rig.Loop.OnStopping());
+            rig.Gate(true);
+            rig.Until(110);
+            Assert.IsFalse(rig.Of(TrialEventKind.Start).Any());
+            CollectionAssert.AreEqual(new[] { TrialEventKind.Iti, TrialEventKind.Stopping }, rig.Events.Select(e => e.Kind).ToList());
+        }
+
+        [TestMethod]
+        public void TheStartGateEndingStopsTheTrialsNamingIt()
+        {
+            var clock = new Subject<double>();
+            var gate = new Subject<bool>();
+            var starts = 0;
+            Exception error = null;
+            using (TrialLoop.Observe(Observable.Return(new StubRules { Plan = n => Timing(0.5) }), clock, new[] { Observable.Never<bool>() }, null, gate)
+                .Subscribe(e => { if (e.Kind == TrialEventKind.Start) starts++; }, e => error = e))
+            {
+                clock.OnNext(100);
+                gate.OnNext(true);
+                for (var s = 100.0; s < 102; s = Math.Round(s + 0.001, 6)) clock.OnNext(s);
+                Assert.AreEqual(1, starts, "the gate opened, so the trial started");
+                gate.OnCompleted();
+            }
+            StringAssert.Contains(error.Message, "start gate ended");
+        }
     }
 }

@@ -80,6 +80,62 @@ namespace CoenRigs.Core.Tests
         }
 
         [TestMethod]
+        public void WithNoGateTheStartIsAsBefore()
+        {
+            var wait = new QuietWait(0, 5, 0, 0, 0, double.NaN, false, false, false);
+            Assert.AreEqual(5, wait.TrialStartTime, 1e-12, "not gated: gateOpen false holds nothing");
+            Assert.ThrowsException<System.InvalidOperationException>(() => wait.Gate(true, 1));
+        }
+
+        [TestMethod]
+        public void AClosedGateHoldsTheStart()
+        {
+            Assert.AreEqual(double.PositiveInfinity, new QuietWait(0, 5, 0, 0, 0, double.NaN, false, true, false).TrialStartTime);
+            Assert.AreEqual(5, new QuietWait(0, 5, 0, 0, 0, double.NaN, false, true, true).TrialStartTime, 1e-12, "open from the interval's start");
+        }
+
+        [TestMethod]
+        public void TheGateOpeningBeforeTheEarliestStartsAtTheEarliest()
+        {
+            var wait = new QuietWait(0, 5, 0, 0, 0, double.NaN, false, true, false);
+            wait.Gate(true, 3);
+            Assert.AreEqual(5, wait.TrialStartTime, 1e-12);
+        }
+
+        [TestMethod]
+        public void TheGateOpeningAfterTheEarliestStartsAtTheOpening()
+        {
+            var wait = new QuietWait(0, 5, 0, 0, 0, double.NaN, false, true, false);
+            wait.Gate(true, 7.5);
+            Assert.AreEqual(7.5, wait.TrialStartTime, 1e-12);
+            wait.Gate(true, 8);
+            Assert.AreEqual(7.5, wait.TrialStartTime, 1e-12, "opening while open changes nothing");
+        }
+
+        [TestMethod]
+        public void TheGateClosingBeforeTheStartHoldsItAgain()
+        {
+            var wait = new QuietWait(0, 5, 0, 0, 0, double.NaN, false, true, false);
+            wait.Gate(true, 2);
+            wait.Gate(false, 4);
+            Assert.AreEqual(double.PositiveInfinity, wait.TrialStartTime);
+            wait.Gate(true, 6);
+            Assert.AreEqual(6, wait.TrialStartTime, 1e-12);
+        }
+
+        [TestMethod]
+        public void TheGateAndALickWaitStartAtTheLaterOfThem()
+        {
+            var wait = new QuietWait(0, 5, 2, 0, 0, double.NaN, false, true, false);
+            wait.Gate(true, 6);
+            wait.Lick(false, 5.5);
+            Assert.AreEqual(7.5, wait.TrialStartTime, 1e-12, "the lick wait the later");
+            wait.Gate(false, 6.5);
+            wait.Gate(true, 9);
+            Assert.AreEqual(9, wait.TrialStartTime, 1e-12, "the gate the later");
+        }
+
+        [TestMethod]
         public void TheFirstWheelReadingIsNotAMove()
         {
             var wait = new QuietWait(0, 1, 0, 1, 2, double.NaN, false);
