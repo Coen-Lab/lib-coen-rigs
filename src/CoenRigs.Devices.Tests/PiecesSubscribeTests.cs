@@ -102,6 +102,15 @@ namespace CoenRigs.Devices.Tests
         [TestMethod]
         public void LicketySplit() { Check(Run("LicketySplit.bonsai")); }
 
+        // The arena's Arduino on a port that does not exist stops the workflow at Start, naming the arena and its portName.
+        [TestMethod]
+        public void LedArena()
+        {
+            var errors = Run("LedArena.bonsai", rig => WorkflowPieces.WithLedArena(rig));
+            Check(errors);
+            StringAssert.Contains(string.Join(" || ", errors), "LedArena-Main cannot open rig.yml's ledArena main portName COM97");
+        }
+
         [TestMethod]
         public void LickSpoutStage() { Check(Run("LickSpoutStage.bonsai")); }
 
