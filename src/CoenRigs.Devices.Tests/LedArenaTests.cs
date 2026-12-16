@@ -1,0 +1,206 @@
+using CoenRigs.Rigs;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reactive;
+using System.Threading;
+
+namespace CoenRigs.Devices.Tests
+{
+    /// <summary>The LED arena's frames, packets and protocol (LedFrame, LedArenaPacket, LedArenaLink), with no Arduino.</summary>
+    [TestClass]
+    public class LedArenaTests
+    {
+        // The arena prototype's packet builder (coen-av-arena src/Extensions/AVA_BitmaskMessage.cs BuildPacket), as it is:
+        // the sketch's bitmask mode reads exactly this.
+        static byte[] PrototypePacket(byte[] pattern, byte r, byte g, byte b, bool staged)
+        {
+            int numLeds = pattern.Length;
+            int maskBytes = (numLeds + 7) / 8;
+            byte[] packet = new byte[1 + maskBytes + 3];
+            packet[0] = staged ? (byte)0xFD : (byte)0xFE;
+            for (int i = 0; i < numLeds; i++)
+            {
+                if (pattern[i] == 1) packet[1 + i / 8] |= (byte)(1 << (i % 8));
+            }
+            packet[1 + maskBytes] = r;
+            packet[1 + maskBytes + 1] = g;
+            packet[1 + maskBytes + 2] = b;
+            return packet;
+        }
+
+        static LedArena Arena()
+        {
+            var tiles = new Dictionary<string, LedTile>();
+            for (var n = 0; n < 25; n++) tiles["tile" + (n + 1).ToString("00")] = new LedTile { FirstLed = n * 16, LedCount = 16 };
+            return new LedArena { PortName = "COM11", BaudRate = 115200, LedCount = 400, Tiles = tiles,
+                                  SpoutTiles = new Dictionary<string, string> { { "left", "tile02" }, { "right", "tile10" } } };
+        }
+
+        [TestMethod]
+        public void APacketIsThePrototypesBitmaskPacketByteForByte()
+        {
+            var random = new Random(1);
+            foreach (var count in new[] { 400, 16, 13 })
+            {
+                for (var trial = 0; trial < 20; trial++)
+                {
+                    var pattern = Enumerable.Range(0, count).Select(_ => (byte)random.Next(2)).ToArray();
+                    var frame = new LedFrame(pattern.Select(p => p == 1).ToArray(), 255, 128, 7);
+                    CollectionAssert.AreEqual(PrototypePacket(pattern, 255, 128, 7, false), LedArenaPacket.Build(frame, count));
+                }
+            }
+        }
+
+        [TestMethod]
+        public void LedIIsBitIModulo8OfMaskByteIOver8ThenTheColour()
+        {
+            var on = new bool[400];
+            on[0] = on[9] = on[399] = true;
+            var packet = LedArenaPacket.Build(new LedFrame(on, 1, 2, 3), 400);
+            Assert.AreEqual(1 + 50 + 3, packet.Length);
+            Assert.AreEqual(0xFE, packet[0]);
+            Assert.AreEqual(0x01, packet[1]);
+            Assert.AreEqual(0x02, packet[2]);
+            Assert.AreEqual(0x80, packet[50]);
+            CollectionAssert.AreEqual(new byte[] { 1, 2, 3 }, packet.Skip(51).ToArray());
+            Assert.AreEqual(47, packet.Skip(3).Take(47).Count(b => b == 0));
+            StringAssert.StartsWith(LedArenaPacket.MaskHex(packet), "0102");
+            Assert.AreEqual(100, LedArenaPacket.MaskHex(packet).Length);
+        }
+
+        [TestMethod]
+        public void AFrameOfAnotherLengthIsRefusedAndOffFitsAnyStrip()
+        {
+            var e = Assert.ThrowsException<ArgumentException>(() => LedArenaPacket.Build(new LedFrame(new bool[16], 9, 9, 9), 400));
+            StringAssert.Contains(e.Message, "An LED frame of 16 LEDs, and the LED arena has 400 (its ledCount)");
+            var off = LedArenaPacket.Build(LedFrame.Off, 400);
+            Assert.AreEqual(54, off.Length);
+            Assert.IsTrue(off.Skip(1).All(b => b == 0));
+        }
+
+        [TestMethod]
+        public void TilesAreLitByNameAndAnUnknownTileIsRefused()
+        {
+            var arena = Arena();
+            var frame = LedFrame.FromTiles(arena, "tile02, tile25", 0, 255, 0);
+            var lit = Enumerable.Range(0, 400).Where(i => frame.On[i]).ToArray();
+            CollectionAssert.AreEqual(Enumerable.Range(16, 16).Concat(Enumerable.Range(384, 16)).ToArray(), lit);
+            Assert.AreEqual(255, frame.Green);
+            var spout = LedFrame.ForSpout(arena, "right", 255, 255, 255);
+            CollectionAssert.AreEqual(Enumerable.Range(144, 16).ToArray(), Enumerable.Range(0, 400).Where(i => spout.On[i]).ToArray());
+            Assert.AreEqual(0, LedFrame.FromTiles(arena, "", 1, 1, 1).On.Count(on => on));
+            StringAssert.Contains(Assert.ThrowsException<ArgumentException>(() => LedFrame.FromTiles(arena, "tile26", 1, 1, 1)).Message,
+                "The LED arena has no tile 'tile26'. Its tiles: tile01, tile02");
+            StringAssert.Contains(Assert.ThrowsException<ArgumentException>(() => LedFrame.ForSpout(arena, "centre", 1, 1, 1)).Message,
+                "spoutTiles has no tile for the valve 'centre'. It names: left, right.");
+        }
+
+        [TestMethod]
+        public void TheReadyLineSaysTheLedCount()
+        {
+            Assert.AreEqual(400, LedArenaLink.ReadyCount("ARDUINO :: Ready! 400 LEDs"));
+            Assert.IsNull(LedArenaLink.ReadyCount("ARDUINO :: Ready!"));
+            Assert.IsNull(LedArenaLink.ReadyCount("ARDUINO :: MSG - Bitmask (immediate)"));
+        }
+
+        // The sketch on the other end of the line: it says what the test tells it to.
+        sealed class Wire : ILedArenaWire
+        {
+            public readonly BlockingCollection<string> Lines = new BlockingCollection<string>();
+            public readonly List<byte[]> Written = new List<byte[]>();
+            volatile bool closed;
+
+            public string ReadLine()
+            {
+                if (closed) throw new InvalidOperationException("The port is closed.");
+                string line;
+                return Lines.TryTake(out line, 20) ? line : null;
+            }
+
+            public void Write(byte[] data) { lock (Written) Written.Add(data); }
+            public void Drain() { }
+            public void Close() { closed = true; }
+            public byte[][] Packets { get { lock (Written) return Written.ToArray(); } }
+        }
+
+        sealed class Seen
+        {
+            public readonly List<LedArenaEvent> Events = new List<LedArenaEvent>();
+            public Exception Error;
+            public IObserver<LedArenaEvent> Observer
+            {
+                get { return System.Reactive.Observer.Create<LedArenaEvent>(e => { lock (Events) Events.Add(e); }, e => Error = e); }
+            }
+        }
+
+        static void Until(Func<bool> condition)
+        {
+            for (var i = 0; i < 200 && !condition(); i++) Thread.Sleep(10);
+            Assert.IsTrue(condition(), "timed out");
+        }
+
+        static LedFrame Tile(string tile) { return LedFrame.FromTiles(Arena(), tile, 255, 255, 255); }
+
+        [TestMethod]
+        public void FramesWaitForTheReadyLineThenEachForTheLastToBeShownTheLatestFirstAndAllOffAtTheEnd()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5));
+            link.Send(Tile("tile01"));
+            wire.Lines.Add("booting");
+            Thread.Sleep(100);
+            Assert.AreEqual(0, wire.Packets.Length, "nothing is written before the ready line");
+            wire.Lines.Add("ARDUINO :: Ready! 400 LEDs");
+            Until(() => wire.Packets.Length == 1);
+            link.Send(Tile("tile02"));
+            link.Send(Tile("tile03"));
+            Thread.Sleep(100);
+            Assert.AreEqual(1, wire.Packets.Length, "nothing is written while the sketch shows a frame");
+            wire.Lines.Add(LedArenaLink.FrameShown);
+            Until(() => wire.Packets.Length == 2);
+            Assert.AreEqual(0xFF, wire.Packets[1][1 + 32 / 8 + 1], "tile03, the latest, goes next; tile02 is never sent");
+            Assert.AreEqual(0, wire.Packets[1][1 + 16 / 8]);
+            wire.Lines.Add(LedArenaLink.FrameShown);
+            Thread.Sleep(100);
+            link.Dispose();
+            Assert.AreEqual(3, wire.Packets.Length);
+            Assert.IsTrue(wire.Packets[2].Skip(1).All(b => b == 0), "every LED off at the end");
+            Assert.IsNull(seen.Error);
+            lock (seen.Events)
+            {
+                CollectionAssert.AreEqual(new[] { "booting", "ARDUINO :: Ready! 400 LEDs", null, LedArenaLink.FrameShown, null, LedArenaLink.FrameShown },
+                                          seen.Events.Select(e => e.Line).ToArray());
+                Assert.IsTrue(seen.Events[1].Ready && !seen.Events[0].Ready);
+                Assert.AreEqual(100, seen.Events[2].LedsOn.Length);
+            }
+        }
+
+        [TestMethod]
+        public void AReadyLineWithAnotherLedCountOrAFrameNeverShownStopsTheWorkflowNamingTheArena()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            using (new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5)))
+            {
+                wire.Lines.Add("ARDUINO :: Ready! 16 LEDs");
+                Until(() => seen.Error != null);
+            }
+            StringAssert.StartsWith(seen.Error.Message, "LedArena-Main's Arduino says 'ARDUINO :: Ready! 16 LEDs', and rig.yml's ledCount is 400");
+
+            wire = new Wire();
+            seen = new Seen();
+            using (var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(0.2)))
+            {
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs");
+                Until(() => seen.Events.Count == 1);
+                link.Send(LedFrame.Off);
+                Until(() => seen.Error != null);
+            }
+            StringAssert.StartsWith(seen.Error.Message, "LedArena-Main sent a frame and its Arduino did not say it had shown it within 0.2 s");
+        }
+    }
+}

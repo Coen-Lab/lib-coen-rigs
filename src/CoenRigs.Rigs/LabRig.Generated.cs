@@ -11,12 +11,12 @@ namespace CoenRigs.Rigs
 
     /// <summary>
     /// A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick
-    ///spout stage), lick detectors, cameras, projection, a speaker array, microphones, Zapit and the video encoder.
+    ///spout stage), lick detectors, cameras, projection, a speaker array, microphones, LED arenas, Zapit and the video encoder.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
     [System.ComponentModel.DescriptionAttribute("A rig\'s parts, each optional: Behavior boards, timestamp generators, stepper driv" +
         "ers (a lick\nspout stage), lick detectors, cameras, projection, a speaker array, " +
-        "microphones, Zapit and the video encoder.")]
+        "microphones, LED arenas, Zapit and the video encoder.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class LabRig
@@ -42,6 +42,8 @@ namespace CoenRigs.Rigs
     
         private System.Collections.Generic.Dictionary<string, Microphone> _microphone;
     
+        private System.Collections.Generic.Dictionary<string, LedArena> _ledArena;
+    
         private SpoutPositions _lickSpoutDefaultPosition;
     
         private ZapitRig _zapit;
@@ -64,6 +66,7 @@ namespace CoenRigs.Rigs
             _projector = other._projector;
             _speakerArray = other._speakerArray;
             _microphone = other._microphone;
+            _ledArena = other._ledArena;
             _lickSpoutDefaultPosition = other._lickSpoutDefaultPosition;
             _zapit = other._zapit;
             _videoEncoder = other._videoEncoder;
@@ -266,6 +269,27 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
+        /// LED arenas by name, such as main (LedArena-Main): the strip's Arduino, its tiles and the tile under each lick spout; a rig with one wires its sync line (device LedArenaSync) on a board's digital input.
+        /// </summary>
+        [System.Xml.Serialization.XmlIgnoreAttribute()]
+        [Newtonsoft.Json.JsonPropertyAttribute("ledArena")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="ledArena")]
+        [System.ComponentModel.DescriptionAttribute("LED arenas by name, such as main (LedArena-Main): the strip\'s Arduino, its tiles " +
+            "and the tile under each lick spout; a rig with one wires its sync line (device L" +
+            "edArenaSync) on a board\'s digital input.")]
+        public System.Collections.Generic.Dictionary<string, LedArena> LedArena
+        {
+            get
+            {
+                return _ledArena;
+            }
+            set
+            {
+                _ledArena = value;
+            }
+        }
+    
+        /// <summary>
         /// The lick spout stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside rig.yml.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
@@ -345,9 +369,218 @@ namespace CoenRigs.Rigs
             stringBuilder.Append("Projector = " + _projector + ", ");
             stringBuilder.Append("SpeakerArray = " + _speakerArray + ", ");
             stringBuilder.Append("Microphone = " + _microphone + ", ");
+            stringBuilder.Append("LedArena = " + _ledArena + ", ");
             stringBuilder.Append("LickSpoutDefaultPosition = " + _lickSpoutDefaultPosition + ", ");
             stringBuilder.Append("Zapit = " + _zapit + ", ");
             stringBuilder.Append("VideoEncoder = " + _videoEncoder);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    /// <summary>
+    /// How a task finds each tile in the arena camera's image before Ready, by lighting it.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute("How a task finds each tile in the arena camera\'s image before Ready, by lighting " +
+        "it.")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class ArenaTileMapping
+    {
+    
+        private int _threshold;
+    
+        private int _settleFrames;
+    
+        public ArenaTileMapping()
+        {
+        }
+    
+        protected ArenaTileMapping(ArenaTileMapping other)
+        {
+            _threshold = other._threshold;
+            _settleFrames = other._settleFrames;
+        }
+    
+        /// <summary>
+        /// The grey level, 0 to 255, above which a pixel is a lit tile's.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("threshold", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="threshold")]
+        [System.ComponentModel.DescriptionAttribute("The grey level, 0 to 255, above which a pixel is a lit tile\'s.")]
+        public int Threshold
+        {
+            get
+            {
+                return _threshold;
+            }
+            set
+            {
+                _threshold = value;
+            }
+        }
+    
+        /// <summary>
+        /// The camera frames to wait after a tile is lit or cleared before reading the image.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("settleFrames", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="settleFrames")]
+        [System.ComponentModel.DescriptionAttribute("The camera frames to wait after a tile is lit or cleared before reading the image" +
+            ".")]
+        public int SettleFrames
+        {
+            get
+            {
+                return _settleFrames;
+            }
+            set
+            {
+                _settleFrames = value;
+            }
+        }
+    
+        public System.IObservable<ArenaTileMapping> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new ArenaTileMapping(this)));
+        }
+    
+        public System.IObservable<ArenaTileMapping> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new ArenaTileMapping(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Threshold = " + _threshold + ", ");
+            stringBuilder.Append("SettleFrames = " + _settleFrames);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    /// <summary>
+    /// How a task finds the mouse in the arena camera's image.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute("How a task finds the mouse in the arena camera\'s image.")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class ArenaTracking
+    {
+    
+        private int _threshold;
+    
+        private bool _mouseIsDark;
+    
+        private int _minAreaPixels;
+    
+        public ArenaTracking()
+        {
+        }
+    
+        protected ArenaTracking(ArenaTracking other)
+        {
+            _threshold = other._threshold;
+            _mouseIsDark = other._mouseIsDark;
+            _minAreaPixels = other._minAreaPixels;
+        }
+    
+        /// <summary>
+        /// The grey level, 0 to 255, that tells the mouse from the floor.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("threshold", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="threshold")]
+        [System.ComponentModel.DescriptionAttribute("The grey level, 0 to 255, that tells the mouse from the floor.")]
+        public int Threshold
+        {
+            get
+            {
+                return _threshold;
+            }
+            set
+            {
+                _threshold = value;
+            }
+        }
+    
+        /// <summary>
+        /// Whether the mouse is darker than the floor (true) or lighter (false).
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("mouseIsDark", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="mouseIsDark")]
+        [System.ComponentModel.DescriptionAttribute("Whether the mouse is darker than the floor (true) or lighter (false).")]
+        public bool MouseIsDark
+        {
+            get
+            {
+                return _mouseIsDark;
+            }
+            set
+            {
+                _mouseIsDark = value;
+            }
+        }
+    
+        /// <summary>
+        /// The smallest blob taken as the mouse, in pixels.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("minAreaPixels", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="minAreaPixels")]
+        [System.ComponentModel.DescriptionAttribute("The smallest blob taken as the mouse, in pixels.")]
+        public int MinAreaPixels
+        {
+            get
+            {
+                return _minAreaPixels;
+            }
+            set
+            {
+                _minAreaPixels = value;
+            }
+        }
+    
+        public System.IObservable<ArenaTracking> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new ArenaTracking(this)));
+        }
+    
+        public System.IObservable<ArenaTracking> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new ArenaTracking(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("Threshold = " + _threshold + ", ");
+            stringBuilder.Append("MouseIsDark = " + _mouseIsDark + ", ");
+            stringBuilder.Append("MinAreaPixels = " + _minAreaPixels);
             return true;
         }
     
@@ -2183,6 +2416,381 @@ namespace CoenRigs.Rigs
             stringBuilder.Append("PortName = " + _portName + ", ");
             stringBuilder.Append("UsbSerial = " + _usbSerial + ", ");
             stringBuilder.Append("TimerFrequency = " + _timerFrequency);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    /// <summary>
+    /// An LED arena: one strip of WS2812B LEDs under the floor's tiles, driven by an Arduino over USB serial
+    ///(CoenRigs.Devices LedArena, the sketch firmware/LedArena).
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute("An LED arena: one strip of WS2812B LEDs under the floor\'s tiles, driven by an Ard" +
+        "uino over USB serial\n(CoenRigs.Devices LedArena, the sketch firmware/LedArena).")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class LedArena
+    {
+    
+        private string _portName;
+    
+        private int _baudRate;
+    
+        private int _ledCount;
+    
+        private string _camera;
+    
+        private ArenaTracking _tracking;
+    
+        private ArenaTileMapping _tileMapping;
+    
+        private System.Collections.Generic.Dictionary<string, LedTile> _tiles;
+    
+        private System.Collections.Generic.Dictionary<string, string> _spoutTiles;
+    
+        public LedArena()
+        {
+            _baudRate = 115200;
+            _tracking = new ArenaTracking();
+            _tileMapping = new ArenaTileMapping();
+        }
+    
+        protected LedArena(LedArena other)
+        {
+            _portName = other._portName;
+            _baudRate = other._baudRate;
+            _ledCount = other._ledCount;
+            _camera = other._camera;
+            _tracking = other._tracking;
+            _tileMapping = other._tileMapping;
+            _tiles = other._tiles;
+            _spoutTiles = other._spoutTiles;
+        }
+    
+        /// <summary>
+        /// The Arduino's serial port.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("portName", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="portName")]
+        [System.ComponentModel.DescriptionAttribute("The Arduino\'s serial port.")]
+        public string PortName
+        {
+            get
+            {
+                return _portName;
+            }
+            set
+            {
+                _portName = value;
+            }
+        }
+    
+        /// <summary>
+        /// The serial rate, in bits a second: the sketch's BAUD_RATE.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("baudRate")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="baudRate")]
+        [System.ComponentModel.DescriptionAttribute("The serial rate, in bits a second: the sketch\'s BAUD_RATE.")]
+        public int BaudRate
+        {
+            get
+            {
+                return _baudRate;
+            }
+            set
+            {
+                _baudRate = value;
+            }
+        }
+    
+        /// <summary>
+        /// The LEDs on the strip: the sketch's NUM_LEDS, which its ready line says.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("ledCount", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="ledCount")]
+        [System.ComponentModel.DescriptionAttribute("The LEDs on the strip: the sketch\'s NUM_LEDS, which its ready line says.")]
+        public int LedCount
+        {
+            get
+            {
+                return _ledCount;
+            }
+            set
+            {
+                _ledCount = value;
+            }
+        }
+    
+        /// <summary>
+        /// The camera that sees the arena, by its Kind-Instance name: a camera in this rig.yml.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("camera", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="camera")]
+        [System.ComponentModel.DescriptionAttribute("The camera that sees the arena, by its Kind-Instance name: a camera in this rig.y" +
+            "ml.")]
+        public string Camera
+        {
+            get
+            {
+                return _camera;
+            }
+            set
+            {
+                _camera = value;
+            }
+        }
+    
+        /// <summary>
+        /// Finding the mouse in the camera's image (read by the task, not the LedArena piece).
+        /// </summary>
+        [System.Xml.Serialization.XmlIgnoreAttribute()]
+        [Newtonsoft.Json.JsonPropertyAttribute("tracking", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="tracking")]
+        [System.ComponentModel.DescriptionAttribute("Finding the mouse in the camera\'s image (read by the task, not the LedArena piece" +
+            ").")]
+        public ArenaTracking Tracking
+        {
+            get
+            {
+                return _tracking;
+            }
+            set
+            {
+                _tracking = value;
+            }
+        }
+    
+        /// <summary>
+        /// Finding each tile in the camera's image before Ready (read by the task, not the LedArena piece).
+        /// </summary>
+        [System.Xml.Serialization.XmlIgnoreAttribute()]
+        [Newtonsoft.Json.JsonPropertyAttribute("tileMapping", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="tileMapping")]
+        [System.ComponentModel.DescriptionAttribute("Finding each tile in the camera\'s image before Ready (read by the task, not the L" +
+            "edArena piece).")]
+        public ArenaTileMapping TileMapping
+        {
+            get
+            {
+                return _tileMapping;
+            }
+            set
+            {
+                _tileMapping = value;
+            }
+        }
+    
+        /// <summary>
+        /// The arena's tiles by name, such as tile01: each tile's LEDs on the strip and its centre in cm. No two tiles share an LED.
+        /// </summary>
+        [System.Xml.Serialization.XmlIgnoreAttribute()]
+        [Newtonsoft.Json.JsonPropertyAttribute("tiles")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="tiles")]
+        [System.ComponentModel.DescriptionAttribute("The arena\'s tiles by name, such as tile01: each tile\'s LEDs on the strip and its " +
+            "centre in cm. No two tiles share an LED.")]
+        public System.Collections.Generic.Dictionary<string, LedTile> Tiles
+        {
+            get
+            {
+                return _tiles;
+            }
+            set
+            {
+                _tiles = value;
+            }
+        }
+    
+        /// <summary>
+        /// The tile each lick spout and its reward valve sits on, by the valve's wiring name (left: the RewardValve named left).
+        /// </summary>
+        [System.Xml.Serialization.XmlIgnoreAttribute()]
+        [Newtonsoft.Json.JsonPropertyAttribute("spoutTiles")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="spoutTiles")]
+        [System.ComponentModel.DescriptionAttribute("The tile each lick spout and its reward valve sits on, by the valve\'s wiring name" +
+            " (left: the RewardValve named left).")]
+        public System.Collections.Generic.Dictionary<string, string> SpoutTiles
+        {
+            get
+            {
+                return _spoutTiles;
+            }
+            set
+            {
+                _spoutTiles = value;
+            }
+        }
+    
+        public System.IObservable<LedArena> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new LedArena(this)));
+        }
+    
+        public System.IObservable<LedArena> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new LedArena(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("PortName = " + _portName + ", ");
+            stringBuilder.Append("BaudRate = " + _baudRate + ", ");
+            stringBuilder.Append("LedCount = " + _ledCount + ", ");
+            stringBuilder.Append("Camera = " + _camera + ", ");
+            stringBuilder.Append("Tracking = " + _tracking + ", ");
+            stringBuilder.Append("TileMapping = " + _tileMapping + ", ");
+            stringBuilder.Append("Tiles = " + _tiles + ", ");
+            stringBuilder.Append("SpoutTiles = " + _spoutTiles);
+            return true;
+        }
+    
+        public override string ToString()
+        {
+            System.Text.StringBuilder stringBuilder = new System.Text.StringBuilder();
+            stringBuilder.Append(GetType().Name);
+            stringBuilder.Append(" { ");
+            if (PrintMembers(stringBuilder))
+            {
+                stringBuilder.Append(" ");
+            }
+            stringBuilder.Append("}");
+            return stringBuilder.ToString();
+        }
+    }
+
+
+    /// <summary>
+    /// One tile of an LED arena: its LEDs on the strip and its centre on the arena's floor.
+    /// </summary>
+    [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
+    [System.ComponentModel.DescriptionAttribute("One tile of an LED arena: its LEDs on the strip and its centre on the arena\'s flo" +
+        "or.")]
+    [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
+    [Bonsai.CombinatorAttribute(MethodName="Generate")]
+    public partial class LedTile
+    {
+    
+        private int _firstLed;
+    
+        private int _ledCount;
+    
+        private double _xCm;
+    
+        private double _yCm;
+    
+        public LedTile()
+        {
+        }
+    
+        protected LedTile(LedTile other)
+        {
+            _firstLed = other._firstLed;
+            _ledCount = other._ledCount;
+            _xCm = other._xCm;
+            _yCm = other._yCm;
+        }
+    
+        /// <summary>
+        /// The tile's first LED on the strip, counted from 0.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("firstLed", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="firstLed")]
+        [System.ComponentModel.DescriptionAttribute("The tile\'s first LED on the strip, counted from 0.")]
+        public int FirstLed
+        {
+            get
+            {
+                return _firstLed;
+            }
+            set
+            {
+                _firstLed = value;
+            }
+        }
+    
+        /// <summary>
+        /// How many LEDs the tile has, in a run from firstLed.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("ledCount", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="ledCount")]
+        [System.ComponentModel.DescriptionAttribute("How many LEDs the tile has, in a run from firstLed.")]
+        public int LedCount
+        {
+            get
+            {
+                return _ledCount;
+            }
+            set
+            {
+                _ledCount = value;
+            }
+        }
+    
+        /// <summary>
+        /// The tile's centre across the arena, in cm from its lower left corner.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("xCm", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="xCm")]
+        [System.ComponentModel.DescriptionAttribute("The tile\'s centre across the arena, in cm from its lower left corner.")]
+        public double XCm
+        {
+            get
+            {
+                return _xCm;
+            }
+            set
+            {
+                _xCm = value;
+            }
+        }
+    
+        /// <summary>
+        /// The tile's centre up the arena, in cm from its lower left corner.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("yCm", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="yCm")]
+        [System.ComponentModel.DescriptionAttribute("The tile\'s centre up the arena, in cm from its lower left corner.")]
+        public double YCm
+        {
+            get
+            {
+                return _yCm;
+            }
+            set
+            {
+                _yCm = value;
+            }
+        }
+    
+        public System.IObservable<LedTile> Generate()
+        {
+            return System.Reactive.Linq.Observable.Defer(() => System.Reactive.Linq.Observable.Return(new LedTile(this)));
+        }
+    
+        public System.IObservable<LedTile> Generate<TSource>(System.IObservable<TSource> source)
+        {
+            return System.Reactive.Linq.Observable.Select(source, _ => new LedTile(this));
+        }
+    
+        protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
+        {
+            stringBuilder.Append("FirstLed = " + _firstLed + ", ");
+            stringBuilder.Append("LedCount = " + _ledCount + ", ");
+            stringBuilder.Append("XCm = " + _xCm + ", ");
+            stringBuilder.Append("YCm = " + _yCm);
             return true;
         }
     
@@ -5965,6 +6573,16 @@ namespace CoenRigs.Rigs
             return Process<LabRig>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<ArenaTileMapping> source)
+        {
+            return Process<ArenaTileMapping>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<ArenaTracking> source)
+        {
+            return Process<ArenaTracking>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<AudioDevice> source)
         {
             return Process<AudioDevice>(source);
@@ -6008,6 +6626,16 @@ namespace CoenRigs.Rigs
         public System.IObservable<string> Process(System.IObservable<HarpTimestampGeneratorGen3> source)
         {
             return Process<HarpTimestampGeneratorGen3>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<LedArena> source)
+        {
+            return Process<LedArena>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<LedTile> source)
+        {
+            return Process<LedTile>(source);
         }
 
         public System.IObservable<string> Process(System.IObservable<LicketySplit> source)
@@ -6140,6 +6768,8 @@ namespace CoenRigs.Rigs
     [System.ComponentModel.DefaultPropertyAttribute("Type")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Transform)]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LabRig>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ArenaTileMapping>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ArenaTracking>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<AudioDevice>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<BehaviorBoard>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<BoardWiring>))]
@@ -6149,6 +6779,8 @@ namespace CoenRigs.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<FixedPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<HarpStepperDriver>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<HarpTimestampGeneratorGen3>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LedArena>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LedTile>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LicketySplit>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LiveView>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Microphone>))]
@@ -6338,6 +6970,16 @@ namespace CoenRigs.Rigs
             return Process<LabRig>(source);
         }
 
+        public System.IObservable<string> Process(System.IObservable<ArenaTileMapping> source)
+        {
+            return Process<ArenaTileMapping>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<ArenaTracking> source)
+        {
+            return Process<ArenaTracking>(source);
+        }
+
         public System.IObservable<string> Process(System.IObservable<AudioDevice> source)
         {
             return Process<AudioDevice>(source);
@@ -6381,6 +7023,16 @@ namespace CoenRigs.Rigs
         public System.IObservable<string> Process(System.IObservable<HarpTimestampGeneratorGen3> source)
         {
             return Process<HarpTimestampGeneratorGen3>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<LedArena> source)
+        {
+            return Process<LedArena>(source);
+        }
+
+        public System.IObservable<string> Process(System.IObservable<LedTile> source)
+        {
+            return Process<LedTile>(source);
         }
 
         public System.IObservable<string> Process(System.IObservable<LicketySplit> source)
@@ -6513,6 +7165,8 @@ namespace CoenRigs.Rigs
     [System.ComponentModel.DefaultPropertyAttribute("Type")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Transform)]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LabRig>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ArenaTileMapping>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<ArenaTracking>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<AudioDevice>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<BehaviorBoard>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<BoardWiring>))]
@@ -6522,6 +7176,8 @@ namespace CoenRigs.Rigs
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<FixedPulse>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<HarpStepperDriver>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<HarpTimestampGeneratorGen3>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LedArena>))]
+    [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LedTile>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LicketySplit>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<LiveView>))]
     [System.Xml.Serialization.XmlIncludeAttribute(typeof(Bonsai.Expressions.TypeMapping<Microphone>))]

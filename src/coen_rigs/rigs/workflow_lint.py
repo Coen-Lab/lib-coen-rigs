@@ -110,6 +110,7 @@ RUNNING_WHEEL = DEVICES + "RunningWheel.bonsai"
 REWARD_VALVE = DEVICES + "RewardValve.bonsai"
 HARP_CLOCK_AGREES = DEVICES + "HarpClockAgrees.bonsai"
 MICROPHONE = DEVICES + "Microphone.bonsai"
+LED_ARENA = DEVICES + "LedArena.bonsai"
 # The lab clock checked at Start, a Ready stage: after ReadyGate, as ExperimentLogs (before the hardware) announcing
 # into ReadyStages would make Bonsai build the hardware, whose logs wait for its PathPrefix, in terms of itself.
 LAB_CLOCK_READY = "CoenRigs.Logging:LabClockReady.bonsai"
@@ -135,11 +136,12 @@ PIECES = {
     RAW_PROJECTOR_DISPLAY: (),
     LAB_CLOCK_READY: (),
     MICROPHONE: ("Name", "Name.Data"),
+    LED_ARENA: ("Name", "Name.Commands", "Name.Data"),
 }
 # The Kind each named piece's Name starts with (Kind-Instance): RigDevice finds the entry by the Instance alone, in the
 # piece's own rig.yml group, so a BehaviorBoard piece named Camera-Main would open the board main and log as a camera.
 KINDS = {CLOCK_FROM_GENERATOR: "TimestampGeneratorGen3", BOARD: "BehaviorBoard", LICKETY_SPLIT: "LicketySplit", CAMERA: "Camera",
-         REWARD_VALVE: "RewardValve", MICROPHONE: "Microphone"}
+         REWARD_VALVE: "RewardValve", MICROPHONE: "Microphone", LED_ARENA: "LedArena"}
 ONE_EACH = (LICK_SPOUT_STAGE, SPEAKER_MIXER, PROJECTOR_DISPLAY, RAW_PROJECTOR_DISPLAY)  # pieces a workflow has at most once
 # Pieces of which a workflow has one or the other, never both: each opens the projector's window.
 EXCLUSIVE = ((PROJECTOR_DISPLAY, RAW_PROJECTOR_DISPLAY),)
@@ -147,8 +149,8 @@ EXCLUSIVE = ((PROJECTOR_DISPLAY, RAW_PROJECTOR_DISPLAY),)
 # naming the device: a workflow has at most one per device (CameraLiveControls declares <Camera>.ExposureUs, a
 # RewardValve its manual drop <Name>.Reward).
 DEVICE_DECLARERS = {CAMERA_LIVE_CONTROLS: "Camera", REWARD_VALVE: "Name"}
-# The stage each piece announces into ReadyStages (its AnnounceStage's Stage), which ReadyGate must wait for; a camera
-# and a microphone announce their own Name, HarpClockAgrees its Device. test_ready_stages checks each piece's file (or the file it announces from) says the same.
+# The stage each piece announces into ReadyStages (its AnnounceStage's Stage), which ReadyGate must wait for; a camera,
+# a microphone and an LED arena announce their own Name, HarpClockAgrees its Device. test_ready_stages checks each piece's file (or the file it announces from) says the same.
 READY_STAGES = {CLOCK_FROM_GENERATOR: "HarpClockSet", CLOCK_FROM_BOARD: "HarpClockSet", LICK_SPOUT_STAGE: "SpoutsHomed",
                 PULSE_OUTPUTS: "PulsesEnabled", SPEAKER_MIXER: "MixerStarted", LAB_CLOCK_READY: "LabClockChecked"}
 # LabClockReady's stage goes in ReadyGate's WorkflowStages, not PieceStages: a rig list fixes its PieceStages, and the
@@ -159,7 +161,8 @@ LICK_STATE = "LickState"
 # board's clock, so Ready waits for that in place of HarpClockSet, and the workflow records nothing (NoExperimentFolder).
 CLOCK_READ = "HarpClockRead"
 # The rig.yml group of each piece that is a device of its own, and the Harp WhoAmI of those that are Harp boards.
-DEVICE_GROUPS = {CLOCK_FROM_GENERATOR: "timestampGeneratorGen3", BOARD: "behaviorBoard", LICKETY_SPLIT: "licketySplit", CAMERA: "camera"}
+DEVICE_GROUPS = {CLOCK_FROM_GENERATOR: "timestampGeneratorGen3", BOARD: "behaviorBoard", LICKETY_SPLIT: "licketySplit", CAMERA: "camera",
+                 LED_ARENA: "ledArena"}
 WHO_AM_I = {"behaviorBoard": 1216, "timestampGeneratorGen3": 1158, "stepperDriver": 1130, "licketySplit": 1400}
 LICK_SPOUT_DRIVERS = ("StepperDriver-A", "StepperDriver-B")  # fixed: the stage's C# drives drivers a and b
 # The Harp devices whose clock follows a clock device's (ClockFromTimestampGenerator) over its clock-sync cable: each needs
@@ -169,7 +172,8 @@ HARP_FOLLOWERS = (BOARD, LICKETY_SPLIT)
 BLOCKS = "CoenRigs.Blocks:"
 # Lab includes read from the package (never from the workflow), found in its DLL by the start of their
 # Description: a rig list holds only pieces, and is expanded in place.
-RIG_LISTS = {BLOCKS + "DomeHardware.bonsai": "The hardware of a two-spout rig with a lick spout stage, projector and speakers", BLOCKS + "BBoxHardware.bonsai": "The behaviour boxes' hardware"}
+RIG_LISTS = {BLOCKS + "DomeHardware.bonsai": "The hardware of a two-spout rig with a lick spout stage, projector and speakers", BLOCKS + "BBoxHardware.bonsai": "The behaviour boxes' hardware",
+             BLOCKS + "ArenaHardware.bonsai": "The hardware of an open arena with a floor of LED tiles"}
 # A preflight's check, the same for every rig kind: it declares the Check command (DeclareControls).
 PREFLIGHT_CHECKS = DEVICES + "PreflightChecks.bonsai"
 # Each rig list's taps: its devices' data as a preflight's ticks (PreflightTap into DeviceTicks), so a preflight names none.
@@ -558,7 +562,7 @@ def hardware_problems(wf: Workflow) -> list[str]:
     camera, expecting every camera, and neither a camera piece nor CamerasExpected naming Camera-Zapit; with ClockFromTimestampGenerator, one HarpClockAgrees for each Behavior board, Lickety
     Split and lick spout stage driver, and none without; ReadyGate's PieceStages exactly the stages the pieces announce (HarpClockSet, or
     HarpClockRead for a ClockFromBoard with SetClock false, which only a NoExperimentFolder workflow may have,
-    SpoutsHomed for the lick spout stage, each camera's and microphone's Name, each HarpClockAgrees' Device, MixerStarted
+    SpoutsHomed for the lick spout stage, each camera's, microphone's and LED arena's Name, each HarpClockAgrees' Device, MixerStarted
     for SpeakerMixer) and its WorkflowStages
     exactly those the workflow announces itself (its own AnnounceStage nodes, such as a calibration's CalibrationReady,
     and LabClockReady's LabClockChecked, which a workflow with ExperimentLogs includes once, after ReadyGate);
@@ -639,7 +643,7 @@ def hardware_problems(wf: Workflow) -> list[str]:
                         "NoExperimentFolder (one that records nothing) may read it unset")
     announced = list(dict.fromkeys(CLOCK_READ if p == CLOCK_FROM_BOARD and reads else READY_STAGES[p]
                                    for p in (*CLOCKS, PULSE_OUTPUTS, LICK_SPOUT_STAGE) if p in always)) \
-        + [props.get("Name", "") for p, props, conditional in walked if p in (CAMERA, MICROPHONE) and not conditional] \
+        + [props.get("Name", "") for p, props, conditional in walked if p in (CAMERA, MICROPHONE, LED_ARENA) and not conditional] \
         + [READY_STAGES[p] for p in (SPEAKER_MIXER,) if p in always]         + [props.get("Device", "") for p, props, conditional in walked if p == HARP_CLOCK_AGREES and not conditional]
     if CLOCK_FROM_GENERATOR in paths:
         followers = [props.get("Name", "") for p, props in pieces if p in HARP_FOLLOWERS]             + (list(LICK_SPOUT_DRIVERS) if LICK_SPOUT_STAGE in paths else [])
@@ -909,6 +913,7 @@ def experiment_records_problems(wf: Workflow) -> list[str]:
 PIECED_SOURCES = {("Bonsai.Spinnaker", "SpinnakerCapture"): "SpinnakerCamera", ("CoenRigs.Video", "TriggeredSpinnaker"): "SpinnakerCamera",
                   ("CoenRigs.Video", "UsbCamera"): "UsbCamera", ("Bonsai.Shaders", "CreateWindow"): "ProjectorDisplay or RawProjectorDisplay",
                   ("Bonsai.Audio", "AudioCapture"): "Microphone", ("CoenRigs.Devices", "MicrophoneCapture"): "Microphone",
+                  ("CoenRigs.Devices", "LedArenaPort"): "LedArena",
                   # A serial port, opened by name (Bonsai.System's SerialPortManager) by any of these: a balance is
                   # SerialBalance's, every other serial device its kind's piece.
                   **{("Bonsai.IO.Ports", t): "SerialBalance, or the device's piece" for t in ("CreateSerialPort", "SerialReadLine", "SerialStringRead")}}
@@ -1394,7 +1399,8 @@ def filled_rig(wf: Workflow, root: PurePath, machine: str) -> tuple[str, list[st
     check-workflow's build: (rig.yml's text, each Harp record RecordHarpDevices should make as "<Name> <port> <serial>
     <WhoAmI>", each device folder and Harp record file ExperimentManifest should expect). An entry the template lacks
     (a board named BehaviorBoard-Arena) is the template's first of its kind, as every camera's is the first camera's, and
-    the board's DO0 trigger line names every camera (none: no DO0 line)."""
+    the board's DO0 trigger line names every camera (none: no DO0 line). The template's LedArenaSync line (DI3) stays on
+    the first board only with an LED arena, which the model then requires."""
     from ruamel.yaml import YAML
 
     yaml = YAML()
@@ -1403,7 +1409,7 @@ def filled_rig(wf: Workflow, root: PurePath, machine: str) -> tuple[str, list[st
     rig["rootPath"], rig["rigId"] = str(root), "D1"
     camera = dict(next(iter(rig["camera"].values())), serialNumber="1")
     entry = {name: name.split("-", 1)[1][:1].lower() + name.split("-", 1)[1][1:] for name, _ in devices}
-    for group in PREFLIGHT_DEVICE_KINDS:
+    for group in (*PREFLIGHT_DEVICE_KINDS, DEVICE_GROUPS[LED_ARENA]):
         wanted = [entry[name] for name, g in devices if g == group]
         if not wanted:
             rig.pop(group, None)  # the template's microphone is commented out
@@ -1416,11 +1422,13 @@ def filled_rig(wf: Workflow, root: PurePath, machine: str) -> tuple[str, list[st
             for e in [e for e in wanted if e not in rig[group]]:
                 rig[group][e] = copy.deepcopy(first)
     cameras = [name for name, g in devices if g == "camera"]
-    for board in rig.get("behaviorBoard", {}).values():
+    for n, board in enumerate(rig.get("behaviorBoard", {}).values()):
         if cameras:
             board["wiring"]["DO0"]["targets"] = cameras
         else:
             del board["wiring"]["DO0"]
+        if "ledArena" not in rig or n > 0:
+            del board["wiring"]["DI3"]  # the template's LedArenaSync line: the first board's, with an arena (one a rig)
     records, files = [], []
     for n, (name, group) in enumerate(devices):
         files.append(f"{name}/")

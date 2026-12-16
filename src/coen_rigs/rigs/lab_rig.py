@@ -22,21 +22,23 @@ from coen_rigs.components.video import PYLON_CAMERA, SPINNAKER_CAMERA, ZAPIT_CAM
 from coen_rigs.components.wiring import BoardWiring
 from coen_rigs.components.zapit import M1, M3, M4, M7, ZapitRig
 from coen_rigs.core.rig import Rig
-from coen_rigs.devices import CalibratedPulse, HarpTimestampGeneratorGen3, TaskPulse, LicketySplit, SpoutPositions
+from coen_rigs.devices import CalibratedPulse, HarpTimestampGeneratorGen3, LedArena, TaskPulse, LicketySplit, SpoutPositions
 from coen_rigs.devices.behavior_board import PulseOutputs
 
 REWARD_VALVE_DEVICE = "RewardValve"
 ZAPIT_TRIGGER = "ZapitTrigger"
 CAMERA_TRIGGER = "CameraTrigger"
 PHOTODIODE = "Photodiode"
+LED_ARENA_SYNC = "LedArenaSync"  # the line the LED arena's Arduino toggles at each update
 # The Behavior board lines that can pulse, so can carry a reward valve (CoenRigs.Devices PulseLines).
 PULSE_LINES = ("DO0", "DO1", "DO2", "DO3", "DOPort0", "DOPort1", "DOPort2")
-# The Behavior board lines that read a digital input, so can carry a photodiode.
+# The Behavior board lines that read a digital input, so can carry a photodiode or the LED arena's sync.
 INPUT_LINES = ("DIPort0", "DIPort1", "DIPort2", "DI3", "DIO0", "DIO1", "DIO2")
 WHERE = "(lab rig model, coen_rigs.rigs.lab_rig)"
 PLACEHOLDER = "CHANGE-ME"  # rig-template.yml's mark on each value a rig fills in
 # The rig.yml kinds a preflight lists, in its order (CoenRigs.Devices PreflightDevices.AllKinds, held equal by a test): each
-# device whose data the preflight counts. Not zapit: Zapit answers only when commanded, so a preflight has no data to count.
+# device whose data the preflight counts. Not zapit or ledArena: each answers only when commanded, so a preflight has no
+# data to count (the LED arena's piece stops the workflow before Ready if its Arduino never says it is ready).
 # The device kinds are maps of named entries; the single sections are one entry each.
 PREFLIGHT_DEVICE_KINDS = ("behaviorBoard", "timestampGeneratorGen3", "stepperDriver", "licketySplit", "camera", "microphone")
 PREFLIGHT_SINGLE_SECTIONS = ("speakerArray", "projector")
@@ -44,7 +46,7 @@ PREFLIGHT_SINGLE_SECTIONS = ("speakerArray", "projector")
 
 class LabRig(Rig):
     """A rig's parts, each optional: Behavior boards, timestamp generators, stepper drivers (a lick
-    spout stage), lick detectors, cameras, projection, a speaker array, microphones, Zapit and the video encoder."""
+    spout stage), lick detectors, cameras, projection, a speaker array, microphones, LED arenas, Zapit and the video encoder."""
 
     behavior_board: Dict[str, BehaviorBoard] = Field(
         default_factory=dict,
@@ -73,6 +75,10 @@ class LabRig(Rig):
     microphone: Dict[str, Microphone] = Field(
         default_factory=dict,
         description="Microphones by name, such as ultraMic (Microphone-UltraMic), each recorded from Go to stop (CoenRigs.Devices Microphone); a rig without one has none.",
+    )
+    led_arena: Dict[str, LedArena] = Field(
+        default_factory=dict,
+        description="LED arenas by name, such as main (LedArena-Main): the strip's Arduino, its tiles and the tile under each lick spout; a rig with one wires its sync line (device LedArenaSync) on a board's digital input.",
     )
     lick_spout_default_position: Optional[SpoutPositions] = Field(
         default=None, description="The lick spout stage's in position, in steps, for a mouse with no row in LickSpoutPositions.csv beside rig.yml."
@@ -155,7 +161,7 @@ class LabRig(Rig):
         for name, split in self.lickety_split.items():
             if problem := split.threshold_problem():
                 raise ValueError(f"licketySplit {name}: {problem}")
-        zapit_boards, valve_names = [], Counter()
+        zapit_boards, valve_names, sync_lines = [], Counter(), []
         for name, board in self.behavior_board.items():
             lines = {alias: getattr(board.wiring, field) for field, alias in _ALIASES.items()} if board.wiring else {}
             lines = {alias: line for alias, line in lines.items() if line is not None}
@@ -173,6 +179,13 @@ class LabRig(Rig):
                     f"Plug it into one of {', '.join(PULSE_LINES)} and wire it there."
                 )
             valve_names.update(line.name for line in valves.values())
+            syncs = sorted(alias for alias, line in lines.items() if line.device == LED_ARENA_SYNC)
+            if any(alias not in INPUT_LINES for alias in syncs):
+                raise ValueError(
+                    f"behaviorBoard {name}: wiring has a LedArenaSync on {', '.join(syncs)}, and a board reads it on a digital input {WHERE}. "
+                    f"Keep the input it is plugged into, one of {', '.join(INPUT_LINES)}, as in `DI3: {{ device: LedArenaSync }}`."
+                )
+            sync_lines += [f"{name} {alias}" for alias in syncs]
             photodiodes = sorted(alias for alias, line in lines.items() if line.device == PHOTODIODE)
             unread = [alias for alias in photodiodes if alias not in INPUT_LINES]
             if unread or len(photodiodes) > 1:
@@ -215,6 +228,33 @@ class LabRig(Rig):
                         f"writes its width from the task at Go, so the board ends it after a workflow dies {WHERE}. "
                         f"Make it `{zapit[0]}: {{ discriminatorType: TaskPulse }}`."
                     )
+        if len(sync_lines) > 1:
+            raise ValueError(
+                f"rig.yml's wiring has a LedArenaSync on {', '.join(sync_lines)}, and the LED arena has one sync line {WHERE}. "
+                "Keep the input its sync wire is plugged into, as in `DI3: { device: LedArenaSync }`, and change the others."
+            )
+        if self.led_arena and not sync_lines:
+            board = next(iter(self.behavior_board), "main")
+            raise ValueError(
+                f"rig.yml has ledArena, so a board's wiring needs its LedArenaSync line, the Arduino's pin that changes at each LED update, and none has one {WHERE}. "
+                f"Add it to behaviorBoard.{board}.wiring on the input the wire is plugged into, as in `DI3: {{ device: LedArenaSync }}`."
+            )
+        valve_names_known = set(valve_names)
+        for name, arena in self.led_arena.items():
+            if problem := arena.tile_problem():
+                raise ValueError(f"ledArena {name}: {problem[0]} {WHERE}. {problem[1]}")
+            cameras = sorted("Camera-" + _title(entry) for entry in self.camera)
+            if arena.camera not in cameras:
+                raise ValueError(
+                    f"ledArena {name}: camera is {arena.camera}, and rig.yml has no such camera {WHERE}. "
+                    f"Name the camera that sees the arena, one of {', '.join(cameras) or 'none'}, as in `camera: Camera-Overhead`."
+                )
+            unwired = sorted(valve for valve in arena.spout_tiles if valve not in valve_names_known)
+            if unwired:
+                raise ValueError(
+                    f"ledArena {name}: spoutTiles names {', '.join(unwired)}, and no board wires a RewardValve by that name {WHERE}. "
+                    f"Key each tile by its valve's wiring name ({', '.join(sorted(valve_names_known)) or 'none wired'}), as in `spoutTiles: {{ left: tile02 }}`."
+                )
         if len(zapit_boards) > 1:
             raise ValueError(
                 f"behaviorBoard {' and '.join(zapit_boards)} each wire a ZapitTrigger, and a rig has one {WHERE}. "

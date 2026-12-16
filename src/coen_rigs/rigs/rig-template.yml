@@ -37,11 +37,13 @@ behaviorBoard:
         DO3: { discriminatorType: TaskPulse }
     # What each line drives (lab rig model, coen_rigs.rigs.lab_rig): each RewardValve by its name
     # (name: left is the piece RewardValve-Left), one ZapitTrigger and the Photodiode on the screen's sync square
-    # (DIPort0; the projector's gamma calibration reads the same Photodiode on ADC0, so it needs no line here).
+    # (DIPort0; the projector's gamma calibration reads the same Photodiode on ADC0, so it needs no line here), and
+    # the LED arena's sync wire from its Arduino (LedArenaSync on a digital input; only on a rig with ledArena below).
     # The workflow reads the reward and Zapit lines from here.
     wiring:
       DIPort0: { device: Photodiode }
-      DO0: { device: CameraTrigger, targets: [Camera-Face, Camera-Pupil, Camera-Body] }
+      DI3: { device: LedArenaSync }
+      DO0: { device: CameraTrigger, targets: [Camera-Face, Camera-Pupil, Camera-Body, Camera-Overhead] }
       DO1: { device: RewardValve, name: left }
       DO2: { device: RewardValve, name: right }
       DO3: { device: ZapitTrigger, note: also the masking light }
@@ -113,6 +115,13 @@ camera:
     binning: 1
     pixelFormat: Mono8     # stated: left out, a camera keeps the format stored on it
   body:
+    discriminatorType: SpinnakerCamera   # a FLIR camera, opened through Spinnaker
+    serialNumber: "00000000"
+    exposureUs: 19000
+    gainDb: 0
+    binning: 1
+    pixelFormat: Mono8     # stated: left out, a camera keeps the format stored on it
+  overhead:                # the LED arena's camera (ledArena's camera below); a rig without an arena deletes it
     discriminatorType: SpinnakerCamera   # a FLIR camera, opened through Spinnaker
     serialNumber: "00000000"
     exposureUs: 19000
@@ -203,3 +212,48 @@ lickSpoutDefaultPosition:
   radialRight: 0
   elevationLeft: 0
   elevationRight: 0
+
+# The LED arena (CoenRigs.Devices LedArena): a strip of WS2812B LEDs under the floor's tiles, driven by an Arduino
+# running firmware/LedArena, whose ready line at boot says its LED count (ledCount here). Each tile is its LEDs on the
+# strip and its centre in cm from the arena's lower left corner; no two share an LED. spoutTiles is the tile each lick
+# spout sits on, by its reward valve's wiring name. A rig with it wires the Arduino's sync pin as LedArenaSync above;
+# a rig without one deletes this section and that line. The 5 x 5 tiles of 16 LEDs are numbered row by row from the
+# lower left, the strip running left to right on odd rows and right to left on even ones.
+ledArena:
+  main:
+    portName: COM11
+    baudRate: 115200
+    ledCount: 400
+    camera: Camera-Overhead   # the camera that sees the arena, a camera in this file
+    # Read by the task: finding the mouse in that camera's image (grey level 0 to 255, whether the mouse is darker than
+    # the floor, the smallest blob in pixels), and each tile before Ready (grey level 0 to 255, camera frames to wait
+    # after a tile is lit or cleared).
+    tracking: { threshold: 60, mouseIsDark: true, minAreaPixels: 200 }
+    tileMapping: { threshold: 128, settleFrames: 5 }
+    tiles:
+      tile01: { firstLed: 0, ledCount: 16, xCm: 5, yCm: 5 }
+      tile02: { firstLed: 16, ledCount: 16, xCm: 15, yCm: 5 }
+      tile03: { firstLed: 32, ledCount: 16, xCm: 25, yCm: 5 }
+      tile04: { firstLed: 48, ledCount: 16, xCm: 35, yCm: 5 }
+      tile05: { firstLed: 64, ledCount: 16, xCm: 45, yCm: 5 }
+      tile06: { firstLed: 80, ledCount: 16, xCm: 45, yCm: 15 }
+      tile07: { firstLed: 96, ledCount: 16, xCm: 35, yCm: 15 }
+      tile08: { firstLed: 112, ledCount: 16, xCm: 25, yCm: 15 }
+      tile09: { firstLed: 128, ledCount: 16, xCm: 15, yCm: 15 }
+      tile10: { firstLed: 144, ledCount: 16, xCm: 5, yCm: 15 }
+      tile11: { firstLed: 160, ledCount: 16, xCm: 5, yCm: 25 }
+      tile12: { firstLed: 176, ledCount: 16, xCm: 15, yCm: 25 }
+      tile13: { firstLed: 192, ledCount: 16, xCm: 25, yCm: 25 }
+      tile14: { firstLed: 208, ledCount: 16, xCm: 35, yCm: 25 }
+      tile15: { firstLed: 224, ledCount: 16, xCm: 45, yCm: 25 }
+      tile16: { firstLed: 240, ledCount: 16, xCm: 45, yCm: 35 }
+      tile17: { firstLed: 256, ledCount: 16, xCm: 35, yCm: 35 }
+      tile18: { firstLed: 272, ledCount: 16, xCm: 25, yCm: 35 }
+      tile19: { firstLed: 288, ledCount: 16, xCm: 15, yCm: 35 }
+      tile20: { firstLed: 304, ledCount: 16, xCm: 5, yCm: 35 }
+      tile21: { firstLed: 320, ledCount: 16, xCm: 5, yCm: 45 }
+      tile22: { firstLed: 336, ledCount: 16, xCm: 15, yCm: 45 }
+      tile23: { firstLed: 352, ledCount: 16, xCm: 25, yCm: 45 }
+      tile24: { firstLed: 368, ledCount: 16, xCm: 35, yCm: 45 }
+      tile25: { firstLed: 384, ledCount: 16, xCm: 45, yCm: 45 }
+    spoutTiles: { left: tile02, right: tile10 }

@@ -1,0 +1,295 @@
+using Bonsai;
+using CoenRigs.Core;
+using CoenRigs.Rigs;
+using System;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO.Ports;
+using System.Linq;
+using System.Reactive;
+using System.Reactive.Disposables;
+using System.Reactive.Linq;
+using System.Text;
+using System.Threading;
+
+namespace CoenRigs.Devices
+{
+    /// <summary>One thing that happened on the LED arena's port: a line its Arduino sent, or a frame written to it.</summary>
+    public class LedArenaEvent
+    {
+        /// <summary>The line the Arduino sent, without its line ending; null for a frame sent.</summary>
+        public string Line { get; set; }
+
+        /// <summary>Whether <see cref="Line"/> is the sketch's ready line, sent once at boot.</summary>
+        public bool Ready { get; set; }
+
+        /// <summary>The frame written to the port; null for a line received.</summary>
+        public LedFrame Frame { get; set; }
+
+        /// <summary>The frame's mask as sent, in hex (<see cref="LedArenaPacket.MaskHex"/>); null for a line received.</summary>
+        public string LedsOn { get; set; }
+    }
+
+    /// <summary>The LED arena's serial line as <see cref="LedArenaLink"/> uses it: a serial port on a rig, a stand-in in a test.</summary>
+    public interface ILedArenaWire
+    {
+        /// <summary>The next line received, without its line ending, or null when none came in a short wait; throws once closed.</summary>
+        string ReadLine();
+
+        /// <summary>Writes the bytes.</summary>
+        void Write(byte[] data);
+
+        /// <summary>Waits, at most briefly, until every byte written has gone out.</summary>
+        void Drain();
+
+        /// <summary>Closes the line, so a ReadLine waiting throws.</summary>
+        void Close();
+    }
+
+    /// <summary>
+    /// The LED arena's Arduino on its serial port: opened from the rig.yml entry (resetting the board, so its sketch
+    /// boots and says it is ready), each frame written as one bitmask packet once the sketch is ready and has shown the
+    /// frame before, and an all-off frame written as the port closes.
+    /// </summary>
+    [Combinator]
+    [WorkflowElementCategory(ElementCategory.Combinator)]
+    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board), passes on each line it sends, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has said it is ready, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next). Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a ready line with another LED count, or a frame left unshown for ReplySeconds.")]
+    public class LedArenaPort
+    {
+        /// <summary>The longest the sketch may take to say it has shown a frame, in seconds.</summary>
+        [Description("The longest the sketch may take to say it has shown a frame, in seconds, before the workflow stops.")]
+        public double ReplySeconds { get; set; } = 2;
+
+        /// <summary>The arena's events: every line received and every frame sent.</summary>
+        public IObservable<LedArenaEvent> Process(IObservable<NamedDevice<LedArena>> source, IObservable<LedFrame> frames)
+        {
+            var reply = TimeSpan.FromSeconds(ReplySeconds);
+            return source.Take(1).SelectMany(device => Observable.Create<LedArenaEvent>(observer =>
+            {
+                LedArenaLink link;
+                try { link = new LedArenaLink(device.Name, device.Settings.LedCount, Open(device), observer, reply); }
+                catch (Exception e)
+                {
+                    observer.OnError(e);
+                    return Disposable.Empty;
+                }
+                var sent = frames.Subscribe(link.Send, observer.OnError);
+                return new CompositeDisposable(sent, link);
+            }));
+        }
+
+        static ILedArenaWire Open(NamedDevice<LedArena> device)
+        {
+            var settings = device.Settings;
+            var port = new SerialPort(settings.PortName, settings.BaudRate, Parity.None, 8, StopBits.One)
+            {
+                // DTR raised as the port opens resets an Arduino Mega, so the sketch boots and sends its ready line now.
+                DtrEnable = true,
+                NewLine = "\n",
+                Encoding = Encoding.ASCII,
+                ReadTimeout = 200,
+                WriteTimeout = 500,
+            };
+            try { port.Open(); }
+            catch (Exception e)
+            {
+                var instance = device.Name.Substring(device.Name.IndexOf('-') + 1);
+                var ports = string.Join(", ", SerialPort.GetPortNames().OrderBy(p => p, StringComparer.Ordinal));
+                throw new InvalidOperationException(string.Format(
+                    "{0} cannot open rig.yml's ledArena {1} portName {2}: {3} Ports on this PC: {4}. Check its USB cable and portName, and that no other program has the port open.",
+                    device.Name, instance.Length > 0 ? char.ToLowerInvariant(instance[0]) + instance.Substring(1) : instance, settings.PortName,
+                    e.Message, ports.Length > 0 ? ports : "none"), e);
+            }
+            return new SerialWire(port);
+        }
+
+        sealed class SerialWire : ILedArenaWire
+        {
+            readonly SerialPort port;
+
+            public SerialWire(SerialPort port) { this.port = port; }
+
+            public string ReadLine()
+            {
+                try { return port.ReadLine().TrimEnd('\r'); }
+                catch (TimeoutException) { return null; }
+            }
+
+            public void Write(byte[] data) { port.Write(data, 0, data.Length); }
+
+            public void Drain()
+            {
+                var drain = Stopwatch.StartNew();
+                while (port.BytesToWrite > 0 && drain.ElapsedMilliseconds < 500) Thread.Sleep(5);
+            }
+
+            public void Close() { port.Close(); }
+        }
+    }
+
+    /// <summary>
+    /// The LED arena sketch's protocol on an open line (<see cref="LedArenaPort"/>): frames held until the ready line, each
+    /// written only once the sketch has shown the one before (the latest held meanwhile), every line and frame passed on,
+    /// a frame unshown for the reply time an error, and every LED off at the end.
+    /// </summary>
+    public sealed class LedArenaLink : IDisposable
+    {
+        /// <summary>The start of the sketch's ready line, which goes on to say its LED count: ARDUINO :: Ready! 400 LEDs.</summary>
+        public const string ReadyLine = "ARDUINO :: Ready!";
+
+        /// <summary>The sketch's line once it has shown a bitmask packet.</summary>
+        public const string FrameShown = "ARDUINO :: MSG - Bitmask (immediate)";
+
+        // Every state change and every event is under one lock, which the observer is synchronised on.
+        readonly object gate = new object();
+        readonly string name;
+        readonly int ledCount;
+        readonly ILedArenaWire wire;
+        readonly IObserver<LedArenaEvent> observer;
+        readonly Timer replyTimer;
+        readonly TimeSpan reply;
+        bool ready, busy, closing, failed;
+        LedFrame pending;
+
+        /// <summary>Starts reading <paramref name="wire"/>, an open line to the arena <paramref name="name"/> of <paramref name="ledCount"/> LEDs.</summary>
+        public LedArenaLink(string name, int ledCount, ILedArenaWire wire, IObserver<LedArenaEvent> observer, TimeSpan reply)
+        {
+            this.name = name;
+            this.ledCount = ledCount;
+            this.wire = wire;
+            this.observer = Observer.Synchronize(observer, gate);
+            this.reply = reply;
+            replyTimer = new Timer(_ => Overdue());
+            new Thread(Read) { IsBackground = true, Name = name + " reader" }.Start();
+        }
+
+        /// <summary>The LED count the ready line says, or null when it says none.</summary>
+        public static int? ReadyCount(string line)
+        {
+            if (line == null || !line.StartsWith(ReadyLine, StringComparison.Ordinal)) return null;
+            var words = line.Substring(ReadyLine.Length).Trim().Split(' ');
+            int count;
+            return words.Length == 2 && words[1] == "LEDs" && int.TryParse(words[0], NumberStyles.None, CultureInfo.InvariantCulture, out count) ? count : (int?)null;
+        }
+
+        /// <summary>Shows the frame now if the sketch is ready and idle, else holds it, replacing any frame held.</summary>
+        public void Send(LedFrame frame)
+        {
+            lock (gate)
+            {
+                if (closing || failed) return;
+                if (!ready || busy) pending = frame;
+                else Write(frame);
+            }
+        }
+
+        void Read()
+        {
+            while (true)
+            {
+                string line;
+                try { line = wire.ReadLine(); }
+                catch (Exception e)
+                {
+                    Fail(name + " lost its serial port: " + e.Message);  // nothing once closing: Dispose closed it
+                    return;
+                }
+                if (line == null) continue;
+                lock (gate)
+                {
+                    if (failed) return;
+                    if (closing)
+                    {
+                        // Dispose waits for the frame being shown before it writes every LED off.
+                        if (busy && line == FrameShown) { busy = false; Monitor.PulseAll(gate); }
+                        continue;
+                    }
+                    if (!ready)
+                    {
+                        if (!line.StartsWith(ReadyLine, StringComparison.Ordinal)) { observer.OnNext(new LedArenaEvent { Line = line }); continue; }
+                        if (ReadyCount(line) != ledCount)
+                        {
+                            Fail(string.Format("{0}'s Arduino says '{1}', and rig.yml's ledCount is {2}: flash firmware/LedArena with NUM_LEDS {2}, or set ledCount to the strip's.",
+                                name, line, ledCount));
+                            return;
+                        }
+                        ready = true;
+                        observer.OnNext(new LedArenaEvent { Line = line, Ready = true });
+                    }
+                    else
+                    {
+                        observer.OnNext(new LedArenaEvent { Line = line });
+                        if (busy && line == FrameShown) busy = false;
+                    }
+                    if (!busy && pending != null && !failed)
+                    {
+                        var next = pending;
+                        pending = null;
+                        Write(next);
+                    }
+                }
+            }
+        }
+
+        // Under the lock, ready and not busy.
+        void Write(LedFrame frame)
+        {
+            byte[] packet;
+            try { packet = LedArenaPacket.Build(frame, ledCount); }
+            catch (ArgumentException e) { Fail(name + ": " + e.Message); return; }
+            try { wire.Write(packet); }
+            catch (Exception e) { Fail(name + " could not write a frame: " + e.Message); return; }
+            busy = true;
+            replyTimer.Change(reply, Timeout.InfiniteTimeSpan);
+            observer.OnNext(new LedArenaEvent { Frame = frame, LedsOn = LedArenaPacket.MaskHex(packet) });
+        }
+
+        void Overdue()
+        {
+            lock (gate)
+            {
+                if (busy && !closing)
+                    Fail(string.Format("{0} sent a frame and its Arduino did not say it had shown it within {1} s: check its USB cable, its power and that it runs firmware/LedArena.",
+                        name, reply.TotalSeconds.ToString(CultureInfo.InvariantCulture)));
+            }
+        }
+
+        void Fail(string message)
+        {
+            lock (gate)
+            {
+                if (failed || closing) return;
+                failed = true;
+                observer.OnError(new InvalidOperationException(message));
+            }
+        }
+
+        /// <summary>
+        /// Writes every LED off, once the frame being shown, if any, is shown (a byte that lands while the sketch's show()
+        /// has its interrupts off is lost), then closes the line.
+        /// </summary>
+        public void Dispose()
+        {
+            lock (gate)
+            {
+                if (closing) return;
+                closing = true;
+                pending = null;
+                var wait = Stopwatch.StartNew();
+                while (busy && !failed && wait.Elapsed < reply) Monitor.Wait(gate, reply - wait.Elapsed);
+                if (ready && !busy && !failed)
+                {
+                    try
+                    {
+                        wire.Write(LedArenaPacket.Build(LedFrame.Off, ledCount));
+                        wire.Drain();
+                    }
+                    catch (Exception e) { Console.Error.WriteLine(name + ": could not turn the LEDs off at the end: " + e.Message); }
+                }
+            }
+            replyTimer.Dispose();
+            try { wire.Close(); } catch (Exception) { }
+        }
+    }
+}
