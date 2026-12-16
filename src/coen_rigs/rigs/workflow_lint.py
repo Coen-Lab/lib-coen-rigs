@@ -1409,7 +1409,7 @@ def filled_rig(wf: Workflow, root: PurePath, machine: str) -> tuple[str, list[st
     rig["rootPath"], rig["rigId"] = str(root), "D1"
     camera = dict(next(iter(rig["camera"].values())), serialNumber="1")
     entry = {name: name.split("-", 1)[1][:1].lower() + name.split("-", 1)[1][1:] for name, _ in devices}
-    for group in (*PREFLIGHT_DEVICE_KINDS, DEVICE_GROUPS[LED_ARENA]):
+    for group in dict.fromkeys((*PREFLIGHT_DEVICE_KINDS, DEVICE_GROUPS[LED_ARENA])):
         wanted = [entry[name] for name, g in devices if g == group]
         if not wanted:
             rig.pop(group, None)  # the template's microphone is commented out

@@ -1196,11 +1196,11 @@ def test_a_rig_list_s_description_says_what_rig_it_is_not_its_own_name():
 @pytest.mark.parametrize("rig_list", lint.RIG_LISTS)
 def test_each_rig_list_s_taps_tap_its_devices(tmp_path, rig_list):
     # A preflight names no device; its rig list's taps include taps each one the rig list drives that the preflight
-    # counts, in order (not an LED arena, which sends only when commanded: its Ready stage is its check).
-    from coen_rigs.rigs.lab_rig import PREFLIGHT_DEVICE_KINDS
+    # counts, in order (not an LED arena, which sends only when commanded: a workflow part lights its tiles).
+    from coen_rigs.rigs.lab_rig import PREFLIGHT_DEVICE_KINDS, PREFLIGHT_NOT_COUNTED
 
     wf = workflow(tmp_path, include(rig_list))
-    expected = [name for name, group in lint.required_devices(wf) if group in PREFLIGHT_DEVICE_KINDS]
+    expected = [name for name, group in lint.required_devices(wf) if group in PREFLIGHT_DEVICE_KINDS and group not in PREFLIGHT_NOT_COUNTED]
     if "CoenRigs.Vision:ProjectorDisplay.bonsai" in (ROOT / "src" / "CoenRigs.Blocks" / rig_list.split(":")[1]).read_text(encoding="utf-8-sig"):
         expected.append("Projector")
     expected += [props["Name"] for path, props in lint.hardware(wf) if path == lint.MICROPHONE]

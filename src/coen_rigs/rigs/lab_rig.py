@@ -36,12 +36,14 @@ PULSE_LINES = ("DO0", "DO1", "DO2", "DO3", "DOPort0", "DOPort1", "DOPort2")
 INPUT_LINES = ("DIPort0", "DIPort1", "DIPort2", "DI3", "DIO0", "DIO1", "DIO2")
 WHERE = "(lab rig model, coen_rigs.rigs.lab_rig)"
 PLACEHOLDER = "CHANGE-ME"  # rig-template.yml's mark on each value a rig fills in
-# The rig.yml kinds a preflight lists, in its order (CoenRigs.Devices PreflightDevices.AllKinds, held equal by a test): each
-# device whose data the preflight counts. Not zapit or ledArena: each answers only when commanded, so a preflight has no
-# data to count (the LED arena's piece stops the workflow before Ready if its Arduino never says it is ready).
-# The device kinds are maps of named entries; the single sections are one entry each.
-PREFLIGHT_DEVICE_KINDS = ("behaviorBoard", "timestampGeneratorGen3", "stepperDriver", "licketySplit", "camera", "microphone")
+# The rig.yml kinds a preflight lists, in its order (CoenRigs.Devices PreflightDevices.AllKinds, held equal by a test). Not
+# zapit: it answers only when commanded. The device kinds are maps of named entries; the single sections are one entry each.
+PREFLIGHT_DEVICE_KINDS = ("behaviorBoard", "timestampGeneratorGen3", "stepperDriver", "licketySplit", "camera", "microphone", "ledArena")
 PREFLIGHT_SINGLE_SECTIONS = ("speakerArray", "projector")
+# The kinds a preflight lists but does not count (PreflightDevices.NotCountedKinds, held equal by a test): each is checked
+# by a workflow part only, from the file it writes. The speakers play bursts the microphone hears; an LED arena's Arduino
+# sends only when commanded, so its part lights each tile for the arena's camera.
+PREFLIGHT_NOT_COUNTED = ("ledArena", "speakerArray")
 
 
 class LabRig(Rig):

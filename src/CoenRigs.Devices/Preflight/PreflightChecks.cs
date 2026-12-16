@@ -25,7 +25,7 @@ namespace CoenRigs.Devices
         public string Kind { get; set; }
         /// <summary>The device's name in the data, such as Camera-Body; SpeakerArray for a single section.</summary>
         public string Name { get; set; }
-        /// <summary>What its count is of: messages (a Harp board), frames (a camera, a projector), buffers (a microphone); sounds for a speaker array, which is not counted.</summary>
+        /// <summary>What its count is of: messages (a Harp board), frames (a camera, a projector), buffers (a microphone); sounds for a speaker array and tiles for an LED arena, which are not counted.</summary>
         public string Measure { get; set; }
     }
 
@@ -150,7 +150,11 @@ namespace CoenRigs.Devices
     public class PreflightDevices
     {
         /// <summary>Every kind a preflight lists, in its order.</summary>
-        public static readonly string[] AllKinds = { "behaviorBoard", "timestampGeneratorGen3", "stepperDriver", "licketySplit", "camera", "microphone", "speakerArray", "projector" };
+        public static readonly string[] AllKinds = { "behaviorBoard", "timestampGeneratorGen3", "stepperDriver", "licketySplit", "camera", "microphone", "ledArena", "speakerArray", "projector" };
+
+        /// <summary>The kinds listed but not counted, separated by commas: each is checked by a workflow part only (the speakers'
+        /// bursts, an LED arena's tiles lit for its camera), from the file the part writes. NotCounted's default.</summary>
+        public const string NotCountedKinds = "ledArena,speakerArray";
 
         /// <summary>The rig.yml keys to list, separated by commas.</summary>
         [Description("The rig.yml keys to list, separated by commas.")]
@@ -176,6 +180,7 @@ namespace CoenRigs.Devices
                     case "licketySplit": devices.AddRange(Each(kind, rig.LicketySplit, "messages")); break;
                     case "camera": devices.AddRange(Each(kind, rig.Camera, "frames")); break;
                     case "microphone": devices.AddRange(Each(kind, rig.Microphone, "buffers")); break;
+                    case "ledArena": devices.AddRange(Each(kind, rig.LedArena, "tiles")); break;
                     case "speakerArray": if (rig.SpeakerArray != null) devices.Add(Device(kind, Preflight.Pascal(kind), "sounds")); break;
                     case "projector": if (rig.Projector != null) devices.Add(Device(kind, Preflight.Pascal(kind), "frames")); break;
                     default: throw new InvalidOperationException("PreflightDevices' Kinds names '" + kind + "', which is not one of " + string.Join(", ", AllKinds) + ".");
@@ -236,7 +241,7 @@ namespace CoenRigs.Devices
     {
         /// <summary>Kinds with nothing to count, judged from a workflow part's file.</summary>
         [Description("Kinds with nothing to count, judged from a workflow part's file.")]
-        public string NotCounted { get; set; } = "speakerArray";
+        public string NotCounted { get; set; } = PreflightDevices.NotCountedKinds;
 
         /// <summary>Seconds after which a device that has sent nothing is reported with its error.</summary>
         [Description("Seconds after which a device that has sent nothing is reported with its error.")]
@@ -310,7 +315,7 @@ namespace CoenRigs.Devices
     {
         /// <summary>Kinds with nothing to count, left out of the metric.</summary>
         [Description("Kinds with nothing to count, left out of the metric.")]
-        public string NotCounted { get; set; } = "speakerArray";
+        public string NotCounted { get; set; } = PreflightDevices.NotCountedKinds;
 
         /// <summary>The devices metric's text.</summary>
         public IObservable<string> Process(IObservable<PreflightDevice[]> devices, IObservable<DeviceReport> reports)
@@ -375,7 +380,7 @@ namespace CoenRigs.Devices
 
         /// <summary>Kinds with nothing to count.</summary>
         [Description("Kinds with nothing to count.")]
-        public string NotCounted { get; set; } = "speakerArray";
+        public string NotCounted { get; set; } = PreflightDevices.NotCountedKinds;
 
         /// <summary>Seconds after a check's start at which a part that has not ended gets an error row and the check is done.</summary>
         [Description("Seconds after a check's start at which a part that has not ended gets an error row and the check is done.")]

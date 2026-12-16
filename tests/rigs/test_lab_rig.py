@@ -516,6 +516,24 @@ def test_the_preflight_kinds_are_one_list_the_c_sharp_holds_too():
     assert set(PREFLIGHT_DEVICE_KINDS + PREFLIGHT_SINGLE_SECTIONS) <= keys
 
 
+def test_the_kinds_a_preflight_does_not_count_are_one_list_the_c_sharp_and_the_check_hold_too():
+    # The speakers and an LED arena are checked by a workflow part only: PREFLIGHT_NOT_COUNTED, PreflightDevices'
+    # NotCountedKinds (every NotCounted's default) and each NotCounted in PreflightChecks.bonsai are the same kinds.
+    import re
+
+    from coen_rigs.rigs.lab_rig import PREFLIGHT_DEVICE_KINDS, PREFLIGHT_NOT_COUNTED, PREFLIGHT_SINGLE_SECTIONS
+
+    devices = Path(__file__).parents[2] / "src" / "CoenRigs.Devices"
+    source = (devices / "Preflight" / "PreflightChecks.cs").read_text(encoding="utf-8")
+    assert re.search(r'const string NotCountedKinds = "([^"]*)"', source).group(1) == ",".join(PREFLIGHT_NOT_COUNTED)
+    assert re.findall(r"string NotCounted \{ get; set; \} = ([^;]*);", source) == ["PreflightDevices.NotCountedKinds"] * 3
+    bonsai = re.findall(r"<dev:NotCounted>([^<]*)</dev:NotCounted>", (devices / "PreflightChecks.bonsai").read_text(encoding="utf-8-sig"))
+    assert bonsai == [",".join(PREFLIGHT_NOT_COUNTED)] * 3
+    listed = re.findall(r"<dev:Kinds>([^<]*)</dev:Kinds>", (devices / "PreflightChecks.bonsai").read_text(encoding="utf-8-sig"))
+    assert listed == [",".join(PREFLIGHT_DEVICE_KINDS + PREFLIGHT_SINGLE_SECTIONS)], "PreflightDevices in the check lists every kind"
+    assert set(PREFLIGHT_NOT_COUNTED) <= set(PREFLIGHT_DEVICE_KINDS + PREFLIGHT_SINGLE_SECTIONS)
+
+
 TILES = {"tile01": {"firstLed": 0, "ledCount": 16, "xCm": 5, "yCm": 5}, "tile02": {"firstLed": 16, "ledCount": 16, "xCm": 15, "yCm": 5}}
 
 

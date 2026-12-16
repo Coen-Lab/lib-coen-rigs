@@ -3,7 +3,7 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>ArenaHardware's devices as a preflight's ticks: each counted piece's data (its Name.Data), each through PreflightTap into DeviceTicks, which PreflightChecks declares, so a preflight on ArenaHardware names no device itself. Not LedArena-Main: its Arduino sends only when commanded, so its Ready stage (its ready line at Start) is its check. After PreflightChecks.</Description>
+  <Description>ArenaHardware's devices as a preflight's ticks: each counted piece's data (its Name.Data), each through PreflightTap into DeviceTicks, which PreflightChecks declares, so a preflight on ArenaHardware names no device itself. Not LedArena-Main: its Arduino sends only when commanded, so it is no counted device; a part of the preflight lights its tiles for the camera. After PreflightChecks.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="SubscribeSubject">

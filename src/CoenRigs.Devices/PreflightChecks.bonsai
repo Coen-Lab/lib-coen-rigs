@@ -24,7 +24,7 @@
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="dev:PreflightDevices">
-          <dev:Kinds>behaviorBoard,timestampGeneratorGen3,stepperDriver,licketySplit,camera,microphone,speakerArray,projector</dev:Kinds>
+          <dev:Kinds>behaviorBoard,timestampGeneratorGen3,stepperDriver,licketySplit,camera,microphone,ledArena,speakerArray,projector</dev:Kinds>
         </Combinator>
       </Expression>
       <Expression xsi:type="rx:AsyncSubject">
@@ -38,7 +38,7 @@
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="dev:DeviceReports">
-          <dev:NotCounted>speakerArray</dev:NotCounted>
+          <dev:NotCounted>ledArena,speakerArray</dev:NotCounted>
           <dev:OpenSeconds>5</dev:OpenSeconds>
         </Combinator>
       </Expression>
@@ -53,7 +53,7 @@
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="dev:DeviceRates">
-          <dev:NotCounted>speakerArray</dev:NotCounted>
+          <dev:NotCounted>ledArena,speakerArray</dev:NotCounted>
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">
@@ -83,7 +83,7 @@
           <dev:ChecksFolder>UNMAPPED</dev:ChecksFolder>
           <dev:TaskPath>UNMAPPED</dev:TaskPath>
           <dev:PartKinds />
-          <dev:NotCounted>speakerArray</dev:NotCounted>
+          <dev:NotCounted>ledArena,speakerArray</dev:NotCounted>
           <dev:DeadlineSeconds>60</dev:DeadlineSeconds>
         </Combinator>
       </Expression>
