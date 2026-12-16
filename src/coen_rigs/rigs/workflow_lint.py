@@ -48,6 +48,7 @@ ZAPIT_CAMERA_NAME = video.ZAPIT_CAMERA  # rig.yml's camera: zapit:, a PylonCamer
 ZAPIT_VIEW = ZAPIT_CAMERA_NAME + ".Data"  # the camera's frames brightened, published by ConnectForTaskZapitDaq and ZapitCameraView only
 ZAPIT_DAQ_TRIALS = OPTO + "ZapitDaqTrials.bonsai"  # includes SetZapitTriggerLine
 TASK_LOGS_ZAPIT_DAQ = OPTO + "TaskLogsZapitDaq.bonsai"
+ZAPIT_TRIGGER_LINE = "CoenRigs.Devices:ZapitTriggerLine.bonsai"  # the piece of a rig whose board wires a ZapitTrigger line
 # A conditioned task's trial optogenetics (CoenRigs.Opto): three includes, the device chosen per experiment by the task
 # file's optogenetics.device. ConnectOptoForTask carries ConnectForTaskZapitDaq, OptoTrials ZapitDaqTrials,
 # ConditionedTaskLogsOpto TaskLogsZapitDaq.
@@ -88,6 +89,15 @@ TASK_LOGS = "CoenRigs.Blocks:TaskLogs.bonsai"
 # TaskLogs with Settings_Combinations, its one writer: a conditioned task includes it in place of TaskLogs.
 CONDITIONED_TASK_LOGS = "CoenRigs.Blocks:ConditionedTaskLogs.bonsai"
 TRIAL_OUTCOME_EFFECTS = "CoenRigs.Blocks:TrialOutcomeEffects.bonsai"  # includes PlayPenaltySound, sends into RewardRequests
+# TrialOutcomeEffects' reward half, node for node, for a workflow whose hardware has no SpeakerMixer.
+TRIAL_OUTCOME_REWARDS = "CoenRigs.Blocks:TrialOutcomeRewards.bonsai"
+PLAY_REWARD_TONE = "CoenRigs.Blocks:PlayRewardTone.bonsai"
+# The lab includes that play through SpeakerMixer's Speakers: a workflow whose hardware has no SpeakerMixer has none.
+SOUND_BLOCKS = (BACKGROUND_NOISE, PLAY_PENALTY_SOUND, TRIAL_OUTCOME_EFFECTS, PLAY_REWARD_TONE)
+# The lab includes of an opto system (Zapit): a workflow whose hardware has no ZapitTrigger line and that includes none of
+# them has no opto include to make.
+OPTO_BLOCKS = (CONNECT_OPTO_FOR_TASK, ZAPIT_DAQ_FOR_TASK, OPTO_TRIALS, ZAPIT_DAQ_TRIALS, TASK_LOGS_ZAPIT_DAQ,
+               CONDITIONED_TASK_LOGS_OPTO, SET_ZAPIT_TRIGGER_LINE)
 # The device pieces and the core (see hardware_problems). A piece's own subjects are named by its properties.
 DEVICES = "CoenRigs.Devices:"
 # The rig model's package: its one include reads rig.yml.
@@ -122,7 +132,7 @@ PIECES = {
     BOARD: ("Name", "Name.Commands", "Name.Data"),
     PULSE_OUTPUTS: ("Board", "Board.Commands", "Board.Data", "Board.TriggerCalibratedPulse"),
     REWARD_VALVE: ("Name", "Board", "Board.Data", "Board.TriggerCalibratedPulse"),
-    DEVICES + "ZapitTriggerLine.bonsai": ("Board",),
+    ZAPIT_TRIGGER_LINE: ("Board",),
     RUNNING_WHEEL: ("Board", "Board.Commands", "Board.Data"),
     LICKETY_SPLIT: ("Name", "Name.Commands", "Name.Data"),
     LICK_SPOUT_STAGE: (),
@@ -418,11 +428,31 @@ def subjects_closed_by_a_nested_multicast(wf: Workflow) -> list[str]:
     return found
 
 
+def has_speakers(wf: Workflow) -> bool:
+    """Whether the workflow's hardware (its own pieces, or its rig list's) has CoenRigs.Audio's SpeakerMixer."""
+    return SPEAKER_MIXER in [p for p, _ in hardware(wf)]
+
+
+def sound_played(wf: Workflow) -> list[str]:
+    """What in the workflow plays through SpeakerMixer's Speakers: each sound include it has (SOUND_BLOCKS, carried ones
+    too), each SpeakerBuffer or PenaltySoundBuffer, and each mixer subject it sends into."""
+    played = [p.split(":")[1].removesuffix(".bonsai") for p in SOUND_BLOCKS if include_count(wf, p)]
+    nodes = list(wf.root.iter(W + "Expression"))
+    played += sorted({kind(n).split(":")[1] for n in nodes if kind(n) in ("aud:SpeakerBuffer", "aud:PenaltySoundBuffer")})
+    played += sorted({_name(n) for n in nodes if n.get(XSI) == "MulticastSubject" and _name(n) in BLOCK_SUBJECTS[SPEAKER_MIXER]})
+    return played
+
+
 def speaker_mixer_problems(wf: Workflow) -> list[str]:
     """Every sound plays through CoenRigs.Audio's SpeakerMixer, included once, which loads the speakers and starts the
-    mixer no sooner than 3 s after Start: the workflow starts no mixer, makes no source and loads no speakers itself."""
+    mixer no sooner than 3 s after Start: the workflow starts no mixer, makes no source and loads no speakers itself. The
+    mixer follows the hardware: a workflow whose hardware has none (a rig without speakers) plays no sound."""
     mixers = [p for p, _ in hardware(wf)].count(SPEAKER_MIXER)  # its own, or its rig list's
-    problems = [] if mixers == 1 else ["the workflow does not include CoenRigs.Audio's SpeakerMixer once"]
+    if mixers == 0:
+        played = sound_played(wf)
+        problems = [f"the workflow plays sound ({', '.join(played)}) and its hardware has no SpeakerMixer, so no Speakers to play it"] if played else []
+    else:
+        problems = [] if mixers == 1 else ["the workflow does not include CoenRigs.Audio's SpeakerMixer once"]
     prefixes = [p for p, ns in re.findall(r'xmlns:(\w+)="clr-namespace:([\w.]+);', wf.text) if ns == "Bonsai.Mixer"]
     problems += [f"the workflow uses Bonsai.Mixer's {op} itself" for p in prefixes for op in sorted(set(re.findall(r'xsi:type="' + p + r':(\w+)"', wf.text)))]
     if ":LoadSpeakers" in wf.text:
@@ -758,12 +788,16 @@ def experiment_log_problems(wf: Workflow) -> list[str]:
 
 def zapit_include_problems(wf: Workflow) -> list[str]:
     """Zapit is CoenRigs.Opto's ConnectOptoForTask (opto_include_problems) or ConnectForTaskZapitDaq
-    (zapit_daq_include_problems), and the workflow writes the ZapitTrigger line only through SetZapitTriggerLine."""
+    (zapit_daq_include_problems), and the workflow writes the ZapitTrigger line only through SetZapitTriggerLine. It
+    follows the hardware: a workflow whose hardware has no ZapitTriggerLine piece (a rig list without a Zapit trigger
+    line) and that includes none of Zapit's blocks (OPTO_BLOCKS) need include neither."""
     kinds = {kind(n) for n in wf.root.iter(W + "Expression")}
     if f'Path="{CONNECT_OPTO_FOR_TASK}"' in wf.text:
         problems = opto_include_problems(wf, kinds)
     elif f'Path="{ZAPIT_DAQ_FOR_TASK}"' in wf.text:
         problems = zapit_daq_include_problems(wf, kinds)
+    elif ZAPIT_TRIGGER_LINE not in [p for p, _ in hardware(wf)] and not any(f'Path="{b}"' in wf.text for b in OPTO_BLOCKS):
+        problems = []
     else:
         problems = ["the workflow includes neither ConnectOptoForTask nor ConnectForTaskZapitDaq"]
     if _order(wf.root, _declares("Optogenetics")) is not None:
@@ -994,16 +1028,18 @@ def reward_problems(wf: Workflow) -> list[str]:
     Rewards declares RewardRequests, RewardValves and RewardDelivered, refuses a reward for a valve no piece fires and
     logs each delivery; each valve's piece loads its calibration, gives its own manual drop (<Name>.Reward) and fires the
     rewards asked of it. A workflow that sends a reward (a multicast into RewardRequests, or CoenRigs.Trials'
-    TrialOutcomeEffects, which sends each rewarded outcome's) or has a valve includes Rewards
+    TrialOutcomeEffects or TrialOutcomeRewards, which send each rewarded outcome's, never both) or has a valve includes Rewards
     once, before it sends any, before every valve and before ExperimentRecords (rewards are not records), and has at
     least one valve. No workflow declares or reads RewardRequests itself, or sends into RewardValves or RewardDelivered:
     RewardRequests is a BehaviorSubject (a per-trial sender's completion would close a PublishSubject), so a reader
     subscribed per trial would be handed the last reward again. A rig without reward valves (the behaviour box) includes
     none."""
     count = wf.text.count(f'Path="{REWARDS}"')
-    sent = _order(wf.root, lambda n: (n.get(XSI) == "MulticastSubject" and _name(n) == "RewardRequests") or n.get("Path") == TRIAL_OUTCOME_EFFECTS)
+    sent = _order(wf.root, lambda n: (n.get(XSI) == "MulticastSubject" and _name(n) == "RewardRequests") or n.get("Path") in (TRIAL_OUTCOME_EFFECTS, TRIAL_OUTCOME_REWARDS))
     valves = _order(wf.root, lambda n: n.get("Path") == REWARD_VALVE)
     problems = [f"the workflow includes Rewards {count} times, not once"] if count > 1 or ((sent, valves) != (None, None) and count != 1) else []
+    if f'Path="{TRIAL_OUTCOME_EFFECTS}"' in wf.text and f'Path="{TRIAL_OUTCOME_REWARDS}"' in wf.text:
+        problems.append("the workflow includes TrialOutcomeEffects and TrialOutcomeRewards, so each reward is asked twice: one or the other")
     if count and valves is None:
         problems.append("the workflow includes Rewards and no RewardValve piece, so no reward can be given")
     nodes = list(wf.root.iter(W + "Expression"))
@@ -1117,9 +1153,14 @@ def include_count(wf: Workflow, path: str) -> int:
 def penalty_sound_problems(wf: Workflow) -> list[str]:
     """The penalty sound is CoenRigs.Blocks' PlayPenaltySound, included once (itself or through CoenRigs.Blocks'
     TrialOutcomeEffects): the workflow makes no PenaltySoundBuffer, sends nothing into PenaltySounds and reads no penalty
-    sound file itself."""
+    sound file itself. It follows the hardware: a workflow whose hardware has no SpeakerMixer includes none (it would have
+    no Speakers), and gives its rewards and rows with TrialOutcomeRewards in TrialOutcomeEffects' place."""
     count = include_count(wf, PLAY_PENALTY_SOUND)
-    problems = [] if count == 1 else [f"the workflow includes PlayPenaltySound {count} times, not once"]
+    if not has_speakers(wf):
+        problems = [] if count == 0 else [f"the workflow includes PlayPenaltySound {count} times (itself or in TrialOutcomeEffects) and its hardware "
+                                          "has no SpeakerMixer, so no Speakers to play it: TrialOutcomeRewards gives the rewards and rows without it"]
+    else:
+        problems = [] if count == 1 else [f"the workflow includes PlayPenaltySound {count} times, not once"]
     nodes = list(wf.root.iter(W + "Expression"))
     if any(kind(n) == "aud:PenaltySoundBuffer" for n in nodes):
         problems.append("the workflow makes its own PenaltySoundBuffer (PlayPenaltySound does)")

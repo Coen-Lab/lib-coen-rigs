@@ -679,10 +679,11 @@ def test_no_include_ends_its_logs_when_a_one_shot_write_completes():
 
 def test_the_penalty_sound_is_the_lab_s_include(tmp_path):
     assert rules.play_penalty_sound_problems(lint.ET.fromstring(block_text(lint.PLAY_PENALTY_SOUND).encode("utf-8"))) == []
-    assert lint.penalty_sound_problems(workflow(tmp_path, include(lint.PLAY_PENALTY_SOUND))) == []
+    mixer = include(lint.SPEAKER_MIXER)  # the speakers it plays on (test_the_sound_includes_follow_the_hardware: none without)
+    assert lint.penalty_sound_problems(workflow(tmp_path, mixer + include(lint.PLAY_PENALTY_SOUND))) == []
     # TrialOutcomeEffects includes it: counted, and a second of either is one too many.
-    assert lint.penalty_sound_problems(workflow(tmp_path / "effects", include(lint.TRIAL_OUTCOME_EFFECTS))) == []
-    assert lint.penalty_sound_problems(workflow(tmp_path / "both", include(lint.TRIAL_OUTCOME_EFFECTS) + include(lint.PLAY_PENALTY_SOUND))) == [
+    assert lint.penalty_sound_problems(workflow(tmp_path / "effects", mixer + include(lint.TRIAL_OUTCOME_EFFECTS))) == []
+    assert lint.penalty_sound_problems(workflow(tmp_path / "both", mixer + include(lint.TRIAL_OUTCOME_EFFECTS) + include(lint.PLAY_PENALTY_SOUND))) == [
         "the workflow includes PlayPenaltySound 2 times, not once"]
     text = block_text(lint.PLAY_PENALTY_SOUND)
     unscaled = text.replace('xsi:type="aud:SoundAtLevel"', 'xsi:type="aud:SpeakerBuffer"')
@@ -694,7 +695,7 @@ def test_the_penalty_sound_is_the_lab_s_include(tmp_path):
     # A task's own chain, refused.
     own = ('<Expression xsi:type="Combinator"><Combinator xsi:type="aud:PenaltySoundBuffer" xmlns:aud="clr-namespace:CoenRigs.Audio;assembly=CoenRigs.Audio" /></Expression>'
            '<Expression xsi:type="MulticastSubject"><Name>PenaltySounds</Name></Expression>')
-    assert lint.penalty_sound_problems(workflow(tmp_path / "b", own)) == [
+    assert lint.penalty_sound_problems(workflow(tmp_path / "b", mixer + own)) == [
         "the workflow includes PlayPenaltySound 0 times, not once", "the workflow makes its own PenaltySoundBuffer (PlayPenaltySound does)",
         "the workflow sends PenaltySounds itself (PlayPenaltySound does)"]
 
@@ -776,9 +777,60 @@ def test_zapit_and_the_manual_rewards_are_the_lab_s_includes(tmp_path):
     assert {name for _, kind, name in lint.control_declarations(wf) if kind == "command"} == {"RewardValve-Left.Reward", "RewardValve-Right.Reward"}
     copy = workflow(tmp_path / "b", include(lint.REWARDS) + VALVES + include(lint.EXPERIMENT_CONTROL, "<Commands><Command><Name>RewardValve-Left.Reward</Name></Command></Commands>"))
     assert lint.declared_twice(copy) == ["the command RewardValve-Left.Reward is declared by ExperimentControl and by RewardValve-Left"]
-    # A workflow with neither of Zapit's connects is refused.
-    assert lint.zapit_include_problems(workflow(tmp_path / "c", include(lint.REWARDS))) == [
+    # A workflow with neither of Zapit's connects is refused when its hardware has a Zapit trigger line, or it has another
+    # of Zapit's blocks.
+    trigger_line = piece(lint.ZAPIT_TRIGGER_LINE, Board="BehaviorBoard-Main")
+    assert lint.zapit_include_problems(workflow(tmp_path / "c", include(lint.REWARDS) + trigger_line)) == [
         "the workflow includes neither ConnectOptoForTask nor ConnectForTaskZapitDaq"]
+    assert lint.zapit_include_problems(workflow(tmp_path / "d", include(lint.REWARDS) + include(lint.ZAPIT_DAQ_TRIALS))) == [
+        "the workflow includes neither ConnectOptoForTask nor ConnectForTaskZapitDaq"]
+
+
+@pytest.mark.parametrize("rig_list", lint.RIG_LISTS)
+def test_the_opto_include_follows_the_hardware(tmp_path, rig_list):
+    # A rig list with a Zapit trigger line (DomeHardware's ZapitTriggerLine) needs an opto include; one without (the
+    # behaviour box, the arena) needs none, unless the workflow includes one of Zapit's blocks.
+    wf = workflow(tmp_path, include(lint.READ_LAB_RIG) + include(rig_list))
+    has_line = lint.ZAPIT_TRIGGER_LINE in [p for p, _ in lint.hardware(wf)]
+    assert has_line == (rig_list == lint.BLOCKS + "DomeHardware.bonsai")
+    assert lint.zapit_include_problems(wf) == (["the workflow includes neither ConnectOptoForTask nor ConnectForTaskZapitDaq"] if has_line else [])
+    logs = workflow(tmp_path / "logs", include(lint.READ_LAB_RIG) + include(rig_list) + include(lint.TASK_LOGS_ZAPIT_DAQ))
+    assert lint.zapit_include_problems(logs) == ["the workflow includes neither ConnectOptoForTask nor ConnectForTaskZapitDaq"]
+
+
+@pytest.mark.parametrize("rig_list", lint.RIG_LISTS)
+def test_the_sound_includes_follow_the_hardware(tmp_path, rig_list):
+    # A rig list with SpeakerMixer (DomeHardware) needs the mixer, the penalty sound and the background noise; one without
+    # (the behaviour box, the arena) needs none and refuses each, as it has no Speakers to play them.
+    hardware = include(lint.READ_LAB_RIG) + include(rig_list)
+    speakers = lint.has_speakers(workflow(tmp_path, hardware))
+    assert speakers == (rig_list == lint.BLOCKS + "DomeHardware.bonsai")
+    bare = workflow(tmp_path / "bare", hardware)
+    sounding = workflow(tmp_path / "sound", hardware + include(lint.TRIAL_OUTCOME_EFFECTS) + include(lint.BACKGROUND_NOISE))
+    if speakers:
+        assert lint.speaker_mixer_problems(bare) == [] and lint.speaker_mixer_problems(sounding) == []
+        assert lint.penalty_sound_problems(bare) == ["the workflow includes PlayPenaltySound 0 times, not once"]
+        assert lint.penalty_sound_problems(sounding) == []
+        assert lint.background_noise_problems(bare) == ["the workflow includes BackgroundNoise 0 times, not once"]
+        assert lint.background_noise_problems(sounding) == []
+    else:
+        assert lint.speaker_mixer_problems(bare) == [] and lint.penalty_sound_problems(bare) == [] and lint.background_noise_problems(bare) == []
+        assert lint.speaker_mixer_problems(sounding) == [
+            "the workflow plays sound (BackgroundNoise, PlayPenaltySound, TrialOutcomeEffects) and its hardware has no SpeakerMixer, so no Speakers to play it"]
+        assert lint.penalty_sound_problems(sounding) == [
+            "the workflow includes PlayPenaltySound 1 times (itself or in TrialOutcomeEffects) and its hardware has no SpeakerMixer, so no Speakers to play it: "
+            "TrialOutcomeRewards gives the rewards and rows without it"]
+        assert lint.background_noise_problems(sounding) == ["the workflow includes BackgroundNoise 1 times, and has no SpeakerMixer"]
+        tone = workflow(tmp_path / "tone", hardware + include(lint.PLAY_REWARD_TONE) + '<Expression xsi:type="MulticastSubject"><Name>StimulusSounds</Name></Expression>')
+        assert lint.speaker_mixer_problems(tone) == [
+            "the workflow plays sound (PlayRewardTone, StimulusSounds) and its hardware has no SpeakerMixer, so no Speakers to play it"]
+        # Its rewards and rows: TrialOutcomeRewards, a reward sender held to the same rules, never beside TrialOutcomeEffects.
+        rewards = workflow(tmp_path / "rewards", hardware + include(lint.REWARDS) + valve("Left") + include(lint.TRIAL_OUTCOME_REWARDS))
+        assert lint.reward_problems(rewards) == [] and lint.penalty_sound_problems(rewards) == [] and lint.speaker_mixer_problems(rewards) == []
+        assert lint.reward_problems(workflow(tmp_path / "unrewarded", hardware + include(lint.TRIAL_OUTCOME_REWARDS))) == [
+            "the workflow includes Rewards 0 times, not once"]
+        twice = workflow(tmp_path / "twice", hardware + include(lint.REWARDS) + valve("Left") + include(lint.TRIAL_OUTCOME_REWARDS) + include(lint.TRIAL_OUTCOME_EFFECTS))
+        assert "the workflow includes TrialOutcomeEffects and TrialOutcomeRewards, so each reward is asked twice: one or the other" in lint.reward_problems(twice)
 
 
 def test_the_shared_experiment_logs_are_the_lab_s_two_includes(tmp_path):
