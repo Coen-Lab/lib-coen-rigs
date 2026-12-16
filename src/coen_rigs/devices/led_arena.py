@@ -32,7 +32,7 @@ class ArenaTileMapping(BaseSchema):
 
 class LedArena(BaseSchema):
     """An LED arena: one strip of WS2812B LEDs under the floor's tiles, driven by an Arduino over USB serial
-    (CoenRigs.Devices LedArena, the sketch firmware/LedArena)."""
+    (CoenRigs.Devices LedArena, the LedArena sketch in Coen-Lab/hw-av-arena, firmware/LedArena)."""
 
     port_name: str = Field(examples=["COM11"], description="The Arduino's serial port.")
     usb_serial: str | None = Field(default=None, description="The Arduino's USB serial (a hardware scan lists each port's), so the board on portName is known to be the arena's; left out, the port alone is trusted.")

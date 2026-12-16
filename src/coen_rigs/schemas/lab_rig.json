@@ -999,7 +999,7 @@
       "type": "object"
     },
     "LedArena": {
-      "description": "An LED arena: one strip of WS2812B LEDs under the floor's tiles, driven by an Arduino over USB serial\n(CoenRigs.Devices LedArena, the sketch firmware/LedArena).",
+      "description": "An LED arena: one strip of WS2812B LEDs under the floor's tiles, driven by an Arduino over USB serial\n(CoenRigs.Devices LedArena, the LedArena sketch in Coen-Lab/hw-av-arena, firmware/LedArena).",
       "properties": {
         "portName": {
           "description": "The Arduino's serial port.",

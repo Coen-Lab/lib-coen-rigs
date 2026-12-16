@@ -99,11 +99,42 @@ namespace CoenRigs.Devices.Tests
         }
 
         [TestMethod]
-        public void TheReadyLineSaysTheLedCount()
+        public void TheReadyLineSaysTheLedCountAndTheProtocol()
         {
+            Assert.AreEqual(400, LedArenaLink.ReadyCount("ARDUINO :: Ready! 400 LEDs, protocol 1"));
             Assert.AreEqual(400, LedArenaLink.ReadyCount("ARDUINO :: Ready! 400 LEDs"));
             Assert.IsNull(LedArenaLink.ReadyCount("ARDUINO :: Ready!"));
             Assert.IsNull(LedArenaLink.ReadyCount("ARDUINO :: MSG - Bitmask (immediate)"));
+            Assert.AreEqual(1, LedArenaLink.ReadyProtocol("ARDUINO :: Ready! 400 LEDs, protocol 1"));
+            Assert.AreEqual(2, LedArenaLink.ReadyProtocol("ARDUINO :: Ready! 400 LEDs, protocol 2"));
+            Assert.IsNull(LedArenaLink.ReadyProtocol("ARDUINO :: Ready! 400 LEDs"));
+            Assert.IsNull(LedArenaLink.ReadyProtocol("ARDUINO :: Ready! 400 LEDs, protocol one"));
+            Assert.AreEqual(1, LedArenaLink.Protocol, "the protocol the piece speaks; the sketch's ready line in hw-av-arena says the same");
+        }
+
+        [TestMethod]
+        public void AReadyLineOfTheSameProtocolPassesAndAnotherOrNoneStopsTheWorkflowNamingBothNumbers()
+        {
+            Assert.IsNull(LedArenaLink.ReadyProblem("LedArena-Main", "ARDUINO :: Ready! 400 LEDs, protocol 1", 400));
+            var other = LedArenaLink.ReadyProblem("LedArena-Main", "ARDUINO :: Ready! 400 LEDs, protocol 2", 400);
+            Assert.AreEqual("LedArena-Main's Arduino says 'ARDUINO :: Ready! 400 LEDs, protocol 2': its sketch speaks LED arena protocol 2, and the LedArena piece speaks protocol 1. "
+                + "Flash the LedArena sketch in Coen-Lab/hw-av-arena, firmware/LedArena that speaks protocol 1.", other);
+            var none = LedArenaLink.ReadyProblem("LedArena-Main", "ARDUINO :: Ready! 400 LEDs", 400);
+            StringAssert.Contains(none, "its sketch speaks LED arena protocol none (its ready line names no protocol), and the LedArena piece speaks protocol 1");
+            StringAssert.Contains(none, "Coen-Lab/hw-av-arena");
+            // The protocol is checked before the count: another protocol may say its count another way.
+            StringAssert.Contains(LedArenaLink.ReadyProblem("LedArena-Main", "ARDUINO :: Ready! 16 LEDs", 400), "protocol none");
+
+            var wire = new Wire();
+            var seen = new Seen();
+            using (var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5)))
+            {
+                link.Send(LedFrame.Off);
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs");
+                Until(() => seen.Error != null);
+            }
+            Assert.AreEqual(none, seen.Error.Message);
+            Assert.AreEqual(0, wire.Packets.Length, "nothing is sent to a sketch of another protocol");
         }
 
         // The sketch on the other end of the line: it says what the test tells it to.
@@ -154,7 +185,7 @@ namespace CoenRigs.Devices.Tests
             wire.Lines.Add("booting");
             Thread.Sleep(100);
             Assert.AreEqual(0, wire.Packets.Length, "nothing is written before the ready line");
-            wire.Lines.Add("ARDUINO :: Ready! 400 LEDs");
+            wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
             Until(() => wire.Packets.Length == 1);
             link.Send(Tile("tile02"));
             link.Send(Tile("tile03"));
@@ -172,7 +203,7 @@ namespace CoenRigs.Devices.Tests
             Assert.IsNull(seen.Error);
             lock (seen.Events)
             {
-                CollectionAssert.AreEqual(new[] { "booting", "ARDUINO :: Ready! 400 LEDs", null, LedArenaLink.FrameShown, null, LedArenaLink.FrameShown },
+                CollectionAssert.AreEqual(new[] { "booting", "ARDUINO :: Ready! 400 LEDs, protocol 1", null, LedArenaLink.FrameShown, null, LedArenaLink.FrameShown },
                                           seen.Events.Select(e => e.Line).ToArray());
                 Assert.IsTrue(seen.Events[1].Ready && !seen.Events[0].Ready);
                 Assert.AreEqual(100, seen.Events[2].LedsOn.Length);
@@ -186,16 +217,16 @@ namespace CoenRigs.Devices.Tests
             var seen = new Seen();
             using (new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5)))
             {
-                wire.Lines.Add("ARDUINO :: Ready! 16 LEDs");
+                wire.Lines.Add("ARDUINO :: Ready! 16 LEDs, protocol 1");
                 Until(() => seen.Error != null);
             }
-            StringAssert.StartsWith(seen.Error.Message, "LedArena-Main's Arduino says 'ARDUINO :: Ready! 16 LEDs', and rig.yml's ledCount is 400");
+            StringAssert.StartsWith(seen.Error.Message, "LedArena-Main's Arduino says 'ARDUINO :: Ready! 16 LEDs, protocol 1', and rig.yml's ledCount is 400: flash the LedArena sketch in Coen-Lab/hw-av-arena");
 
             wire = new Wire();
             seen = new Seen();
             using (var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(0.2)))
             {
-                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs");
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
                 Until(() => seen.Events.Count == 1);
                 link.Send(LedFrame.Off);
                 Until(() => seen.Error != null);

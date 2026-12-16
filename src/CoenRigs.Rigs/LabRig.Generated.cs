@@ -2436,11 +2436,12 @@ namespace CoenRigs.Rigs
 
     /// <summary>
     /// An LED arena: one strip of WS2812B LEDs under the floor's tiles, driven by an Arduino over USB serial
-    ///(CoenRigs.Devices LedArena, the sketch firmware/LedArena).
+    ///(CoenRigs.Devices LedArena, the LedArena sketch in Coen-Lab/hw-av-arena, firmware/LedArena).
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
     [System.ComponentModel.DescriptionAttribute("An LED arena: one strip of WS2812B LEDs under the floor\'s tiles, driven by an Ard" +
-        "uino over USB serial\n(CoenRigs.Devices LedArena, the sketch firmware/LedArena).")]
+        "uino over USB serial\n(CoenRigs.Devices LedArena, the LedArena sketch in Coen-Lab" +
+        "/hw-av-arena, firmware/LedArena).")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class LedArena

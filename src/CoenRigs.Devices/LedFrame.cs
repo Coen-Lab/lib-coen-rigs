@@ -84,8 +84,8 @@ namespace CoenRigs.Devices
     }
 
     /// <summary>
-    /// The LED arena sketch's bitmask packet (firmware/LedArena, kept byte for byte from the arena prototype's
-    /// AVA_BitmaskMessage): a header, the mask, LED i in bit i % 8 of byte i / 8, then the colour as red, green, blue.
+    /// The LED arena sketch's bitmask packet (the LedArena sketch in Coen-Lab/hw-av-arena, firmware/LedArena, protocol 1, kept byte for byte from the arena
+    /// prototype's AVA_BitmaskMessage): a header, the mask, LED i in bit i % 8 of byte i / 8, then the colour as red, green, blue.
     /// </summary>
     public static class LedArenaPacket
     {

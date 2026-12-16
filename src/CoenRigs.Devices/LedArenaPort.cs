@@ -54,7 +54,7 @@ namespace CoenRigs.Devices
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board), passes on each line it sends, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has said it is ready, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next). Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a ready line with another LED count, or a frame left unshown for ReplySeconds.")]
+    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board), passes on each line it sends, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has said it is ready, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next). Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, or a frame left unshown for ReplySeconds.")]
     public class LedArenaPort
     {
         /// <summary>The longest the sketch may take to say it has shown a frame, in seconds.</summary>
@@ -135,8 +135,17 @@ namespace CoenRigs.Devices
     /// </summary>
     public sealed class LedArenaLink : IDisposable
     {
-        /// <summary>The start of the sketch's ready line, which goes on to say its LED count: ARDUINO :: Ready! 400 LEDs.</summary>
+        /// <summary>The start of the sketch's ready line, which goes on to say its LED count and protocol: ARDUINO :: Ready! 400 LEDs, protocol 1.</summary>
         public const string ReadyLine = "ARDUINO :: Ready!";
+
+        /// <summary>
+        /// The protocol this piece speaks: the packets it sends and the lines it reads. The LedArena sketch in
+        /// Coen-Lab/hw-av-arena (firmware/LedArena) says its own in its ready line, and a sketch of another or none is refused.
+        /// </summary>
+        public const int Protocol = 1;
+
+        /// <summary>Where to get a sketch, named in each refusal.</summary>
+        const string Sketch = "the LedArena sketch in Coen-Lab/hw-av-arena, firmware/LedArena";
 
         /// <summary>The sketch's line once it has shown a bitmask packet.</summary>
         public const string FrameShown = "ARDUINO :: MSG - Bitmask (immediate)";
@@ -164,13 +173,47 @@ namespace CoenRigs.Devices
             new Thread(Read) { IsBackground = true, Name = name + " reader" }.Start();
         }
 
-        /// <summary>The LED count the ready line says, or null when it says none.</summary>
+        /// <summary>The LED count the ready line says (ARDUINO :: Ready! 400 LEDs, with or without its protocol), or null when it says none.</summary>
         public static int? ReadyCount(string line)
         {
-            if (line == null || !line.StartsWith(ReadyLine, StringComparison.Ordinal)) return null;
-            var words = line.Substring(ReadyLine.Length).Trim().Split(' ');
+            var words = ReadyWords(line);
             int count;
-            return words.Length == 2 && words[1] == "LEDs" && int.TryParse(words[0], NumberStyles.None, CultureInfo.InvariantCulture, out count) ? count : (int?)null;
+            return words != null && words.Length >= 2 && words[1].TrimEnd(',') == "LEDs" && Number(words[0], out count) ? count : (int?)null;
+        }
+
+        /// <summary>The protocol the ready line says (ARDUINO :: Ready! 400 LEDs, protocol 1), or null when it says none.</summary>
+        public static int? ReadyProtocol(string line)
+        {
+            var words = ReadyWords(line);
+            int protocol;
+            return words != null && words.Length == 4 && words[1] == "LEDs," && words[2] == "protocol" && Number(words[3], out protocol) ? protocol : (int?)null;
+        }
+
+        static string[] ReadyWords(string line)
+        {
+            if (line == null || !line.StartsWith(ReadyLine, StringComparison.Ordinal)) return null;
+            return line.Substring(ReadyLine.Length).Trim().Split(' ');
+        }
+
+        static bool Number(string word, out int value)
+        {
+            return int.TryParse(word, NumberStyles.None, CultureInfo.InvariantCulture, out value);
+        }
+
+        /// <summary>
+        /// Why the ready line stops the workflow, or null when it is the sketch this piece speaks to with the arena's
+        /// LED count: a protocol other than <see cref="Protocol"/>, or none, then an LED count other than ledCount.
+        /// </summary>
+        public static string ReadyProblem(string name, string line, int ledCount)
+        {
+            var protocol = ReadyProtocol(line);
+            if (protocol != Protocol)
+                return string.Format("{0}'s Arduino says '{1}': its sketch speaks LED arena protocol {2}, and the LedArena piece speaks protocol {3}. Flash {4} that speaks protocol {3}.",
+                    name, line, protocol.HasValue ? protocol.Value.ToString(CultureInfo.InvariantCulture) : "none (its ready line names no protocol)", Protocol, Sketch);
+            if (ReadyCount(line) != ledCount)
+                return string.Format("{0}'s Arduino says '{1}', and rig.yml's ledCount is {2}: flash {3} with NUM_LEDS {2}, or set ledCount to the strip's.",
+                    name, line, ledCount, Sketch);
+            return null;
         }
 
         /// <summary>Shows the frame now if the sketch is ready and idle, else holds it, replacing any frame held.</summary>
@@ -208,10 +251,10 @@ namespace CoenRigs.Devices
                     if (!ready)
                     {
                         if (!line.StartsWith(ReadyLine, StringComparison.Ordinal)) { observer.OnNext(new LedArenaEvent { Line = line }); continue; }
-                        if (ReadyCount(line) != ledCount)
+                        var problem = ReadyProblem(name, line, ledCount);
+                        if (problem != null)
                         {
-                            Fail(string.Format("{0}'s Arduino says '{1}', and rig.yml's ledCount is {2}: flash firmware/LedArena with NUM_LEDS {2}, or set ledCount to the strip's.",
-                                name, line, ledCount));
+                            Fail(problem);
                             return;
                         }
                         ready = true;
@@ -250,8 +293,8 @@ namespace CoenRigs.Devices
             lock (gate)
             {
                 if (busy && !closing)
-                    Fail(string.Format("{0} sent a frame and its Arduino did not say it had shown it within {1} s: check its USB cable, its power and that it runs firmware/LedArena.",
-                        name, reply.TotalSeconds.ToString(CultureInfo.InvariantCulture)));
+                    Fail(string.Format("{0} sent a frame and its Arduino did not say it had shown it within {1} s: check its USB cable, its power and that it runs {2}.",
+                        name, reply.TotalSeconds.ToString(CultureInfo.InvariantCulture), Sketch));
             }
         }
 

@@ -214,8 +214,9 @@ lickSpoutDefaultPosition:
   elevationRight: 0
 
 # The LED arena (CoenRigs.Devices LedArena): a strip of WS2812B LEDs under the floor's tiles, driven by an Arduino
-# running firmware/LedArena, whose ready line at boot says its LED count (ledCount here). Each tile is its LEDs on the
-# strip and its centre in cm from the arena's lower left corner; no two share an LED. spoutTiles is the tile each lick
+# running the LedArena sketch (Coen-Lab/hw-av-arena, firmware/LedArena), whose ready line at boot says its LED
+# count (ledCount here) and its protocol. Each tile is its LEDs on the strip and its centre in cm from the arena's
+# lower left corner; no two share an LED. spoutTiles is the tile each lick
 # spout sits on, by its reward valve's wiring name. A rig with it wires the Arduino's sync pin as LedArenaSync above;
 # a rig without one deletes this section and that line. The 5 x 5 tiles of 16 LEDs are numbered row by row from the
 # lower left, the strip running left to right on odd rows and right to left on even ones.
