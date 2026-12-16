@@ -1195,9 +1195,12 @@ def test_a_rig_list_s_description_says_what_rig_it_is_not_its_own_name():
 
 @pytest.mark.parametrize("rig_list", lint.RIG_LISTS)
 def test_each_rig_list_s_taps_tap_its_devices(tmp_path, rig_list):
-    # A preflight names no device; its rig list's taps include taps each one the rig list drives, in order.
+    # A preflight names no device; its rig list's taps include taps each one the rig list drives that the preflight
+    # counts, in order (not an LED arena, which sends only when commanded: its Ready stage is its check).
+    from coen_rigs.rigs.lab_rig import PREFLIGHT_DEVICE_KINDS
+
     wf = workflow(tmp_path, include(rig_list))
-    expected = [name for name, _ in lint.required_devices(wf)]
+    expected = [name for name, group in lint.required_devices(wf) if group in PREFLIGHT_DEVICE_KINDS]
     if "CoenRigs.Vision:ProjectorDisplay.bonsai" in (ROOT / "src" / "CoenRigs.Blocks" / rig_list.split(":")[1]).read_text(encoding="utf-8-sig"):
         expected.append("Projector")
     expected += [props["Name"] for path, props in lint.hardware(wf) if path == lint.MICROPHONE]
@@ -1355,3 +1358,40 @@ def test_an_opto_workflow_expects_zapit_s_files_and_the_conditions_copy_on_any_d
     assert "Settings/Settings_ZapitConditions_?OptogeneticsExperiment" in lint.OPTO_EXPECTED_FILES.split(";")
     assert lint.expected_files_problems(workflow(tmp_path / "b", blocks + manifest_node(expected.replace("?OptogeneticsExperiment", "?Optogenetics")))) == [
         "ExpectedFiles names Settings/Settings_ZapitConditions_?Optogenetics; its block writes it as Settings/Settings_ZapitConditions_?OptogeneticsExperiment"]
+
+
+def test_the_arena_rig_list_is_its_devices_with_the_led_arena_and_a_rig_filled_for_it_holds_the_arena_and_its_sync_line(tmp_path):
+    wf = workflow(tmp_path, include(lint.READ_LAB_RIG) + include(lint.BLOCKS + "ArenaHardware.bonsai", "<Binning>2</Binning>"))
+    assert lint.hardware_problems(wf) == []
+    assert lint.required_devices(wf) == [
+        ("TimestampGeneratorGen3-Main", "timestampGeneratorGen3"), ("BehaviorBoard-Main", "behaviorBoard"),
+        ("LicketySplit-Left", "licketySplit"), ("LicketySplit-Right", "licketySplit"), ("Camera-Overhead", "camera"),
+        ("LedArena-Main", "ledArena")]
+    text, records, files = lint.filled_rig(wf, tmp_path, "RIG")
+    rig = YAML(typ="safe").load(text)
+    model = LabRig.model_validate(rig)
+    assert list(model.led_arena) == ["main"] and len(model.led_arena["main"].tiles) == 25
+    assert rig["behaviorBoard"]["main"]["wiring"]["DI3"] == {"device": "LedArenaSync"}
+    assert "LedArena-Main/" in files and not any(r.startswith("LedArena-Main") for r in records)
+    # A rig with no arena has neither the template's arena nor its sync line.
+    two_spout = lint.filled_rig(workflow(tmp_path / "b", include(lint.READ_LAB_RIG) + include(lint.BLOCKS + "DomeHardware.bonsai")), tmp_path, "RIG")[0]
+    two_spout_rig = YAML(typ="safe").load(two_spout)
+    assert "ledArena" not in two_spout_rig and "DI3" not in two_spout_rig["behaviorBoard"]["main"]["wiring"]
+    LabRig.model_validate(two_spout_rig)
+
+
+def test_an_led_arena_is_named_led_arena_instance_with_its_subjects_and_ready_stage(tmp_path):
+    gate = piece(lint.READY_GATE, PieceStages="HarpClockSet, LedArena-Main")
+    good = include(lint.READ_LAB_RIG) + gate + board_line(lint.CLOCK_FROM_BOARD) + named(lint.BOARD, "BehaviorBoard-Main")
+    assert lint.hardware_problems(workflow(tmp_path, good + named(lint.LED_ARENA, "LedArena-Main"))) == []
+    assert lint.hardware_problems(workflow(tmp_path / "b", good + named(lint.LED_ARENA, "Arena-Main"))) == [
+        "LedArena Arena-Main is not named LedArena-<Instance>",
+        "ReadyGate's PieceStages is HarpClockSet, LedArena-Main, not HarpClockSet, Arena-Main"]
+    wrong = named(lint.LED_ARENA, "LedArena-Main").replace("<DataSubjectName>LedArena-Main.Data", "<DataSubjectName>LedArena-Floor.Data")
+    assert lint.hardware_problems(workflow(tmp_path / "c", good + wrong)) == [
+        "LedArena LedArena-Main's DataSubjectName is LedArena-Floor.Data, not LedArena-Main.Data"]
+    # Its Arduino's port is the piece's: the port operator in a workflow of its own is refused.
+    ns = 'xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices" '
+    own = workflow(tmp_path / "d", f'<Expression xsi:type="Combinator" {ns}><Combinator xsi:type="dev:LedArenaPort" /></Expression>')
+    assert lint.hand_opened_devices(own) == ["CoenRigs.Devices.LedArenaPort (LedArena)"]
+    assert lint.hand_opened_devices(workflow(tmp_path / "e", named(lint.LED_ARENA, "LedArena-Main"))) == []

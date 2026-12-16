@@ -1,0 +1,78 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>ArenaHardware's devices as a preflight's ticks: each counted piece's data (its Name.Data), each through PreflightTap into DeviceTicks, which PreflightChecks declares, so a preflight on ArenaHardware names no device itself. Not LedArena-Main: its Arduino sends only when commanded, so its Ready stage (its ready line at Start) is its check. After PreflightChecks.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>TimestampGeneratorGen3-Main.Data</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:PreflightTap">
+          <dev:Device>TimestampGeneratorGen3-Main</dev:Device>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>DeviceTicks</Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>BehaviorBoard-Main.Data</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:PreflightTap">
+          <dev:Device>BehaviorBoard-Main</dev:Device>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>DeviceTicks</Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>LicketySplit-Left.Data</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:PreflightTap">
+          <dev:Device>LicketySplit-Left</dev:Device>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>DeviceTicks</Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>LicketySplit-Right.Data</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:PreflightTap">
+          <dev:Device>LicketySplit-Right</dev:Device>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>DeviceTicks</Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>Camera-Overhead.Data</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:PreflightTap">
+          <dev:Device>Camera-Overhead</dev:Device>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>DeviceTicks</Name>
+      </Expression>
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+      <Edge From="1" To="2" Label="Source1" />
+      <Edge From="3" To="4" Label="Source1" />
+      <Edge From="4" To="5" Label="Source1" />
+      <Edge From="6" To="7" Label="Source1" />
+      <Edge From="7" To="8" Label="Source1" />
+      <Edge From="9" To="10" Label="Source1" />
+      <Edge From="10" To="11" Label="Source1" />
+      <Edge From="12" To="13" Label="Source1" />
+      <Edge From="13" To="14" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

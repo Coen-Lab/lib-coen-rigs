@@ -38,12 +38,21 @@ namespace CoenRigs.Blocks.Tests
             Check(Run("BBoxHardware.bonsai", rig => rig.Replace("  face:", "  overhead:").Replace("Camera-Face", "Camera-Overhead")));
         }
 
+        // The pieces' rig's face camera as the arena's overhead one, with the arena's Arduino on a port that does not exist.
+        [TestMethod]
+        public void ArenaHardware()
+        {
+            RequireSpinnaker();
+            Check(Run("ArenaHardware.bonsai", rig => WorkflowPieces.WithLedArena(rig.Replace("  face:", "  overhead:").Replace("Camera-Face", "Camera-Overhead"), "Camera-Overhead")));
+        }
+
         // A workflow on a rig list (a thin entry per rig kind) gives the rig list its own stages, which the rig list
         // passes to its ReadyGate's watchdog, so Ready waits for them too: built as a rig builds it. Without the
         // <WorkflowStages /> written on the rig list's ReadyGate node, Bonsai 2.9 dropped the value silently.
         [DataTestMethod]
         [DataRow("DomeHardware")]
         [DataRow("BBoxHardware")]
+        [DataRow("ArenaHardware")]
         public void EachRigListPassesTheWorkflowStagesToItsReadyGate(string rigList)
         {
             RequireSpinnaker();
