@@ -39,6 +39,7 @@ NAMES_THE_LAB = {
     "fixtures/rig-yml/G2.yml": 6,
     "fixtures/lab-settings/v1/as-on-k.yml": 1,  # the share's lab.yml as it is, copied byte for byte from its other reader
     "fixtures/lab-settings/v1/extra-key.yml": 1,  # the same set's refused extra key, owner: <a lab member>
+    "firmware/LedArena/README.md": 1,  # credits the sketch's author by name
     "scripts/release.ps1": 1,  # a release ends by running the lab's workflow update, from the setup tool's sibling clone by default
 }
 
