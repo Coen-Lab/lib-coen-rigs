@@ -222,6 +222,7 @@ lickSpoutDefaultPosition:
 ledArena:
   main:
     portName: COM11
+    usbSerial: CHANGE-ME      # the Arduino's USB serial (a hardware scan lists each port's)
     baudRate: 115200
     ledCount: 400
     camera: Camera-Overhead   # the camera that sees the arena, a camera in this file

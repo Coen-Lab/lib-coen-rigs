@@ -1437,6 +1437,8 @@ def filled_rig(wf: Workflow, root: PurePath, machine: str) -> tuple[str, list[st
             settings["usbSerial"] = f"SERIAL{n}"
             records.append(f"{name} {settings['portName']} SERIAL{n} {WHO_AM_I[group]}")
             files += [f"{name}/{name}_device.json", f"{name}/{name}.yml"]
+        elif group == DEVICE_GROUPS[LED_ARENA]:
+            rig[group][entry[name]]["usbSerial"] = f"SERIAL{n}"  # no Harp record: its piece opens no Harp device
     # ProjectorDisplay publishes ProjectorFrames, logged in Projector-Display/: ExperimentManifest expects it (ExpectedFiles.cs).
     if PROJECTOR_DISPLAY in dict(hardware(wf)) and "projector" in rig:
         files.append("Projector-Display/")

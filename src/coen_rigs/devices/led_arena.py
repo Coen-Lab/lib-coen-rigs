@@ -35,6 +35,7 @@ class LedArena(BaseSchema):
     (CoenRigs.Devices LedArena, the sketch firmware/LedArena)."""
 
     port_name: str = Field(examples=["COM11"], description="The Arduino's serial port.")
+    usb_serial: str | None = Field(default=None, description="The Arduino's USB serial (a hardware scan lists each port's), so the board on portName is known to be the arena's; left out, the port alone is trusted.")
     baud_rate: data_types.Int = Field(default=115200, gt=0, description="The serial rate, in bits a second: the sketch's BAUD_RATE.")
     led_count: data_types.Int = Field(gt=0, description="The LEDs on the strip: the sketch's NUM_LEDS, which its ready line says.")
     camera: str = Field(examples=["Camera-Overhead"], description="The camera that sees the arena, by its Kind-Instance name: a camera in this rig.yml.")

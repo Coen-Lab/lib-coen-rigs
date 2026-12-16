@@ -1009,6 +1009,15 @@
           "title": "PortName",
           "type": "string"
         },
+        "usbSerial": {
+          "default": null,
+          "description": "The Arduino's USB serial (a hardware scan lists each port's), so the board on portName is known to be the arena's; left out, the port alone is trusted.",
+          "title": "UsbSerial",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "baudRate": {
           "default": 115200,
           "description": "The serial rate, in bits a second: the sketch's BAUD_RATE.",

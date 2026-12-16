@@ -2448,6 +2448,8 @@ namespace CoenRigs.Rigs
     
         private string _portName;
     
+        private string _usbSerial;
+    
         private int _baudRate;
     
         private int _ledCount;
@@ -2472,6 +2474,7 @@ namespace CoenRigs.Rigs
         protected LedArena(LedArena other)
         {
             _portName = other._portName;
+            _usbSerial = other._usbSerial;
             _baudRate = other._baudRate;
             _ledCount = other._ledCount;
             _camera = other._camera;
@@ -2496,6 +2499,25 @@ namespace CoenRigs.Rigs
             set
             {
                 _portName = value;
+            }
+        }
+    
+        /// <summary>
+        /// The Arduino's USB serial (a hardware scan lists each port's), so the board on portName is known to be the arena's; left out, the port alone is trusted.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("usbSerial")]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="usbSerial")]
+        [System.ComponentModel.DescriptionAttribute("The Arduino\'s USB serial (a hardware scan lists each port\'s), so the board on por" +
+            "tName is known to be the arena\'s; left out, the port alone is trusted.")]
+        public string UsbSerial
+        {
+            get
+            {
+                return _usbSerial;
+            }
+            set
+            {
+                _usbSerial = value;
             }
         }
     
@@ -2647,6 +2669,7 @@ namespace CoenRigs.Rigs
         protected virtual bool PrintMembers(System.Text.StringBuilder stringBuilder)
         {
             stringBuilder.Append("PortName = " + _portName + ", ");
+            stringBuilder.Append("UsbSerial = " + _usbSerial + ", ");
             stringBuilder.Append("BaudRate = " + _baudRate + ", ");
             stringBuilder.Append("LedCount = " + _ledCount + ", ");
             stringBuilder.Append("Camera = " + _camera + ", ");
