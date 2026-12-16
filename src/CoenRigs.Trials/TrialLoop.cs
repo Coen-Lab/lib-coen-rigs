@@ -647,6 +647,32 @@ namespace CoenRigs.Trials
             return Run(rules, clock, licks, wheelCm, null, null, null, startGate);
         }
 
+        /// <summary>The trials with no opto system (a laser trial is refused; <paramref name="wheelCm"/> null for no wheel), quiet
+        /// from the first of <paramref name="stopping"/> (the controller's stop on its way; any type but bool, which C# takes as the
+        /// start gate overload's): the loop's OnStopping, taken under the same lock in order with the ticks, so Stopping is its last event.</summary>
+        public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome, TStop>(
+            IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks, IObservable<double> wheelCm, IObservable<TStop> stopping)
+            where TTrial : class, ITrial
+            where TOutcome : class, ITrialOutcome
+        {
+            if (stopping == null) throw new ArgumentNullException("stopping");
+            return Run(rules, clock, licks, wheelCm, null, null, stopping.Select(_ => Unit.Default), null);
+        }
+
+        /// <summary>The trials as the overload above (no opto system, quiet from the first of <paramref name="stopping"/>), each held
+        /// until <paramref name="startGate"/> is open (the loop's OnStartGate: closed until its first value), on top of its quiet
+        /// waits. The gate ending stops the sequence, naming the start gate.</summary>
+        public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome, TStop>(
+            IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks, IObservable<double> wheelCm,
+            IObservable<TStop> stopping, IObservable<bool> startGate)
+            where TTrial : class, ITrial
+            where TOutcome : class, ITrialOutcome
+        {
+            if (stopping == null) throw new ArgumentNullException("stopping");
+            if (startGate == null) throw new ArgumentNullException("startGate", "The trial loop's start gate: a task with none takes the overload without one.");
+            return Run(rules, clock, licks, wheelCm, null, null, stopping.Select(_ => Unit.Default), startGate);
+        }
+
         static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Run<TTrial, TUpdate, TOutcome>(
             IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks, IObservable<double> wheelCm,
             IOptoSystem opto, IObservable<OptoFeedback> optoFeedback, IObservable<Unit> stopping, IObservable<bool> startGate)

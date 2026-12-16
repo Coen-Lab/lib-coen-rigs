@@ -987,5 +987,71 @@ namespace CoenRigs.Trials.Tests
             }
             StringAssert.Contains(error.Message, "start gate ended");
         }
+
+        // The overloads with no opto system and a stop: a free-moving task's, with or without its start gate.
+        static Tuple<List<TrialEvent<StubTrial, string, StubOutcome>>, Exception> RunWithoutOpto(StubRules rules, bool gated, double stopAt)
+        {
+            var clock = new Subject<double>();
+            var stop = new Subject<string>();
+            var gate = new Subject<bool>();
+            var events = new List<TrialEvent<StubTrial, string, StubOutcome>>();
+            Exception error = null;
+            var licks = new[] { Observable.Never<bool>() };
+            var trials = gated ? TrialLoop.Observe(Observable.Return(rules), clock, licks, null, stop, gate) : TrialLoop.Observe(Observable.Return(rules), clock, licks, null, stop);
+            using (trials.Subscribe(events.Add, e => error = e))
+            {
+                if (gated) gate.OnNext(true);
+                for (var s = 100.0; s < 110 && error == null; s = Math.Round(s + 0.001, 6))
+                {
+                    if (Math.Abs(s - stopAt) < 1e-9) stop.OnNext("Stop");
+                    clock.OnNext(s);
+                }
+            }
+            return Tuple.Create(events, error);
+        }
+
+        [TestMethod]
+        public void WithoutOptoTheLoopGoesQuietAtTheStopAndStoppingIsItsLastEvent()
+        {
+            foreach (var gated in new[] { false, true })
+            {
+                var run = RunWithoutOpto(new StubRules { Plan = n => Timing() }, gated, 105);
+                Assert.IsNull(run.Item2, "gated " + gated);
+                var events = run.Item1;
+                Assert.IsTrue(events.Count(e => e.Kind == TrialEventKind.Outcome) >= 1, "trials ran before the stop, gated " + gated);
+                Assert.AreEqual(TrialEventKind.Stopping, events.Last().Kind, "gated " + gated);
+                Assert.AreEqual(1, events.Count(e => e.Kind == TrialEventKind.Stopping));
+                Assert.IsTrue(events.Where(e => e.Kind != TrialEventKind.Stopping).All(e => e.Seconds < 105), "nothing after the stop, gated " + gated);
+            }
+        }
+
+        [TestMethod]
+        public void WithoutOptoTheStartGateStillHoldsEachTrial()
+        {
+            var clock = new Subject<double>();
+            var gate = new Subject<bool>();
+            var starts = new List<double>();
+            using (TrialLoop.Observe(Observable.Return(new StubRules { Plan = n => Timing(0.5) }), clock, new[] { Observable.Never<bool>() }, null, Observable.Never<string>(), gate)
+                .Subscribe(e => { if (e.Kind == TrialEventKind.Start) starts.Add(e.Seconds); }))
+            {
+                for (var s = 100.0; s < 103.5; s = Math.Round(s + 0.001, 6)) clock.OnNext(s);
+                Assert.AreEqual(0, starts.Count, "closed until its first value");
+                gate.OnNext(true);
+                for (var s = 103.5; s < 104; s = Math.Round(s + 0.001, 6)) clock.OnNext(s);
+            }
+            Assert.AreEqual(103.499, starts.Single(), 1e-9, "at its opening, the last tick before it");
+        }
+
+        [TestMethod]
+        public void WithoutOptoALaserTrialIsRefused()
+        {
+            foreach (var gated in new[] { false, true })
+            {
+                var run = RunWithoutOpto(new StubRules { Plan = n => Timing(0.5, true) }, gated, 109);
+                StringAssert.Contains(run.Item2.Message, "it is a laser trial, but the loop has no opto system", "gated " + gated);
+            }
+            Assert.ThrowsException<ArgumentNullException>(() => TrialLoop.Observe(Observable.Return(new StubRules()), Observable.Never<double>(), new[] { Observable.Never<bool>() }, null, (IObservable<string>)null));
+            Assert.ThrowsException<ArgumentNullException>(() => TrialLoop.Observe(Observable.Return(new StubRules()), Observable.Never<double>(), new[] { Observable.Never<bool>() }, null, Observable.Never<string>(), null));
+        }
     }
 }
