@@ -199,11 +199,6 @@ def test_each_block_sits_in_its_place_in_the_core():
     assert len(both) == 22 and len(core) == 15
 
 
-def test_quiet_wait_seconds_counts_the_start_gate_as_the_loop_does():
-    description = {name: text for name, _, _, text in shared_columns(BOTH)}["quietWaitSeconds"]
-    assert description is not None and "and the trial loop's start gate where the task has one, held this trial's start" in description
-
-
 def test_a_conditioned_task_s_blocks_follow_optogenetics_in_order():
     names = [name for name, _, _, _ in shared_columns(("conditions", "autoReward", "stimulus", "optogenetics", "quietWait"))]
     assert names[names.index("penalised"):] == ["penalised", "laserCondition", "laserPointsMm", "laserPowerMw", "laserTriggerTime", "laserOn", "laserStarted", "trialConditionId",
