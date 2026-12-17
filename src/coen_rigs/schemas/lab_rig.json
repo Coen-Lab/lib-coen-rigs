@@ -1105,12 +1105,12 @@
           "type": "integer"
         },
         "xCm": {
-          "description": "The tile's centre across the arena, in cm from its lower left corner.",
+          "description": "The tile's centre in cm on the floor as the overhead camera sees it, growing to the right (tile01, xCm 5, at the left).",
           "title": "XCm",
           "type": "number"
         },
         "yCm": {
-          "description": "The tile's centre up the arena, in cm from its lower left corner.",
+          "description": "The tile's centre in cm on the floor as the overhead camera sees it, growing down the image (tile01, yCm 5, at the top).",
           "title": "YCm",
           "type": "number"
         }

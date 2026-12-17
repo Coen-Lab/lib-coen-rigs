@@ -11,8 +11,8 @@ class LedTile(BaseSchema):
 
     first_led: data_types.Int = Field(ge=0, description="The tile's first LED on the strip, counted from 0.")
     led_count: data_types.Int = Field(gt=0, description="How many LEDs the tile has, in a run from firstLed.")
-    x_cm: data_types.Double = Field(description="The tile's centre across the arena, in cm from its lower left corner.")
-    y_cm: data_types.Double = Field(description="The tile's centre up the arena, in cm from its lower left corner.")
+    x_cm: data_types.Double = Field(description="The tile's centre in cm on the floor as the overhead camera sees it, growing to the right (tile01, xCm 5, at the left).")
+    y_cm: data_types.Double = Field(description="The tile's centre in cm on the floor as the overhead camera sees it, growing down the image (tile01, yCm 5, at the top).")
 
 
 class ArenaTracking(BaseSchema):

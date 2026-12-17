@@ -19,7 +19,7 @@ The LED arena is a strip of WS2812B LEDs under the floor's tiles, driven by an A
 | `tiles` | map of `LedTile` | empty | Each tile by name: `firstLed`, `ledCount`, `xCm`, `yCm`; no two tiles share an LED |
 | `spout_tiles` | map of `str` | empty | The tile under each lick spout, by its reward valve's wiring name |
 
-The full `rig.yml` entry, with the 5 x 5 tiles, is in `src/coen_rigs/rigs/rig-template.yml`.
+The floor's cm are as the overhead camera sees it: `xCm` grows to the right and `yCm` down the image, tile01 (`xCm` 5, `yCm` 5) at the top left, the tiles numbered left to right, row by row, the strip running back along every second row. The full `rig.yml` entry, with the 5 x 5 tiles, is in `src/coen_rigs/rigs/rig-template.yml`.
 
 ---
 
@@ -80,4 +80,4 @@ behaviorBoard:
       DI3: { device: LedArenaSync }
 ```
 
-The board logs each edge on the Harp clock with its other inputs, so each LED update has its Harp time. The rig model requires one `LedArenaSync` line, on a digital input, on a rig with `ledArena`, and refuses more than one.
+The board logs each edge on the Harp clock with its other inputs, so each LED update has its Harp time. The `<Name>_Frames` log is stamped when the frame is written to the serial port and the light changes about 20 ms later, so take stimulus onset from the `LedArenaSync` input; at the start and end of a run sync edges and logged frames do not pair one to one. The rig model requires one `LedArenaSync` line, on a digital input, on a rig with `ledArena`, and refuses more than one.
