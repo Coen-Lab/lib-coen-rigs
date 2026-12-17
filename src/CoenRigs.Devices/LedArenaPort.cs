@@ -179,6 +179,7 @@ namespace CoenRigs.Devices
         readonly TimeSpan reply;
         readonly Thread reader;
         bool ready, busy, closing, failed;
+        bool stopped;   // the frames' input failed: the workflow stops, and Dispose still waits for the frame being shown
         long written;   // packets written since the port opened
         LedFrame pending;
 
@@ -260,7 +261,7 @@ namespace CoenRigs.Devices
         {
             lock (gate)
             {
-                if (closing || failed) return;
+                if (closing || failed || stopped) return;
                 if (!ready || busy) pending = frame;
                 else
                 {
@@ -275,8 +276,10 @@ namespace CoenRigs.Devices
         {
             lock (gate)
             {
-                if (failed || closing) return;
-                failed = true;
+                if (failed || stopped || closing) return;
+                stopped = true;
+                pending = null;
+                replyTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 observer.OnError(error);
             }
         }
@@ -296,7 +299,7 @@ namespace CoenRigs.Devices
                 lock (gate)
                 {
                     if (failed) return;
-                    if (closing)
+                    if (closing || stopped)
                     {
                         // Dispose waits for the frame being shown (or dropped: an ERR line) before it writes every LED off.
                         if (busy && (line == FrameShown || line.StartsWith(ErrorLine, StringComparison.Ordinal))) { busy = false; Monitor.PulseAll(gate); }
@@ -334,14 +337,15 @@ namespace CoenRigs.Devices
                                 name, line));
                             return;
                         }
-                        observer.OnNext(new LedArenaEvent { Line = line });
+                        // The frame is shown before its line is passed on: an event that ends the workflow closes at once.
                         if (busy && line == FrameShown)
                         {
                             busy = false;
                             replyTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                         }
+                        observer.OnNext(new LedArenaEvent { Line = line });
                     }
-                    if (!busy && pending != null && !failed)
+                    if (!busy && pending != null && !failed && !closing && !stopped)
                     {
                         var next = pending;
                         pending = null;
@@ -372,7 +376,7 @@ namespace CoenRigs.Devices
         {
             lock (gate)
             {
-                if (!busy || closing || failed) return;
+                if (!busy || closing || failed || stopped) return;
                 var left = reply - sinceWrite.Elapsed;
                 if (left > TimeSpan.Zero) replyTimer.Change(left, Timeout.InfiniteTimeSpan);
                 else
@@ -385,7 +389,7 @@ namespace CoenRigs.Devices
         {
             lock (gate)
             {
-                if (failed || closing) return;
+                if (failed || stopped || closing) return;
                 failed = true;
                 observer.OnError(new InvalidOperationException(message));
             }
