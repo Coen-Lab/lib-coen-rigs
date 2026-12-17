@@ -15,8 +15,8 @@ param(
 # the reinstall because uv rebuilds lib only when pyproject.toml changes, and its version is read from VERSION). Each workflow clone
 # (a git clone with .bonsai\Setup.ps1): git pull --ff-only, then .bonsai\Setup.ps1 (not Setup.cmd, which exits 0
 # whatever happened), so .bonsai\Packages and the .venv match the Bonsai.config and uv.lock the release pushed. Only a
-# clone on main, clean, not ahead of origin/main and with no Bonsai running from it; any other is skipped and named,
-# never touched. No app's environment: their pins move through pull requests, and uv run syncs them.
+# clone on main, clean, not ahead of origin/main and with no Bonsai running from it (for a Bonsai whose path cannot be
+# read, another account's, its .bonsai\Bonsai.exe in use); any other is skipped and named, never touched. No app's environment: their pins move through pull requests, and uv run syncs them.
 # One line per clone. Exits 1 when any step failed, 0 otherwise (a skipped clone is not a failure).
 $ErrorActionPreference = 'Stop'
 # A pull that needs a sign-in fails rather than waits: no terminal prompt, and no Git Credential Manager window either.
@@ -73,9 +73,19 @@ function Write-Row([string]$Name, [string]$What) { "  $($Name): $What" }
 function Write-Failed([string]$Name, [string]$Why) { $script:failed = $true; Write-Row $Name "FAILED, $Why" }
 
 # Every Bonsai.exe's path now, '?' for one whose path cannot be read (another account's). Asked again for each clone, just
-# before it is touched: lib's sync and each earlier clone may take minutes (ClaudioVisual on #64).
+# before it is touched: lib's sync and each earlier clone may take minutes (ClaudioVisual on #64). Tests only:
+# COEN_RIGS_REFRESH_TEST_BONSAI names a file whose lines stand in for the paths.
 function Get-BonsaiPaths {
+    if ($env:COEN_RIGS_REFRESH_TEST_BONSAI) { return @(Get-Content -LiteralPath $env:COEN_RIGS_REFRESH_TEST_BONSAI | Where-Object { $_ }) }
     @(try { Get-CimInstance Win32_Process -Filter "Name = 'Bonsai.exe'" | ForEach-Object { if ($_.ExecutablePath) { $_.ExecutablePath } else { '?' } } } catch { '?' })
+}
+
+# Whether the clone's own .bonsai\Bonsai.exe is running, whoever runs it: Windows refuses to open a running program's file
+# for writing. Opened and closed at once, nothing written.
+function Test-BonsaiInUse([string]$Dir) {
+    $exe = Join-Path $Dir '.bonsai\Bonsai.exe'
+    if (-not (Test-Path -LiteralPath $exe)) { return $false }
+    try { [IO.File]::Open($exe, 'Open', 'Write', 'ReadWrite').Dispose(); $false } catch { $true }
 }
 
 "Refreshing this machine's own clones$(if ($DryRun) { ' (dry run: nothing is fetched, pulled, synced or set up)' }):"
@@ -104,8 +114,9 @@ foreach ($clone in $clones) {
     if ($ahead -notmatch '^\d+$' -or $behind -notmatch '^\d+$') { Write-Failed $name "git rev-list gave no counts: $($counts.Said)"; continue }
     if ([int]$ahead) { Write-Row $name "skipped, $ahead commits ahead of origin/main"; continue }
     $bonsais = Get-BonsaiPaths
-    if ($bonsais -contains '?') { Write-Row $name "skipped, a Bonsai is running whose folder could not be read"; continue }
     if ($bonsais | Where-Object { $_.StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase) }) { Write-Row $name "skipped, Bonsai is running from it"; continue }
+    # A Bonsai whose folder cannot be read skips only the clone whose own Bonsai.exe is in use, not every clone.
+    if (($bonsais -contains '?') -and (Test-BonsaiInUse $dir)) { Write-Row $name "skipped, a Bonsai whose folder could not be read is running, and its .bonsai\Bonsai.exe is in use"; continue }
     $setup = Join-Path $dir '.bonsai\Setup.ps1'
     if ($DryRun) { Write-Row $name "would git pull --ff-only ($behind commits behind origin/main as last fetched) and run $setup"; continue }
     $before = (Get-Result git -C $dir rev-parse --short HEAD).Said

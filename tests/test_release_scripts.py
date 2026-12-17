@@ -289,13 +289,16 @@ def test_a_release_refuses_a_version_its_tags_do_not_back(lib):
 
 def setup_clone(tmp_path: Path, params: str = "[string]$LibCoenRigs = '',\n    [switch]$Force") -> Path:
     """The setup tool's clone, clean at origin/main, with a workflow update taking $params; returns the script. The
-    update writes the -Force and -LibCoenRigs it was given to updated.txt beside the clone, and exits 3 when UPDATE_WORKFLOWS_FAIL is set."""
+    update writes the -Force and -LibCoenRigs it was given to updated.txt beside the clone, and exits 3 when UPDATE_WORKFLOWS_FAIL is set.
+    Its rehearsal (-DryRun -TestWheel) writes what it was given to rehearsed.txt instead, and exits 1 when REHEARSAL_FAIL is set."""
     origin, clone = tmp_path / "setup.git", tmp_path / "setup-tool"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
     git(tmp_path, "clone", "-q", str(origin), str(clone))
     script = clone / "workflows" / "update-workflows.ps1"
     script.parent.mkdir()
-    script.write_text(f"param(\n    [string]$Work = '',\n    {params}\n)\n"
+    script.write_text(f"param(\n    [string]$Work = '',\n    [switch]$DryRun,\n    [string]$TestWheel = '',\n    {params}\n)\n"
+                      f"if ($DryRun) {{ \"TestWheel=$TestWheel Lib=$LibCoenRigs\" | Set-Content '{tmp_path / 'rehearsed.txt'}'; "
+                      "if ($env:REHEARSAL_FAIL) { 'a workflow FAILED its checks'; exit 1 }; exit 0 }\n"
                       f"\"Force=$Force Lib=$LibCoenRigs\" | Set-Content '{tmp_path / 'updated.txt'}'\n"
                       "if ($env:UPDATE_WORKFLOWS_FAIL) { exit 3 }\n", encoding="utf-8")
     git(clone, "add", ".")
@@ -527,6 +530,23 @@ def test_publish_only_needs_no_workflow_update_and_prints_the_line_a_rerun_print
     assert not (lib.parent / "updated.txt").exists()
 
 
+def test_a_dry_run_rehearses_the_workflow_update_on_its_wheel_and_prints_the_refresh_s_plan(staged):
+    lib, updated = staged
+    rehearsed = lib.parent / "rehearsed.txt"
+    run = ship(lib, "-DryRun")
+    said = " ".join(run.stdout.split())
+    assert run.returncode == 0 and "would stop here" not in said, said + run.stderr
+    assert rehearsed.read_text().strip() == f"TestWheel={lib / 'dist' / 'coen_rigs-1.0.0-py3-none-any.whl'} Lib={lib}"
+    assert "Refreshing this machine's own clones (dry run: nothing is fetched, pulled, synced or set up):" in said, said
+    assert "lib-coen-rigs: would run uv sync --locked --all-extras --reinstall-package coen-rigs" in said, said
+    run = ship(lib, "-DryRun", REHEARSAL_FAIL="1")
+    said = " ".join(run.stdout.split())
+    assert ("a workflow FAILED its checks Dry run: a release would stop here: update-workflows' rehearsal on "
+            "coen_rigs-1.0.0-py3-none-any.whl exited 1 (above): a workflow fails on this release") in said, said + run.stderr
+    assert not updated.exists() and git(lib, "tag", "--list") == "" and not gh_state(lib)["releases"]
+    assert not (lib.parent / "refreshed.txt").exists(), "a dry run refreshes nothing"
+
+
 def test_a_failed_refresh_of_this_machine_s_clones_is_said_and_never_fails_the_release(staged):
     lib, updated = staged
     run = ship(lib, STUB_REFRESH_EXIT="1")
@@ -657,3 +677,31 @@ def test_the_refresh_pulls_and_sets_up_only_clean_clones_on_main_and_syncs_lib(t
     said = " ".join(run.stdout.split())
     assert run.returncode == 1 and "lib-coen-rigs: FAILED, uv sync --locked --all-extras --reinstall-package coen-rigs exited 3" in said, said
     assert "fresh: refreshed (already at " in said, said
+
+
+def test_the_refresh_skips_a_clone_bonsai_runs_from_and_one_unreadable_bonsai_skips_only_its_own(tmp_path):
+    lib, workflows = tmp_path / "lib-coen-rigs", tmp_path / "UCL-Open"
+    for folder in (lib, workflows, tmp_path / "bin"):
+        folder.mkdir()
+    (tmp_path / "bin" / "uv.cmd").write_text("@exit /b 0\r\n")
+    listed, held, free = (workflow_clone(workflows, n) for n in ("listed", "held", "free"))
+    heads = {c: git(c, "rev-parse", "HEAD") for c in (listed, held)}
+    # Another account's Bonsai, whose path reads as '?': a program running from held's .bonsai\Bonsai.exe.
+    exe = held / ".bonsai" / "Bonsai.exe"
+    shutil.copy(Path(os.environ["SystemRoot"]) / "System32" / "PING.EXE", exe)
+    with (held / ".git" / "info" / "exclude").open("a") as exclude:
+        exclude.write(".bonsai/Bonsai.exe\n")
+    running = tmp_path / "bonsais.txt"
+    running.write_text(f"{listed / '.bonsai' / 'Bonsai.exe'}\n?\n")
+    bonsai = subprocess.Popen([str(exe), "-n", "120", "127.0.0.1"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        run = refresh(lib, workflows, "-TimeoutMinutes", "1", COEN_RIGS_REFRESH_TEST_BONSAI=str(running))
+    finally:
+        bonsai.kill()
+        bonsai.wait()
+    said = " ".join(run.stdout.split())
+    assert run.returncode == 0, said + run.stderr
+    assert "listed: skipped, Bonsai is running from it" in said, said
+    assert "held: skipped, a Bonsai whose folder could not be read is running, and its .bonsai\\Bonsai.exe is in use" in said, said
+    assert "free: refreshed (pulled " in said, said
+    assert {c: git(c, "rev-parse", "HEAD") for c in heads} == heads, "the clones Bonsai runs from untouched"

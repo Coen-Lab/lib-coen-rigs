@@ -1,10 +1,13 @@
 param(
     # Which part of MAJOR.MINOR.PATCH this release raises, always said: patch for fixes and small changes with no new
     # interface (1.8.0 to 1.8.1), minor for new features (1.8.1 to 1.9.0), major for changes that break older workflows
-    # or rig.yml files (1.9.0 to 2.0.0). A run that finishes a pushed release keeps that release's number.
+    # or rig.yml files (1.9.0 to 2.0.0). Still required on a run that finishes a pushed release, which ignores it and keeps
+# that release's number.
     [ValidateSet('patch', 'minor', 'major')][string]$Bump = '',
     # Everything but the release itself: the checks (a refusal is said, not thrown), the build, every test, the wheel
-    # and its check, and the version commit in the throwaway worktree. No tag, no push, no GitHub release, no workflow update.
+    # and its check, the version commit in the throwaway worktree, then update-workflows' own rehearsal against that wheel
+    # (-DryRun -TestWheel: every workflow's checks and tests, nothing committed, pushed or written on the share) and the
+    # refresh's plan (refresh-local-clones.ps1 -DryRun). No tag, no push, no GitHub release, no workflow update.
     [switch]$DryRun,
     # Lets this release out within 90 minutes of the last one: skips the 90-minute rule, which only this script holds;
     # passed on to update-workflows, which marks its log's header (-Force). Only on the release owner's word.
@@ -146,8 +149,14 @@ if ($DryRun) {
     if ($finish) { "Dry run: a release would now $(if ($finish -eq 'create') { 'create the GitHub release' } else { 'upload to the GitHub release' }) $last with $wheel ($digest), check its digest and $update." }
     else {
         "Dry run: built, tested and checked $wheel ($digest); committed VERSION $next as $commit in the worktree, now removed."
+        if (-not $PublishOnly -and (Test-Path $updateWorkflows)) {
+            # The workflow update's rehearsal on this wheel: a release that breaks a workflow is found before it is published.
+            & powershell -NoProfile -ExecutionPolicy Bypass -File $updateWorkflows -DryRun -TestWheel $wheel -LibCoenRigs $repo | Out-Host
+            if ($LASTEXITCODE -ne 0) { Stop-Release "update-workflows' rehearsal on $name exited $LASTEXITCODE (above): a workflow fails on this release" }
+        }
         "Dry run: a release would now tag v$next, push main and the tag, create the GitHub release with $name, and $update."
     }
+    if (-not $PublishOnly) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'refresh-local-clones.ps1') -LibCoenRigs $repo -DryRun | Out-Host }
     return
 }
 
