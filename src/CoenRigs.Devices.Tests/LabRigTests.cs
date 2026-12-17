@@ -57,6 +57,22 @@ namespace CoenRigs.Devices.Tests
             Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize(template + "\nmicrophone:\n  deviceName: Mic\n"));
         }
 
+        // Settings_Rig (ExperimentLogs: SerializeToJson of rig.yml as parsed) gives each device group a rig lacks as null, as a
+        // dome's rig.yml with no arena, microphone, lick detectors or Zapit: ledArena is one more such key.
+        [TestMethod]
+        public void SettingsRigGivesEachDeviceGroupARigLacksAsNull()
+        {
+            var folder = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+            while (!File.Exists(Path.Combine(folder.FullName, "fixtures", "rig-yml", "G1.yml"))) folder = folder.Parent;
+            var dome = File.ReadAllText(Path.Combine(folder.FullName, "fixtures", "rig-yml", "G1.yml")).Replace("\r\n", "\n");
+            dome = System.Text.RegularExpressions.Regex.Replace(dome, @"(?ms)^(microphone|licketySplit):.*?(?=^\S|\z)", "");
+            var json = new SerializeToJson().Process(Observable.Return(Deserialize(dome))).Wait();
+            var settings = Newtonsoft.Json.Linq.JObject.Parse(json);
+            foreach (var absent in new[] { "ledArena", "microphone", "licketySplit", "zapit" })
+                Assert.AreEqual(Newtonsoft.Json.Linq.JTokenType.Null, settings[absent].Type, absent);
+            Assert.IsNotNull(settings["behaviorBoard"]["main"]);
+        }
+
         [TestMethod]
         public void EachVideoEncoderCodecIsReadByItsFFmpegName()
         {
