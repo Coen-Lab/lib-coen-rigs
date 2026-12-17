@@ -144,8 +144,11 @@ namespace CoenRigs.Devices.Tests
             public readonly List<byte[]> Written = new List<byte[]>();
             volatile bool closed;
 
+            public volatile bool Lost;
+
             public string ReadLine()
             {
+                if (Lost) throw new System.IO.IOException("The device is not connected.");
                 if (closed) throw new InvalidOperationException("The port is closed.");
                 string line;
                 return Lines.TryTake(out line, 20) ? line : null;
@@ -211,7 +214,115 @@ namespace CoenRigs.Devices.Tests
                                           seen.Events.Select(e => e.Line).ToArray());
                 Assert.IsTrue(seen.Events[1].Ready && !seen.Events[0].Ready);
                 Assert.AreEqual(100, seen.Events[2].LedsOn.Length);
+                CollectionAssert.AreEqual(new long[] { 0, 0, 1, 0, 2, 0 }, seen.Events.Select(e => e.FrameNumber).ToArray(),
+                    "each packet written is numbered from 1, lines 0; the all-off at the end is packet 3, with no event");
             }
+        }
+
+        // The port lost mid-session (the cable pulled): ReadLine throws, the workflow stops naming the arena, and closing
+        // does not wait for the frame being shown, which no line can now acknowledge.
+        [TestMethod]
+        public void APortLostMidSessionStopsTheWorkflowNamingTheArena()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5));
+            wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+            Until(() => seen.Events.Count == 1);
+            link.Send(Tile("tile01"));
+            wire.Lost = true;
+            Until(() => seen.Error != null);
+            StringAssert.StartsWith(seen.Error.Message, "LedArena-Main lost its serial port: The device is not connected.");
+            link.Send(Tile("tile02"));
+            var ending = System.Diagnostics.Stopwatch.StartNew();
+            link.Dispose();
+            Assert.IsTrue(ending.Elapsed < TimeSpan.FromSeconds(1), "Dispose took " + ending.Elapsed);
+            Assert.AreEqual(2, wire.Packets.Length, "nothing after the loss but the best-effort all-off");
+            Assert.IsTrue(wire.Packets[1].Skip(1).All(b => b == 0));
+        }
+
+        // The normal end of a run: the workflow ends while a frame is being shown, so the all-off is written only once the
+        // sketch has said it showed it (a byte landing during show() is lost), not before and not after the reply time.
+        [TestMethod]
+        public void ClosingWhileAFrameIsShownWritesEveryLedOffOnceItIsShown()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5));
+            wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+            Until(() => seen.Events.Count == 1);
+            link.Send(Tile("tile01"));
+            Until(() => wire.Packets.Length == 1);
+            var ending = System.Diagnostics.Stopwatch.StartNew();
+            var closer = new Thread(link.Dispose);
+            closer.Start();
+            Thread.Sleep(150);
+            Assert.AreEqual(1, wire.Packets.Length, "nothing written while the frame is shown");
+            wire.Lines.Add(LedArenaLink.FrameShown);
+            Assert.IsTrue(closer.Join(TimeSpan.FromSeconds(2)), "Dispose returns once the frame is shown");
+            Assert.IsTrue(ending.Elapsed < TimeSpan.FromSeconds(2), "Dispose took " + ending.Elapsed);
+            Assert.AreEqual(2, wire.Packets.Length);
+            Assert.IsTrue(wire.Packets[1].Skip(1).All(b => b == 0), "every LED off at the end");
+            Assert.IsTrue(wire.Closed);
+            Assert.IsNull(seen.Error);
+        }
+
+        // A line's event that ends the workflow at once runs Dispose on the reader thread, the only thread that reads: it reads
+        // the frame's acknowledgement itself, so it neither waits the whole reply time nor writes the all-off during show().
+        [TestMethod]
+        public void ClosingFromTheReaderThreadReadsTheAcknowledgementItself()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            LedArenaLink link = null;
+            var ending = new System.Diagnostics.Stopwatch();
+            var closed = new ManualResetEventSlim();
+            var observer = Observer.Create<LedArenaEvent>(e =>
+            {
+                seen.Observer.OnNext(e);
+                if (e.Line == "end now")
+                {
+                    ending.Start();
+                    link.Dispose();
+                    ending.Stop();
+                    closed.Set();
+                }
+            }, e => seen.Error = e);
+            link = new LedArenaLink("LedArena-Main", 400, wire, observer, TimeSpan.FromSeconds(5));
+            wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+            Until(() => seen.Events.Count == 1);
+            link.Send(Tile("tile01"));
+            Until(() => wire.Packets.Length == 1);
+            wire.Lines.Add("end now");
+            Thread.Sleep(150);
+            Assert.AreEqual(1, wire.Packets.Length, "nothing written while the frame is shown");
+            wire.Lines.Add(LedArenaLink.FrameShown);
+            Assert.IsTrue(closed.Wait(TimeSpan.FromSeconds(2)), "Dispose returned once the frame was shown");
+            Assert.IsTrue(ending.Elapsed < TimeSpan.FromSeconds(2), "Dispose took " + ending.Elapsed);
+            Assert.AreEqual(2, wire.Packets.Length);
+            Assert.IsTrue(wire.Packets[1].Skip(1).All(b => b == 0), "every LED off at the end");
+            Assert.IsNull(seen.Error);
+        }
+
+        // An error on the frames' input stops the workflow under the link's lock, as every event, and no frame is written after it.
+        [TestMethod]
+        public void AnErrorOnTheFramesInputStopsTheWorkflowAndWritesNoMoreFrames()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            var error = new InvalidOperationException("The task's frames failed.");
+            using (var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5)))
+            {
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => seen.Events.Count == 1);
+                link.Error(error);
+                link.Error(new InvalidOperationException("a second"));
+                link.Send(Tile("tile01"));
+                Thread.Sleep(100);
+                Assert.AreEqual(0, wire.Packets.Length);
+            }
+            Assert.AreSame(error, seen.Error);
+            Assert.AreEqual(1, wire.Packets.Length, "only every LED off, at the end");
         }
 
         [TestMethod]

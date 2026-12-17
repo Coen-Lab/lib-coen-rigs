@@ -27,6 +27,17 @@ The floor's cm are as the overhead camera sees it: `xCm` grows to the right and 
 
 `LedArena` is a device piece (see [Building Blocks](../../articles/building-blocks.md)): `Name` (`LedArena-<Entry>`) picks its entry under `ledArena` in `rig.yml`, published as the `AsyncSubject` `<Name>`. It opens the Arduino (`LedArenaPort`), publishes each line the sketch sends on `<Name>.Data`, writes each `LedFrame` sent into `<Name>.Commands` (`LedArenaLink`), logs both under `<Name>\` once the experiment folder exists, and announces `<Name>` into `ReadyStages` at the ready line.
 
+| Log | Column | Type | What |
+|---|---|---|---|
+| `<Name>_Frames` | `harpTime` | double | The Harp time the frame was written to the serial port (not when the light changed: see the sync pin) |
+| | `frameNumber` | int64 | The packet's number: every packet written to the board since the port opened, counted from 1, including frames written before the experiment folder existed; packet n causes the sketch's n-th sync line toggle |
+| | `ledsOn` | string | The mask as sent, in hex, LED 0 in the first byte's lowest bit |
+| | `red`, `green`, `blue` | byte | The colour as sent, 0 to 255; the strip shows it scaled by the sketch's `LED_BRIGHT` (below) |
+| `<Name>_Lines` | `harpTime` | double | The Harp time the line was read |
+| | `text` | string | The line the sketch sent |
+
+The logged colour is the colour sent. The sketch scales every colour by its `LED_BRIGHT` (`FastLED.setBrightness`) before showing it, and FastLED dims the whole frame if its current estimate passes the sketch's `MAX_MILLIAMPS`; neither is in `rig.yml` or the log, so a reflash with another `LED_BRIGHT` changes the light with no trace in the data. Read luminance from a measurement on the rig, not from these columns.
+
 ---
 
 ## Protocol
@@ -80,4 +91,11 @@ behaviorBoard:
       DI3: { device: LedArenaSync }
 ```
 
-The board logs each edge on the Harp clock with its other inputs, so each LED update has its Harp time. The `<Name>_Frames` log is stamped when the frame is written to the serial port and the light changes about 20 ms later, so take stimulus onset from the `LedArenaSync` input; at the start and end of a run sync edges and logged frames do not pair one to one. The rig model requires one `LedArenaSync` line, on a digital input, on a rig with `ledArena`, and refuses more than one.
+The board logs each edge on the Harp clock with its other inputs, so each LED update has its Harp time. The `<Name>_Frames` log is stamped when the frame is written to the serial port and the light changes about 20 ms later, so take stimulus onset from the `LedArenaSync` input.
+
+Pair a `<Name>_Frames` row with its edge by `frameNumber`, not by order. Packet n is the sketch's n-th toggle after the ready line, so it leaves the line high when n is odd and low when n is even, which also tells a toggle's number from the board's log alone once one is known. Every toggle is accounted for:
+- Frames written before the experiment folder existed (the tile mapping, a frame at Ready) have no row: the first row's `frameNumber` less 1 is how many there were. The board's log also starts at the folder, so its first edge may be the toggle of a packet written just before it; the line's level after that edge says which.
+- The all-off packet written as the workflow ends is the last toggle and has no row: its number is one more than the last frame written. A frame written in the moment the workflow stops may also have no row; it is numbered between the last row and the all-off.
+- A packet the sketch drops (`ARDUINO :: ERR`, which stops the workflow) shows nothing and toggles nothing.
+
+A frame sent into `<Name>.Commands` while the sketch is busy and replaced by a later one is never written, so it has no number and no row. The rig model requires one `LedArenaSync` line, on a digital input, on a rig with `ledArena`, and refuses more than one.
