@@ -3685,11 +3685,11 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// Copies per second, at most the display's 60 frames per second.
+        /// Copies per second, at most 60.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("rate")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="rate")]
-        [System.ComponentModel.DescriptionAttribute("Copies per second, at most the display\'s 60 frames per second.")]
+        [System.ComponentModel.DescriptionAttribute("Copies per second, at most 60.")]
         public double Rate
         {
             get

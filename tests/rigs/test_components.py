@@ -8,6 +8,7 @@ import yaml
 from pydantic import ValidationError
 
 from coen_rigs.components.harp_boards import HarpStepperDriver
+from coen_rigs.components.projector import ProjectorLiveView
 from coen_rigs.components.video import VideoEncoder
 from coen_rigs.rigs.lab_rig import LabRig
 
@@ -136,3 +137,8 @@ def test_video_encoder_codec_is_a_string_in_the_schema_so_rig_yml_can_say_h264_n
     # An enum here generates a C# enum, and the workflow's YAML reader then refuses h264_nvenc at Start.
     codec = VideoEncoder.model_json_schema()["properties"]["codec"]
     assert codec["type"] == "string" and "enum" not in codec
+
+
+def test_the_projector_live_view_s_rate_names_no_display_rate():
+    # The projector renders at 240 Hz (core.task PROJECTOR_RENDER_HZ): the bound of 60 is the live view's own.
+    assert ProjectorLiveView.model_fields["rate"].description == "Copies per second, at most 60."
