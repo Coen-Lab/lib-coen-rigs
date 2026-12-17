@@ -138,7 +138,7 @@ namespace CoenRigs.Devices.Tests
         }
 
         // The sketch on the other end of the line: it says what the test tells it to.
-        sealed class Wire : ILedArenaWire
+        class Wire : ILedArenaWire
         {
             public readonly BlockingCollection<string> Lines = new BlockingCollection<string>();
             public readonly List<byte[]> Written = new List<byte[]>();
@@ -151,7 +151,7 @@ namespace CoenRigs.Devices.Tests
                 return Lines.TryTake(out line, 20) ? line : null;
             }
 
-            public void Write(byte[] data) { lock (Written) Written.Add(data); }
+            public virtual void Write(byte[] data) { lock (Written) Written.Add(data); }
             public void Drain() { }
             public void Close() { closed = true; }
             public byte[][] Packets { get { lock (Written) return Written.ToArray(); } }
@@ -285,7 +285,8 @@ namespace CoenRigs.Devices.Tests
             }
             Assert.AreEqual("LedArena-Main's Arduino says 'ARDUINO :: ERR - Packet dropped, 20 of 54 bytes': a frame did not reach it whole, and it showed nothing. "
                 + "Check its USB cable and its power supply, then start the session again.", seen.Error.Message);
-            Assert.AreEqual(1, wire.Packets.Length, "tile02, held, is never written: the ERR line is not the frame reply");
+            Assert.AreEqual(2, wire.Packets.Length, "tile02, held, is never written: the ERR line is not the frame reply");
+            Assert.IsTrue(wire.Packets[1].Skip(1).All(b => b == 0), "only every LED off, at the end");
         }
 
         // A second ready line is the Arduino booting again (a reset or a brown-out), so its LEDs are dark whatever the task
@@ -334,6 +335,42 @@ namespace CoenRigs.Devices.Tests
                 Assert.AreEqual(0xFF, wire.Packets[0][1 + 16 / 8], "tile02 is shown");
             }
             Assert.IsNull(seen.Error);
+        }
+
+        // Every LED is turned off at the end after a stop too, best effort: after an ERR line (the sketch idle, showing
+        // nothing), at once when the ERR comes as the workflow ends, after a frame never shown, and never throwing.
+        [TestMethod]
+        public void EveryLedIsTurnedOffAtTheEndAfterAStopWithoutWaitingOrThrowing()
+        {
+            foreach (var stop in new[] { "err", "err at the end", "unshown", "dead port" })
+            {
+                var wire = stop == "dead port" ? new DeadWire() : new Wire();
+                var seen = new Seen();
+                var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(stop == "unshown" ? 0.2 : 5));
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => seen.Events.Count == 1);
+                link.Send(Tile("tile01"));
+                if (stop == "err" || stop == "dead port") wire.Lines.Add("ARDUINO :: ERR - Packet dropped, 20 of 54 bytes");
+                if (stop != "err at the end") Until(() => seen.Error != null);
+                var ending = System.Diagnostics.Stopwatch.StartNew();
+                if (stop == "err at the end")
+                    new Thread(() => { Thread.Sleep(100); wire.Lines.Add("ARDUINO :: ERR - Packet dropped, 20 of 54 bytes"); }).Start();
+                link.Dispose();
+                Assert.IsTrue(ending.Elapsed < TimeSpan.FromSeconds(2), stop + ": Dispose took " + ending.Elapsed);
+                if (stop == "dead port") continue;
+                Assert.AreEqual(2, wire.Packets.Length, stop);
+                Assert.IsTrue(wire.Packets[1].Skip(1).All(b => b == 0), stop + ": every LED off at the end");
+            }
+        }
+
+        // A port whose writes fail once the first frame is out.
+        sealed class DeadWire : Wire
+        {
+            public override void Write(byte[] data)
+            {
+                if (Packets.Length > 0) throw new InvalidOperationException("The port is gone.");
+                base.Write(data);
+            }
         }
     }
 }

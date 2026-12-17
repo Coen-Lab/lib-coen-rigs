@@ -252,8 +252,8 @@ namespace CoenRigs.Devices
                     if (failed) return;
                     if (closing)
                     {
-                        // Dispose waits for the frame being shown before it writes every LED off.
-                        if (busy && line == FrameShown) { busy = false; Monitor.PulseAll(gate); }
+                        // Dispose waits for the frame being shown (or dropped: an ERR line) before it writes every LED off.
+                        if (busy && (line == FrameShown || line.StartsWith(ErrorLine, StringComparison.Ordinal))) { busy = false; Monitor.PulseAll(gate); }
                         continue;
                     }
                     if (!ready)
@@ -280,6 +280,8 @@ namespace CoenRigs.Devices
                         if (line.StartsWith(ErrorLine, StringComparison.Ordinal))
                         {
                             // A packet dropped is a frame never shown: stop now, with the sketch's words, not at the reply timer.
+                            // The sketch is idle again, so Dispose writes every LED off.
+                            busy = false;
                             Fail(string.Format("{0}'s Arduino says '{1}': a frame did not reach it whole, and it showed nothing. Check its USB cable and its power supply, then start the session again.",
                                 name, line));
                             return;
@@ -342,7 +344,7 @@ namespace CoenRigs.Devices
 
         /// <summary>
         /// Writes every LED off, once the frame being shown, if any, is shown (a byte that lands while the sketch's show()
-        /// has its interrupts off is lost), then closes the line.
+        /// has its interrupts off is lost), also after a stop, as a best effort that never throws; then closes the line.
         /// </summary>
         public void Dispose()
         {
@@ -353,7 +355,8 @@ namespace CoenRigs.Devices
                 pending = null;
                 var wait = Stopwatch.StartNew();
                 while (busy && !failed && wait.Elapsed < reply) Monitor.Wait(gate, reply - wait.Elapsed);
-                if (ready && !busy && !failed)
+                // Best effort after a stop: the port may be gone, and a write that fails or times out is only logged.
+                if (ready)
                 {
                     try
                     {
