@@ -2455,6 +2455,8 @@ namespace CoenRigs.Rigs
     
         private int _ledCount;
     
+        private int _brightness;
+    
         private string _camera;
     
         private ArenaTracking _tracking;
@@ -2478,6 +2480,7 @@ namespace CoenRigs.Rigs
             _usbSerial = other._usbSerial;
             _baudRate = other._baudRate;
             _ledCount = other._ledCount;
+            _brightness = other._brightness;
             _camera = other._camera;
             _tracking = other._tracking;
             _tileMapping = other._tileMapping;
@@ -2555,6 +2558,26 @@ namespace CoenRigs.Rigs
             set
             {
                 _ledCount = value;
+            }
+        }
+    
+        /// <summary>
+        /// The LEDs' brightness on FastLED's 0 to 255 scale, which scales every colour sent (10 is about 4%): the piece sends it to the sketch at its ready line, and the sketch, dark until then, confirms it. 0 is refused: every LED would stay dark.
+        /// </summary>
+        [Newtonsoft.Json.JsonPropertyAttribute("brightness", Required=Newtonsoft.Json.Required.Always)]
+        [YamlDotNet.Serialization.YamlMemberAttribute(Alias="brightness")]
+        [System.ComponentModel.DescriptionAttribute("The LEDs\' brightness on FastLED\'s 0 to 255 scale, which scales every colour sent " +
+            "(10 is about 4%): the piece sends it to the sketch at its ready line, and the sk" +
+            "etch, dark until then, confirms it. 0 is refused: every LED would stay dark.")]
+        public int Brightness
+        {
+            get
+            {
+                return _brightness;
+            }
+            set
+            {
+                _brightness = value;
             }
         }
     
@@ -2673,6 +2696,7 @@ namespace CoenRigs.Rigs
             stringBuilder.Append("UsbSerial = " + _usbSerial + ", ");
             stringBuilder.Append("BaudRate = " + _baudRate + ", ");
             stringBuilder.Append("LedCount = " + _ledCount + ", ");
+            stringBuilder.Append("Brightness = " + _brightness + ", ");
             stringBuilder.Append("Camera = " + _camera + ", ");
             stringBuilder.Append("Tracking = " + _tracking + ", ");
             stringBuilder.Append("TileMapping = " + _tileMapping + ", ");

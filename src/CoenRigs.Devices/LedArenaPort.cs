@@ -31,9 +31,10 @@ namespace CoenRigs.Devices
         public string LedsOn { get; set; }
 
         /// <summary>
-        /// The frame's packet number: every packet written to the board since the port opened, counted from 1, so the sketch's
-        /// n-th sync line toggle is packet n (odd leaves the line high, even low); 0 for a line received. The all-off packet
-        /// written as the port closes is the last, numbered one more than the last frame written, and raises no event.
+        /// The frame's number: every frame packet written to the board since the port opened, counted from 1, so the
+        /// sketch's n-th sync line toggle is frame n (odd leaves the line high, even low); 0 for a line received. The packet
+        /// carries its low 16 bits and the sketch echoes them once it has shown it. The all-off packet written as the port
+        /// closes is the last, numbered one more than the last frame written, and raises no event.
         /// </summary>
         public long FrameNumber { get; set; }
     }
@@ -59,26 +60,27 @@ namespace CoenRigs.Devices
 
     /// <summary>
     /// The LED arena's Arduino on its serial port: opened from the rig.yml entry (resetting the board, so its sketch
-    /// boots and says it is ready), each frame written as one bitmask packet once the sketch is ready and has shown the
-    /// frame before, and an all-off frame written as the port closes.
+    /// boots dark and says it is ready), sent the entry's brightness, then each frame written as one bitmask packet once
+    /// the sketch has shown the frame before, a keep-alive whenever nothing else was written for a while, and an all-off
+    /// frame written as the port closes.
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board), passes on each line it sends, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has said it is ready, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next), each passed on with its FrameNumber (every packet written since the port opened, from 1: the sketch's sync line toggles once for each). Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a packet dropped), or a frame left unshown for ReplySeconds.")]
+    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board, which boots dark), passes on each line it sends but its keep-alive replies, sends the entry's brightness at its ready line, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has confirmed the brightness, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next), each passed on with its FrameNumber (every frame written since the port opened, from 1: the sketch's sync line toggles once for each, and echoes it). Sends a keep-alive whenever it has written nothing for LedArenaLink.KeepAliveMs, so the sketch, which turns every LED off after 2 s of silence, stays lit. Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a brightness in rig.yml outside 1 to 255, a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a bad checksum), a reply other than the one its packet asks for (another frame number, another brightness, or a reply with nothing waiting for it), the sketch's blackout line (the link stalled), or a packet unanswered for ReplySeconds.")]
     public class LedArenaPort
     {
-        /// <summary>The longest the sketch may take to say it has shown a frame, in seconds.</summary>
-        [Description("The longest the sketch may take to say it has shown a frame, in seconds, before the workflow stops.")]
+        /// <summary>The longest the sketch may take to answer a packet, in seconds.</summary>
+        [Description("The longest the sketch may take to answer a packet (a frame shown, the brightness set, a keep-alive), in seconds, before the workflow stops.")]
         public double ReplySeconds { get; set; } = 2;
 
-        /// <summary>The arena's events: every line received and every frame sent.</summary>
+        /// <summary>The arena's events: every line received but the keep-alive replies, and every frame sent.</summary>
         public IObservable<LedArenaEvent> Process(IObservable<NamedDevice<LedArena>> source, IObservable<LedFrame> frames)
         {
             var reply = TimeSpan.FromSeconds(ReplySeconds);
             return source.Take(1).SelectMany(device => Observable.Create<LedArenaEvent>(observer =>
             {
                 LedArenaLink link;
-                try { link = new LedArenaLink(device.Name, device.Settings.LedCount, Open(device), observer, reply); }
+                try { link = new LedArenaLink(device.Name, device.Settings.LedCount, Brightness(device), Open(device), observer, reply); }
                 catch (Exception e)
                 {
                     observer.OnError(e);
@@ -87,6 +89,24 @@ namespace CoenRigs.Devices
                 var sent = frames.Subscribe(link.Send, link.Error);
                 return new CompositeDisposable(sent, link);
             }));
+        }
+
+        static string Instance(string name)
+        {
+            var instance = name.Substring(name.IndexOf('-') + 1);
+            return instance.Length > 0 ? char.ToLowerInvariant(instance[0]) + instance.Substring(1) : instance;
+        }
+
+        // Checked before the port opens. 0 is refused with the rest: every LED would stay dark, and a rig.yml without
+        // brightness reads as 0 here.
+        static byte Brightness(NamedDevice<LedArena> device)
+        {
+            var brightness = device.Settings.Brightness;
+            if (brightness < 1 || brightness > 255)
+                throw new InvalidOperationException(string.Format(
+                    "{0}: rig.yml's ledArena {1} brightness is {2}, or missing, and it must be 1 to 255, FastLED's scale (the rig template's 10 is about 4%).",
+                    device.Name, Instance(device.Name), brightness));
+            return (byte)brightness;
         }
 
         static ILedArenaWire Open(NamedDevice<LedArena> device)
@@ -98,18 +118,16 @@ namespace CoenRigs.Devices
                 DtrEnable = true,
                 NewLine = "\n",
                 Encoding = Encoding.ASCII,
-                ReadTimeout = 200,
+                ReadTimeout = 200,   // the reader thread wakes at least this often to send a keep-alive when one is due
                 WriteTimeout = 500,
             };
             try { port.Open(); }
             catch (Exception e)
             {
-                var instance = device.Name.Substring(device.Name.IndexOf('-') + 1);
                 var ports = string.Join(", ", SerialPort.GetPortNames().OrderBy(p => p, StringComparer.Ordinal));
                 throw new InvalidOperationException(string.Format(
                     "{0} cannot open rig.yml's ledArena {1} portName {2}: {3} Ports on this PC: {4}. Check its USB cable and portName, and that no other program has the port open.",
-                    device.Name, instance.Length > 0 ? char.ToLowerInvariant(instance[0]) + instance.Substring(1) : instance, settings.PortName,
-                    e.Message, ports.Length > 0 ? ports : "none"), e);
+                    device.Name, Instance(device.Name), settings.PortName, e.Message, ports.Length > 0 ? ports : "none"), e);
             }
             return new SerialWire(port);
         }
@@ -141,20 +159,23 @@ namespace CoenRigs.Devices
     }
 
     /// <summary>
-    /// The LED arena sketch's protocol on an open line (<see cref="LedArenaPort"/>): frames held until the ready line, each
-    /// written only once the sketch has shown the one before (the latest held meanwhile), every line and frame passed on,
-    /// a frame unshown for the reply time, a second ready line (the board restarted) or an error line from the sketch an error, and every LED off at the end.
+    /// The LED arena sketch's protocol 2 on an open line (<see cref="LedArenaPort"/>): the brightness sent at the ready line,
+    /// frames held until the sketch confirms it, one packet in flight at a time (a frame, the brightness or a keep-alive,
+    /// each written only once the sketch has answered the one before, the latest frame held meanwhile), each answer checked
+    /// against its packet, a keep-alive whenever nothing was written for <see cref="KeepAliveMs"/>, every line but the
+    /// keep-alive replies and every frame passed on, and every LED off at the end. Stops the workflow on a packet unanswered
+    /// for the reply time, a wrong answer, a second ready line, an error line or the sketch's blackout line.
     /// </summary>
     public sealed class LedArenaLink : IDisposable
     {
-        /// <summary>The start of the sketch's ready line, which goes on to say its LED count and protocol: ARDUINO :: Ready! 400 LEDs, protocol 1.</summary>
+        /// <summary>The start of the sketch's ready line, which goes on to say its LED count and protocol: ARDUINO :: Ready! 400 LEDs, protocol 2.</summary>
         public const string ReadyLine = "ARDUINO :: Ready!";
 
         /// <summary>
         /// The protocol this piece speaks: the packets it sends and the lines it reads. The LedArena sketch in
         /// Coen-Lab/hw-av-arena (firmware/LedArena) says its own in its ready line, and a sketch of another or none is refused.
         /// </summary>
-        public const int Protocol = 1;
+        public const int Protocol = 2;
 
         /// <summary>Where to get a sketch, named in each refusal.</summary>
         const string Sketch = "the LedArena sketch in Coen-Lab/hw-av-arena, firmware/LedArena";
@@ -162,32 +183,65 @@ namespace CoenRigs.Devices
         /// <summary>How long after the port opens what was received is dropped, in ms: less than the board takes to reset and boot.</summary>
         public const int SettleMs = 100;
 
-        /// <summary>The sketch's line once it has shown a bitmask packet.</summary>
-        public const string FrameShown = "ARDUINO :: MSG - Bitmask (immediate)";
+        /// <summary>
+        /// How long the piece writes nothing before it sends a keep-alive, in ms. The sketch turns every LED off after
+        /// 2000 ms with no packet (its SILENCE_MS), and the reader thread, which sends it, wakes at least every 200 ms (the
+        /// port's read timeout): so a packet goes at least every 700 ms, and a stall of over 1.3 s is needed to darken a
+        /// live arena. The reader thread, not a timer: a thread-pool timer can be held up for seconds by a busy workflow.
+        /// </summary>
+        public const int KeepAliveMs = 500;
 
-        /// <summary>The start of the sketch's error lines, such as ARDUINO :: ERR - Packet dropped, 20 of 54 bytes (nothing shown).</summary>
+        /// <summary>Every answer the sketch sends to a packet starts with this.</summary>
+        public const string ReplyStart = "ARDUINO :: MSG - ";
+
+        /// <summary>The start of the sketch's line once it has shown a bitmask packet, then its frame number: ARDUINO :: MSG - Bitmask shown, frame 12.</summary>
+        public const string FrameShown = ReplyStart + "Bitmask shown, frame ";
+
+        /// <summary>The start of the sketch's line once it has set the brightness, then the brightness: ARDUINO :: MSG - Brightness 10.</summary>
+        public const string BrightnessSet = ReplyStart + "Brightness ";
+
+        /// <summary>The sketch's answer to a keep-alive, which is not passed on.</summary>
+        public const string Alive = ReplyStart + "Alive";
+
+        /// <summary>The start of the sketch's line when it turned every LED off, having heard nothing for 2 s.</summary>
+        public const string Blackout = ReplyStart + "Blackout";
+
+        /// <summary>The start of the sketch's error lines, such as ARDUINO :: ERR - Bad checksum on a 0xFE packet, nothing shown.</summary>
         public const string ErrorLine = "ARDUINO :: ERR";
+
+        /// <summary>The end of every stop on a packet or answer gone wrong on the way.</summary>
+        const string CheckLink = " Check its USB cable and its power supply, then start the session again.";
 
         // Every state change and every event is under one lock, which the observer is synchronised on.
         readonly object gate = new object();
         readonly string name;
         readonly int ledCount;
+        readonly byte brightness;
         readonly ILedArenaWire wire;
         readonly IObserver<LedArenaEvent> observer;
         readonly Timer replyTimer;
         readonly Stopwatch sinceWrite = new Stopwatch();
         readonly TimeSpan reply;
         readonly Thread reader;
-        bool ready, busy, closing, failed;
-        bool stopped;   // the frames' input failed: the workflow stops, and Dispose still waits for the frame being shown
-        long written;   // packets written since the port opened
+        bool ready;      // the ready line came
+        bool confirmed;  // the sketch confirmed the brightness: frames may go
+        bool closing, failed;
+        bool stopped;    // the frames' input failed: the workflow stops, and Dispose still waits for the packet in flight
+        long written;    // frames written since the port opened
+        string expected; // the answer the packet in flight waits for; null when none is in flight
+        string inFlight; // that packet, in words: frame 3, brightness 10, a keep-alive
+        long inFlightFrame;  // its frame number; 0 for a packet that is not a frame
         LedFrame pending;
 
-        /// <summary>Starts reading <paramref name="wire"/>, an open line to the arena <paramref name="name"/> of <paramref name="ledCount"/> LEDs.</summary>
-        public LedArenaLink(string name, int ledCount, ILedArenaWire wire, IObserver<LedArenaEvent> observer, TimeSpan reply)
+        /// <summary>
+        /// Starts reading <paramref name="wire"/>, an open line to the arena <paramref name="name"/> of <paramref name="ledCount"/>
+        /// LEDs, whose sketch is sent <paramref name="brightness"/> at its ready line.
+        /// </summary>
+        public LedArenaLink(string name, int ledCount, byte brightness, ILedArenaWire wire, IObserver<LedArenaEvent> observer, TimeSpan reply)
         {
             this.name = name;
             this.ledCount = ledCount;
+            this.brightness = brightness;
             this.wire = wire;
             this.observer = Observer.Synchronize(observer, gate);
             this.reply = reply;
@@ -214,7 +268,7 @@ namespace CoenRigs.Devices
             return words != null && words.Length >= 2 && words[1].TrimEnd(',') == "LEDs" && Number(words[0], out count) ? count : (int?)null;
         }
 
-        /// <summary>The protocol the ready line says (ARDUINO :: Ready! 400 LEDs, protocol 1), or null when it says none.</summary>
+        /// <summary>The protocol the ready line says (ARDUINO :: Ready! 400 LEDs, protocol 2), or null when it says none.</summary>
         public static int? ReadyProtocol(string line)
         {
             var words = ReadyWords(line);
@@ -256,17 +310,17 @@ namespace CoenRigs.Devices
             return null;
         }
 
-        /// <summary>Shows the frame now if the sketch is ready and idle, else holds it, replacing any frame held.</summary>
+        /// <summary>Shows the frame now if the sketch has confirmed the brightness and is idle, else holds it, replacing any frame held.</summary>
         public void Send(LedFrame frame)
         {
             lock (gate)
             {
                 if (closing || failed || stopped) return;
-                if (!ready || busy) pending = frame;
+                if (!confirmed || expected != null) pending = frame;
                 else
                 {
                     pending = null;  // a frame held before this one is older
-                    Write(frame);
+                    WriteFrame(frame);
                 }
             }
         }
@@ -295,93 +349,156 @@ namespace CoenRigs.Devices
                     Fail(name + " lost its serial port: " + e.Message);  // nothing once closing: Dispose closed it
                     return;
                 }
-                if (line == null) continue;
                 lock (gate)
                 {
                     if (failed) return;
                     if (closing || stopped)
                     {
-                        // Dispose waits for the frame being shown (or dropped: an ERR line) before it writes every LED off.
-                        if (busy && (line == FrameShown || line.StartsWith(ErrorLine, StringComparison.Ordinal))) { busy = false; Monitor.PulseAll(gate); }
+                        // Dispose waits for the packet in flight to be answered (or dropped: an ERR line) before it writes every LED off.
+                        if (line != null && Settles(line)) { expected = null; Monitor.PulseAll(gate); }
                         continue;
                     }
-                    if (!ready)
-                    {
-                        var readyText = ReadyText(line);
-                        if (readyText == null) { observer.OnNext(new LedArenaEvent { Line = line }); continue; }
-                        line = readyText;
-                        var problem = ReadyProblem(name, line, ledCount);
-                        if (problem != null)
-                        {
-                            Fail(problem);
-                            return;
-                        }
-                        ready = true;
-                        observer.OnNext(new LedArenaEvent { Line = line, Ready = true });
-                    }
-                    else
-                    {
-                        if (ReadyText(line) != null)
-                        {
-                            // The sketch boots once, at the port's opening: a second ready line is the board resetting, every LED off.
-                            Fail(string.Format("{0}'s Arduino restarted mid-session (it said '{1}' again), so its LEDs went dark: check its USB cable and its power supply, then start the session again.",
-                                name, line));
-                            return;
-                        }
-                        if (line.StartsWith(ErrorLine, StringComparison.Ordinal))
-                        {
-                            // A packet dropped is a frame never shown: stop now, with the sketch's words, not at the reply timer.
-                            // The sketch is idle again, so Dispose writes every LED off.
-                            busy = false;
-                            Fail(string.Format("{0}'s Arduino says '{1}': a frame did not reach it whole, and it showed nothing. Check its USB cable and its power supply, then start the session again.",
-                                name, line));
-                            return;
-                        }
-                        // The frame is shown before its line is passed on: an event that ends the workflow closes at once.
-                        if (busy && line == FrameShown)
-                        {
-                            busy = false;
-                            replyTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-                        }
-                        observer.OnNext(new LedArenaEvent { Line = line });
-                    }
-                    if (!busy && pending != null && !failed && !closing && !stopped)
+                    if (line != null && !Take(line)) return;
+                    if (expected != null || !confirmed || closing || stopped || failed) continue;
+                    if (pending != null)
                     {
                         var next = pending;
                         pending = null;
-                        Write(next);
+                        WriteFrame(next);
                     }
+                    else if (sinceWrite.ElapsedMilliseconds >= KeepAliveMs) WritePacket(LedArenaPacket.KeepAlive(), Alive, "a keep-alive", 0);
                 }
             }
         }
 
-        // Under the lock, ready and not busy.
-        void Write(LedFrame frame)
+        // A line read while running, under the lock: false once it has stopped the workflow.
+        bool Take(string line)
         {
-            byte[] packet;
-            try { packet = LedArenaPacket.Build(frame, ledCount); }
-            catch (ArgumentException e) { Fail(name + ": " + e.Message); return; }
-            try { wire.Write(packet); }
-            catch (Exception e) { Fail(name + " could not write a frame: " + e.Message); return; }
-            busy = true;
-            written++;
-            sinceWrite.Restart();
-            replyTimer.Change(reply, Timeout.InfiniteTimeSpan);
-            observer.OnNext(new LedArenaEvent { Frame = frame, LedsOn = LedArenaPacket.MaskHex(packet), FrameNumber = written });
+            if (!ready)
+            {
+                var readyText = ReadyText(line);
+                if (readyText == null) { observer.OnNext(new LedArenaEvent { Line = line }); return true; }
+                line = readyText;
+                var problem = ReadyProblem(name, line, ledCount);
+                if (problem != null)
+                {
+                    Fail(problem);
+                    return false;
+                }
+                ready = true;
+                observer.OnNext(new LedArenaEvent { Line = line, Ready = true });
+                if (!closing && !stopped && !failed) WritePacket(LedArenaPacket.Brightness(brightness), BrightnessSet + brightness, "brightness " + brightness, 0);
+                return true;
+            }
+            if (ReadyText(line) != null)
+            {
+                // The sketch boots once, at the port's opening: a second ready line is the board resetting, every LED off.
+                Fail(string.Format("{0}'s Arduino restarted mid-session (it said '{1}' again), so its LEDs went dark: check its USB cable and its power supply, then start the session again.",
+                    name, line));
+                return false;
+            }
+            if (line.StartsWith(ErrorLine, StringComparison.Ordinal))
+            {
+                // A packet the sketch could not use: stop now, with the sketch's words, not at the reply timer. The sketch is
+                // idle again, so Dispose writes every LED off.
+                expected = null;
+                Fail(string.Format("{0}'s Arduino says '{1}': a packet from the PC reached it broken, and it showed nothing for it.{2}", name, line, CheckLink));
+                return false;
+            }
+            if (line.StartsWith(Blackout, StringComparison.Ordinal))
+            {
+                // The piece is never silent for 2 s while it runs: the bytes it wrote did not arrive in time.
+                expected = null;
+                Fail(string.Format("{0}'s Arduino says '{1}': it heard nothing from the PC for 2 s and turned every LED off, so the link to it stalled. Check its USB cable, and that the PC is not overloaded, then start the session again.",
+                    name, line));
+                return false;
+            }
+            if (line.StartsWith(ReplyStart, StringComparison.Ordinal))
+            {
+                if (line != expected)
+                {
+                    Fail(Mismatch(line));
+                    return false;
+                }
+                // The packet is answered before its line is passed on: an event that ends the workflow closes at once.
+                expected = null;
+                replyTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                if (line == Alive) return true;
+                if (line.StartsWith(BrightnessSet, StringComparison.Ordinal)) confirmed = true;
+            }
+            observer.OnNext(new LedArenaEvent { Line = line });
+            return true;
         }
 
-        // The timer may have fired for a frame already shown, and waited on the lock while the next was written: only the
-        // frame being shown, once it is reply old, is overdue.
+        // Whether the line ends the wait for the packet in flight as the piece closes: its answer, or the sketch idle again.
+        bool Settles(string line)
+        {
+            return line == expected || line.StartsWith(ErrorLine, StringComparison.Ordinal) || line.StartsWith(Blackout, StringComparison.Ordinal);
+        }
+
+        static string Frame(long number)
+        {
+            return number < 65536 ? "frame " + number : string.Format("frame {0} (sent as {1})", number, number % 65536);
+        }
+
+        // Why an answer that is not the packet in flight's stops the workflow, naming both.
+        string Mismatch(string line)
+        {
+            if (line.StartsWith(FrameShown, StringComparison.Ordinal))
+            {
+                int echo;
+                if (!Number(line.Substring(FrameShown.Length), out echo))
+                    return string.Format("{0}'s Arduino says '{1}', with no frame number the piece can check.{2}", name, line, CheckLink);
+                if (expected == null || inFlightFrame == 0)
+                    return string.Format("{0}'s Arduino says it showed frame {1}, and no frame was waiting to be shown (the last written was {2}): a frame was shown twice or its answer repeated.{3}",
+                        name, echo, written == 0 ? "none" : Frame(written), CheckLink);
+                return string.Format("{0}'s Arduino says it showed frame {1}, and the frame waiting to be shown is {2}: a frame was lost or its answer garbled.{3}",
+                    name, echo, Frame(inFlightFrame), CheckLink);
+            }
+            if (line.StartsWith(BrightnessSet, StringComparison.Ordinal) && expected != null && expected.StartsWith(BrightnessSet, StringComparison.Ordinal))
+                return string.Format("{0}'s Arduino says '{1}', and rig.yml's brightness is {2}: it did not take the brightness sent.{3}", name, line, brightness, CheckLink);
+            return expected == null
+                ? string.Format("{0}'s Arduino says '{1}', and no packet was waiting for an answer.{2}", name, line, CheckLink)
+                : string.Format("{0}'s Arduino says '{1}', and the piece sent {2}, which it answers '{3}'.{4}", name, line, inFlight, expected, CheckLink);
+        }
+
+        // Under the lock, the brightness confirmed and nothing in flight.
+        void WriteFrame(LedFrame frame)
+        {
+            var number = written + 1;
+            byte[] packet;
+            try { packet = LedArenaPacket.Build(frame, ledCount, number); }
+            catch (ArgumentException e) { Fail(name + ": " + e.Message); return; }
+            if (!WritePacket(packet, FrameShown + (number % 65536).ToString(CultureInfo.InvariantCulture), Frame(number), number)) return;
+            written = number;
+            observer.OnNext(new LedArenaEvent { Frame = frame, LedsOn = LedArenaPacket.MaskHex(packet), FrameNumber = number });
+        }
+
+        // Under the lock, nothing in flight: writes the packet, which then waits for its answer.
+        bool WritePacket(byte[] packet, string answer, string what, long frameNumber)
+        {
+            try { wire.Write(packet); }
+            catch (Exception e) { Fail(name + " could not write " + what + ": " + e.Message); return false; }
+            expected = answer;
+            inFlight = what;
+            inFlightFrame = frameNumber;
+            sinceWrite.Restart();
+            replyTimer.Change(reply, Timeout.InfiniteTimeSpan);
+            return true;
+        }
+
+        // The timer may have fired for a packet already answered, and waited on the lock while the next was written: only
+        // the packet in flight, once it is reply old, is overdue.
         void Overdue()
         {
             lock (gate)
             {
-                if (!busy || closing || failed || stopped) return;
+                if (expected == null || closing || failed || stopped) return;
                 var left = reply - sinceWrite.Elapsed;
                 if (left > TimeSpan.Zero) replyTimer.Change(left, Timeout.InfiniteTimeSpan);
                 else
-                    Fail(string.Format("{0} sent a frame and its Arduino did not say it had shown it within {1} s: check its USB cable, its power and that it runs {2}.",
-                        name, reply.TotalSeconds.ToString(CultureInfo.InvariantCulture), Sketch));
+                    Fail(string.Format("{0} sent {1} and its Arduino did not answer within {2} s: check its USB cable, its power and that it runs {3}.",
+                        name, inFlight, reply.TotalSeconds.ToString(CultureInfo.InvariantCulture), Sketch));
             }
         }
 
@@ -396,7 +513,7 @@ namespace CoenRigs.Devices
         }
 
         /// <summary>
-        /// Writes every LED off, once the frame being shown, if any, is shown (a byte that lands while the sketch's show()
+        /// Writes every LED off, once the packet in flight, if any, is answered (a byte that lands while the sketch's show()
         /// has its interrupts off is lost), also after a stop, as a best effort that never throws; then closes the line.
         /// </summary>
         public void Dispose()
@@ -407,22 +524,22 @@ namespace CoenRigs.Devices
                 closing = true;
                 pending = null;
                 var wait = Stopwatch.StartNew();
-                // Closed from the reader thread (a line's event ending the workflow): no other thread reads the reply, so read it here.
+                // Closed from the reader thread (a line's event ending the workflow): no other thread reads the answer, so read it here.
                 var onReader = Thread.CurrentThread == reader;
-                while (busy && !failed && wait.Elapsed < reply)
+                while (expected != null && !failed && wait.Elapsed < reply)
                 {
                     if (!onReader) { Monitor.Wait(gate, reply - wait.Elapsed); continue; }
                     string line;
                     try { line = wire.ReadLine(); }
                     catch (Exception) { break; }
-                    if (line != null && (line == FrameShown || line.StartsWith(ErrorLine, StringComparison.Ordinal))) busy = false;
+                    if (line != null && Settles(line)) expected = null;
                 }
                 // Best effort after a stop: the port may be gone, and a write that fails or times out is only logged.
                 if (ready)
                 {
                     try
                     {
-                        wire.Write(LedArenaPacket.Build(LedFrame.Off, ledCount));
+                        wire.Write(LedArenaPacket.Build(LedFrame.Off, ledCount, written + 1));
                         wire.Drain();
                     }
                     catch (Exception e) { Console.Error.WriteLine(name + ": could not turn the LEDs off at the end: " + e.Message); }

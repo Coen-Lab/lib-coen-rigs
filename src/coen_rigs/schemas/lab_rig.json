@@ -1035,6 +1035,13 @@
           "title": "LedCount",
           "type": "integer"
         },
+        "brightness": {
+          "description": "The LEDs' brightness on FastLED's 0 to 255 scale, which scales every colour sent (10 is about 4%): the piece sends it to the sketch at its ready line, and the sketch, dark until then, confirms it. 0 is refused: every LED would stay dark.",
+          "maximum": 255,
+          "minimum": 1,
+          "title": "Brightness",
+          "type": "integer"
+        },
         "camera": {
           "description": "The camera that sees the arena, by its Kind-Instance name: a camera in this rig.yml.",
           "examples": [
@@ -1079,6 +1086,7 @@
       "required": [
         "portName",
         "ledCount",
+        "brightness",
         "camera",
         "tracking",
         "tileMapping"
