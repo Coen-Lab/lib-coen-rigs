@@ -19,7 +19,7 @@ Changed (the C#, the `.bonsai` include and `coen_rigs` text reach rigs only with
 Not changed, do not raise again without new information:
 - T1 (lab modules imported inside functions) is the rig app's, another repository's, not this one's.
 - L2-L4's other two lines (`KeepWindowOnTop.cs:39`, `ExpectedFiles.cs:206`): the accepted finding was the LED arena port's catches only.
-- Open questions for the maintainers, not declined: L2-L1 (a frame replaced while another is in flight leaves no trace in the frame log), L3-L1 (record who forced a release, and why), L3-L4 (the nightly CI packs the wheel and runs its check), L3-M1's other half (the rehearsal before the tag in a real release), L3-M2 (app-rig-setup's two-phase update-workflows).
+- Open questions for the maintainers, not declined: L2-L1 (a frame replaced while another is in flight leaves no trace in the frame log), L3-L1 (record who forced a release, and why), L3-L4 (the nightly CI packs the wheel and runs its check), L3-M1's other half (the rehearsal before the tag in a real release), L3-M2 (update-workflows in two phases, in the setup tool's repository).
 
 ## Audit 2026-12-12 second run (/audit-rigs, changed repos and seams)
 
