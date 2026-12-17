@@ -295,7 +295,7 @@ namespace CoenRigs.Trials
         /// <summary>Gets or sets the inter-trial interval drawn for the trial (itiSeconds).</summary>
         public double ItiSeconds { get; set; }
 
-        /// <summary>Gets or sets how long the quiet waits held the start past the interval's end less the lead (quietWaitSeconds).</summary>
+        /// <summary>Gets or sets how long the quiet waits, and a start gate if the loop has one, held the start past the interval's end less the lead (quietWaitSeconds).</summary>
         public double QuietWaitSeconds { get; set; }
 
         /// <summary>Gets or sets the trial start, exactly (trialStartTime).</summary>

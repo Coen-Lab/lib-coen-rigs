@@ -14,7 +14,7 @@ namespace CoenRigs.Trials
     /// outcome plus its timeout; trial 1 the first tick), a hardware-triggered opto system (<see cref="IOptoSystem"/>) armed
     /// during the interval once the last laser is done, the trial start at the interval's end less the lead (TrialLoop.Lead: max(laserToStimulusSeconds,
     /// the earliest Stimulus cue's lead, 0)) or later
-    /// until the quiet waits hold (QuietWait), the trigger laserToStimulusSeconds before the stimulus (the workflow stops
+    /// until the quiet waits hold and an optional start gate is open (QuietWait), the trigger laserToStimulusSeconds before the stimulus (the workflow stops
     /// if the system has not armed the trial by then, naming the last laser when it held the system too long, and a trial answered
     /// first gets no laser; after a laser the workflow ends it early, UntilOutcome or UntilStimulusOff, and on a system whose end needs
     /// a reply (IOptoSystem.EndNeedsReply) the next is armed only once it has answered that end and its EndReplyMarginSeconds more have passed), the stimulus the lead after the start, the response window, the outcome and its timeout
@@ -45,6 +45,8 @@ namespace CoenRigs.Trials
         readonly LaserTiming laser;
         readonly IOptoSystem opto;   // the system that arms the laser trials; null for none
         readonly bool hasWheel;
+        readonly bool hasStartGate;
+        bool gateOpen;          // the start gate's last state; closed until it is first given
         readonly List<bool> touched = new List<bool>();
         readonly List<Timer> timers = new List<Timer>();   // by due time, then as scheduled
         Phase phase = Phase.Waiting;
@@ -84,11 +86,19 @@ namespace CoenRigs.Trials
 
         /// <summary>A loop as the one above, its laser trials armed by <paramref name="opto"/> (null for none), whose messages
         /// come in through <see cref="OnOpto"/>; a laser timing the system cannot run (IOptoSystem.TimingProblem) is refused.</summary>
-        public TrialLoop(ITrialRules<TTrial, TUpdate, TOutcome> rules, bool hasWheel, IOptoSystem opto)
+        public TrialLoop(ITrialRules<TTrial, TUpdate, TOutcome> rules, bool hasWheel, IOptoSystem opto) : this(rules, hasWheel, opto, false)
+        {
+        }
+
+        /// <summary>A loop as the one above, with a start gate when <paramref name="hasStartGate"/>: each trial starts only while
+        /// the gate (<see cref="OnStartGate"/>, closed until it is first given) is open, and no sooner than it last opened, on top
+        /// of the quiet waits; the time it holds counts in QuietWaitSeconds.</summary>
+        public TrialLoop(ITrialRules<TTrial, TUpdate, TOutcome> rules, bool hasWheel, IOptoSystem opto, bool hasStartGate)
         {
             if (rules == null) throw new ArgumentNullException("rules");
             this.rules = rules;
             this.hasWheel = hasWheel;
+            this.hasStartGate = hasStartGate;
             laser = rules.Laser;
             this.opto = opto;
             var problem = opto != null && laser != null ? opto.TimingProblem(laser) : null;
@@ -174,6 +184,19 @@ namespace CoenRigs.Trials
             return events;
         }
 
+        /// <summary>The start gate opened or closed (a loop built with one): in a trial's interval it holds the start (QuietWait.Gate);
+        /// a running trial goes on whatever it does, and the next interval starts from its last state. No events of its own; after
+        /// the stop (OnStopping) it changes nothing. Refused on a loop with no start gate.</summary>
+        public List<TrialEvent<TTrial, TUpdate, TOutcome>> OnStartGate(bool open)
+        {
+            if (!hasStartGate) throw new InvalidOperationException("The trial loop has no start gate: build it with hasStartGate true to give it one.");
+            var events = new List<TrialEvent<TTrial, TUpdate, TOutcome>>();
+            if (halted || gateOpen == open) return events;
+            gateOpen = open;
+            if (phase == Phase.Iti && !double.IsNaN(now)) wait.Gate(open, now);
+            return events;
+        }
+
         /// <summary>The wheel's distance in cm.</summary>
         public List<TrialEvent<TTrial, TUpdate, TOutcome>> OnWheel(double cm)
         {
@@ -250,7 +273,7 @@ namespace CoenRigs.Trials
             phase = Phase.Iti;
             itiStart = nextItiStart;
             var lead = TrialLoop.Lead(timing);
-            wait = new QuietWait(itiStart, itiStart + timing.ItiSeconds - lead, timing.LickQuietSeconds, timing.WheelQuietSeconds, timing.WheelQuietCm, wheel, AnyTouched());
+            wait = new QuietWait(itiStart, itiStart + timing.ItiSeconds - lead, timing.LickQuietSeconds, timing.WheelQuietSeconds, timing.WheelQuietCm, wheel, AnyTouched(), hasStartGate, gateOpen);
             armAt = Math.Max(itiStart, laserFreeAt);
             armSent = triggered = stimulated = capped = false;
             start = quietWait = stimulusTime = triggerDue = onset = responseStart = responseEnd = triggerTime = double.NaN;
@@ -570,7 +593,7 @@ namespace CoenRigs.Trials
         {
             if (opto == null) throw new ArgumentNullException("opto", "The trial loop's opto system: a task with no opto takes the overload without one.");
             if (optoFeedback == null) throw new ArgumentNullException("optoFeedback");
-            return Run(rules, clock, licks, wheelCm, opto, optoFeedback, null);
+            return Run(rules, clock, licks, wheelCm, opto, optoFeedback, null, null);
         }
 
         /// <summary>The trials as the overload above, quiet from the first of <paramref name="stopping"/> (the controller's stop on
@@ -585,7 +608,22 @@ namespace CoenRigs.Trials
             if (opto == null) throw new ArgumentNullException("opto", "The trial loop's opto system: a task with no opto takes the overload without one.");
             if (optoFeedback == null) throw new ArgumentNullException("optoFeedback");
             if (stopping == null) throw new ArgumentNullException("stopping");
-            return Run(rules, clock, licks, wheelCm, opto, optoFeedback, stopping.Select(_ => Unit.Default));
+            return Run(rules, clock, licks, wheelCm, opto, optoFeedback, stopping.Select(_ => Unit.Default), null);
+        }
+
+        /// <summary>The trials as the overload above, each held until <paramref name="startGate"/> is open (the loop's OnStartGate:
+        /// closed until its first value), on top of its quiet waits. The gate ending stops the sequence, naming the start gate.</summary>
+        public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome, TStop>(
+            IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks,
+            IOptoSystem opto, IObservable<OptoFeedback> optoFeedback, IObservable<double> wheelCm, IObservable<TStop> stopping, IObservable<bool> startGate)
+            where TTrial : class, ITrial
+            where TOutcome : class, ITrialOutcome
+        {
+            if (opto == null) throw new ArgumentNullException("opto", "The trial loop's opto system: a task with no opto takes the overload without one.");
+            if (optoFeedback == null) throw new ArgumentNullException("optoFeedback");
+            if (stopping == null) throw new ArgumentNullException("stopping");
+            if (startGate == null) throw new ArgumentNullException("startGate", "The trial loop's start gate: a task with none takes the overload without one.");
+            return Run(rules, clock, licks, wheelCm, opto, optoFeedback, stopping.Select(_ => Unit.Default), startGate);
         }
 
         /// <summary>The trials as the first overload, with no opto system: a laser trial is refused.</summary>
@@ -594,19 +632,57 @@ namespace CoenRigs.Trials
             where TTrial : class, ITrial
             where TOutcome : class, ITrialOutcome
         {
-            return Run(rules, clock, licks, wheelCm, null, null, null);
+            return Run(rules, clock, licks, wheelCm, null, null, null, null);
+        }
+
+        /// <summary>The trials as the overload above (no opto system; <paramref name="wheelCm"/> null for no wheel), each held until
+        /// <paramref name="startGate"/> is open (the loop's OnStartGate: closed until its first value), on top of its quiet waits.
+        /// The gate ending stops the sequence, naming the start gate.</summary>
+        public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome>(
+            IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks, IObservable<double> wheelCm, IObservable<bool> startGate)
+            where TTrial : class, ITrial
+            where TOutcome : class, ITrialOutcome
+        {
+            if (startGate == null) throw new ArgumentNullException("startGate", "The trial loop's start gate: a task with none takes the overload without one.");
+            return Run(rules, clock, licks, wheelCm, null, null, null, startGate);
+        }
+
+        /// <summary>The trials with no opto system (a laser trial is refused; <paramref name="wheelCm"/> null for no wheel), quiet
+        /// from the first of <paramref name="stopping"/> (the controller's stop on its way; any type but bool, which C# takes as the
+        /// start gate overload's): the loop's OnStopping, taken under the same lock in order with the ticks, so Stopping is its last event.</summary>
+        public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome, TStop>(
+            IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks, IObservable<double> wheelCm, IObservable<TStop> stopping)
+            where TTrial : class, ITrial
+            where TOutcome : class, ITrialOutcome
+        {
+            if (stopping == null) throw new ArgumentNullException("stopping");
+            return Run(rules, clock, licks, wheelCm, null, null, stopping.Select(_ => Unit.Default), null);
+        }
+
+        /// <summary>The trials as the overload above (no opto system, quiet from the first of <paramref name="stopping"/>), each held
+        /// until <paramref name="startGate"/> is open (the loop's OnStartGate: closed until its first value), on top of its quiet
+        /// waits. The gate ending stops the sequence, naming the start gate.</summary>
+        public static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Observe<TTrial, TUpdate, TOutcome, TStop>(
+            IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks, IObservable<double> wheelCm,
+            IObservable<TStop> stopping, IObservable<bool> startGate)
+            where TTrial : class, ITrial
+            where TOutcome : class, ITrialOutcome
+        {
+            if (stopping == null) throw new ArgumentNullException("stopping");
+            if (startGate == null) throw new ArgumentNullException("startGate", "The trial loop's start gate: a task with none takes the overload without one.");
+            return Run(rules, clock, licks, wheelCm, null, null, stopping.Select(_ => Unit.Default), startGate);
         }
 
         static IObservable<TrialEvent<TTrial, TUpdate, TOutcome>> Run<TTrial, TUpdate, TOutcome>(
             IObservable<ITrialRules<TTrial, TUpdate, TOutcome>> rules, IObservable<double> clock, IObservable<bool>[] licks, IObservable<double> wheelCm,
-            IOptoSystem opto, IObservable<OptoFeedback> optoFeedback, IObservable<Unit> stopping)
+            IOptoSystem opto, IObservable<OptoFeedback> optoFeedback, IObservable<Unit> stopping, IObservable<bool> startGate)
             where TTrial : class, ITrial
             where TOutcome : class, ITrialOutcome
         {
             if (licks == null || licks.Length == 0 || Array.IndexOf(licks, null) >= 0) throw new ArgumentException("The trial loop needs a lick input for each spout, none null.", "licks");
             return rules.Take(1).SelectMany(r => Observable.Create<TrialEvent<TTrial, TUpdate, TOutcome>>(observer =>
             {
-                var loop = new TrialLoop<TTrial, TUpdate, TOutcome>(r, wheelCm != null, opto);
+                var loop = new TrialLoop<TTrial, TUpdate, TOutcome>(r, wheelCm != null, opto, startGate != null);
                 var gate = new object();
                 var outbox = new Queue<Action>();
                 bool sending = false, stopped = false;
@@ -671,6 +747,7 @@ namespace CoenRigs.Trials
                     var spout = i;
                     subscriptions.Add(licks[i].Subscribe(lick => run(() => loop.OnLick(spout, lick)), fail, ended("lick input " + spout)));
                 }
+                if (startGate != null) subscriptions.Add(startGate.Subscribe(open => run(() => loop.OnStartGate(open)), fail, ended("start gate")));
                 if (optoFeedback != null) subscriptions.Add(optoFeedback.Subscribe(feedback => run(() => { loop.OnOpto(feedback); return none; }), fail));
                 // Before the clock: a stop polled off the same tick is taken ahead of it.
                 if (stopping != null) subscriptions.Add(stopping.Subscribe(_ => run(loop.OnStopping), fail));

@@ -1,0 +1,74 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                 xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
+                 xmlns:test="clr-namespace:CoenRigs.Blocks.Tests;assembly=CoenRigs.Blocks.Tests"
+                 xmlns:tests="clr-namespace:CoenRigs.Tests;assembly=CoenRigs.Tests"
+                 xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>TrialOutcomeRewards, with no speakers, task rules or PenaltySounds declared: three outcomes 0.5 s apart (PieceOutcomes: rewarded, penalised, neither). A valve (PieceValve, VALVE_PRESENT) answers each reward request into RewardDelivered ANSWER_MS later, as a board answers, or never, as at a stop. The output describes the include's output, TrialRow and RewardRequests.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="harp:Timestamped(tests:PieceRow)">
+        <rx:Name>TrialRow</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:Tuple(sys:String,sys:Double)">
+        <rx:Name>RewardRequests</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="dev:RewardPlan">
+        <rx:Name>RewardDelivered</rx:Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>RewardRequests</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="test:PieceValve">
+          <test:Present>VALVE_PRESENT</test:Present>
+          <test:AnswerAfterMs>ANSWER_MS</test:AnswerAfterMs>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>RewardDelivered</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="test:PieceOutcomes">
+          <test:GapSeconds>0.5</test:GapSeconds>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Blocks:TrialOutcomeRewards.bonsai" />
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="test:PieceDescribe" />
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>TrialRow</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="test:PieceDescribe" />
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>RewardRequests</Name>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="test:PieceDescribe" />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Merge" />
+      </Expression>
+      <Expression xsi:type="WorkflowOutput" />
+    </Nodes>
+    <Edges>
+      <Edge From="3" To="4" Label="Source1" />
+      <Edge From="4" To="5" Label="Source1" />
+      <Edge From="6" To="7" Label="Source1" />
+      <Edge From="7" To="8" Label="Source1" />
+      <Edge From="9" To="10" Label="Source1" />
+      <Edge From="11" To="12" Label="Source1" />
+      <Edge From="8" To="13" Label="Source1" />
+      <Edge From="10" To="13" Label="Source2" />
+      <Edge From="12" To="13" Label="Source3" />
+      <Edge From="13" To="14" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

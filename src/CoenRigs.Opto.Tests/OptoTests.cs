@@ -99,7 +99,7 @@ namespace CoenRigs.Opto.Tests
             Exception error = null;
             using (TrialLoop.Observe(Observable.Return(Rules()), new[] { 100.0 }.ToObservable(), new[] { Observable.Never<bool>() }).Subscribe(e => { }, e => error = e)) { }
             StringAssert.Contains(error.Message, "no opto system");
-            Assert.ThrowsException<ArgumentNullException>(() => TrialLoop.Observe(Observable.Return(Rules()), Observable.Never<double>(), new[] { Observable.Never<bool>() }, null, Observable.Never<OptoFeedback>()));
+            Assert.ThrowsException<ArgumentNullException>(() => TrialLoop.Observe(Observable.Return(Rules()), Observable.Never<double>(), new[] { Observable.Never<bool>() }, (IOptoSystem)null, Observable.Never<OptoFeedback>()));  // typed: a bare null is the no-opto overload's wheel
         }
 
         [TestMethod]

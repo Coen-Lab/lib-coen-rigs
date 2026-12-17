@@ -23,6 +23,8 @@
       href: CoenRigs.Devices/behavior-board.md#clockfromboard
   - name: Harp Timestamp Generator Gen3
     href: CoenRigs.Devices/harp-timestamp-generator-gen3.md
+  - name: LED Arena
+    href: CoenRigs.Devices/led-arena.md
   - name: Lick Spout Stage
     href: CoenRigs.Devices/lick-spout-stage.md
   - name: LicketySplit

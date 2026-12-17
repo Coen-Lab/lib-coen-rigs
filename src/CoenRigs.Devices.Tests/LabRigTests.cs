@@ -31,7 +31,10 @@ namespace CoenRigs.Devices.Tests
         public void TheTemplateDeserializes()
         {
             var rig = Deserialize(Template());
-            Assert.AreEqual(3, rig.Camera.Count);
+            Assert.AreEqual(4, rig.Camera.Count);
+            Assert.AreEqual(25, rig.LedArena["main"].Tiles.Count);
+            Assert.AreEqual(60, rig.LedArena["main"].Tracking.Threshold);
+            Assert.AreEqual(5, rig.LedArena["main"].TileMapping.SettleFrames);
             Assert.AreEqual(2, rig.SpeakerArray.PenaltySoundChannel);
             Assert.AreEqual("../shared/sounds/background_noise.wav", rig.SpeakerArray.BackgroundNoise);
             Assert.IsNull(rig.Zapit);
@@ -52,6 +55,22 @@ namespace CoenRigs.Devices.Tests
             Assert.AreEqual(192000, Deserialize(template + "\nmicrophone:\n  ultraMic:\n    deviceName: Mic\n").Microphone["ultraMic"].SampleRate);
             Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize(withMicrophone.Replace("    bufferLengthMs: 100", "    bufferLength: 100")));
             Assert.ThrowsException<YamlDotNet.Core.YamlException>(() => Deserialize(template + "\nmicrophone:\n  deviceName: Mic\n"));
+        }
+
+        // Settings_Rig (ExperimentLogs: SerializeToJson of rig.yml as parsed) gives each device group a rig lacks as null, as a
+        // rig.yml with no arena, microphone, lick detectors or Zapit: ledArena is one more such key.
+        [TestMethod]
+        public void SettingsRigGivesEachDeviceGroupARigLacksAsNull()
+        {
+            var folder = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
+            while (!File.Exists(Path.Combine(folder.FullName, "fixtures", "rig-yml", "G1.yml"))) folder = folder.Parent;
+            var rig = File.ReadAllText(Path.Combine(folder.FullName, "fixtures", "rig-yml", "G1.yml")).Replace("\r\n", "\n");
+            rig = System.Text.RegularExpressions.Regex.Replace(rig, @"(?ms)^(microphone|licketySplit):.*?(?=^\S|\z)", "");
+            var json = new SerializeToJson().Process(Observable.Return(Deserialize(rig))).Wait();
+            var settings = Newtonsoft.Json.Linq.JObject.Parse(json);
+            foreach (var absent in new[] { "ledArena", "microphone", "licketySplit", "zapit" })
+                Assert.AreEqual(Newtonsoft.Json.Linq.JTokenType.Null, settings[absent].Type, absent);
+            Assert.IsNotNull(settings["behaviorBoard"]["main"]);
         }
 
         [TestMethod]

@@ -74,10 +74,10 @@ namespace CoenRigs.Tests
         public double? StopReplySeconds = 0;
         double stopReplyDue = double.NaN;
 
-        /// <summary>The loop on <paramref name="opto"/>, by default ReplyOptoSystem.</summary>
-        public LoopRig(StubRules rules, double first = 100.001, IOptoSystem opto = null)
+        /// <summary>The loop on <paramref name="opto"/>, by default ReplyOptoSystem, with a start gate if <paramref name="startGate"/>.</summary>
+        public LoopRig(StubRules rules, double first = 100.001, IOptoSystem opto = null, bool startGate = false)
         {
-            Loop = new TrialLoop<StubTrial, string, StubOutcome>(rules, true, opto ?? ReplyOptoSystem.Instance);
+            Loop = new TrialLoop<StubTrial, string, StubOutcome>(rules, true, opto ?? ReplyOptoSystem.Instance, startGate);
             Now = Math.Round(first - 0.001, 6);
         }
 
@@ -116,6 +116,7 @@ namespace CoenRigs.Tests
         public void Touch(int spout, bool touched) { Events.AddRange(Loop.OnLick(spout, touched)); AnswerStop(); }
         public void Lick(int spout) { Touch(spout, true); Touch(spout, false); }
         public void Wheel(double cm) { Events.AddRange(Loop.OnWheel(cm)); }
+        public void Gate(bool open) { Events.AddRange(Loop.OnStartGate(open)); }
 
         public void Reply(StubTrial trial)
         {

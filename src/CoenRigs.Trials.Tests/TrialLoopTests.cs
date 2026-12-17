@@ -881,5 +881,177 @@ namespace CoenRigs.Trials.Tests
             Assert.IsTrue(double.IsNaN(stopping.Seconds) && stopping.Trial == null);
             Assert.AreEqual(0, rules.Previous.Count);
         }
+
+        static LoopRig Gated()
+        {
+            return new LoopRig(new StubRules { Plan = n => Timing(0.5) }, startGate: true);
+        }
+
+        [TestMethod]
+        public void AClosedStartGateNeverStartsATrial()
+        {
+            var rig = Gated();
+            rig.Until(110);
+            Assert.AreEqual(1, rig.Of(TrialEventKind.Iti).Count());
+            Assert.IsFalse(rig.Of(TrialEventKind.Start).Any(), "closed until first given");
+        }
+
+        [TestMethod]
+        public void AStartGateOpenedMidIntervalStartsAtTheIntervalsEnd()
+        {
+            var rig = Gated();
+            rig.Until(101);
+            rig.Gate(true);
+            Assert.AreEqual(101.501, rig.RunTo(TrialEventKind.Start).Seconds, 1e-9);
+            Assert.AreEqual(0, rig.RunTo(TrialEventKind.Outcome).Outcome.Times.QuietWaitSeconds, 1e-9);
+        }
+
+        [TestMethod]
+        public void AStartGateOpenedLateStartsAtItsOpeningAndCountsTheHold()
+        {
+            var rig = Gated();
+            rig.Until(103.5);
+            Assert.IsFalse(rig.Of(TrialEventKind.Start).Any());
+            rig.Gate(true);
+            Assert.AreEqual(0, rig.Of(TrialEventKind.Start).Count(), "no events of its own");
+            Assert.AreEqual(103.5, rig.RunTo(TrialEventKind.Start).Seconds, 1e-9);
+            Assert.AreEqual(103.501, rig.Now, 1e-9, "seen on the first tick after it");
+            Assert.AreEqual(103.5 - 101.501, rig.RunTo(TrialEventKind.Outcome).Outcome.Times.QuietWaitSeconds, 1e-9);
+        }
+
+        [TestMethod]
+        public void TheStartGateClosingLeavesTheRunningTrialAndHoldsTheNext()
+        {
+            var rig = Gated();
+            rig.Gate(true);
+            rig.RunTo(TrialEventKind.Start);
+            rig.Gate(false);
+            Assert.AreEqual(102.001, rig.RunTo(TrialEventKind.Stimulus).Seconds, 1e-9);
+            var outcome = rig.RunTo(TrialEventKind.Outcome);
+            Assert.AreEqual("noResponse", outcome.Outcome.Choice, "the trial ran to its window's end");
+            rig.Until(rig.Now + 10);
+            Assert.AreEqual(1, rig.Of(TrialEventKind.Start).Count(), "trial 2 held by the closed gate");
+            rig.Gate(true);
+            var start = rig.RunTo(TrialEventKind.Start);
+            Assert.AreEqual(2, start.Trial.TrialNumber);
+            Assert.AreEqual(rig.Now - 0.001, start.Seconds, 1e-9);
+        }
+
+        [TestMethod]
+        public void AStartGateLeftOpenHoldsNoLaterTrial()
+        {
+            var rig = Gated();
+            rig.Until(101);
+            rig.Gate(true);
+            rig.RunTo(TrialEventKind.Outcome);
+            var interval = rig.Of(TrialEventKind.Iti).Last();
+            Assert.AreEqual(2, interval.Trial.TrialNumber);
+            Assert.AreEqual(interval.Seconds + 1.5, rig.RunTo(TrialEventKind.Start).Seconds, 1e-9);
+            Assert.AreEqual(0, rig.RunTo(TrialEventKind.Outcome).Outcome.Times.QuietWaitSeconds, 1e-9);
+        }
+
+        [TestMethod]
+        public void AStartGateOnALoopWithoutOneIsRefused()
+        {
+            var rig = new LoopRig(new StubRules());
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => rig.Gate(true)).Message, "no start gate");
+        }
+
+        [TestMethod]
+        public void AfterTheStopTheStartGateChangesNothing()
+        {
+            var rig = Gated();
+            rig.Until(101);
+            rig.Events.AddRange(rig.Loop.OnStopping());
+            rig.Gate(true);
+            rig.Until(110);
+            Assert.IsFalse(rig.Of(TrialEventKind.Start).Any());
+            CollectionAssert.AreEqual(new[] { TrialEventKind.Iti, TrialEventKind.Stopping }, rig.Events.Select(e => e.Kind).ToList());
+        }
+
+        [TestMethod]
+        public void TheStartGateEndingStopsTheTrialsNamingIt()
+        {
+            var clock = new Subject<double>();
+            var gate = new Subject<bool>();
+            var starts = 0;
+            Exception error = null;
+            using (TrialLoop.Observe(Observable.Return(new StubRules { Plan = n => Timing(0.5) }), clock, new[] { Observable.Never<bool>() }, null, gate)
+                .Subscribe(e => { if (e.Kind == TrialEventKind.Start) starts++; }, e => error = e))
+            {
+                clock.OnNext(100);
+                gate.OnNext(true);
+                for (var s = 100.0; s < 102; s = Math.Round(s + 0.001, 6)) clock.OnNext(s);
+                Assert.AreEqual(1, starts, "the gate opened, so the trial started");
+                gate.OnCompleted();
+            }
+            StringAssert.Contains(error.Message, "start gate ended");
+        }
+
+        // The overloads with no opto system and a stop: a free-moving task's, with or without its start gate.
+        static Tuple<List<TrialEvent<StubTrial, string, StubOutcome>>, Exception> RunWithoutOpto(StubRules rules, bool gated, double stopAt)
+        {
+            var clock = new Subject<double>();
+            var stop = new Subject<string>();
+            var gate = new Subject<bool>();
+            var events = new List<TrialEvent<StubTrial, string, StubOutcome>>();
+            Exception error = null;
+            var licks = new[] { Observable.Never<bool>() };
+            var trials = gated ? TrialLoop.Observe(Observable.Return(rules), clock, licks, null, stop, gate) : TrialLoop.Observe(Observable.Return(rules), clock, licks, null, stop);
+            using (trials.Subscribe(events.Add, e => error = e))
+            {
+                if (gated) gate.OnNext(true);
+                for (var s = 100.0; s < 110 && error == null; s = Math.Round(s + 0.001, 6))
+                {
+                    if (Math.Abs(s - stopAt) < 1e-9) stop.OnNext("Stop");
+                    clock.OnNext(s);
+                }
+            }
+            return Tuple.Create(events, error);
+        }
+
+        [TestMethod]
+        public void WithoutOptoTheLoopGoesQuietAtTheStopAndStoppingIsItsLastEvent()
+        {
+            foreach (var gated in new[] { false, true })
+            {
+                var run = RunWithoutOpto(new StubRules { Plan = n => Timing() }, gated, 105);
+                Assert.IsNull(run.Item2, "gated " + gated);
+                var events = run.Item1;
+                Assert.IsTrue(events.Count(e => e.Kind == TrialEventKind.Outcome) >= 1, "trials ran before the stop, gated " + gated);
+                Assert.AreEqual(TrialEventKind.Stopping, events.Last().Kind, "gated " + gated);
+                Assert.AreEqual(1, events.Count(e => e.Kind == TrialEventKind.Stopping));
+                Assert.IsTrue(events.Where(e => e.Kind != TrialEventKind.Stopping).All(e => e.Seconds < 105), "nothing after the stop, gated " + gated);
+            }
+        }
+
+        [TestMethod]
+        public void WithoutOptoTheStartGateStillHoldsEachTrial()
+        {
+            var clock = new Subject<double>();
+            var gate = new Subject<bool>();
+            var starts = new List<double>();
+            using (TrialLoop.Observe(Observable.Return(new StubRules { Plan = n => Timing(0.5) }), clock, new[] { Observable.Never<bool>() }, null, Observable.Never<string>(), gate)
+                .Subscribe(e => { if (e.Kind == TrialEventKind.Start) starts.Add(e.Seconds); }))
+            {
+                for (var s = 100.0; s < 103.5; s = Math.Round(s + 0.001, 6)) clock.OnNext(s);
+                Assert.AreEqual(0, starts.Count, "closed until its first value");
+                gate.OnNext(true);
+                for (var s = 103.5; s < 104; s = Math.Round(s + 0.001, 6)) clock.OnNext(s);
+            }
+            Assert.AreEqual(103.499, starts.Single(), 1e-9, "at its opening, the last tick before it");
+        }
+
+        [TestMethod]
+        public void WithoutOptoALaserTrialIsRefused()
+        {
+            foreach (var gated in new[] { false, true })
+            {
+                var run = RunWithoutOpto(new StubRules { Plan = n => Timing(0.5, true) }, gated, 109);
+                StringAssert.Contains(run.Item2.Message, "it is a laser trial, but the loop has no opto system", "gated " + gated);
+            }
+            Assert.ThrowsException<ArgumentNullException>(() => TrialLoop.Observe(Observable.Return(new StubRules()), Observable.Never<double>(), new[] { Observable.Never<bool>() }, null, (IObservable<string>)null));
+            Assert.ThrowsException<ArgumentNullException>(() => TrialLoop.Observe(Observable.Return(new StubRules()), Observable.Never<double>(), new[] { Observable.Never<bool>() }, null, Observable.Never<string>(), null));
+        }
     }
 }

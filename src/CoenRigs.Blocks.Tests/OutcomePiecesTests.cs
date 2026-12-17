@@ -204,6 +204,43 @@ namespace CoenRigs.Blocks.Tests
             Assert.IsTrue(outputs.IndexOf("row 1") < outputs.IndexOf("row 2"), "The rows went out of order: " + string.Join(", ", outputs));
         }
 
+        static List<string> RunRewards(bool valve, int answerAfterMs = 10)
+        {
+            return Run("TrialOutcomeRewards.bonsai", CeilingSeconds, xml => xml.Replace("VALVE_PRESENT", valve ? "true" : "false")
+                .Replace("ANSWER_MS", answerAfterMs.ToString(System.Globalization.CultureInfo.InvariantCulture)), 7);
+        }
+
+        // TrialOutcomeRewards, on a rig without speakers: TrialOutcomeEffects' reward and row, in the same order, with no
+        // TrialRules, Speakers or PenaltySounds in the workflow; trial 2, penalised, is logged and plays nothing.
+        [TestMethod]
+        public void TrialOutcomeRewardsSendsTheRewardThenTheRowAndPlaysNoSound()
+        {
+            var outputs = RunRewards(true);
+            CollectionAssert.AreEquivalent(new[] { "reward Left 2.5", "row 1 rewarded", "out 1", "row 2", "out 2", "row 3", "out 3" }, outputs, string.Join(", ", outputs));
+            Assert.IsTrue(outputs.IndexOf("reward Left 2.5") < outputs.IndexOf("row 1 rewarded"), "The row went before the reward: " + string.Join(", ", outputs));
+            Assert.IsTrue(outputs.IndexOf("row 1 rewarded") < outputs.IndexOf("row 2"), "The rows went out of order: " + string.Join(", ", outputs));
+            outputs = RunRewards(false);
+            CollectionAssert.AreEquivalent(new[] { "reward Left 2.5", "row 1", "out 1", "row 2", "out 2", "row 3", "out 3" }, outputs, "no valve planned it: " + string.Join(", ", outputs));
+        }
+
+        // Its nodes are TrialOutcomeEffects' reward half, node for node: a change to one is a change to both.
+        [TestMethod]
+        public void TrialOutcomeRewardsIsTrialOutcomeEffectsWithoutThePenaltySound()
+        {
+            Func<string, string> nodes = file =>
+            {
+                string text;
+                using (var stream = System.Reflection.Assembly.Load("CoenRigs.Blocks").GetManifestResourceStream("CoenRigs.Blocks." + file))
+                using (var reader = new StreamReader(stream)) text = reader.ReadToEnd().Replace("\r\n", "\n");
+                var start = text.IndexOf("<Nodes>", StringComparison.Ordinal);
+                var penalty = text.IndexOf("<Expression xsi:type=\"rx:Condition\">\n        <Name>Penalised?", StringComparison.Ordinal);
+                var end = penalty > 0 ? penalty : text.IndexOf("<Expression xsi:type=\"WorkflowOutput\" />\n    </Nodes>", StringComparison.Ordinal);
+                Assert.IsTrue(start > 0 && end > start, file);
+                return text.Substring(start, end - start);
+            };
+            Assert.AreEqual(nodes("TrialOutcomeEffects.bonsai"), nodes("TrialOutcomeRewards.bonsai"));
+        }
+
         static Tuple<List<string>, Exception> RunFlash(double timeoutSeconds)
         {
             var rig = Rig();

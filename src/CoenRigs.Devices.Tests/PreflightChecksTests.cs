@@ -32,6 +32,21 @@ namespace CoenRigs.Devices.Tests
             CollectionAssert.AreEqual(new[] { "messages", "messages", "frames", "frames", "buffers" }, rows.Select(d => d.Measure).ToArray());
         }
 
+        // An LED arena is a preflight kind, after the microphones, each entry a row of tiles, and no counted device: its
+        // Arduino sends only when commanded, so a workflow part lights each tile for the arena's camera (16 Dec 2026).
+        [TestMethod]
+        public void AnLedArenaIsARowOfTilesThatIsNotCounted()
+        {
+            var rig = LabRigTests.Deserialize(
+                "ledArena:\n  main: { portName: COM11, ledCount: 32, camera: Camera-Overhead }\nmicrophone:\n  ultraMic: { deviceName: Mic }\n");
+            var rows = PreflightDevices.List(rig, string.Join(",", PreflightDevices.AllKinds));
+            CollectionAssert.AreEqual(new[] { "Microphone-UltraMic", "LedArena-Main" }, rows.Select(d => d.Name).ToArray());
+            CollectionAssert.AreEqual(new[] { "buffers", "tiles" }, rows.Select(d => d.Measure).ToArray());
+            Assert.AreEqual("ledArena", rows[1].Kind);
+            foreach (var notCounted in new[] { new DeviceReports().NotCounted, new DeviceRates().NotCounted, new RunChecks().NotCounted })
+                CollectionAssert.AreEqual(new[] { "ledArena", "speakerArray" }, notCounted.Split(','));
+        }
+
         [TestMethod]
         public void TheTaskFileGivesTheCount()
         {
@@ -126,7 +141,7 @@ namespace CoenRigs.Devices.Tests
             readonly IDisposable subscription;
             public Exception Error;
 
-            public Bench(string partKinds, double deadlineSeconds = 60, int unsettled = 0)
+            public Bench(string partKinds, double deadlineSeconds = 60, int unsettled = 0, PreflightDevice[] devices = null)
             {
                 Directory.CreateDirectory(Root);
                 File.WriteAllText(Path.Combine(Root, "task.yml"), "countSeconds: 1\n");
@@ -135,7 +150,7 @@ namespace CoenRigs.Devices.Tests
                     ? new DeviceReport { Device = Board.Name, Measure = Board.Measure, Count = 0, Seconds = 0.2 }
                     : new DeviceReport { Device = Board.Name, Measure = Board.Measure, Count = 10, Seconds = 0.2, Settled = true });
                 var checks = new RunChecks { ChecksFolder = Path.Combine(Root, "checks"), TaskPath = Path.Combine(Root, "task.yml"), PartKinds = partKinds, DeadlineSeconds = deadlineSeconds };
-                subscription = checks.Process(Observable.Return(new[] { Board, Speakers }), reports, Commands, Parts)
+                subscription = checks.Process(Observable.Return(devices ?? new[] { Board, Speakers }), reports, Commands, Parts)
                     .Subscribe(s => { lock (states) states.Add(s); }, e => Error = e);
             }
 
@@ -223,6 +238,34 @@ namespace CoenRigs.Devices.Tests
                 bench.Parts.OnNext(new CheckPartDone { Id = id, Kind = "speakerArray" });
                 bench.WaitFor(() => bench.Metrics.Last() == "done " + id);
                 CollectionAssert.AreEqual(new[] { RunChecks.Header }, bench.Raw(id));
+            }
+        }
+
+        // An LED arena's part is awaited as the speakers' is, its device never counted: alone, no Counting; in a full check,
+        // Counting then LedArena, and raw.csv holds the counted board only.
+        [TestMethod]
+        [Timeout(15000)]
+        public void AnLedArenaIsAPartNeverCounted()
+        {
+            var arena = new PreflightDevice { Kind = "ledArena", Name = "LedArena-Main", Measure = "tiles" };
+            using (var bench = new Bench("ledArena", devices: new[] { Board, arena }))
+            {
+                bench.Commands.OnNext("LedArena-Main");
+                bench.WaitFor(() => bench.Started.Length == 1);
+                var id = bench.Started[0].Id;
+                CollectionAssert.AreEqual(new[] { "ledArena" }, bench.Started[0].Kinds);
+                Assert.AreEqual("running " + id + " LedArena", bench.Metrics.Last());
+                bench.Parts.OnNext(new CheckPartDone { Id = id, Kind = "ledArena" });
+                bench.WaitFor(() => bench.Metrics.Last() == "done " + id);
+                CollectionAssert.AreEqual(new[] { RunChecks.Header }, bench.Raw(id));
+                bench.Commands.OnNext("");
+                bench.WaitFor(() => bench.Started.Length == 2);
+                var full = bench.Started[1].Id;
+                Assert.AreEqual("running " + full + " Counting,LedArena", bench.Metrics.First(m => m.Contains(full)));
+                bench.WaitFor(() => bench.Metrics.Last() == "running " + full + " LedArena");
+                bench.Parts.OnNext(new CheckPartDone { Id = full, Kind = "ledArena" });
+                bench.WaitFor(() => bench.Metrics.Last() == "done " + full);
+                Assert.IsFalse(bench.Raw(full).Any(l => l.StartsWith("LedArena-Main")), string.Join(" | ", bench.Raw(full)));
             }
         }
 

@@ -39,7 +39,8 @@ behaviorBoard:
         DO3: {discriminatorType: TaskPulse}
     # What each line drives (lab rig model, coen_rigs.rigs.lab_rig): each RewardValve by its name
     # (name: left is the piece RewardValve-Left), one ZapitTrigger and the Photodiode on the screen's sync square
-    # (DIPort0; the projector's gamma calibration reads the same Photodiode on ADC0, so it needs no line here).
+    # (DIPort0; the projector's gamma calibration reads the same Photodiode on ADC0, so it needs no line here), and
+    # the LED arena's sync wire from its Arduino (LedArenaSync on a digital input; only on a rig with ledArena below).
     # The workflow reads the reward and Zapit lines from here.
     wiring:
       DIPort0: {device: Photodiode}
@@ -198,3 +199,11 @@ lickSpoutDefaultPosition:
   radialRight: 0
   elevationLeft: 0
   elevationRight: 0
+
+# The LED arena (CoenRigs.Devices LedArena): a strip of WS2812B LEDs under the floor's tiles, driven by an Arduino
+# running the LedArena sketch (Coen-Lab/hw-av-arena, firmware/LedArena), whose ready line at boot says its LED
+# count (ledCount here) and its protocol. Each tile is its LEDs on the strip and its centre in cm from the arena's
+# lower left corner; no two share an LED. spoutTiles is the tile each lick
+# spout sits on, by its reward valve's wiring name. A rig with it wires the Arduino's sync pin as LedArenaSync above;
+# a rig without one deletes this section and that line. The 5 x 5 tiles of 16 LEDs are numbered row by row from the
+# lower left, the strip running left to right on odd rows and right to left on even ones.
