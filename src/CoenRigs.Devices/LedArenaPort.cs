@@ -227,7 +227,11 @@ namespace CoenRigs.Devices
             {
                 if (closing || failed) return;
                 if (!ready || busy) pending = frame;
-                else Write(frame);
+                else
+                {
+                    pending = null;  // a frame held before this one is older
+                    Write(frame);
+                }
             }
         }
 

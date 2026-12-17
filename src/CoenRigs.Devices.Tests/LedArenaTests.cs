@@ -309,5 +309,31 @@ namespace CoenRigs.Devices.Tests
                 + "check its USB cable and its power supply, then start the session again.", seen.Error.Message);
             lock (seen.Events) Assert.AreEqual(1, seen.Events.Count(e => e.Ready), "the second ready line is not announced as ready");
         }
+
+        // A frame held before the ready line, and a newer one sent in answer to that line: the newer one is shown, and the
+        // held one is dropped, never written after it.
+        [TestMethod]
+        public void AFrameSentAtTheReadyLineReplacesTheOneHeldBeforeIt()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            LedArenaLink link = null;
+            var observer = Observer.Create<LedArenaEvent>(e =>
+            {
+                if (e.Ready) link.Send(Tile("tile02"));
+                seen.Observer.OnNext(e);
+            }, e => seen.Error = e);
+            using (link = new LedArenaLink("LedArena-Main", 400, wire, observer, TimeSpan.FromSeconds(5)))
+            {
+                link.Send(Tile("tile01"));
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => wire.Packets.Length == 1);
+                wire.Lines.Add(LedArenaLink.FrameShown);
+                Thread.Sleep(150);
+                Assert.AreEqual(1, wire.Packets.Length, "tile01, older, is never written after tile02");
+                Assert.AreEqual(0xFF, wire.Packets[0][1 + 16 / 8], "tile02 is shown");
+            }
+            Assert.IsNull(seen.Error);
+        }
     }
 }
