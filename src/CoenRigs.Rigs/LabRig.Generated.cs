@@ -2764,11 +2764,12 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The tile's centre across the arena, in cm from its lower left corner.
+        /// The tile's centre in cm on the floor as the overhead camera sees it, growing to the right (tile01, xCm 5, at the left).
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("xCm", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="xCm")]
-        [System.ComponentModel.DescriptionAttribute("The tile\'s centre across the arena, in cm from its lower left corner.")]
+        [System.ComponentModel.DescriptionAttribute("The tile\'s centre in cm on the floor as the overhead camera sees it, growing to t" +
+            "he right (tile01, xCm 5, at the left).")]
         public double XCm
         {
             get
@@ -2782,11 +2783,12 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The tile's centre up the arena, in cm from its lower left corner.
+        /// The tile's centre in cm on the floor as the overhead camera sees it, growing down the image (tile01, yCm 5, at the top).
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("yCm", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="yCm")]
-        [System.ComponentModel.DescriptionAttribute("The tile\'s centre up the arena, in cm from its lower left corner.")]
+        [System.ComponentModel.DescriptionAttribute("The tile\'s centre in cm on the floor as the overhead camera sees it, growing down" +
+            " the image (tile01, yCm 5, at the top).")]
         public double YCm
         {
             get
