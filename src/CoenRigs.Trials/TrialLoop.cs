@@ -24,7 +24,8 @@ namespace CoenRigs.Trials
     /// response rule, the outcome) is its <see cref="ITrialRules{TTrial, TUpdate, TOutcome}"/>. Every time is on the Harp
     /// clock: inputs between ticks are timed at the latest tick. The controller's stop on its way (OnStopping) ends a timed
     /// stimulus still on and leaves the loop quiet, Stopping its last event. Not thread-safe: TrialLoop.Observe runs it
-    /// under one lock.
+    /// under one lock. An input sent from inside a rules call, on the same thread, re-enters that lock and is taken at once,
+    /// inside the call: a start gate closed from inside Draw holds the trial it draws.
     /// </summary>
     public class TrialLoop<TTrial, TUpdate, TOutcome>
         where TTrial : class, ITrial

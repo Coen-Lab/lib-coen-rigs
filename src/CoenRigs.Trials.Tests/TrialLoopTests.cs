@@ -988,6 +988,26 @@ namespace CoenRigs.Trials.Tests
             StringAssert.Contains(error.Message, "start gate ended");
         }
 
+        // A task's draw may send to the start gate (the arena's start zone does): the send re-enters the loop's lock on the
+        // same thread and is taken at once, so the gate it closes holds the trial being drawn.
+        [TestMethod]
+        public void AGateClosedFromInsideTheDrawHoldsTheTrialItDraws()
+        {
+            var clock = new Subject<double>();
+            var gate = new Subject<bool>();
+            var events = new List<TrialEvent<StubTrial, string, StubOutcome>>();
+            Exception error = null;
+            var rules = new StubRules { Plan = n => { if (n == 2) gate.OnNext(false); return Timing(0.5); } };
+            using (TrialLoop.Observe(Observable.Return(rules), clock, new[] { Observable.Never<bool>() }, null, gate).Subscribe(events.Add, e => error = e))
+            {
+                gate.OnNext(true);
+                for (var s = 100.0; s < 120; s = Math.Round(s + 0.001, 6)) clock.OnNext(s);
+            }
+            Assert.IsNull(error);
+            CollectionAssert.AreEqual(new[] { 1, 2 }, events.Where(e => e.Kind == TrialEventKind.Iti).Select(e => e.Trial.TrialNumber).ToArray());
+            CollectionAssert.AreEqual(new[] { 1 }, events.Where(e => e.Kind == TrialEventKind.Start).Select(e => e.Trial.TrialNumber).ToArray(), "trial 2 held by the gate its draw closed");
+        }
+
         // The overloads with no opto system and a stop: a free-moving task's, with or without its start gate.
         static Tuple<List<TrialEvent<StubTrial, string, StubOutcome>>, Exception> RunWithoutOpto(StubRules rules, bool gated, double stopAt)
         {
