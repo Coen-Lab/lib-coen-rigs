@@ -45,6 +45,8 @@ The piece sends nothing before this line. Lines before it are passed on and logg
 - the line's protocol is not the piece's, or the line names none (a sketch from before protocol numbers): the message gives both numbers and says to flash the LedArena sketch from Coen-Lab/hw-av-arena that speaks the piece's protocol;
 - its LED count is not the entry's `ledCount`: flash the sketch with that `NUM_LEDS`, or set `ledCount` to the strip's.
 
+The sketch sends its ready line only as it boots, so a second one means the Arduino restarted mid-session (a loose USB cable or a power dip) and every LED is off: the piece stops the workflow, naming the arena, and says to check the cable and power and start the session again.
+
 ### The packet the piece sends
 
 Each frame is one bitmask packet, shown at once (`LedArenaPacket`):

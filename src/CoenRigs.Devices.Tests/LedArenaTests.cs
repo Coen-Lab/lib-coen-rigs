@@ -264,5 +264,27 @@ namespace CoenRigs.Devices.Tests
             }
             Assert.IsNull(seen.Error);
         }
+
+        // A second ready line is the Arduino booting again (a reset or a brown-out), so its LEDs are dark whatever the task
+        // last showed: the workflow stops, saying so.
+        [TestMethod]
+        public void ASecondReadyLineStopsTheWorkflowSayingTheArduinoRestarted()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            using (var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5)))
+            {
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => seen.Events.Count == 1);
+                link.Send(Tile("tile01"));
+                wire.Lines.Add(LedArenaLink.FrameShown);
+                Until(() => seen.Events.Count == 3);
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => seen.Error != null);
+            }
+            Assert.AreEqual("LedArena-Main's Arduino restarted mid-session (it said 'ARDUINO :: Ready! 400 LEDs, protocol 1' again), so its LEDs went dark: "
+                + "check its USB cable and its power supply, then start the session again.", seen.Error.Message);
+            lock (seen.Events) Assert.AreEqual(1, seen.Events.Count(e => e.Ready), "the second ready line is not announced as ready");
+        }
     }
 }
