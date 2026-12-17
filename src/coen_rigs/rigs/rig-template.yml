@@ -227,6 +227,7 @@ ledArena:
     usbSerial: CHANGE-ME      # the Arduino's USB serial: the lab's control app matches it to portName by a hardware scan (the piece does not)
     baudRate: 115200
     ledCount: 400
+    brightness: 10            # FastLED's 0 to 255 scale, about 4% at 10: the sketch scales every colour sent by it (1 to 255; it boots dark until the piece sends this)
     camera: Camera-Overhead   # the camera that sees the arena, a camera in this file
     # Read by the task: finding the mouse in that camera's image (grey level 0 to 255, whether the mouse is darker than
     # the floor, the smallest blob in pixels), and each tile before Ready (grey level 0 to 255, camera frames to wait

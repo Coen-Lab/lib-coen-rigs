@@ -77,7 +77,7 @@ namespace CoenRigs.Tests
         /// </summary>
         public static string WithLedArena(string rig, string camera = "Camera-Face")
         {
-            return rig.TrimEnd() + "\nledArena:\n  main:\n    portName: COM97\n    ledCount: 32\n    camera: " + camera +
+            return rig.TrimEnd() + "\nledArena:\n  main:\n    portName: COM97\n    ledCount: 32\n    brightness: 10\n    camera: " + camera +
                 "\n    tracking: {threshold: 60, mouseIsDark: true, minAreaPixels: 200}\n    tileMapping: {threshold: 128, settleFrames: 5}" +
                 "\n    tiles:\n      tile01: {firstLed: 0, ledCount: 16, xCm: 5, yCm: 5}\n      tile02: {firstLed: 16, ledCount: 16, xCm: 15, yCm: 5}" +
                 "\n    spoutTiles: {left: tile02}\n";

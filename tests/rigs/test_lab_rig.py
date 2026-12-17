@@ -545,18 +545,18 @@ def arena_rig(sync: str | None = "DI3", **arena):
     rig = rig_with(DO1={"device": "RewardValve", "name": "left"}, DO2={"device": "RewardValve", "name": "right"}, DO3={"device": "ZapitTrigger"})
     if sync:
         rig["behaviorBoard"]["main"]["wiring"][sync] = {"device": "LedArenaSync"}
-    rig["ledArena"] = {"main": {"portName": "COM11", "ledCount": 32, "camera": "Camera-Face", "tracking": dict(TRACKING),
+    rig["ledArena"] = {"main": {"portName": "COM11", "ledCount": 32, "brightness": 10, "camera": "Camera-Face", "tracking": dict(TRACKING),
                                 "tileMapping": dict(TILE_MAPPING), "tiles": copy.deepcopy(TILES), "spoutTiles": {"left": "tile02"}, **arena}}
     return rig
 
 
 def test_an_led_arena_names_its_tiles_and_the_tile_under_each_spout():
     arena = LabRig.model_validate(arena_rig()).led_arena["main"]
-    assert (arena.baud_rate, arena.led_count, arena.tiles["tile02"].first_led, arena.spout_tiles) == (115200, 32, 16, {"left": "tile02"})
+    assert (arena.baud_rate, arena.led_count, arena.brightness, arena.tiles["tile02"].first_led, arena.spout_tiles) == (115200, 32, 10, 16, {"left": "tile02"})
     assert (arena.camera, arena.tracking.threshold, arena.tracking.mouse_is_dark, arena.tracking.min_area_pixels) == ("Camera-Face", 60, True, 200)
     assert (arena.tile_mapping.threshold, arena.tile_mapping.settle_frames) == (128, 5)
-    # Both blocks are required: a rig with an arena states its thresholds.
-    for block in ("tracking", "tileMapping"):
+    # Both blocks and the brightness are required: a rig with an arena states its thresholds and how bright it is.
+    for block in ("tracking", "tileMapping", "brightness"):
         rig = arena_rig()
         del rig["ledArena"]["main"][block]
         with pytest.raises(ValidationError, match=rf"ledArena\.main\.{block}\n  Field required"):
@@ -572,6 +572,8 @@ def test_an_led_arena_names_its_tiles_and_the_tile_under_each_spout():
     ({"tracking": {**TRACKING, "minAreaPixels": 0}}, r"ledArena\.main\.tracking\.minAreaPixels\n  Input should be greater than 0"),
     ({"tileMapping": {**TILE_MAPPING, "settleFrames": 0}}, r"ledArena\.main\.tileMapping\.settleFrames\n  Input should be greater than or equal to 1"),
     ({"tileMapping": None}, r"ledArena\.main\.tileMapping\n  Input should be a valid dictionary"),
+    ({"brightness": 0}, r"ledArena\.main\.brightness\n  Input should be greater than or equal to 1"),
+    ({"brightness": 256}, r"ledArena\.main\.brightness\n  Input should be less than or equal to 255"),
     ({"spoutTiles": {"centre": "tile01"}}, r"ledArena main: spoutTiles names centre, and no board wires a RewardValve by that name \(lab rig model.*\(left, right\)"),
 ])
 def test_led_arena_tiles_and_spout_tiles_are_refused_as_wrong(arena, message):
