@@ -154,7 +154,9 @@ namespace CoenRigs.Devices.Tests
             public virtual void Write(byte[] data) { lock (Written) Written.Add(data); }
             public void Drain() { }
             public int Discards;
-            public void Discard() { Discards++; string line; while (Lines.TryTake(out line)) { } }
+            public bool Unplugged;
+            public bool Closed { get { return closed; } }
+            public void Discard() { if (Unplugged) throw new System.IO.IOException("The device is not connected."); Discards++; string line; while (Lines.TryTake(out line)) { } }
             public void Close() { closed = true; }
             public byte[][] Packets { get { lock (Written) return Written.ToArray(); } }
         }
@@ -417,6 +419,15 @@ namespace CoenRigs.Devices.Tests
             }
             Assert.IsNull(seen.Error);
             Assert.AreEqual(1, wire.Discards);
+        }
+
+        [TestMethod]
+        public void APortUnpluggedJustAfterItOpensIsClosedAndTheArenaNamed()
+        {
+            var wire = new Wire { Unplugged = true };
+            var error = Assert.ThrowsException<InvalidOperationException>(() => new LedArenaLink("LedArena-Main", 400, wire, new Seen().Observer, TimeSpan.FromSeconds(5)));
+            StringAssert.Contains(error.Message, "LedArena-Main's port stopped answering");
+            Assert.IsTrue(wire.Closed, "or the next Start finds the port in use");
         }
     }
 }

@@ -185,7 +185,13 @@ namespace CoenRigs.Devices
             // Opening the port resets the board, which cannot boot and say it is ready within SettleMs: anything received by
             // then is from before (at a cold start, its power-up ready line, held by the USB chip or the PC), and is dropped.
             Thread.Sleep(SettleMs);
-            wire.Discard();
+            try { wire.Discard(); }
+            catch (Exception error)
+            {
+                // Unplugged just after its port opened: close the port, or the next Start finds it still in use.
+                try { wire.Close(); } catch (Exception) { }
+                throw new InvalidOperationException(name + "'s port stopped answering just after it opened (" + error.Message + "): check its USB cable, then start again.", error);
+            }
             new Thread(Read) { IsBackground = true, Name = name + " reader" }.Start();
         }
 
