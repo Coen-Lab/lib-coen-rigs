@@ -525,7 +525,7 @@ def test_the_kinds_a_preflight_does_not_count_are_one_list_the_c_sharp_and_the_c
 
     devices = Path(__file__).parents[2] / "src" / "CoenRigs.Devices"
     source = (devices / "Preflight" / "PreflightChecks.cs").read_text(encoding="utf-8")
-    assert re.search(r'const string NotCountedKinds = "([^"]*)"', source).group(1) == ",".join(PREFLIGHT_NOT_COUNTED)
+    assert re.findall(r'const string NotCountedKinds = "([^"]*)"', source) == [",".join(PREFLIGHT_NOT_COUNTED)]
     assert re.findall(r"string NotCounted \{ get; set; \} = ([^;]*);", source) == ["PreflightDevices.NotCountedKinds"] * 3
     bonsai = re.findall(r"<dev:NotCounted>([^<]*)</dev:NotCounted>", (devices / "PreflightChecks.bonsai").read_text(encoding="utf-8-sig"))
     assert bonsai == [",".join(PREFLIGHT_NOT_COUNTED)] * 3
@@ -541,7 +541,7 @@ TRACKING = {"threshold": 60, "mouseIsDark": True, "minAreaPixels": 200}
 TILE_MAPPING = {"threshold": 128, "settleFrames": 5}
 
 
-def arena_rig(sync="DI3", **arena):
+def arena_rig(sync: str | None = "DI3", **arena):
     rig = rig_with(DO1={"device": "RewardValve", "name": "left"}, DO2={"device": "RewardValve", "name": "right"}, DO3={"device": "ZapitTrigger"})
     if sync:
         rig["behaviorBoard"]["main"]["wiring"][sync] = {"device": "LedArenaSync"}
