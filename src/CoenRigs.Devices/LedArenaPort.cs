@@ -29,6 +29,13 @@ namespace CoenRigs.Devices
 
         /// <summary>The frame's mask as sent, in hex (<see cref="LedArenaPacket.MaskHex"/>); null for a line received.</summary>
         public string LedsOn { get; set; }
+
+        /// <summary>
+        /// The frame's packet number: every packet written to the board since the port opened, counted from 1, so the sketch's
+        /// n-th sync line toggle is packet n (odd leaves the line high, even low); 0 for a line received. The all-off packet
+        /// written as the port closes is the last, numbered one more than the last frame written, and raises no event.
+        /// </summary>
+        public long FrameNumber { get; set; }
     }
 
     /// <summary>The LED arena's serial line as <see cref="LedArenaLink"/> uses it: a serial port on a rig, a stand-in in a test.</summary>
@@ -57,7 +64,7 @@ namespace CoenRigs.Devices
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board), passes on each line it sends, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has said it is ready, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next). Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a packet dropped), or a frame left unshown for ReplySeconds.")]
+    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board), passes on each line it sends, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has said it is ready, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next), each passed on with its FrameNumber (every packet written since the port opened, from 1: the sketch's sync line toggles once for each). Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a packet dropped), or a frame left unshown for ReplySeconds.")]
     public class LedArenaPort
     {
         /// <summary>The longest the sketch may take to say it has shown a frame, in seconds.</summary>
@@ -77,7 +84,7 @@ namespace CoenRigs.Devices
                     observer.OnError(e);
                     return Disposable.Empty;
                 }
-                var sent = frames.Subscribe(link.Send, observer.OnError);
+                var sent = frames.Subscribe(link.Send, link.Error);
                 return new CompositeDisposable(sent, link);
             }));
         }
@@ -170,7 +177,10 @@ namespace CoenRigs.Devices
         readonly Timer replyTimer;
         readonly Stopwatch sinceWrite = new Stopwatch();
         readonly TimeSpan reply;
+        readonly Thread reader;
         bool ready, busy, closing, failed;
+        bool stopped;   // the frames' input failed: the workflow stops, and Dispose still waits for the frame being shown
+        long written;   // packets written since the port opened
         LedFrame pending;
 
         /// <summary>Starts reading <paramref name="wire"/>, an open line to the arena <paramref name="name"/> of <paramref name="ledCount"/> LEDs.</summary>
@@ -192,7 +202,8 @@ namespace CoenRigs.Devices
                 try { wire.Close(); } catch (Exception) { }
                 throw new InvalidOperationException(name + "'s port stopped answering just after it opened (" + error.Message + "): check its USB cable, then start again.", error);
             }
-            new Thread(Read) { IsBackground = true, Name = name + " reader" }.Start();
+            reader = new Thread(Read) { IsBackground = true, Name = name + " reader" };
+            reader.Start();
         }
 
         /// <summary>The LED count the ready line says (ARDUINO :: Ready! 400 LEDs, with or without its protocol), or null when it says none.</summary>
@@ -250,13 +261,26 @@ namespace CoenRigs.Devices
         {
             lock (gate)
             {
-                if (closing || failed) return;
+                if (closing || failed || stopped) return;
                 if (!ready || busy) pending = frame;
                 else
                 {
                     pending = null;  // a frame held before this one is older
                     Write(frame);
                 }
+            }
+        }
+
+        /// <summary>Stops the workflow with <paramref name="error"/> (the frames' input failed), under the link's lock as every event is.</summary>
+        public void Error(Exception error)
+        {
+            lock (gate)
+            {
+                if (failed || stopped || closing) return;
+                stopped = true;
+                pending = null;
+                replyTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                observer.OnError(error);
             }
         }
 
@@ -275,7 +299,7 @@ namespace CoenRigs.Devices
                 lock (gate)
                 {
                     if (failed) return;
-                    if (closing)
+                    if (closing || stopped)
                     {
                         // Dispose waits for the frame being shown (or dropped: an ERR line) before it writes every LED off.
                         if (busy && (line == FrameShown || line.StartsWith(ErrorLine, StringComparison.Ordinal))) { busy = false; Monitor.PulseAll(gate); }
@@ -313,14 +337,15 @@ namespace CoenRigs.Devices
                                 name, line));
                             return;
                         }
-                        observer.OnNext(new LedArenaEvent { Line = line });
+                        // The frame is shown before its line is passed on: an event that ends the workflow closes at once.
                         if (busy && line == FrameShown)
                         {
                             busy = false;
                             replyTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                         }
+                        observer.OnNext(new LedArenaEvent { Line = line });
                     }
-                    if (!busy && pending != null && !failed)
+                    if (!busy && pending != null && !failed && !closing && !stopped)
                     {
                         var next = pending;
                         pending = null;
@@ -339,9 +364,10 @@ namespace CoenRigs.Devices
             try { wire.Write(packet); }
             catch (Exception e) { Fail(name + " could not write a frame: " + e.Message); return; }
             busy = true;
+            written++;
             sinceWrite.Restart();
             replyTimer.Change(reply, Timeout.InfiniteTimeSpan);
-            observer.OnNext(new LedArenaEvent { Frame = frame, LedsOn = LedArenaPacket.MaskHex(packet) });
+            observer.OnNext(new LedArenaEvent { Frame = frame, LedsOn = LedArenaPacket.MaskHex(packet), FrameNumber = written });
         }
 
         // The timer may have fired for a frame already shown, and waited on the lock while the next was written: only the
@@ -350,7 +376,7 @@ namespace CoenRigs.Devices
         {
             lock (gate)
             {
-                if (!busy || closing || failed) return;
+                if (!busy || closing || failed || stopped) return;
                 var left = reply - sinceWrite.Elapsed;
                 if (left > TimeSpan.Zero) replyTimer.Change(left, Timeout.InfiniteTimeSpan);
                 else
@@ -363,7 +389,7 @@ namespace CoenRigs.Devices
         {
             lock (gate)
             {
-                if (failed || closing) return;
+                if (failed || stopped || closing) return;
                 failed = true;
                 observer.OnError(new InvalidOperationException(message));
             }
@@ -381,7 +407,16 @@ namespace CoenRigs.Devices
                 closing = true;
                 pending = null;
                 var wait = Stopwatch.StartNew();
-                while (busy && !failed && wait.Elapsed < reply) Monitor.Wait(gate, reply - wait.Elapsed);
+                // Closed from the reader thread (a line's event ending the workflow): no other thread reads the reply, so read it here.
+                var onReader = Thread.CurrentThread == reader;
+                while (busy && !failed && wait.Elapsed < reply)
+                {
+                    if (!onReader) { Monitor.Wait(gate, reply - wait.Elapsed); continue; }
+                    string line;
+                    try { line = wire.ReadLine(); }
+                    catch (Exception) { break; }
+                    if (line != null && (line == FrameShown || line.StartsWith(ErrorLine, StringComparison.Ordinal))) busy = false;
+                }
                 // Best effort after a stop: the port may be gone, and a write that fails or times out is only logged.
                 if (ready)
                 {
