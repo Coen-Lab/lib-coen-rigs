@@ -71,7 +71,7 @@ The piece writes its next packet only after this line, because `FastLED.show()` 
 
 ### The sync pin
 
-The sketch changes the level of its sync pin (pin 7) right after every `FastLED.show()`, starting low at boot. Wire it to a Harp Behavior board digital input and name that line in the board's `wiring`:
+The sketch changes the level of its sync pin (pin 7) right after every `FastLED.show()`. It sets the pin low at boot and its boot blackout does not change it, so the line is low at the ready line and the first update after it is the first edge. Opening the port resets the Mega, which can drop a line the last session left high (and the pin floats until the sketch starts), so a board already recording may log edges before the ready line: ignore every sync edge before it. Wire it to a Harp Behavior board digital input and name that line in the board's `wiring`:
 
 ```yaml
 behaviorBoard:
