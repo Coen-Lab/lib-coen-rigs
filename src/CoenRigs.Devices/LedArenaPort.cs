@@ -45,6 +45,9 @@ namespace CoenRigs.Devices
 
         /// <summary>Closes the line, so a ReadLine waiting throws.</summary>
         void Close();
+
+        /// <summary>Drops every byte received and not yet read.</summary>
+        void Discard();
     }
 
     /// <summary>
@@ -125,6 +128,8 @@ namespace CoenRigs.Devices
             }
 
             public void Close() { port.Close(); }
+
+            public void Discard() { port.DiscardInBuffer(); }
         }
     }
 
@@ -146,6 +151,9 @@ namespace CoenRigs.Devices
 
         /// <summary>Where to get a sketch, named in each refusal.</summary>
         const string Sketch = "the LedArena sketch in Coen-Lab/hw-av-arena, firmware/LedArena";
+
+        /// <summary>How long after the port opens what was received is dropped, in ms: less than the board takes to reset and boot.</summary>
+        public const int SettleMs = 100;
 
         /// <summary>The sketch's line once it has shown a bitmask packet.</summary>
         public const string FrameShown = "ARDUINO :: MSG - Bitmask (immediate)";
@@ -174,6 +182,10 @@ namespace CoenRigs.Devices
             this.observer = Observer.Synchronize(observer, gate);
             this.reply = reply;
             replyTimer = new Timer(_ => Overdue());
+            // Opening the port resets the board, which cannot boot and say it is ready within SettleMs: anything received by
+            // then is from before (at a cold start, its power-up ready line, held by the USB chip or the PC), and is dropped.
+            Thread.Sleep(SettleMs);
+            wire.Discard();
             new Thread(Read) { IsBackground = true, Name = name + " reader" }.Start();
         }
 

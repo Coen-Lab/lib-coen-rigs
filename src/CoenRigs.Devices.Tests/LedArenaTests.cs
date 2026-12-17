@@ -153,6 +153,8 @@ namespace CoenRigs.Devices.Tests
 
             public virtual void Write(byte[] data) { lock (Written) Written.Add(data); }
             public void Drain() { }
+            public int Discards;
+            public void Discard() { Discards++; string line; while (Lines.TryTake(out line)) { } }
             public void Close() { closed = true; }
             public byte[][] Packets { get { lock (Written) return Written.ToArray(); } }
         }
@@ -397,6 +399,24 @@ namespace CoenRigs.Devices.Tests
                 Until(() => seen.Error != null);
             }
             StringAssert.Contains(seen.Error.Message, "and rig.yml's ledCount is 400", "the count after a stray byte is still checked");
+        }
+
+        // At a cold start the board's power-up ready line can be waiting when the port opens, which resets the board: what
+        // came before the open settled is dropped, so the reset's own ready line is the first, and no restart is reported.
+        [TestMethod]
+        public void AReadyLineWaitingAsThePortOpensIsDropped()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+            using (var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5)))
+            {
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => seen.Events.Count == 1);
+                Thread.Sleep(150);
+            }
+            Assert.IsNull(seen.Error);
+            Assert.AreEqual(1, wire.Discards);
         }
     }
 }

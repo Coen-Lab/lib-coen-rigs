@@ -41,7 +41,7 @@ The piece speaks protocol 1 (`LedArenaLink.Protocol`). A change to the bytes eit
 ARDUINO :: Ready! 400 LEDs, protocol 1
 ```
 
-The piece sends nothing before this line. Lines before it are passed on and logged. It stops the workflow at Start, naming the arena, when:
+The piece sends nothing before this line. It drops whatever the port received in the first 100 ms after opening (`SettleMs`), less than the board takes to reset and boot: at a cold start the board's power-up ready line may be held by its USB chip or the PC until the port opens, and is dropped, so the first ready line read is the reset's own. Later lines before it are passed on and logged. It stops the workflow at Start, naming the arena, when:
 - the line's protocol is not the piece's, or the line names none (a sketch from before protocol numbers): the message gives both numbers and says to flash the LedArena sketch from Coen-Lab/hw-av-arena that speaks the piece's protocol;
 - its LED count is not the entry's `ledCount`: flash the sketch with that `NUM_LEDS`, or set `ledCount` to the strip's.
 
