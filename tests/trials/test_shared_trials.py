@@ -201,7 +201,7 @@ def test_each_block_sits_in_its_place_in_the_core():
 
 def test_quiet_wait_seconds_counts_the_start_gate_as_the_loop_does():
     description = {name: text for name, _, _, text in shared_columns(BOTH)}["quietWaitSeconds"]
-    assert "and the trial loop's start gate where the task has one, held this trial's start" in description
+    assert description is not None and "and the trial loop's start gate where the task has one, held this trial's start" in description
 
 
 def test_a_conditioned_task_s_blocks_follow_optogenetics_in_order():

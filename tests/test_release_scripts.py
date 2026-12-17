@@ -684,7 +684,7 @@ def test_the_refresh_skips_a_clone_bonsai_runs_from_and_one_unreadable_bonsai_sk
     for folder in (lib, workflows, tmp_path / "bin"):
         folder.mkdir()
     (tmp_path / "bin" / "uv.cmd").write_text("@exit /b 0\r\n")
-    listed, held, free = (workflow_clone(workflows, n) for n in ("listed", "held", "free"))
+    listed, held, _free = (workflow_clone(workflows, n) for n in ("listed", "held", "free"))
     heads = {c: git(c, "rev-parse", "HEAD") for c in (listed, held)}
     # Another account's Bonsai, whose path reads as '?': a program running from held's .bonsai\Bonsai.exe.
     exe = held / ".bonsai" / "Bonsai.exe"
