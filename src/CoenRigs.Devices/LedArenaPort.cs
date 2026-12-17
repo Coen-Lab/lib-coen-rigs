@@ -85,7 +85,14 @@ namespace CoenRigs.Devices
             return source.Take(1).SelectMany(device => Observable.Create<LedArenaEvent>(observer =>
             {
                 LedArenaLink link;
-                try { link = new LedArenaLink(device.Name, device.Settings.PortName, device.Settings.LedCount, Brightness(device), Open(device), observer, reply, ready); }
+                try
+                {
+                    // Checked before the port opens: a timer refuses a negative wait, and the port would stay open.
+                    if (ready < TimeSpan.Zero || reply < TimeSpan.Zero)
+                        throw new InvalidOperationException(string.Format(
+                            "{0}: ReadySeconds ({1}) and ReplySeconds ({2}) must not be negative.", device.Name, ReadySeconds, ReplySeconds));
+                    link = new LedArenaLink(device.Name, device.Settings.PortName, device.Settings.LedCount, Brightness(device), Open(device), observer, reply, ready);
+                }
                 catch (Exception e)
                 {
                     observer.OnError(e);

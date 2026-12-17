@@ -16,7 +16,7 @@ param(
 # (a git clone with .bonsai\Setup.ps1): git pull --ff-only, then .bonsai\Setup.ps1 (not Setup.cmd, which exits 0
 # whatever happened), so .bonsai\Packages and the .venv match the Bonsai.config and uv.lock the release pushed. Only a
 # clone on main, clean, not ahead of origin/main and with no Bonsai running from it (for a Bonsai whose path cannot be
-# read, another account's, its .bonsai\Bonsai.exe in use); any other is skipped and named, never touched. No app's environment: their pins move through pull requests, and uv run syncs them.
+# read, another account's, its .bonsai\Bonsai.exe in use, so one that account runs from a different Bonsai.exe does not hold the clone); any other is skipped and named, never touched. No app's environment: their pins move through pull requests, and uv run syncs them.
 # One line per clone. Exits 1 when any step failed, 0 otherwise (a skipped clone is not a failure).
 $ErrorActionPreference = 'Stop'
 # A pull that needs a sign-in fails rather than waits: no terminal prompt, and no Git Credential Manager window either.
