@@ -219,14 +219,14 @@ namespace CoenRigs.Devices.Tests
             public string[] Lines { get { lock (Events) return Events.Where(e => e.Line != null).Select(e => e.Line).ToArray(); } }
         }
 
-        static LedArenaLink Link(Wire wire, Seen seen, double replySeconds = 5)
+        static LedArenaLink Link(Wire wire, Seen seen, double replySeconds = 5, double readySeconds = 10)
         {
-            return Link(wire, seen.Observer, replySeconds);
+            return Link(wire, seen.Observer, replySeconds, readySeconds);
         }
 
-        static LedArenaLink Link(Wire wire, IObserver<LedArenaEvent> observer, double replySeconds = 5)
+        static LedArenaLink Link(Wire wire, IObserver<LedArenaEvent> observer, double replySeconds = 5, double readySeconds = 10)
         {
-            return new LedArenaLink("LedArena-Main", 400, 10, wire, observer, TimeSpan.FromSeconds(replySeconds));
+            return new LedArenaLink("LedArena-Main", "COM11", 400, 10, wire, observer, TimeSpan.FromSeconds(replySeconds), TimeSpan.FromSeconds(readySeconds));
         }
 
         // The ready line, the brightness it brings, and the sketch's confirmation: the link then takes frames.
@@ -479,6 +479,38 @@ namespace CoenRigs.Devices.Tests
             Assert.IsNull(seen.Error);
             Assert.AreEqual(0, wire.BadCrcs);
             Assert.IsFalse(seen.Lines.Contains("ARDUINO :: MSG - Alive"), "keep-alive answers are not passed on");
+        }
+
+        // A port that is another device, or a board with no sketch, never says it is ready: the workflow stops at the ready
+        // time, naming the port and the last line it sent, not at ReadyGate's watchdog minutes later.
+        [TestMethod]
+        public void ABoardThatNeverSaysReadyStopsTheWorkflowNamingThePortAndItsLastLine()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            using (Link(wire, seen, readySeconds: 0.3))
+            {
+                wire.Lines.Add("garbage");
+                Until(() => seen.Error != null);
+            }
+            Assert.AreEqual("LedArena-Main opened rig.yml's ledArena main portName COM11 and its Arduino sent no ready line within 0.3 s (last line: 'garbage'): "
+                + "check portName is the arena's Arduino and that it runs the LedArena sketch in Coen-Lab/hw-av-arena, firmware/LedArena.", seen.Error.Message);
+            Assert.AreEqual(0, wire.Packets.Length, "nothing is written to a board that never said it is ready");
+
+            wire = new Wire();
+            seen = new Seen();
+            using (Link(wire, seen, readySeconds: 0.3)) Until(() => seen.Error != null);
+            StringAssert.Contains(seen.Error.Message, "within 0.3 s (last line: none)");
+
+            // A ready line in time leaves the reply time to the brightness, however long the ready time.
+            wire = new Wire();
+            seen = new Seen();
+            using (Link(wire, seen, replySeconds: 5, readySeconds: 0.3))
+            {
+                Start(wire, seen);
+                Thread.Sleep(500);
+            }
+            Assert.IsNull(seen.Error);
         }
 
         // A keep-alive whose answer never comes stops the workflow at the reply time, as a frame's does.

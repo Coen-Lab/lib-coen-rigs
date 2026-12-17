@@ -66,21 +66,26 @@ namespace CoenRigs.Devices
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board, which boots dark), passes on each line it sends but its keep-alive replies, sends the entry's brightness at its ready line, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has confirmed the brightness, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next), each passed on with its FrameNumber (every frame written since the port opened, from 1: the sketch's sync line toggles once for each, and echoes it). Sends a keep-alive whenever it has written nothing for LedArenaLink.KeepAliveMs, so the sketch, which turns every LED off after 2 s of silence, stays lit. Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a brightness in rig.yml outside 1 to 255, a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a bad checksum), a reply other than the one its packet asks for (another frame number, another brightness, or a reply with nothing waiting for it), the sketch's blackout line (the link stalled), or a packet unanswered for ReplySeconds.")]
+    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board, which boots dark), passes on each line it sends but its keep-alive replies, sends the entry's brightness at its ready line, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has confirmed the brightness, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next), each passed on with its FrameNumber (every frame written since the port opened, from 1: the sketch's sync line toggles once for each, and echoes it). Sends a keep-alive whenever it has written nothing for LedArenaLink.KeepAliveMs, so the sketch, which turns every LED off after 2 s of silence, stays lit. Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a brightness in rig.yml outside 1 to 255, no ready line within ReadySeconds (naming the port and the last line it sent), a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a bad checksum), a reply other than the one its packet asks for (another frame number, another brightness, or a reply with nothing waiting for it), the sketch's blackout line (the link stalled), or a packet unanswered for ReplySeconds.")]
     public class LedArenaPort
     {
         /// <summary>The longest the sketch may take to answer a packet, in seconds.</summary>
         [Description("The longest the sketch may take to answer a packet (a frame shown, the brightness set, a keep-alive), in seconds, before the workflow stops.")]
         public double ReplySeconds { get; set; } = 2;
 
+        /// <summary>The longest the board may take to send its ready line once the port opens, in seconds.</summary>
+        [Description("The longest the board may take to send its ready line once the port opens (resetting it), in seconds, before the workflow stops naming the port and the last line it sent. The sketch says it within about 2 s.")]
+        public double ReadySeconds { get; set; } = 10;
+
         /// <summary>The arena's events: every line received but the keep-alive replies, and every frame sent.</summary>
         public IObservable<LedArenaEvent> Process(IObservable<NamedDevice<LedArena>> source, IObservable<LedFrame> frames)
         {
             var reply = TimeSpan.FromSeconds(ReplySeconds);
+            var ready = TimeSpan.FromSeconds(ReadySeconds);
             return source.Take(1).SelectMany(device => Observable.Create<LedArenaEvent>(observer =>
             {
                 LedArenaLink link;
-                try { link = new LedArenaLink(device.Name, device.Settings.LedCount, Brightness(device), Open(device), observer, reply); }
+                try { link = new LedArenaLink(device.Name, device.Settings.PortName, device.Settings.LedCount, Brightness(device), Open(device), observer, reply, ready); }
                 catch (Exception e)
                 {
                     observer.OnError(e);
@@ -91,7 +96,7 @@ namespace CoenRigs.Devices
             }));
         }
 
-        static string Instance(string name)
+        internal static string Instance(string name)
         {
             var instance = name.Substring(name.IndexOf('-') + 1);
             return instance.Length > 0 ? char.ToLowerInvariant(instance[0]) + instance.Substring(1) : instance;
@@ -163,8 +168,8 @@ namespace CoenRigs.Devices
     /// frames held until the sketch confirms it, one packet in flight at a time (a frame, the brightness or a keep-alive,
     /// each written only once the sketch has answered the one before, the latest frame held meanwhile), each answer checked
     /// against its packet, a keep-alive whenever nothing was written for <see cref="KeepAliveMs"/>, every line but the
-    /// keep-alive replies and every frame passed on, and every LED off at the end. Stops the workflow on a packet unanswered
-    /// for the reply time, a wrong answer, a second ready line, an error line or the sketch's blackout line.
+    /// keep-alive replies and every frame passed on, and every LED off at the end. Stops the workflow on no ready line within the ready time, a packet
+    /// unanswered for the reply time, a wrong answer, a second ready line, an error line or the sketch's blackout line.
     /// </summary>
     public sealed class LedArenaLink : IDisposable
     {
@@ -185,9 +190,11 @@ namespace CoenRigs.Devices
 
         /// <summary>
         /// How long the piece writes nothing before it sends a keep-alive, in ms. The sketch turns every LED off after
-        /// 2000 ms with no packet (its SILENCE_MS), and the reader thread, which sends it, wakes at least every 200 ms (the
-        /// port's read timeout): so a packet goes at least every 700 ms, and a stall of over 1.3 s is needed to darken a
-        /// live arena. The reader thread, not a timer: a thread-pool timer can be held up for seconds by a busy workflow.
+        /// 2000 ms with no packet (its SILENCE_MS). The reader thread sends it, after a read that waits at most 200 ms (the
+        /// port's read timeout) and after passing on each line received, so a packet goes at least every 700 ms while the
+        /// events' subscribers return promptly; one that blocks for over 1.3 s darkens a live arena, and the sketch's
+        /// blackout line then stops the workflow. The reader thread, not a timer: a thread-pool timer can be held up for
+        /// seconds by a busy workflow.
         /// </summary>
         public const int KeepAliveMs = 500;
 
@@ -222,6 +229,8 @@ namespace CoenRigs.Devices
         readonly Timer replyTimer;
         readonly Stopwatch sinceWrite = new Stopwatch();
         readonly TimeSpan reply;
+        readonly TimeSpan readyWait;
+        readonly string portName;
         readonly Thread reader;
         bool ready;      // the ready line came
         bool confirmed;  // the sketch confirmed the brightness: frames may go
@@ -232,19 +241,23 @@ namespace CoenRigs.Devices
         string inFlight; // that packet, in words: frame 3, brightness 10, a keep-alive
         long inFlightFrame;  // its frame number; 0 for a packet that is not a frame
         LedFrame pending;
+        string lastLine; // the last line received before the ready line, for the stop when none comes
 
         /// <summary>
-        /// Starts reading <paramref name="wire"/>, an open line to the arena <paramref name="name"/> of <paramref name="ledCount"/>
-        /// LEDs, whose sketch is sent <paramref name="brightness"/> at its ready line.
+        /// Starts reading <paramref name="wire"/>, an open line on <paramref name="portName"/> to the arena <paramref name="name"/>
+        /// of <paramref name="ledCount"/> LEDs, whose sketch is sent <paramref name="brightness"/> at its ready line. The workflow
+        /// stops if no ready line comes within <paramref name="ready"/>, or a packet goes unanswered for <paramref name="reply"/>.
         /// </summary>
-        public LedArenaLink(string name, int ledCount, byte brightness, ILedArenaWire wire, IObserver<LedArenaEvent> observer, TimeSpan reply)
+        public LedArenaLink(string name, string portName, int ledCount, byte brightness, ILedArenaWire wire, IObserver<LedArenaEvent> observer, TimeSpan reply, TimeSpan ready)
         {
             this.name = name;
+            this.portName = portName;
             this.ledCount = ledCount;
             this.brightness = brightness;
             this.wire = wire;
             this.observer = Observer.Synchronize(observer, gate);
             this.reply = reply;
+            readyWait = ready;
             replyTimer = new Timer(_ => Overdue());
             // Opening the port resets the board, which cannot boot and say it is ready within SettleMs: anything received by
             // then is from before (at a cold start, its power-up ready line, held by the USB chip or the PC), and is dropped.
@@ -256,6 +269,9 @@ namespace CoenRigs.Devices
                 try { wire.Close(); } catch (Exception) { }
                 throw new InvalidOperationException(name + "'s port stopped answering just after it opened (" + error.Message + "): check its USB cable, then start again.", error);
             }
+            // The reply timer first waits for the ready line: a port that is another device, or a board with no sketch, says nothing.
+            sinceWrite.Start();
+            replyTimer.Change(readyWait, Timeout.InfiniteTimeSpan);
             reader = new Thread(Read) { IsBackground = true, Name = name + " reader" };
             reader.Start();
         }
@@ -377,7 +393,12 @@ namespace CoenRigs.Devices
             if (!ready)
             {
                 var readyText = ReadyText(line);
-                if (readyText == null) { observer.OnNext(new LedArenaEvent { Line = line }); return true; }
+                if (readyText == null)
+                {
+                    lastLine = line;
+                    observer.OnNext(new LedArenaEvent { Line = line });
+                    return true;
+                }
                 line = readyText;
                 var problem = ReadyProblem(name, line, ledCount);
                 if (problem != null)
@@ -488,14 +509,18 @@ namespace CoenRigs.Devices
         }
 
         // The timer may have fired for a packet already answered, and waited on the lock while the next was written: only
-        // the packet in flight, once it is reply old, is overdue.
+        // the packet in flight, once it is reply old, is overdue. Before the ready line it waits for that line instead.
         void Overdue()
         {
             lock (gate)
             {
-                if (expected == null || closing || failed || stopped) return;
-                var left = reply - sinceWrite.Elapsed;
+                if (closing || failed || stopped || (ready && expected == null)) return;
+                var left = (ready ? reply : readyWait) - sinceWrite.Elapsed;
                 if (left > TimeSpan.Zero) replyTimer.Change(left, Timeout.InfiniteTimeSpan);
+                else if (!ready)
+                    Fail(string.Format("{0} opened rig.yml's ledArena {1} portName {2} and its Arduino sent no ready line within {3} s (last line: {4}): check portName is the arena's Arduino and that it runs {5}.",
+                        name, LedArenaPort.Instance(name), portName, readyWait.TotalSeconds.ToString(CultureInfo.InvariantCulture),
+                        lastLine == null ? "none" : "'" + lastLine + "'", Sketch));
                 else
                     Fail(string.Format("{0} sent {1} and its Arduino did not answer within {2} s: check its USB cable, its power and that it runs {3}.",
                         name, inFlight, reply.TotalSeconds.ToString(CultureInfo.InvariantCulture), Sketch));
@@ -531,7 +556,7 @@ namespace CoenRigs.Devices
                     if (!onReader) { Monitor.Wait(gate, reply - wait.Elapsed); continue; }
                     string line;
                     try { line = wire.ReadLine(); }
-                    catch (Exception) { break; }
+                    catch (Exception) { break; }  // the port is gone: no answer can come, and the all-off below says so if it fails too
                     if (line != null && Settles(line)) expected = null;
                 }
                 // Best effort after a stop: the port may be gone, and a write that fails or times out is only logged.
@@ -546,6 +571,7 @@ namespace CoenRigs.Devices
                 }
             }
             replyTimer.Dispose();
+            // The last step of an end that has already said what went wrong: a port already gone has nothing left to close.
             try { wire.Close(); } catch (Exception) { }
         }
     }
