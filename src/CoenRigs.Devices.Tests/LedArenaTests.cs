@@ -233,5 +233,36 @@ namespace CoenRigs.Devices.Tests
             }
             StringAssert.StartsWith(seen.Error.Message, "LedArena-Main sent a frame and its Arduino did not say it had shown it within 0.2 s");
         }
+
+        // The reply timer of a frame shown fires just as the next frame is written (here the observer, which holds the
+        // link's lock, is slow on the shown line, so the timer fires and waits on the lock while the next frame is written):
+        // the next frame, only just written, is not overdue.
+        [TestMethod]
+        public void AReplyTimerFiringAsTheNextFrameIsWrittenDoesNotStopTheWorkflow()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            var slow = 0;
+            var observer = Observer.Create<LedArenaEvent>(e =>
+            {
+                if (e.Line == LedArenaLink.FrameShown && Interlocked.Exchange(ref slow, 0) == 1) Thread.Sleep(400);
+                seen.Observer.OnNext(e);
+            }, e => seen.Error = e);
+            using (var link = new LedArenaLink("LedArena-Main", 400, wire, observer, TimeSpan.FromSeconds(0.2)))
+            {
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => seen.Events.Count == 1);
+                link.Send(Tile("tile01"));
+                link.Send(Tile("tile02"));
+                slow = 1;
+                wire.Lines.Add(LedArenaLink.FrameShown);
+                Until(() => wire.Packets.Length == 2);
+                Thread.Sleep(50);
+                Assert.IsNull(seen.Error, "tile02 was written a moment ago");
+                wire.Lines.Add(LedArenaLink.FrameShown);
+                Thread.Sleep(400);
+            }
+            Assert.IsNull(seen.Error);
+        }
     }
 }

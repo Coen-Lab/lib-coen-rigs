@@ -157,6 +157,7 @@ namespace CoenRigs.Devices
         readonly ILedArenaWire wire;
         readonly IObserver<LedArenaEvent> observer;
         readonly Timer replyTimer;
+        readonly Stopwatch sinceWrite = new Stopwatch();
         readonly TimeSpan reply;
         bool ready, busy, closing, failed;
         LedFrame pending;
@@ -263,7 +264,11 @@ namespace CoenRigs.Devices
                     else
                     {
                         observer.OnNext(new LedArenaEvent { Line = line });
-                        if (busy && line == FrameShown) busy = false;
+                        if (busy && line == FrameShown)
+                        {
+                            busy = false;
+                            replyTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                        }
                     }
                     if (!busy && pending != null && !failed)
                     {
@@ -284,15 +289,21 @@ namespace CoenRigs.Devices
             try { wire.Write(packet); }
             catch (Exception e) { Fail(name + " could not write a frame: " + e.Message); return; }
             busy = true;
+            sinceWrite.Restart();
             replyTimer.Change(reply, Timeout.InfiniteTimeSpan);
             observer.OnNext(new LedArenaEvent { Frame = frame, LedsOn = LedArenaPacket.MaskHex(packet) });
         }
 
+        // The timer may have fired for a frame already shown, and waited on the lock while the next was written: only the
+        // frame being shown, once it is reply old, is overdue.
         void Overdue()
         {
             lock (gate)
             {
-                if (busy && !closing)
+                if (!busy || closing || failed) return;
+                var left = reply - sinceWrite.Elapsed;
+                if (left > TimeSpan.Zero) replyTimer.Change(left, Timeout.InfiniteTimeSpan);
+                else
                     Fail(string.Format("{0} sent a frame and its Arduino did not say it had shown it within {1} s: check its USB cable, its power and that it runs {2}.",
                         name, reply.TotalSeconds.ToString(CultureInfo.InvariantCulture), Sketch));
             }
