@@ -2504,12 +2504,12 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The Arduino's USB serial (a hardware scan lists each port's), so the board on portName is known to be the arena's; left out, the port alone is trusted.
+        /// The Arduino's USB serial, which the lab's Rig Control app matches against the board its hardware scan finds on portName; this library does not read it.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("usbSerial")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="usbSerial")]
-        [System.ComponentModel.DescriptionAttribute("The Arduino\'s USB serial (a hardware scan lists each port\'s), so the board on por" +
-            "tName is known to be the arena\'s; left out, the port alone is trusted.")]
+        [System.ComponentModel.DescriptionAttribute("The Arduino\'s USB serial, which the lab\'s Rig Control app matches against the boa" +
+            "rd its hardware scan finds on portName; this library does not read it.")]
         public string UsbSerial
         {
             get

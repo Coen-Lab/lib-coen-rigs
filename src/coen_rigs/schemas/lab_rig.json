@@ -1011,7 +1011,7 @@
         },
         "usbSerial": {
           "default": null,
-          "description": "The Arduino's USB serial (a hardware scan lists each port's), so the board on portName is known to be the arena's; left out, the port alone is trusted.",
+          "description": "The Arduino's USB serial, which the lab's Rig Control app matches against the board its hardware scan finds on portName; this library does not read it.",
           "title": "UsbSerial",
           "type": [
             "string",
