@@ -372,5 +372,31 @@ namespace CoenRigs.Devices.Tests
                 base.Write(data);
             }
         }
+
+        // A stray byte before the ready line (a power dip as the board boots) hides neither the first ready line nor a second.
+        [TestMethod]
+        public void AReadyLineAfterAStrayByteIsStillAReadyLine()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            using (var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5)))
+            {
+                wire.Lines.Add("\u00FFARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => seen.Events.Count == 1);
+                Assert.IsTrue(seen.Events[0].Ready);
+                wire.Lines.Add("\u0000ARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => seen.Error != null);
+            }
+            StringAssert.StartsWith(seen.Error.Message, "LedArena-Main's Arduino restarted mid-session");
+
+            wire = new Wire();
+            seen = new Seen();
+            using (new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5)))
+            {
+                wire.Lines.Add("\u00FFARDUINO :: Ready! 16 LEDs, protocol 1");
+                Until(() => seen.Error != null);
+            }
+            StringAssert.Contains(seen.Error.Message, "and rig.yml's ledCount is 400", "the count after a stray byte is still checked");
+        }
     }
 }

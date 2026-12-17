@@ -193,6 +193,13 @@ namespace CoenRigs.Devices
             return words != null && words.Length == 4 && words[1] == "LEDs," && words[2] == "protocol" && Number(words[3], out protocol) ? protocol : (int?)null;
         }
 
+        // The line from the ready text on: a byte a power dip puts before it does not hide it. What follows is checked as ever.
+        static string ReadyText(string line)
+        {
+            var at = line.IndexOf(ReadyLine, StringComparison.Ordinal);
+            return at < 0 ? null : line.Substring(at);
+        }
+
         static string[] ReadyWords(string line)
         {
             if (line == null || !line.StartsWith(ReadyLine, StringComparison.Ordinal)) return null;
@@ -258,7 +265,9 @@ namespace CoenRigs.Devices
                     }
                     if (!ready)
                     {
-                        if (!line.StartsWith(ReadyLine, StringComparison.Ordinal)) { observer.OnNext(new LedArenaEvent { Line = line }); continue; }
+                        var readyText = ReadyText(line);
+                        if (readyText == null) { observer.OnNext(new LedArenaEvent { Line = line }); continue; }
+                        line = readyText;
                         var problem = ReadyProblem(name, line, ledCount);
                         if (problem != null)
                         {
@@ -270,7 +279,7 @@ namespace CoenRigs.Devices
                     }
                     else
                     {
-                        if (line.StartsWith(ReadyLine, StringComparison.Ordinal))
+                        if (ReadyText(line) != null)
                         {
                             // The sketch boots once, at the port's opening: a second ready line is the board resetting, every LED off.
                             Fail(string.Format("{0}'s Arduino restarted mid-session (it said '{1}' again), so its LEDs went dark: check its USB cable and its power supply, then start the session again.",
