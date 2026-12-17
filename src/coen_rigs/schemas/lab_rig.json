@@ -1011,7 +1011,7 @@
         },
         "usbSerial": {
           "default": null,
-          "description": "The Arduino's USB serial, which the lab's Rig Control app matches against the board its hardware scan finds on portName; this library does not read it.",
+          "description": "The Arduino's USB serial, which the lab's control app matches against the board its hardware scan finds on portName; this library does not read it.",
           "title": "UsbSerial",
           "type": [
             "string",

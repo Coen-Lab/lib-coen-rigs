@@ -11,7 +11,7 @@ The LED arena is a strip of WS2812B LEDs under the floor's tiles, driven by an A
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `port_name` | `str` | - | The Arduino's serial port (e.g. `COM11`) |
-| `usb_serial` | `str` or none | none | The Arduino's USB serial, which the lab's Rig Control app matches against the board its hardware scan finds on `portName`; this library does not read it |
+| `usb_serial` | `str` or none | none | The Arduino's USB serial, which the lab's control app matches against the board its hardware scan finds on `portName`; this library does not read it |
 | `baud_rate` | `int` | 115200 | The serial rate: the sketch's `BAUD_RATE` |
 | `led_count` | `int` | - | The LEDs on the strip: the sketch's `NUM_LEDS`, which its ready line says |
 | `camera` | `str` | - | The camera that sees the arena, a camera in `rig.yml` (`Camera-Overhead`) |

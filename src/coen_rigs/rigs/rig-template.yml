@@ -223,7 +223,7 @@ lickSpoutDefaultPosition:
 ledArena:
   main:
     portName: COM11
-    usbSerial: CHANGE-ME      # the Arduino's USB serial: Rig Control's hardware scan matches it to portName (the piece does not)
+    usbSerial: CHANGE-ME      # the Arduino's USB serial: the lab's control app matches it to portName by a hardware scan (the piece does not)
     baudRate: 115200
     ledCount: 400
     camera: Camera-Overhead   # the camera that sees the arena, a camera in this file

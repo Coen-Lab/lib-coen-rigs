@@ -58,15 +58,15 @@ namespace CoenRigs.Devices.Tests
         }
 
         // Settings_Rig (ExperimentLogs: SerializeToJson of rig.yml as parsed) gives each device group a rig lacks as null, as a
-        // dome's rig.yml with no arena, microphone, lick detectors or Zapit: ledArena is one more such key.
+        // rig.yml with no arena, microphone, lick detectors or Zapit: ledArena is one more such key.
         [TestMethod]
         public void SettingsRigGivesEachDeviceGroupARigLacksAsNull()
         {
             var folder = new DirectoryInfo(AppDomain.CurrentDomain.BaseDirectory);
             while (!File.Exists(Path.Combine(folder.FullName, "fixtures", "rig-yml", "G1.yml"))) folder = folder.Parent;
-            var dome = File.ReadAllText(Path.Combine(folder.FullName, "fixtures", "rig-yml", "G1.yml")).Replace("\r\n", "\n");
-            dome = System.Text.RegularExpressions.Regex.Replace(dome, @"(?ms)^(microphone|licketySplit):.*?(?=^\S|\z)", "");
-            var json = new SerializeToJson().Process(Observable.Return(Deserialize(dome))).Wait();
+            var rig = File.ReadAllText(Path.Combine(folder.FullName, "fixtures", "rig-yml", "G1.yml")).Replace("\r\n", "\n");
+            rig = System.Text.RegularExpressions.Regex.Replace(rig, @"(?ms)^(microphone|licketySplit):.*?(?=^\S|\z)", "");
+            var json = new SerializeToJson().Process(Observable.Return(Deserialize(rig))).Wait();
             var settings = Newtonsoft.Json.Linq.JObject.Parse(json);
             foreach (var absent in new[] { "ledArena", "microphone", "licketySplit", "zapit" })
                 Assert.AreEqual(Newtonsoft.Json.Linq.JTokenType.Null, settings[absent].Type, absent);

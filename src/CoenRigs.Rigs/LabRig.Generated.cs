@@ -2504,12 +2504,12 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The Arduino's USB serial, which the lab's Rig Control app matches against the board its hardware scan finds on portName; this library does not read it.
+        /// The Arduino's USB serial, which the lab's control app matches against the board its hardware scan finds on portName; this library does not read it.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("usbSerial")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="usbSerial")]
-        [System.ComponentModel.DescriptionAttribute("The Arduino\'s USB serial, which the lab\'s Rig Control app matches against the boa" +
-            "rd its hardware scan finds on portName; this library does not read it.")]
+        [System.ComponentModel.DescriptionAttribute("The Arduino\'s USB serial, which the lab\'s control app matches against the board i" +
+            "ts hardware scan finds on portName; this library does not read it.")]
         public string UsbSerial
         {
             get
