@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reactive.Concurrency;
 using System.Reactive.Subjects;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
@@ -27,10 +28,11 @@ namespace CoenRigs.Zapit.Tests
             public readonly Subject<string> LaserOffs = new Subject<string>();
 
             // pointed: ZapitDaq answers each Point with Pointed; false as while a play is armed (Refused, which a run does not read).
-            public Rig(TimeSpan? frameTimeout = null, double ceilingMw = 10, double laserCeilingVolts = 5, bool pointed = true, TimeSpan? aimTimeout = null, double laserOffVolts = 0)
+            // timers: the timeouts' clock, a virtual one for a test that must not depend on the machine's speed.
+            public Rig(TimeSpan? frameTimeout = null, double ceilingMw = 10, double laserCeilingVolts = 5, bool pointed = true, TimeSpan? aimTimeout = null, double laserOffVolts = 0, IScheduler timers = null)
             {
                 Directory.CreateDirectory(Pending);
-                subscription = new ZapitSetupCapture { PendingFolder = Pending, FrameTimeout = frameTimeout ?? TimeSpan.FromSeconds(2), AimTimeout = aimTimeout ?? TimeSpan.FromSeconds(10), CeilingMw = ceilingMw, LaserMaxVolts = 5, LaserOffVolts = laserOffVolts, LaserCeilingVolts = laserCeilingVolts }
+                subscription = new ZapitSetupCapture { PendingFolder = Pending, FrameTimeout = frameTimeout ?? TimeSpan.FromSeconds(2), AimTimeout = aimTimeout ?? TimeSpan.FromSeconds(10), CeilingMw = ceilingMw, LaserMaxVolts = 5, LaserOffVolts = laserOffVolts, LaserCeilingVolts = laserCeilingVolts, Timers = timers ?? Scheduler.Default }
                     .Process(Grids, Stills, Banks, Events, Frames, Aims, LaserOffs)
                     .Subscribe(step =>
                     {
@@ -400,15 +402,17 @@ namespace CoenRigs.Zapit.Tests
             Assert.AreEqual("Pointing", rig.Steps.Last(s => s.Command?.Kind == ZapitDaqCommandKind.Point || s.Stage == "Refused").Stage, "a new run may start");
         }
 
-        // A run whose frames come in time is never refused, however long it lasts in all.
+        // A run whose frames come in time is never refused, however long it lasts in all. On a virtual clock: a busy machine
+        // stalling the test between frames would refuse it.
         [TestMethod]
         public void FramesInTimeKeepTheRunGoing()
         {
-            using var rig = new Rig(TimeSpan.FromMilliseconds(300));
+            var clock = new HistoricalScheduler();
+            using var rig = new Rig(TimeSpan.FromMilliseconds(300), timers: clock);
             var folder = rig.Run("Frames_T", "{\"volts\": [[1, 2], [-1, 0.5]], \"laserVolts\": 0.3, \"skipFrames\": 1, \"backgrounds\": 2}");
             rig.Grids.OnNext(folder);
-            for (int i = 0; i < 8; i++) { System.Threading.Thread.Sleep(100); rig.Frame(); }
-            System.Threading.Thread.Sleep(500);
+            for (int i = 0; i < 8; i++) { clock.AdvanceBy(TimeSpan.FromMilliseconds(250)); rig.Frame(); }
+            clock.AdvanceBy(TimeSpan.FromSeconds(5));
             Assert.IsFalse(rig.Steps.Any(s => s.Stage == "Refused"), string.Join("; ", rig.Steps));
             Assert.AreEqual("FramesSaved " + folder, rig.Steps.Last().ToString());
         }

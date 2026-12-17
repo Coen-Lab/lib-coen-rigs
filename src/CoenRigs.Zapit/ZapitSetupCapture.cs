@@ -83,6 +83,9 @@ namespace CoenRigs.Zapit
         /// itself; this backstop is twice that. Tests shorten it.</summary>
         internal TimeSpan AimTimeout { get; set; } = TimeSpan.FromSeconds(10);
 
+        /// <summary>Where the frame and aim timeouts run. Tests give a virtual clock.</summary>
+        internal IScheduler Timers { get; set; } = Scheduler.Default;
+
         sealed class Run
         {
             public string Folder = "";
@@ -170,7 +173,7 @@ namespace CoenRigs.Zapit
             void Watch()
             {
                 var id = ++watch;
-                watchdog.Disposable = Scheduler.Default.Schedule(FrameTimeout, () => Locked<int>(TimedOut)(id));
+                watchdog.Disposable = Timers.Schedule(FrameTimeout, () => Locked<int>(TimedOut)(id));
             }
             void TimedOut(int id)
             {
@@ -294,7 +297,7 @@ namespace CoenRigs.Zapit
                 aiming = true;
                 aimSent = true;
                 var id = ++aimWatch;   // the aim watchdog: a new aim restarts it
-                aimWatchdog.Disposable = Scheduler.Default.Schedule(AimTimeout, () => Locked<int>(AimTimedOut)(id));
+                aimWatchdog.Disposable = Timers.Schedule(AimTimeout, () => Locked<int>(AimTimedOut)(id));
                 Emit(new ZapitSetupStep
                 {
                     Aim = true,
