@@ -7,8 +7,9 @@ using CoenRigs.Rigs;
 namespace CoenRigs.Devices.Tests
 {
     /// <summary>rig.yml as the workflow reads it at Start: every fixture, including the four rigs' files copied byte for byte
-    /// from the share on 12 Dec 2026 (a reversed motor, the Zapit camera and zapit block on one, a microphone on each), and a
-    /// blue rig carrying ZapitDaq's fields.</summary>
+    /// from the share, last on 17 Dec 2026 and recopied whenever the model changes a key (a reversed motor, the Zapit camera and
+    /// zapit block on both blue rigs, a microphone and the sync square with its height on each), and a blue rig carrying
+    /// ZapitDaq's fields.</summary>
     [TestClass]
     public class RigZapitTests
     {
@@ -34,15 +35,17 @@ namespace CoenRigs.Devices.Tests
         }
 
         [TestMethod]
-        public void TheCopiesKeepAReversedMotorTheZapitCameraAndAMicrophone()
+        public void TheCopiesKeepAReversedMotorTheZapitCameraAMicrophoneAndTheSyncSquare()
         {
-            foreach (var (rig, reversed, zapit) in new[] { ("B1", (bool?)true, false), ("B2", null, true), ("G1", true, false), ("G2", null, false) })
+            foreach (var (rig, reversed, zapit) in new[] { ("B1", (bool?)true, true), ("B2", null, true), ("G1", true, false), ("G2", null, false) })
             {
                 var model = Fixture(rig);
                 Assert.AreEqual(reversed, model.StepperDriver["a"].Wiring.Motor0.Reversed, rig);
                 Assert.AreEqual(zapit, model.Zapit != null, rig + ": a zapit block, so ConnectForTaskZapitDaq opens ZapitDaq");
                 Assert.AreEqual(zapit, model.Camera.TryGetValue("zapit", out var camera) && camera is PylonCamera, rig);
                 Assert.AreEqual(192000, model.Microphone["ultraMic"].SampleRate, rig);
+                var square = model.Projector.SyncSquare;
+                Assert.AreEqual((130.0, -22.5, 30.0, (double?)40), (square.Azimuth, square.Elevation, square.Size, square.Height), rig);
             }
         }
 

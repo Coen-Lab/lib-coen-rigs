@@ -112,7 +112,11 @@ camera:
 projector:
   meshPath: calibration/Projector-Mesh.csv
   gammaPath: calibration/Projector-Gamma.bmp
-  syncSquare: {azimuth: 130, elevation: -22.5, size: 30}
+  syncSquare:             # the photodiode's square, degrees in the view, drawn at +-azimuth (lib-coen-rigs)
+    azimuth: 130
+    elevation: -22.5
+    size: 30                # wide, in degrees
+    height: 40              # tall, in degrees (Pip, 14 Dec 2026: 30 wide by 40 tall)
 
 speakerArray:
   device:

@@ -32,11 +32,11 @@ NAMES_THE_LAB = {
     "fixtures/manifest/v3/refuse/version-2.json": 2,
     "fixtures/manifest/v3/running.json": 1,
     "fixtures/manifest/v3/stopped-not-final.json": 2,
-    "fixtures/rig-yml/B1.yml": 5,  # four rigs' rig.yml, byte copies of the share's taken 12 Dec 2026: real records
+    "fixtures/rig-yml/B1.yml": 14,  # four rigs' rig.yml, byte copies of the share's, recopied whenever the model changes a key: real records
     "fixtures/rig-yml/B2-both.yml": 4,  # B2 with ZapitDaq's fields
-    "fixtures/rig-yml/B2.yml": 6,  # its zapit block's dated decisions
-    "fixtures/rig-yml/G1.yml": 8,
-    "fixtures/rig-yml/G2.yml": 6,
+    "fixtures/rig-yml/B2.yml": 7,  # its zapit block's dated decisions
+    "fixtures/rig-yml/G1.yml": 9,
+    "fixtures/rig-yml/G2.yml": 7,
     "fixtures/lab-settings/v1/as-on-k.yml": 1,  # the share's lab.yml as it is, copied byte for byte from its other reader
     "fixtures/lab-settings/v1/extra-key.yml": 1,  # the same set's refused extra key, owner: <a lab member>
     "scripts/release.ps1": 1,  # a release ends by running the lab's workflow update, from the setup tool's sibling clone by default
