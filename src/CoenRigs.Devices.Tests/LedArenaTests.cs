@@ -265,6 +265,29 @@ namespace CoenRigs.Devices.Tests
             Assert.IsNull(seen.Error);
         }
 
+        // The sketch answers a packet that stops arriving partway with an ERR line and shows nothing: that is no frame reply,
+        // so the frame held is never written, and the workflow stops at once (not at the 5 s reply time), quoting the line.
+        [TestMethod]
+        public void AnErrLineIsNoFrameReplyAndStopsTheWorkflowAtOnceQuotingIt()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            var started = System.Diagnostics.Stopwatch.StartNew();
+            using (var link = new LedArenaLink("LedArena-Main", 400, wire, seen.Observer, TimeSpan.FromSeconds(5)))
+            {
+                wire.Lines.Add("ARDUINO :: Ready! 400 LEDs, protocol 1");
+                Until(() => seen.Events.Count == 1);
+                link.Send(Tile("tile01"));
+                link.Send(Tile("tile02"));
+                wire.Lines.Add("ARDUINO :: ERR - Packet dropped, 20 of 54 bytes");
+                Until(() => seen.Error != null);
+                Assert.IsTrue(started.Elapsed < TimeSpan.FromSeconds(4), "stopped by the line, not the reply timer");
+            }
+            Assert.AreEqual("LedArena-Main's Arduino says 'ARDUINO :: ERR - Packet dropped, 20 of 54 bytes': a frame did not reach it whole, and it showed nothing. "
+                + "Check its USB cable and its power supply, then start the session again.", seen.Error.Message);
+            Assert.AreEqual(1, wire.Packets.Length, "tile02, held, is never written: the ERR line is not the frame reply");
+        }
+
         // A second ready line is the Arduino booting again (a reset or a brown-out), so its LEDs are dark whatever the task
         // last showed: the workflow stops, saying so.
         [TestMethod]

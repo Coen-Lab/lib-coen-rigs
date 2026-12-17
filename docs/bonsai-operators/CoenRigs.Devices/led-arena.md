@@ -67,7 +67,7 @@ Once the sketch has shown a `0xFE` packet it sends:
 ARDUINO :: MSG - Bitmask (immediate)
 ```
 
-The piece writes its next packet only after this line, because `FastLED.show()` turns interrupts off (about 12 ms at 400 LEDs) and serial bytes arriving then are lost. Frames sent into `<Name>.Commands` meanwhile are held, and only the latest is written next. A packet not acknowledged within `ReplySeconds` (2 s) stops the workflow, naming the arena. As the workflow ends, the piece waits for the frame being shown, then writes a packet with every LED off.
+The piece writes its next packet only after this line, because `FastLED.show()` turns interrupts off (about 12 ms at 400 LEDs) and serial bytes arriving then are lost. Frames sent into `<Name>.Commands` meanwhile are held, and only the latest is written next. A packet not acknowledged within `ReplySeconds` (2 s) stops the workflow, naming the arena. The sketch answers a packet that stops arriving partway (no byte for 50 ms) with `ARDUINO :: ERR - Packet dropped, N of M bytes` and shows nothing; any line starting `ARDUINO :: ERR` is never taken as the acknowledgement, and stops the workflow at once, naming the arena and quoting the line. As the workflow ends, the piece waits for the frame being shown, then writes a packet with every LED off.
 
 ### The sync pin
 

@@ -54,7 +54,7 @@ namespace CoenRigs.Devices
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board), passes on each line it sends, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has said it is ready, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next). Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), or a frame left unshown for ReplySeconds.")]
+    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board), passes on each line it sends, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has said it is ready, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next). Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a packet dropped), or a frame left unshown for ReplySeconds.")]
     public class LedArenaPort
     {
         /// <summary>The longest the sketch may take to say it has shown a frame, in seconds.</summary>
@@ -131,7 +131,7 @@ namespace CoenRigs.Devices
     /// <summary>
     /// The LED arena sketch's protocol on an open line (<see cref="LedArenaPort"/>): frames held until the ready line, each
     /// written only once the sketch has shown the one before (the latest held meanwhile), every line and frame passed on,
-    /// a frame unshown for the reply time or a second ready line (the board restarted) an error, and every LED off at the end.
+    /// a frame unshown for the reply time, a second ready line (the board restarted) or an error line from the sketch an error, and every LED off at the end.
     /// </summary>
     public sealed class LedArenaLink : IDisposable
     {
@@ -149,6 +149,9 @@ namespace CoenRigs.Devices
 
         /// <summary>The sketch's line once it has shown a bitmask packet.</summary>
         public const string FrameShown = "ARDUINO :: MSG - Bitmask (immediate)";
+
+        /// <summary>The start of the sketch's error lines, such as ARDUINO :: ERR - Packet dropped, 20 of 54 bytes (nothing shown).</summary>
+        public const string ErrorLine = "ARDUINO :: ERR";
 
         // Every state change and every event is under one lock, which the observer is synchronised on.
         readonly object gate = new object();
@@ -267,6 +270,13 @@ namespace CoenRigs.Devices
                         {
                             // The sketch boots once, at the port's opening: a second ready line is the board resetting, every LED off.
                             Fail(string.Format("{0}'s Arduino restarted mid-session (it said '{1}' again), so its LEDs went dark: check its USB cable and its power supply, then start the session again.",
+                                name, line));
+                            return;
+                        }
+                        if (line.StartsWith(ErrorLine, StringComparison.Ordinal))
+                        {
+                            // A packet dropped is a frame never shown: stop now, with the sketch's words, not at the reply timer.
+                            Fail(string.Format("{0}'s Arduino says '{1}': a frame did not reach it whole, and it showed nothing. Check its USB cable and its power supply, then start the session again.",
                                 name, line));
                             return;
                         }
