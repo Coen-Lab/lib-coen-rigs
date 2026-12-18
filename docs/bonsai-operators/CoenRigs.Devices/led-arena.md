@@ -33,11 +33,14 @@ The floor's cm are as the overhead camera sees it: `xCm` grows to the right and 
 | `<Name>_Frames` | `harpTime` | double | The Harp time the frame was written to the serial port (not when the light changed: see the sync pin) |
 | | `frameNumber` | int64 | The frame's number: every frame written to the board since the port opened, counted from 1, including frames written before the experiment folder existed; frame n causes the sketch's n-th sync line toggle, and the sketch echoes it (its low 16 bits) once shown |
 | | `ledsOn` | string | The mask as sent, in hex, LED 0 in the first byte's lowest bit |
-| | `red`, `green`, `blue` | byte | The colour as sent, 0 to 255; the strip shows it scaled by `brightness` (below) |
+| | `red`, `green`, `blue` | byte | The colour as sent, 0 to 255; the strip shows it scaled by `brightness` |
+| | `brightness` | byte | The brightness in force as the frame was sent, 1 to 255: `rig.yml`'s until a frame changes it (below) |
 | `<Name>_Lines` | `harpTime` | double | The Harp time the line was read |
 | | `text` | string | The line the sketch sent; every line but its answers to keep-alives (`ARDUINO :: MSG - Alive`) |
 
-The logged colour is the colour sent. The sketch scales every colour by `brightness` (`FastLED.setBrightness`) before showing it, and FastLED dims the whole frame if its current estimate passes the sketch's `MAX_MILLIAMPS` (hw-av-arena's README gives the brightness values where that begins). The brightness is in `rig.yml`, so in every session's `Settings_Rig`, and the sketch's confirmation is in `<Name>_Lines`. Read luminance from a measurement on the rig, not from these columns.
+The logged colour is the colour sent. The sketch scales every colour by `brightness` (`FastLED.setBrightness`) before showing it, and FastLED dims the whole frame if its current estimate passes the sketch's `MAX_MILLIAMPS` (hw-av-arena's README gives the brightness values where that begins). The starting brightness is in `rig.yml`, so in every session's `Settings_Rig`; each frame's row has the brightness it was shown at, and each confirmation is in `<Name>_Lines`.
+
+A workflow changes the brightness mid-run by sending a frame built with `WithBrightness`: `LedFrame.FromTiles(arena, "tile01", 255, 255, 255).WithBrightness(40)`. When its brightness (1 to 255) differs from the one in force, the piece sends the brightness packet first, waits for its confirmation as for any packet, then writes the frame; the new brightness stays in force for every later frame until a frame changes it again. A frame's `Brightness` 0, the default of `FromTiles`, `ForSpout` and `Off`, keeps the brightness in force. A frame sent while the brightness is in flight replaces the held one, as ever, and is checked against the brightness then in force. Read luminance from a measurement on the rig, not from these columns.
 
 ---
 
@@ -90,14 +93,14 @@ The sketch answers every packet with one line, and the piece writes nothing more
 
 Each answer must be exactly the one its packet asks for. The piece stops the workflow, naming the arena, on:
 - an answer naming another frame number, or a frame answer with no packet waiting for it (a frame lost, shown twice or its answer repeated): the message names both numbers;
-- a brightness answer with another value than rig.yml's;
+- a brightness answer with another value than the one sent;
 - any other `ARDUINO :: MSG - ` line it did not ask for;
 - any line starting `ARDUINO :: ERR`, quoted: the sketch showed and set nothing for that packet (`Bad checksum on a 0xFE packet, nothing shown`, `Packet dropped, N of M bytes` when a packet stops arriving for 50 ms, `Stray byte 0xNN outside a packet, ...` when a byte starts no packet);
 - the blackout line (below);
 - a packet unanswered within `ReplySeconds` (2 s);
 - no ready line within `ReadySeconds` (10 s) of the port opening (a portName that is another device, a board with no sketch): the message names the port and the last line received.
 
-At the ready line the piece sends the brightness and holds every frame until the sketch confirms it. Frames sent into `<Name>.Commands` while a packet is in flight are held, and only the latest is written next. As the workflow ends, the piece waits for the packet in flight to be answered, then writes a bitmask packet with every LED off; after a stop too, as a best effort (a port that is gone or a board that does not answer is only logged).
+At the ready line the piece sends the brightness and holds every frame until the sketch confirms it; a frame at another brightness sends its brightness first, under the same rule (above). Frames sent into `<Name>.Commands` while a packet is in flight are held, and only the latest is written next. As the workflow ends, the piece waits for the packet in flight to be answered, then writes a bitmask packet with every LED off; after a stop too, as a best effort (a port that is gone or a board that does not answer is only logged).
 
 ### Keep-alive and blackout
 

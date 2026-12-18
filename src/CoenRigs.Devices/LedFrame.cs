@@ -40,6 +40,18 @@ namespace CoenRigs.Devices
         public byte Blue { get; private set; }
 
         /// <summary>
+        /// The brightness to show this frame at, FastLED's 1 to 255, sent to the sketch before the frame when it differs
+        /// from the brightness in force, which it then stays until changed again; 0 keeps the brightness in force.
+        /// </summary>
+        public byte Brightness { get; private set; }
+
+        /// <summary>A copy of this frame shown at <paramref name="brightness"/> (<see cref="Brightness"/>; 0 keeps the brightness in force).</summary>
+        public LedFrame WithBrightness(byte brightness)
+        {
+            return new LedFrame(on, Red, Green, Blue) { Brightness = brightness };
+        }
+
+        /// <summary>
         /// The tiles named lit in one colour against the arena's rig.yml entry (the AsyncSubject LedArena-&lt;Entry&gt;'s
         /// Settings), every other LED off. Refuses a tile the entry does not have.
         /// </summary>

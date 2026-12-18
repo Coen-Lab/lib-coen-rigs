@@ -294,6 +294,102 @@ namespace CoenRigs.Devices.Tests
         }
 
         [TestMethod]
+        public void WithBrightnessIsACopyAtThatBrightnessAndTheFactoriesKeepTheOneInForce()
+        {
+            var tile = Tile("tile01");
+            var bright = tile.WithBrightness(40);
+            Assert.AreEqual(40, bright.Brightness);
+            Assert.AreEqual(0, tile.Brightness, "the frame copied is unchanged");
+            CollectionAssert.AreEqual(tile.On.ToArray(), bright.On.ToArray());
+            Assert.AreEqual(255, bright.Red);
+            Assert.AreEqual(0, LedFrame.Off.Brightness);
+            Assert.AreEqual(0, LedFrame.ForSpout(Arena(), "left", 1, 1, 1).Brightness);
+            Assert.AreEqual(7, LedFrame.Off.WithBrightness(7).Brightness);
+            Assert.AreEqual(0, LedFrame.Off.WithBrightness(7).On.Count);
+        }
+
+        // A frame at another brightness sends it first, one packet in flight, and is written once it is confirmed; the new
+        // brightness stays in force, so a frame at 0 or at the same brightness sends none; a frame sent while the brightness is
+        // in flight replaces the held one; each frame's event has the brightness in force.
+        [TestMethod]
+        public void AFrameAtAnotherBrightnessSendsItFirstAndItStaysInForceForLaterFrames()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            using (var link = Link(wire, seen))
+            {
+                Start(wire, seen);
+                link.Send(Tile("tile01"));
+                Until(() => wire.Frames.Length == 1);
+                wire.Answer();
+                Until(() => seen.Lines.Contains("ARDUINO :: MSG - Bitmask shown, frame 1"));
+
+                link.Send(Tile("tile02").WithBrightness(40));
+                Until(() => wire.Packets.Length == 3);
+                CollectionAssert.AreEqual(LedArenaPacket.Brightness(40), wire.Packets[2], "the brightness goes before the frame");
+                link.Send(Tile("tile03"));
+                Thread.Sleep(100);
+                Assert.AreEqual(1, wire.Frames.Length, "no frame while the brightness waits for its answer");
+                wire.Answer();
+                Until(() => wire.Frames.Length == 2);
+                Assert.AreEqual(0xFF, wire.Frames[1][3 + 32 / 8], "tile03, the latest, goes next; tile02 is never sent");
+                Assert.AreEqual(0, wire.Frames[1][3 + 16 / 8]);
+                wire.Answer();
+                Until(() => seen.Lines.Contains("ARDUINO :: MSG - Bitmask shown, frame 2"));
+
+                link.Send(Tile("tile04").WithBrightness(40));
+                Until(() => wire.Frames.Length == 3);
+                wire.Answer();
+                Until(() => seen.Lines.Contains("ARDUINO :: MSG - Bitmask shown, frame 3"));
+
+                link.Send(Tile("tile05").WithBrightness(10));
+                Until(() => wire.Packets.Count(p => p[0] == 0xFB) == 3);
+                wire.Answer();
+                Until(() => wire.Frames.Length == 4);
+                wire.Answer();
+                Until(() => seen.Lines.Contains("ARDUINO :: MSG - Bitmask shown, frame 4"));
+            }
+            Assert.IsNull(seen.Error);
+            Assert.AreEqual(0, wire.BadCrcs);
+            CollectionAssert.AreEqual(new byte[] { 10, 40, 10 }, wire.Packets.Where(p => p[0] == 0xFB).Select(p => p[1]).ToArray(),
+                "rig.yml's, then 40 once (tile04 at 40 sends none), then 10");
+            lock (seen.Events)
+            {
+                CollectionAssert.AreEqual(new long[] { 1, 2, 3, 4 }, seen.Events.Where(e => e.Frame != null).Select(e => e.FrameNumber).ToArray());
+                CollectionAssert.AreEqual(new byte[] { 10, 40, 40, 10 }, seen.Events.Where(e => e.Frame != null).Select(e => e.Brightness).ToArray(),
+                    "each frame's brightness in force");
+                Assert.IsTrue(seen.Events.Where(e => e.Frame == null).All(e => e.Brightness == 0), "a line has none");
+                Assert.IsTrue(seen.Lines.Contains("ARDUINO :: MSG - Brightness 40"));
+            }
+        }
+
+        // A mid-run brightness answered with another value, or not at all, stops the workflow as the ready line's does, and the
+        // frame held for it is never written.
+        [TestMethod]
+        public void AMidRunBrightnessRefusedOrUnansweredStopsTheWorkflowAndItsFrameIsNotSent()
+        {
+            foreach (var answer in new[] { "ARDUINO :: MSG - Brightness 39", null })
+            {
+                var wire = new Wire();
+                var seen = new Seen();
+                using (var link = Link(wire, seen, answer == null ? 0.3 : 5))
+                {
+                    Start(wire, seen);
+                    link.Send(Tile("tile01").WithBrightness(40));
+                    Until(() => wire.Packets.Length == 2);
+                    if (answer != null) wire.Lines.Add(answer);
+                    Until(() => seen.Error != null);
+                }
+                Assert.AreEqual(0, wire.Packets.Count(p => p[0] == 0xFE && !AllOff(p)), "no frame but the all-off at the end");
+                if (answer == null)
+                    StringAssert.StartsWith(seen.Error.Message, "LedArena-Main sent brightness 40 and its Arduino did not answer within 0.3 s");
+                else
+                    Assert.AreEqual("LedArena-Main's Arduino says 'ARDUINO :: MSG - Brightness 39', and the frame's brightness is 40: it did not take the brightness sent. "
+                        + "Check its USB cable and its power supply, then start the session again.", seen.Error.Message);
+            }
+        }
+
+        [TestMethod]
         public void ABrightnessOutsideOneTo255OrMissingStopsTheWorkflowBeforeThePortOpens()
         {
             foreach (var brightness in new[] { 0, 256, -1 })
