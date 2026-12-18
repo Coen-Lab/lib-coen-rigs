@@ -531,6 +531,22 @@ def test_a_dry_run_rehearses_the_workflow_update_on_its_wheel_and_prints_the_ref
     assert not (lib.parent / "refreshed.txt").exists(), "a dry run refreshes nothing"
 
 
+def test_a_real_release_rehearses_the_workflow_update_before_its_tag_and_stops_untagged_on_a_failure(staged):
+    lib, updated = staged
+    rehearsed = lib.parent / "rehearsed.txt"
+    head = git(lib, "rev-parse", "HEAD")
+    run = ship(lib, REHEARSAL_FAIL="1")
+    said = " ".join((run.stdout + run.stderr).split())
+    assert run.returncode != 0 and "a workflow FAILED its checks" in said, said
+    assert "exited 1 (above): a workflow fails on this release; nothing is tagged or pushed" in said, said
+    assert rehearsed.read_text().strip() == f"TestWheel={lib / 'dist' / 'coen_rigs-1.0.0-py3-none-any.whl'} Lib={lib}"
+    assert git(lib, "tag", "--list") == git(lib.parent / "origin.git", "tag", "--list") == "" and origin_ref(lib, "refs/heads/main") == head
+    assert not gh_state(lib)["releases"] and not updated.exists() and "coen-rigs-build-" not in git(lib, "worktree", "list")
+    rehearsed.unlink()
+    run = ship(lib)
+    assert run.returncode == 0 and rehearsed.exists() and updated.exists() and origin_ref(lib, "refs/tags/v1.0.0"), run.stdout + run.stderr
+
+
 def test_a_failed_refresh_of_this_machine_s_clones_is_said_and_never_fails_the_release(staged):
     lib, updated = staged
     run = ship(lib, STUB_REFRESH_EXIT="1")

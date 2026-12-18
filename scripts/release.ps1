@@ -6,10 +6,11 @@ param(
     [ValidateSet('patch', 'minor', 'major')][string]$Bump = '',
     # Everything but the release itself: the checks (a refusal is said, not thrown), the build, every test, the wheel
     # and its check, the version commit in the throwaway worktree, then update-workflows' own rehearsal against that wheel
-    # (-DryRun -TestWheel: every workflow's checks and tests, nothing committed, pushed or written on the share) and the
-    # refresh's plan (refresh-local-clones.ps1 -DryRun). No tag, no push, no GitHub release, no workflow update.
+    # (-DryRun -TestWheel: every workflow's checks and tests, nothing committed, pushed or written on the share), as a
+    # real release runs it before its tag, and the refresh's plan (refresh-local-clones.ps1 -DryRun). No tag, no push, no
+    # GitHub release, no workflow update.
     [switch]$DryRun,
-    # Publishes without the workflow update: no check of update-workflows before the build and no call after the publish.
+    # Publishes without the workflow update: no check or rehearsal of update-workflows and no call after the publish.
     # The run ends by printing the update-workflows line to run later. For a release the consumer apps must lock before
     # the workflows move.
     [switch]$PublishOnly,
@@ -19,7 +20,8 @@ param(
 # One release of coen-rigs, Python and C# together, at the next MAJOR.MINOR.PATCH (-Bump). From a clean main equal to
 # origin/main:
 #   1. the checks; 2. in a fresh worktree, VERSION set, one build, every test; 3. the packages packed into the wheel;
-#   4. the wheel's contents checked and the version committed there, the tree removed; 5. the commit tagged vM.M.P
+#   4. the wheel's contents checked and the version committed there, the tree removed, then update-workflows rehearsed
+#   on the wheel (-DryRun -TestWheel), a failure stopping the run with nothing tagged; 5. the commit tagged vM.M.P
 #   (the wheel's sha256 in the tag's message), main and the tag pushed atomically;
 #   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run (-PublishOnly: its line printed);
 #   8. this machine's own clones refreshed (scripts\refresh-local-clones.ps1: lib's .venv and the workflow clones beside
@@ -137,6 +139,12 @@ if ($finish) {
         try { Remove-BuildTree $repo $tree } catch { Write-Warning "the build worktree stays ($_): git worktree remove --force $tree once nothing holds it" }
     }
     $digest = Get-FileDigest $wheel
+    # 4b. The workflow update's rehearsal on this wheel, before anything is tagged: a release that breaks a workflow
+    # stops here, unpublished (about 6 minutes, and the network).
+    if (-not $PublishOnly -and (Test-Path $updateWorkflows)) {
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $updateWorkflows -DryRun -TestWheel $wheel -LibCoenRigs $repo | Out-Host
+        if ($LASTEXITCODE -ne 0) { Stop-Release "update-workflows' rehearsal on $(Split-Path -Leaf $wheel) exited $LASTEXITCODE (above): a workflow fails on this release; nothing is tagged or pushed" }
+    }
 }
 $name = Split-Path -Leaf $wheel
 $url = "https://github.com/$GitHubRepo/releases/download/v$next/$name"
@@ -144,11 +152,6 @@ if ($DryRun) {
     if ($finish) { "Dry run: a release would now $(if ($finish -eq 'create') { 'create the GitHub release' } else { 'upload to the GitHub release' }) $last with $wheel ($digest), check its digest and $update." }
     else {
         "Dry run: built, tested and checked $wheel ($digest); committed VERSION $next as $commit in the worktree, now removed."
-        if (-not $PublishOnly -and (Test-Path $updateWorkflows)) {
-            # The workflow update's rehearsal on this wheel: a release that breaks a workflow is found before it is published.
-            & powershell -NoProfile -ExecutionPolicy Bypass -File $updateWorkflows -DryRun -TestWheel $wheel -LibCoenRigs $repo | Out-Host
-            if ($LASTEXITCODE -ne 0) { Stop-Release "update-workflows' rehearsal on $name exited $LASTEXITCODE (above): a workflow fails on this release" }
-        }
         "Dry run: a release would now tag v$next, push main and the tag, create the GitHub release with $name, and $update."
     }
     if (-not $PublishOnly) { & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot 'refresh-local-clones.ps1') -LibCoenRigs $repo -DryRun | Out-Host }
