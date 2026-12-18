@@ -37,6 +37,12 @@ namespace CoenRigs.Devices
         /// closes is the last, numbered one more than the last frame written, and raises no event.
         /// </summary>
         public long FrameNumber { get; set; }
+
+        /// <summary>
+        /// The brightness the frame is shown at, FastLED's 1 to 255: rig.yml's until a frame with its own
+        /// <see cref="LedFrame.Brightness"/> changes it; 0 for a line received.
+        /// </summary>
+        public byte Brightness { get; set; }
     }
 
     /// <summary>The LED arena's serial line as <see cref="LedArenaLink"/> uses it: a serial port on a rig, a stand-in in a test.</summary>
@@ -66,7 +72,7 @@ namespace CoenRigs.Devices
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board, which boots dark), passes on each line it sends but its keep-alive replies, sends the entry's brightness at its ready line, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has confirmed the brightness, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next), each passed on with its FrameNumber (every frame written since the port opened, from 1: the sketch's sync line toggles once for each, and echoes it). Sends a keep-alive whenever it has written nothing for LedArenaLink.KeepAliveMs, so the sketch, which turns every LED off after 2 s of silence, stays lit. Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a brightness in rig.yml outside 1 to 255, no ready line within ReadySeconds (naming the port and the last line it sent), a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a bad checksum), a reply other than the one its packet asks for (another frame number, another brightness, or a reply with nothing waiting for it), the sketch's blackout line (the link stalled), or a packet unanswered for ReplySeconds.")]
+    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board, which boots dark), passes on each line it sends but its keep-alive replies, sends the entry's brightness at its ready line, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has confirmed the brightness, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next); a frame with its own Brightness (LedFrame.WithBrightness) other than the one in force first sends it and is written once the sketch confirms it, and it stays in force for later frames; each passed on with its FrameNumber (every frame written since the port opened, from 1: the sketch's sync line toggles once for each, and echoes it) and the Brightness in force. Sends a keep-alive whenever it has written nothing for LedArenaLink.KeepAliveMs, so the sketch, which turns every LED off after 2 s of silence, stays lit. Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a brightness in rig.yml outside 1 to 255, no ready line within ReadySeconds (naming the port and the last line it sent), a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a bad checksum), a reply other than the one its packet asks for (another frame number, another brightness, or a reply with nothing waiting for it), the sketch's blackout line (the link stalled), or a packet unanswered for ReplySeconds.")]
     public class LedArenaPort
     {
         /// <summary>The longest the sketch may take to answer a packet, in seconds.</summary>
@@ -172,7 +178,7 @@ namespace CoenRigs.Devices
 
     /// <summary>
     /// The LED arena sketch's protocol 2 on an open line (<see cref="LedArenaPort"/>): the brightness sent at the ready line,
-    /// frames held until the sketch confirms it, one packet in flight at a time (a frame, the brightness or a keep-alive,
+    /// frames held until the sketch confirms it, a frame's own brightness sent before it when it changes, one packet in flight at a time (a frame, the brightness or a keep-alive,
     /// each written only once the sketch has answered the one before, the latest frame held meanwhile), each answer checked
     /// against its packet, a keep-alive whenever nothing was written for <see cref="KeepAliveMs"/>, every line but the
     /// keep-alive replies and every frame passed on, and every LED off at the end. Stops the workflow on no ready line within the ready time, a packet
@@ -230,7 +236,8 @@ namespace CoenRigs.Devices
         readonly object gate = new object();
         readonly string name;
         readonly int ledCount;
-        readonly byte brightness;
+        byte brightness;      // the brightness in force: rig.yml's, then each one a frame asked for once the sketch confirmed it
+        byte sentBrightness;  // the brightness last sent
         readonly ILedArenaWire wire;
         readonly IObserver<LedArenaEvent> observer;
         readonly Timer replyTimer;
@@ -343,7 +350,7 @@ namespace CoenRigs.Devices
                 else
                 {
                     pending = null;  // a frame held before this one is older
-                    WriteFrame(frame);
+                    Show(frame);
                 }
             }
         }
@@ -387,7 +394,7 @@ namespace CoenRigs.Devices
                     {
                         var next = pending;
                         pending = null;
-                        WriteFrame(next);
+                        Show(next);
                     }
                     else if (sinceWrite.ElapsedMilliseconds >= KeepAliveMs) WritePacket(LedArenaPacket.KeepAlive(), Alive, "a keep-alive", 0);
                 }
@@ -415,7 +422,7 @@ namespace CoenRigs.Devices
                 }
                 ready = true;
                 observer.OnNext(new LedArenaEvent { Line = line, Ready = true });
-                if (!closing && !stopped && !failed) WritePacket(LedArenaPacket.Brightness(brightness), BrightnessSet + brightness, "brightness " + brightness, 0);
+                if (!closing && !stopped && !failed) WriteBrightness(brightness);
                 return true;
             }
             if (ReadyText(line) != null)
@@ -452,7 +459,11 @@ namespace CoenRigs.Devices
                 expected = null;
                 replyTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 if (line == Alive) return true;
-                if (line.StartsWith(BrightnessSet, StringComparison.Ordinal)) confirmed = true;
+                if (line.StartsWith(BrightnessSet, StringComparison.Ordinal))
+                {
+                    confirmed = true;
+                    brightness = sentBrightness;
+                }
             }
             observer.OnNext(new LedArenaEvent { Line = line });
             return true;
@@ -484,10 +495,30 @@ namespace CoenRigs.Devices
                     name, echo, Frame(inFlightFrame), CheckLink);
             }
             if (line.StartsWith(BrightnessSet, StringComparison.Ordinal) && expected != null && expected.StartsWith(BrightnessSet, StringComparison.Ordinal))
-                return string.Format("{0}'s Arduino says '{1}', and rig.yml's brightness is {2}: it did not take the brightness sent.{3}", name, line, brightness, CheckLink);
+                return string.Format("{0}'s Arduino says '{1}', and {2} is {3}: it did not take the brightness sent.{4}",
+                    name, line, confirmed ? "the frame's brightness" : "rig.yml's brightness", sentBrightness, CheckLink);
             return expected == null
                 ? string.Format("{0}'s Arduino says '{1}', and no packet was waiting for an answer.{2}", name, line, CheckLink)
                 : string.Format("{0}'s Arduino says '{1}', and the piece sent {2}, which it answers '{3}'.{4}", name, line, inFlight, expected, CheckLink);
+        }
+
+        // Under the lock, the brightness confirmed and nothing in flight: a frame at another brightness than the one in force
+        // sends that brightness first and is held until it is confirmed, so a newer frame sent meanwhile replaces it.
+        void Show(LedFrame frame)
+        {
+            if (frame.Brightness == 0 || frame.Brightness == brightness) WriteFrame(frame);
+            else
+            {
+                pending = frame;
+                WriteBrightness(frame.Brightness);
+            }
+        }
+
+        // Under the lock, nothing in flight.
+        void WriteBrightness(byte value)
+        {
+            sentBrightness = value;
+            WritePacket(LedArenaPacket.Brightness(value), BrightnessSet + value, "brightness " + value, 0);
         }
 
         // Under the lock, the brightness confirmed and nothing in flight.
@@ -499,7 +530,7 @@ namespace CoenRigs.Devices
             catch (ArgumentException e) { Fail(name + ": " + e.Message); return; }
             if (!WritePacket(packet, FrameShown + (number % 65536).ToString(CultureInfo.InvariantCulture), Frame(number), number)) return;
             written = number;
-            observer.OnNext(new LedArenaEvent { Frame = frame, LedsOn = LedArenaPacket.MaskHex(packet), FrameNumber = number });
+            observer.OnNext(new LedArenaEvent { Frame = frame, LedsOn = LedArenaPacket.MaskHex(packet), FrameNumber = number, Brightness = brightness });
         }
 
         // Under the lock, nothing in flight: writes the packet, which then waits for its answer.
