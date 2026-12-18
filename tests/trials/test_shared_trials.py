@@ -229,7 +229,7 @@ def test_a_task_s_shared_descriptions_are_regenerated_in_place_and_nothing_else(
 
 def test_a_commented_column_line_and_a_nested_description_do_not_mislead_the_rewrite(tmp_path):
     shared = {name: text for name, _, _, text in shared_columns(BOTH)}
-    columns = _block()
+    columns: dict = _block()
     columns["quietWaitSeconds"]["description"] = "Old words."
     columns["itiSeconds"]["extra"] = {"description": "a nested key's own words"}
     text = yaml.safe_dump(columns, sort_keys=False, width=1_000_000).replace("quietWaitSeconds:\n", "quietWaitSeconds: # the waits\n")
