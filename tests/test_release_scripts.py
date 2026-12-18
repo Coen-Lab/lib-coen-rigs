@@ -221,8 +221,8 @@ def gh_state(repo: Path, **change) -> dict:
 
 
 def release(repo: Path, *flags: str, **env: str) -> subprocess.CompletedProcess:
-    """release.ps1 with flags, -Bump minor unless they say -Bump (or NO_BUMP is passed)."""
-    env = {**os.environ, "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}", **env}
+    """release.ps1 with flags, -Bump minor unless they say -Bump (or NO_BUMP is passed), its NuGet cache in nuget beside lib."""
+    env = {**os.environ, "PATH": f"{repo.parent / 'bin'}{os.pathsep}{os.environ['PATH']}", "NUGET_PACKAGES": str(repo.parent / "nuget"), **env}
     bump = () if "-Bump" in flags or env.pop("NO_BUMP", "") else ("-Bump", "minor")
     return subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(repo / "scripts" / "release.ps1"), *bump, *flags],
                           stdin=subprocess.DEVNULL, capture_output=True, text=True, env=env)
@@ -274,7 +274,8 @@ def test_a_release_refuses_a_version_its_tags_do_not_back(lib):
 
 def setup_clone(tmp_path: Path, params: str = "[string]$LibCoenRigs = ''") -> Path:
     """The setup tool's clone, clean at origin/main, with a workflow update taking $params; returns the script. The
-    update writes the -LibCoenRigs it was given to updated.txt beside the clone, and exits 3 when UPDATE_WORKFLOWS_FAIL is set.
+    update writes the -LibCoenRigs it was given to updated.txt beside the clone, names rows.log beside it as its rows file
+    when there is one, and exits 3 when UPDATE_WORKFLOWS_FAIL is set.
     Its rehearsal (-DryRun -TestWheel) writes what it was given to rehearsed.txt instead, and exits 1 when REHEARSAL_FAIL is set."""
     origin, clone = tmp_path / "setup.git", tmp_path / "setup-tool"
     git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
@@ -285,6 +286,7 @@ def setup_clone(tmp_path: Path, params: str = "[string]$LibCoenRigs = ''") -> Pa
                       f"if ($DryRun) {{ \"TestWheel=$TestWheel Lib=$LibCoenRigs\" | Set-Content '{tmp_path / 'rehearsed.txt'}'; "
                       "if ($env:REHEARSAL_FAIL) { 'a workflow FAILED its checks'; exit 1 }; exit 0 }\n"
                       f"\"Lib=$LibCoenRigs\" | Set-Content '{tmp_path / 'updated.txt'}'\n"
+                      f"if (Test-Path '{tmp_path / 'rows.log'}') {{ 'Rows written to {tmp_path / 'rows.log'}' }}\n"
                       "if ($env:UPDATE_WORKFLOWS_FAIL) { exit 3 }\n", encoding="utf-8")
     git(clone, "add", ".")
     git(clone, "commit", "-q", "-m", "setup")
@@ -446,11 +448,21 @@ def test_the_build_stub_is_refused_unless_origin_is_local_and_gh_beside_it(stage
     assert "it is for the tests only; unset it" in " ".join(run.stderr.split()), run.stderr
 
 
-def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(staged):
+def test_a_release_goes_out_and_a_workflow_the_update_leaves_unmoved_is_named_last(staged):
     lib, updated = staged
+    # An earlier run's rows, then this run's: only this run's unmoved workflows are named.
+    (lib.parent / "rows.log").write_text(
+        "2026-12-17T09:00:00Z update-workflows to coen-rigs 0.9.0\n  FAILED: Coen-Lab/old@main: gone by now\n"
+        "2026-12-18T09:00:00Z update-workflows to coen-rigs 1.0.0\n  updated: Coen-Lab/a@main: 2 change(s)\n"
+        "  FAILED: Coen-Lab/b@main: Workflow tests failed (x); not committed: y\n  up to date: Coen-Lab/c@main\n"
+        "  FAILED: Coen-Lab/d@work: could not clone it\n  pin clash: Bonsai.Core at 2.9.0 and 2.8.0\n"
+        "  finished: 4 branches, 2 not on the lab's packages\n", encoding="utf-8")
     run = ship(lib, UPDATE_WORKFLOWS_FAIL="1")
-    said = " ".join((run.stdout + run.stderr).split())
-    assert run.returncode != 0 and "Released coen-rigs 1.0.0, its digest checked" in said and "update-workflows exited 3" in said, said
+    last = run.stdout.strip().splitlines()[-1]
+    assert run.returncode == 1 and "Released coen-rigs 1.0.0, its digest checked" in run.stdout, run.stdout + run.stderr
+    assert last == ("v1.0.0 is out, but update-workflows did not move 2 to it (rows above): Coen-Lab/b@main (FAILED), "
+                    "Coen-Lab/d@work (FAILED). Fix each and release a patch: scripts\\release.ps1 -Bump patch"), last
+    assert (lib.parent / "refreshed.txt").read_text().strip() == str(lib), "the clones refreshed all the same"
     head = git(lib, "rev-parse", "HEAD")
     assert origin_ref(lib, "refs/heads/main") == head == git(lib, "rev-parse", "v1.0.0^{commit}"), "main and the tag on origin, the checkout on them"
     assert origin_ref(lib, "refs/tags/v1.0.0")
@@ -463,7 +475,6 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     create = next(c for c in state["calls"] if c[:2] == ["release", "create"])
     assert "--verify-tag" in create and create[create.index("--repo") + 1] == "Coen-Lab/lib-coen-rigs"
     assert updated.read_text().strip() == f"Lib={lib}"  # the clone that released
-    assert "then refresh this machine's own clones: " in said and not (lib.parent / "refreshed.txt").exists()
     assert "coen-rigs-build-" not in git(lib, "worktree", "list")
     # Run again: the digest checked again, and the update's line.
     updated.unlink()
@@ -488,7 +499,7 @@ def test_a_release_goes_out_and_a_failed_workflow_update_is_rerun_on_its_own(sta
     assert git(lib, "show", "HEAD:VERSION") == "1.0.1" and 'default: "1.0.1"' in git(lib, "show", "HEAD:copier.yml")
     assert gh_state(lib)["releases"]["v1.0.1"]["assets"] == {"coen_rigs-1.0.1-py3-none-any.whl": wheel_digest(lib, "1.0.1")}
     assert updated.read_text().strip() == f"Lib={lib}"
-    assert (lib.parent / "refreshed.txt").read_text().strip() == str(lib), "this machine's own clones refreshed last"
+    assert (lib.parent / "refreshed.txt").read_text().split() == [str(lib)] * 2, "this machine's own clones refreshed last, at each release"
 
 
 def test_publish_only_needs_no_workflow_update_and_prints_the_line_a_rerun_prints(lib):
@@ -525,26 +536,31 @@ def test_a_dry_run_rehearses_the_workflow_update_on_its_wheel_and_prints_the_ref
     assert "lib-coen-rigs: would run uv sync --locked --all-extras --reinstall-package coen-rigs" in said, said
     run = ship(lib, "-DryRun", REHEARSAL_FAIL="1")
     said = " ".join(run.stdout.split())
-    assert ("a workflow FAILED its checks Dry run: a release would stop here: update-workflows' rehearsal on "
-            "coen_rigs-1.0.0-py3-none-any.whl exited 1 (above): a workflow fails on this release") in said, said + run.stderr
+    assert ("a workflow FAILED its checks Dry run: update-workflows' rehearsal on coen_rigs-1.0.0-py3-none-any.whl exited 1 "
+            "(above): a release would leave the workflows that fail unmoved") in said, said + run.stderr
     assert not updated.exists() and git(lib, "tag", "--list") == "" and not gh_state(lib)["releases"]
     assert not (lib.parent / "refreshed.txt").exists(), "a dry run refreshes nothing"
 
 
-def test_a_real_release_rehearses_the_workflow_update_before_its_tag_and_stops_untagged_on_a_failure(staged):
+def test_a_real_release_does_not_rehearse_and_builds_without_nuget_s_cached_copy_of_its_version(staged):
     lib, updated = staged
-    rehearsed = lib.parent / "rehearsed.txt"
-    head = git(lib, "rev-parse", "HEAD")
+    nuget = lib.parent / "nuget"
+    for folder in ("coenrigs.core/1.0.0", "coenrigs.core/0.9.0", "coenrigs.trials/1.0.0", "other.core/1.0.0"):
+        (nuget / folder).mkdir(parents=True)
     run = ship(lib, REHEARSAL_FAIL="1")
-    said = " ".join((run.stdout + run.stderr).split())
-    assert run.returncode != 0 and "a workflow FAILED its checks" in said, said
-    assert "exited 1 (above): a workflow fails on this release; nothing is tagged or pushed" in said, said
-    assert rehearsed.read_text().strip() == f"TestWheel={lib / 'dist' / 'coen_rigs-1.0.0-py3-none-any.whl'} Lib={lib}"
-    assert git(lib, "tag", "--list") == git(lib.parent / "origin.git", "tag", "--list") == "" and origin_ref(lib, "refs/heads/main") == head
-    assert not gh_state(lib)["releases"] and not updated.exists() and "coen-rigs-build-" not in git(lib, "worktree", "list")
-    rehearsed.unlink()
-    run = ship(lib)
-    assert run.returncode == 0 and rehearsed.exists() and updated.exists() and origin_ref(lib, "refs/tags/v1.0.0"), run.stdout + run.stderr
+    said = " ".join(run.stdout.split())
+    assert run.returncode == 0 and updated.exists() and origin_ref(lib, "refs/tags/v1.0.0"), run.stdout + run.stderr
+    assert not (lib.parent / "rehearsed.txt").exists()
+    assert f"Removed NuGet's cached {nuget / 'coenrigs.core' / '1.0.0'}, so the build restores its own packages" in said, said
+    assert sorted(p.relative_to(nuget).as_posix() for p in nuget.glob("*/*")) == ["coenrigs.core/0.9.0", "other.core/1.0.0"]
+
+
+def test_a_failed_update_whose_rows_cannot_be_read_says_so_and_gives_the_line_to_rerun_it(staged):
+    lib, _ = staged
+    run = ship(lib, UPDATE_WORKFLOWS_FAIL="1")
+    last = " ".join(run.stdout.strip().splitlines()[-1].split())
+    assert run.returncode == 1 and last.startswith("v1.0.0 is out, but update-workflows exited 3 (above) and its rows name no workflow left unmoved"), last
+    assert "update-workflows.ps1 -LibCoenRigs " in last
 
 
 def test_a_failed_refresh_of_this_machine_s_clones_is_said_and_never_fails_the_release(staged):
@@ -552,7 +568,7 @@ def test_a_failed_refresh_of_this_machine_s_clones_is_said_and_never_fails_the_r
     run = ship(lib, STUB_REFRESH_EXIT="1")
     said = " ".join((run.stdout + run.stderr).split())
     assert run.returncode == 0 and updated.exists() and (lib.parent / "refreshed.txt").exists(), said
-    assert "v1.0.0 is out and the workflows updated, but this machine's own clones were not all refreshed (above): run it again on its own:" in said, said
+    assert "v1.0.0 is out, but this machine's own clones were not all refreshed (above): run it again on its own:" in said, said
     assert "refresh-local-clones.ps1 -LibCoenRigs " in said
 
 

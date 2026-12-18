@@ -120,6 +120,34 @@ function Get-UpdateWorkflowsRefusals([string]$Script) {
     }
 }
 
+# The NuGet global-packages folder's coenrigs.*\$Version folders, removed, each named: a build at that version would
+# otherwise restore a copy cached by an earlier build of it (a dev build of 2.4.0 left one that a release's LED map compiled against).
+function Remove-CachedPackages([string]$Version, [string]$Root = $(if ($env:NUGET_PACKAGES) { $env:NUGET_PACKAGES } else { Join-Path $env:USERPROFILE '.nuget\packages' })) {
+    foreach ($id in Get-ChildItem $Root -Directory -Filter 'coenrigs.*' -ErrorAction SilentlyContinue) {
+        $cached = Join-Path $id.FullName $Version
+        if (Test-Path $cached) { Remove-Item $cached -Recurse -Force; $cached }
+    }
+}
+
+# The workflows update-workflows' run for coen-rigs $Version did not move, each "<workflow> (<result>)", read from
+# the rows file it names in $Said (its output: "Rows written to <file>"), the block that run started. Throws when $Said
+# names no rows file or the file has no block for $Version.
+function Get-UnmovedWorkflows([string[]]$Said, [string]$Version) {
+    $named = @($Said | ForEach-Object { "$_" } | Where-Object { $_ -match '^\s*Rows written to (.+?)\s*$' } | ForEach-Object { $Matches[1] })
+    if (-not $named) { throw 'its output names no rows file' }
+    $file = $named[-1]
+    $lines = @(Get-Content -LiteralPath $file -Encoding UTF8)
+    $start = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) { if ($lines[$i] -match " update-workflows to coen-rigs $([regex]::Escape($Version))$") { $start = $i } }
+    if ($start -lt 0) { throw "$file has no run for coen-rigs $Version" }
+    $moved = 'up to date', 'updated', 'not Bonsai', 'kept', 'gone', 'would update', 'PR open'
+    foreach ($line in @($lines | Select-Object -Skip ($start + 1))) {
+        if ($line -notmatch '^  (?<result>[^:]+): (?<workflow>[^:\s]+)') { break }
+        if ($Matches.result -in @($moved) + 'finished', 'pin clash') { continue }
+        "$($Matches.workflow) ($($Matches.result))"
+    }
+}
+
 # A file's sha256 as GitHub gives a release asset's digest: sha256:<hex>.
 function Get-FileDigest([string]$Path) {
     $sha = [Security.Cryptography.SHA256]::Create()

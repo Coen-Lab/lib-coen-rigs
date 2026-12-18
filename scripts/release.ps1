@@ -6,11 +6,11 @@ param(
     [ValidateSet('patch', 'minor', 'major')][string]$Bump = '',
     # Everything but the release itself: the checks (a refusal is said, not thrown), the build, every test, the wheel
     # and its check, the version commit in the throwaway worktree, then update-workflows' own rehearsal against that wheel
-    # (-DryRun -TestWheel: every workflow's checks and tests, nothing committed, pushed or written on the share), as a
-    # real release runs it before its tag, and the refresh's plan (refresh-local-clones.ps1 -DryRun). No tag, no push, no
-    # GitHub release, no workflow update.
+    # (-DryRun -TestWheel: every workflow's checks and tests, about 15 minutes, nothing committed, pushed or written on
+    # the share), the way to try a release by hand, and the refresh's plan (refresh-local-clones.ps1 -DryRun). No tag,
+    # no push, no GitHub release, no workflow update.
     [switch]$DryRun,
-    # Publishes without the workflow update: no check or rehearsal of update-workflows and no call after the publish.
+    # Publishes without the workflow update: no check of update-workflows and no call after the publish.
     # The run ends by printing the update-workflows line to run later. For a release the consumer apps must lock before
     # the workflows move.
     [switch]$PublishOnly,
@@ -19,11 +19,12 @@ param(
 )
 # One release of coen-rigs, Python and C# together, at the next MAJOR.MINOR.PATCH (-Bump). From a clean main equal to
 # origin/main:
-#   1. the checks; 2. in a fresh worktree, VERSION set, one build, every test; 3. the packages packed into the wheel;
-#   4. the wheel's contents checked and the version committed there, the tree removed, then update-workflows rehearsed
-#   on the wheel (-DryRun -TestWheel), a failure stopping the run with nothing tagged; 5. the commit tagged vM.M.P
-#   (the wheel's sha256 in the tag's message), main and the tag pushed atomically;
-#   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run (-PublishOnly: its line printed);
+#   1. the checks, then NuGet's cached coenrigs.* packages at the new version removed; 2. in a fresh worktree, VERSION
+#   set, one build, every test; 3. the packages packed into the wheel; 4. the wheel's contents checked and the version
+#   committed there, the tree removed (-DryRun: then update-workflows rehearsed on the wheel, -DryRun -TestWheel);
+#   5. the commit tagged vM.M.P (the wheel's sha256 in the tag's message), main and the tag pushed atomically;
+#   6. the GitHub release made with the wheel, its digest checked; 7. update-workflows run (-PublishOnly: its line
+#   printed), which checks each workflow and leaves one that fails unmoved: the run then ends non-zero naming each;
 #   8. this machine's own clones refreshed (scripts\refresh-local-clones.ps1: lib's .venv and the workflow clones beside
 #      the lab root, which the release leaves stale); a failure there is said with the line to rerun, never thrown.
 # Everything that can fail before the publish happens before the push; a failed push leaves the checkout as it was.
@@ -129,6 +130,7 @@ if ($finish) {
 
     # 2 to 4. Build, test, pack, wheel and its check, in a fresh worktree, and the version committed there. The wheel goes
     # to the checkout's dist\ and the commit is in the shared object store, so the tree goes before anything is pushed.
+    foreach ($cached in Remove-CachedPackages $next) { "Removed NuGet's cached $cached, so the build restores its own packages" }
     $tree = New-BuildTree $repo $head -Bonsai
     try {
         $wheel = Build-Wheel -Tree $tree -Version $next -Out (Join-Path $repo 'dist') -Test
@@ -139,11 +141,11 @@ if ($finish) {
         try { Remove-BuildTree $repo $tree } catch { Write-Warning "the build worktree stays ($_): git worktree remove --force $tree once nothing holds it" }
     }
     $digest = Get-FileDigest $wheel
-    # 4b. The workflow update's rehearsal on this wheel, before anything is tagged: a release that breaks a workflow
-    # stops here, unpublished (about 6 minutes, and the network).
-    if (-not $PublishOnly -and (Test-Path $updateWorkflows)) {
+    # 4b. A dry run only: the workflow update rehearsed on this wheel (about 15 minutes, and the network). A real release
+    # does not: its update checks each workflow again and leaves one that fails unmoved (step 7).
+    if ($DryRun -and -not $PublishOnly -and (Test-Path $updateWorkflows)) {
         & powershell -NoProfile -ExecutionPolicy Bypass -File $updateWorkflows -DryRun -TestWheel $wheel -LibCoenRigs $repo | Out-Host
-        if ($LASTEXITCODE -ne 0) { Stop-Release "update-workflows' rehearsal on $(Split-Path -Leaf $wheel) exited $LASTEXITCODE (above): a workflow fails on this release; nothing is tagged or pushed" }
+        if ($LASTEXITCODE -ne 0) { "Dry run: update-workflows' rehearsal on $(Split-Path -Leaf $wheel) exited $LASTEXITCODE (above): a release would leave the workflows that fail unmoved" }
     }
 }
 $name = Split-Path -Leaf $wheel
@@ -190,10 +192,19 @@ if ($PublishOnly) {
     "Then refresh this machine's own clones: $refreshLine"
     return
 }
-& powershell -NoProfile -ExecutionPolicy Bypass -File $updateWorkflows @flags
-if ($LASTEXITCODE -ne 0) { throw "update-workflows exited $LASTEXITCODE; v$next is out: run it again on its own: $updateLine, then refresh this machine's own clones: $refreshLine" }
+# Its output shown and kept: a failed run names its rows file, whose rows say which workflows it left unmoved.
+& powershell -NoProfile -ExecutionPolicy Bypass -File $updateWorkflows @flags | Tee-Object -Variable updateSaid | Out-Host
+$updateExit = $LASTEXITCODE
 
-# 8. lib's .venv and the workflow clones beside the lab root, which the release just made stale. A failure here is said,
-# never thrown: the release is out and the workflows updated.
+# 8. lib's .venv and the workflow clones beside the lab root, which the release just made stale, also after a failed
+# update (the workflows it moved are stale here too). A failure here is said, never thrown: the release is out.
 $refreshed = try { Invoke-LocalRefresh } catch { "$_" | Out-Host; 1 }
-if ($refreshed -ne 0) { Write-Warning "v$next is out and the workflows updated, but this machine's own clones were not all refreshed (above): run it again on its own: $refreshLine" }
+if ($refreshed -ne 0) { Write-Warning "v$next is out, but this machine's own clones were not all refreshed (above): run it again on its own: $refreshLine" }
+
+# Last, a workflow the update left unmoved: the run ends non-zero, its last line naming each.
+if ($updateExit -ne 0) {
+    $unmoved = try { @(Get-UnmovedWorkflows $updateSaid $next) } catch { @() }
+    if ($unmoved) { "v$next is out, but update-workflows did not move $($unmoved.Count) to it (rows above): $($unmoved -join ', '). Fix each and release a patch: scripts\release.ps1 -Bump patch" }
+    else { "v$next is out, but update-workflows exited $updateExit (above) and its rows name no workflow left unmoved: fix what it says, then run it again on its own: $updateLine" }
+    exit 1
+}
