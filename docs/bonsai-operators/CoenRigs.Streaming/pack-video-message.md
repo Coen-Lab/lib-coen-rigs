@@ -14,7 +14,7 @@ Frames pass through four steps before packing:
 
 - **SampleInterval** - downsampling in time, taking the most recent frame at each tick.
 - **Resize** - downsampling in space, to `FrameSize`.
-- **EncodeImage** - JPEG encoding.
+- **EncodeJpeg** - JPEG encoding at quality 95.
 - **BuildMessage** - attaches the topic and header, with `Encoding` set to `jpeg` and `PayloadType`
   to `Image`.
 

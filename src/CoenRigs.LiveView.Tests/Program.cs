@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Reactive.Linq;
 using CoenRigs.LiveView;
+using CoenRigs.Streaming;
 
 // Decides StreamDevices' plan from a rig.yml in a temporary folder, without Bonsai's editor or
 // hardware: exit 0 when every check passes. dotnet run --project src\CoenRigs.LiveView.Tests

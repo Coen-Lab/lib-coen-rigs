@@ -11,6 +11,7 @@
                  xmlns:cv="clr-namespace:Bonsai.Vision;assembly=Bonsai.Vision"
                  xmlns:dsp="clr-namespace:Bonsai.Dsp;assembly=Bonsai.Dsp"
                  xmlns:lv="clr-namespace:CoenRigs.LiveView;assembly=CoenRigs.LiveView"
+                 xmlns:st="clr-namespace:CoenRigs.Streaming;assembly=CoenRigs.Streaming"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Workflow>
     <Nodes>
@@ -48,8 +49,8 @@
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="lv:EncodeJpeg">
-          <lv:Quality>95</lv:Quality>
+        <Combinator xsi:type="st:EncodeJpeg">
+          <st:Quality>95</st:Quality>
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">
