@@ -280,14 +280,16 @@ def regenerate_shared_descriptions(path: Path) -> List[str]:
     newline = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines(keepends=True)
     changed: List[str] = []
-    column, i = "", 0
+    column, child, i = "", "", 0  # the column the line is in, and the indent of that column's own keys
     while i < len(lines):
-        top = re.match(r"([A-Za-z]\w*):\s*$", lines[i])
+        top = re.match(r"([A-Za-z]\w*):\s*(#.*)?$", lines[i])
         if top:
-            column = top.group(1)
+            column, child = top.group(1), ""
+        elif not child and lines[i].strip():
+            child = lines[i][: len(lines[i]) - len(lines[i].lstrip())]
         key = re.match(r"(\s+)description:", lines[i])
         end = i + 1
-        if key and shared.get(column) is not None:
+        if key and key.group(1) == child and shared.get(column) is not None:
             indent = key.group(1)
             # A description folded over several lines: those indented past its key are its own.
             while end < len(lines) and lines[end].strip() and len(lines[end]) - len(lines[end].lstrip()) > len(indent):

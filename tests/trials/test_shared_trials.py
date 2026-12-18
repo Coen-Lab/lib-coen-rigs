@@ -227,6 +227,20 @@ def test_a_task_s_shared_descriptions_are_regenerated_in_place_and_nothing_else(
     assert trials_module.regenerate_shared_descriptions(path) == [] and path.read_bytes().decode("utf-8") == written
 
 
+def test_a_commented_column_line_and_a_nested_description_do_not_mislead_the_rewrite(tmp_path):
+    shared = {name: text for name, _, _, text in shared_columns(BOTH)}
+    columns = _block()
+    columns["quietWaitSeconds"]["description"] = "Old words."
+    columns["itiSeconds"]["extra"] = {"description": "a nested key's own words"}
+    text = yaml.safe_dump(columns, sort_keys=False, width=1_000_000).replace("quietWaitSeconds:\n", "quietWaitSeconds: # the waits\n")
+    path = tmp_path / "trial-columns.yml"
+    path.write_text(text, encoding="utf-8")
+    assert trials_module.regenerate_shared_descriptions(path) == ["quietWaitSeconds"]
+    loaded = yaml.safe_load(path.read_text(encoding="utf-8"))
+    assert loaded["quietWaitSeconds"]["description"] == shared["quietWaitSeconds"]
+    assert loaded["itiSeconds"]["extra"] == {"description": "a nested key's own words"} and "# the waits" in path.read_text(encoding="utf-8")
+
+
 def test_a_file_that_does_not_start_with_the_shared_block_is_left_alone(tmp_path):
     path = tmp_path / "trial-columns.yml"
     path.write_text("harpTime:\n  type: double\n  description: A box task's own words.\noutcome:\n  type: string\n", encoding="utf-8")
