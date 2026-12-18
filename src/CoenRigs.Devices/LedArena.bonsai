@@ -42,6 +42,7 @@
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="dev:LedArenaPort">
           <dev:ReplySeconds>2</dev:ReplySeconds>
+          <dev:ReadySeconds>10</dev:ReadySeconds>
         </Combinator>
       </Expression>
       <Expression xsi:type="scr:ExpressionCondition">

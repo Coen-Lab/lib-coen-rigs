@@ -1,7 +1,8 @@
 """Every rig.yml fixture loads through the lab rig model. B1, B2, G1 and G2 are the four rigs' rig.yml copied byte for byte
-(Copy-Item, so BOM and line endings as they were) from the share's machines folder on 12 Dec 2026: a snapshot, not kept in
-step with the share, recopied by hand when the share's files change. They hold what the model must keep reading: a reversed
-motor, the Zapit camera and zapit block, a microphone. B2-both is a test input built from the blue rig's file before its
+(Copy-Item) from the share's machines folder, last on 17 Dec 2026, and recopied, never edited, whenever the model changes a
+key: a change of rig.yml's shape edits the model's own test rig.yml and the template, and these only by a recopy once the
+share's files carry it. They hold what the model must keep reading: a reversed motor, both blue rigs' Zapit camera and zapit
+block, a microphone, the sync square with its height. B2-both is a test input built from the blue rig's file before its
 zapit block was filed, with ZapitDaq's fields; MATLAB Zapit's retired keys are refused."""
 from pathlib import Path
 
@@ -24,13 +25,15 @@ def test_every_fixture_loads(path):
     LabRig.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-@pytest.mark.parametrize("rig, reversed_, zapit", [("B1", True, False), ("B2", None, True), ("G1", True, False), ("G2", None, False)])
-def test_the_copies_keep_a_reversed_motor_the_zapit_camera_and_a_microphone(rig, reversed_, zapit):
+@pytest.mark.parametrize("rig, reversed_, zapit", [("B1", True, True), ("B2", None, True), ("G1", True, False), ("G2", None, False)])
+def test_the_copies_keep_a_reversed_motor_the_zapit_camera_a_microphone_and_the_sync_square(rig, reversed_, zapit):
     model = LabRig.model_validate(load(rig))
     assert model.stepper_driver["a"].wiring.motor0.reversed is reversed_
     assert (model.zapit is not None) is zapit
     assert ("zapit" in model.camera and isinstance(model.camera["zapit"].root, PylonCamera)) is zapit
     assert model.microphone["ultraMic"].sample_rate == 192000
+    square = model.projector.sync_square
+    assert (square.azimuth, square.elevation, square.size, square.height) == (130, -22.5, 30, 40)
 
 
 def test_a_blue_rig_carries_zapit_daq_s_fields():

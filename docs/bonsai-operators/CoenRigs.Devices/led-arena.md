@@ -94,13 +94,14 @@ Each answer must be exactly the one its packet asks for. The piece stops the wor
 - any other `ARDUINO :: MSG - ` line it did not ask for;
 - any line starting `ARDUINO :: ERR`, quoted: the sketch showed and set nothing for that packet (`Bad checksum on a 0xFE packet, nothing shown`, `Packet dropped, N of M bytes` when a packet stops arriving for 50 ms, `Stray byte 0xNN outside a packet, ...` when a byte starts no packet);
 - the blackout line (below);
-- a packet unanswered within `ReplySeconds` (2 s).
+- a packet unanswered within `ReplySeconds` (2 s);
+- no ready line within `ReadySeconds` (10 s) of the port opening (a portName that is another device, a board with no sketch): the message names the port and the last line received.
 
 At the ready line the piece sends the brightness and holds every frame until the sketch confirms it. Frames sent into `<Name>.Commands` while a packet is in flight are held, and only the latest is written next. As the workflow ends, the piece waits for the packet in flight to be answered, then writes a bitmask packet with every LED off; after a stop too, as a best effort (a port that is gone or a board that does not answer is only logged).
 
 ### Keep-alive and blackout
 
-While any LED is lit, the sketch turns every LED off when no valid packet has come for 2 s (its `SILENCE_MS`), and says `ARDUINO :: MSG - Blackout, no packet for 2000 ms`. So a tile lit when Bonsai is killed goes dark 2 s later. The piece sends a keep-alive whenever it has written nothing for `LedArenaLink.KeepAliveMs` (500 ms) and no packet is in flight. Its reader thread sends it, waking at least every 200 ms (the port's read timeout), not a thread-pool timer, which a busy workflow can hold up for seconds: so a packet goes at least every 0.7 s, and the PC has to stall for over 1.3 s to darken a live arena. A frame sent while a keep-alive is in flight waits for its answer, a USB round trip of a few ms. A keep-alive changes no LED, does not toggle the sync line and has no frame number.
+While any LED is lit, the sketch turns every LED off when no valid packet has come for 2 s (its `SILENCE_MS`), and says `ARDUINO :: MSG - Blackout, no packet for 2000 ms`. So a tile lit when Bonsai is killed goes dark 2 s later. The piece sends a keep-alive whenever it has written nothing for `LedArenaLink.KeepAliveMs` (500 ms) and no packet is in flight. Its reader thread sends it, waking at least every 200 ms (the port's read timeout), not a thread-pool timer, which a busy workflow can hold up for seconds: so a packet goes at least every 0.7 s while whatever subscribes to its events returns promptly, and the PC (or a subscriber) has to stall for over 1.3 s to darken a live arena. A frame sent while a keep-alive is in flight waits for its answer, a USB round trip of a few ms. A keep-alive changes no LED, does not toggle the sync line and has no frame number.
 
 The piece is never silent for 2 s while it runs, so a blackout line means the link stalled: the piece stops the workflow, saying so.
 

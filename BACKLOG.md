@@ -2,6 +2,27 @@
 
 Changes considered and not made, with the reason, so they are not proposed again without a new one.
 
+## Audit 2026-12-17 (/audit-rigs, full)
+
+Changed (the C#, the `.bonsai` include and `coen_rigs` text reach rigs only with the next release, a minor one: `LedArenaPort.ReadySeconds` is a new property):
+- L2-H1: `LedArenaPort.ReadySeconds` (default 10, in `LedArena.bonsai`): a board that sends no ready line in time (a portName that is another device, no sketch) stops the workflow naming the piece, rig.yml's portName, the seconds and the last line it sent, not ReadyGate's 180 s watchdog (`ABoardThatNeverSaysReadyStopsTheWorkflowNamingThePortAndItsLastLine`). `LedArenaLink`'s constructor takes the port name and the ready time.
+- L2-M1: the port-will-not-open refusal was already reached by `PiecesSubscribeTests.LedArena` (COM97); it now also checks the PC's ports are named.
+- L2-L2: TrialLoop's summary and `trial-loop.md` say an input sent from inside a rules call is taken at once (`AGateClosedFromInsideTheDrawHoldsTheTrialItDraws`).
+- L2-L3: `ZapitSetupCapture`'s timeouts run on an internal `Timers` scheduler; `FramesInTimeKeepTheRunGoing` runs on a virtual clock.
+- L2-L4 / T3: `LedArenaPort.cs`'s two empty catches at the end carry their reason. L2-L5: `KeepAliveMs`'s comment and `led-arena.md` say the 700 ms holds while the events' subscribers return promptly.
+- L3-M1 (the dry-run half): `release.ps1 -DryRun` runs update-workflows' rehearsal (`-DryRun -TestWheel <wheel> -LibCoenRigs`) after the build and says "a release would stop here" when it fails, then prints `refresh-local-clones.ps1 -DryRun`'s plan (`test_a_dry_run_rehearses_the_workflow_update_on_its_wheel_and_prints_the_refresh_s_plan`).
+- L3-M1 (the real-release half), on the release owner's word (17 Dec 2026, Q7): a real `release.ps1` runs the same rehearsal after the build and before `git tag`, and a failure stops it with nothing tagged or pushed; one copy of the code serves both (`test_a_real_release_rehearses_the_workflow_update_before_its_tag_and_stops_untagged_on_a_failure`).
+- L3-L2: a Bonsai whose path cannot be read skips only the clone whose `.bonsai\Bonsai.exe` is in use, not every clone; `COEN_RIGS_REFRESH_TEST_BONSAI` is the tests' seam (`test_the_refresh_skips_a_clone_bonsai_runs_from_and_one_unreadable_bonsai_skips_only_its_own`).
+- L3-L5: `-Bump`'s comment and CONTRIBUTING say a finishing run still needs it and ignores it.
+- L4-L1: `quietWaitSeconds`' shared description names the trial loop's start gate. Each trial-loop task holds a copy in `schemas\trial-columns.yml` that its `test_trial_columns` compares (the release dry run's rehearsal caught three failing), so `regenerate-trial-columns` (`regenerate_shared_descriptions`) rewrites a task file's shared descriptions, and nothing else, from the installed coen-rigs; the setup tool's update-workflows runs it at each pin move, in the same commit (`test_a_task_s_shared_descriptions_are_regenerated_in_place_and_nothing_else`). L4-L2: the projector live view's `rate` says "at most 60", schema and `LabRig.Generated.cs` regenerated.
+- L3-L1, on the release owner's word (17 Dec 2026): the 90-minute rule is gone, with `Get-ReleaseRefusal` and `release.ps1 -Force`; a release passes update-workflows only `-LibCoenRigs`, and `Get-UpdateWorkflowsRefusals` asks for `-LibCoenRigs`, `-DryRun` and `-TestWheel` in place of `-Force`.
+- S4-M1 / L3-M3: `fixtures\rig-yml\{B1,B2,G1,G2}.yml` recopied byte for byte from the share on 17 Dec 2026 (they had been edited by hand on 14 Dec); the docstrings say they are recopied, never edited, whenever the model changes a key; the Python and C# fixture tests expect the first blue rig's Zapit and the sync square's height 40; `test_lab_free.py`'s counts follow the real files.
+
+Not changed, do not raise again without new information:
+- T1 (lab modules imported inside functions) is the rig app's, another repository's, not this one's.
+- L2-L4's other two lines (`KeepWindowOnTop.cs:39`, `ExpectedFiles.cs:206`): the accepted finding was the LED arena port's catches only.
+- Open questions for the maintainers, not declined: L2-L1 (a frame replaced while another is in flight leaves no trace in the frame log), L3-L4 (the nightly CI packs the wheel and runs its check), L3-M2 (update-workflows in two phases, in the setup tool's repository).
+
 ## Audit 2026-12-12 second run (/audit-rigs, changed repos and seams)
 
 Rigs run 1.1.0 for Monday's recordings, so nothing a workflow runs changed: no package source, no `coen_rigs` runtime code, no version.

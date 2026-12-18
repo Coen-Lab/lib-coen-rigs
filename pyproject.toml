@@ -40,6 +40,7 @@ coen_rigs = [
 regenerate-calibration = "coen_rigs._generators.calibration:main"
 regenerate-lab-rig = "coen_rigs._generators.lab_rig:main"
 check-videos = "coen_rigs.video.video_frames:main"
+regenerate-trial-columns = "coen_rigs.trials.trials:regenerate_main"
 
 [dependency-groups]
 dev = [

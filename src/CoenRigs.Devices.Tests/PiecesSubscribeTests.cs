@@ -108,7 +108,9 @@ namespace CoenRigs.Devices.Tests
         {
             var errors = Run("LedArena.bonsai", rig => WorkflowPieces.WithLedArena(rig));
             Check(errors);
-            StringAssert.Contains(string.Join(" || ", errors), "LedArena-Main cannot open rig.yml's ledArena main portName COM97");
+            var said = string.Join(" || ", errors);
+            StringAssert.Contains(said, "LedArena-Main cannot open rig.yml's ledArena main portName COM97");
+            StringAssert.Contains(said, "Ports on this PC: ");
         }
 
         [TestMethod]

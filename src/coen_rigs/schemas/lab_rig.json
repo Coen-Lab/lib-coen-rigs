@@ -1455,7 +1455,7 @@
         },
         "rate": {
           "default": 10,
-          "description": "Copies per second, at most the display's 60 frames per second.",
+          "description": "Copies per second, at most 60.",
           "exclusiveMinimum": 0,
           "maximum": 60,
           "title": "Rate",
