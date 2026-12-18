@@ -1,5 +1,5 @@
 # The steps scripts\build.ps1 and scripts\release.ps1 share: the version, a clean worktree, one build, the tests, the
-# packages packed into the wheel and its check, the 90-minute rule and a dev wheel's install. Dot-source it; every
+# packages packed into the wheel and its check, and a dev wheel's install. Dot-source it; every
 # function throws on a failure. Windows PowerShell 5.1.
 $ErrorActionPreference = 'Stop'
 
@@ -73,20 +73,6 @@ function ConvertTo-NuGetVersion([string]$Version) {
     $Matches[1] + $(if ($Matches[3]) { '-dev.' + $Matches[3] } else { '' })
 }
 
-# The release rule: a release at most every 90 minutes, counted from the newest release tag vMAJOR.MINOR.PATCH (its tag
-# time, set just before its push). Returns '' when this release may go, else why not and when it may, in UK time.
-# Reads the tags as they are: fetch first. -NowUtc is the tests' clock.
-function Get-ReleaseRefusal {
-    param([Parameter(Mandatory)][string]$Repo, [datetime]$NowUtc = [datetime]::UtcNow, [int]$Minutes = 90)
-    $last = Get-Native git -C $Repo for-each-ref --sort=-creatordate --count=1 '--format=%(refname:short) %(creatordate:unix)' 'refs/tags/v[1-9]*'
-    if (-not $last) { return '' }
-    $tag, $unix = $last -split ' '
-    $mayGo = [DateTimeOffset]::FromUnixTimeSeconds([long]$unix).UtcDateTime.AddMinutes($Minutes)
-    if ($NowUtc.ToUniversalTime() -ge $mayGo) { return '' }
-    $uk = [TimeZoneInfo]::ConvertTimeFromUtc($mayGo, [TimeZoneInfo]::FindSystemTimeZoneById('GMT Standard Time'))
-    "$tag went out less than $Minutes minutes ago: the next release may go at $($uk.ToString('HH:mm')) UK time (-Force only on the release owner's word)"
-}
-
 # The release tags (vMAJOR.MINOR.PATCH) here that origin does not have: what a release stopped between its tag and its push leaves.
 # Fetch first.
 function Get-LocalOnlyTags([string]$Repo) {
@@ -116,16 +102,14 @@ function Get-TagDigest([string]$Repo, [string]$Tag) {
     $Matches[0]
 }
 
-# Why the workflow update $Script cannot take a release, one line each, or nothing: its param block must have -Force,
-# as a switch, and -LibCoenRigs; its clone, fetched here, must be clean and at origin/main.
+# Why the workflow update $Script cannot take a release, one line each, or nothing: its param block must have the
+# -LibCoenRigs, -DryRun and -TestWheel this release passes; its clone, fetched here, must be clean and at origin/main.
 function Get-UpdateWorkflowsRefusals([string]$Script) {
     $tokens = $errors = $null
     $ast = [Management.Automation.Language.Parser]::ParseFile($Script, [ref]$tokens, [ref]$errors)
     if ($errors) { return "$Script does not parse: $($errors[0].Message)" }
-    $switches = @(if ($ast.ParamBlock) { $ast.ParamBlock.Parameters | Where-Object { $_.StaticType -eq [switch] } | ForEach-Object { $_.Name.VariablePath.UserPath } })
-    if ($switches -notcontains 'Force') { "$Script has no -Force switch for this release to pass it" }
     $names = @(if ($ast.ParamBlock) { $ast.ParamBlock.Parameters | ForEach-Object { $_.Name.VariablePath.UserPath } })
-    if ($names -notcontains 'LibCoenRigs') { "$Script has no -LibCoenRigs parameter for this release to name its own clone" }
+    foreach ($need in 'LibCoenRigs', 'DryRun', 'TestWheel') { if ($names -notcontains $need) { "$Script has no -$need parameter for this release to pass" } }
     $clone = Get-NativeResult git -C (Split-Path -Parent $Script) rev-parse --show-toplevel
     if ($clone.Exit -ne 0) { return "$Script is not in a git clone" }
     $fetch = Get-NativeResult git -C $clone.Said fetch -q origin

@@ -9,18 +9,15 @@ param(
     # (-DryRun -TestWheel: every workflow's checks and tests, nothing committed, pushed or written on the share) and the
     # refresh's plan (refresh-local-clones.ps1 -DryRun). No tag, no push, no GitHub release, no workflow update.
     [switch]$DryRun,
-    # Lets this release out within 90 minutes of the last one: skips the 90-minute rule, which only this script holds;
-    # passed on to update-workflows, which marks its log's header (-Force). Only on the release owner's word.
-    [switch]$Force,
     # Publishes without the workflow update: no check of update-workflows before the build and no call after the publish.
-    # The run ends by printing the update-workflows line to run later, with -Force when passed here. For a
-    # release the consumer apps must lock before the workflows move.
+    # The run ends by printing the update-workflows line to run later. For a release the consumer apps must lock before
+    # the workflows move.
     [switch]$PublishOnly,
     # The workflow update that takes the release to the workflows. Empty for the one in the setup tool's sibling clone.
     [string]$UpdateWorkflows = ''
 )
 # One release of coen-rigs, Python and C# together, at the next MAJOR.MINOR.PATCH (-Bump). From a clean main equal to
-# origin/main, at most once every 90 minutes:
+# origin/main:
 #   1. the checks; 2. in a fresh worktree, VERSION set, one build, every test; 3. the packages packed into the wheel;
 #   4. the wheel's contents checked and the version committed there, the tree removed; 5. the commit tagged vM.M.P
 #   (the wheel's sha256 in the tag's message), main and the tag pushed atomically;
@@ -33,7 +30,7 @@ param(
 # A leftover draft, or an asset whose digest is not the tag's: refused, with what to do. Published with the tag's digest
 # and HEAD at its tag: nothing to release (the refusal names the update-workflows line to rerun).
 # The commit goes straight to main, so it needs the ruleset bypass (the release owner). Windows PowerShell 5.1:
-#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 -Bump patch|minor|major [-DryRun] [-Force] [-PublishOnly]
+#   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\release.ps1 -Bump patch|minor|major [-DryRun] [-PublishOnly]
 $ErrorActionPreference = 'Stop'
 if (-not $Bump) { throw '-Bump is required: patch (fixes and small changes, no new interface), minor (new features) or major (breaks older workflows or rig.yml files)' }
 . (Join-Path $PSScriptRoot 'build-steps.ps1')
@@ -60,7 +57,7 @@ if ($env:COEN_RIGS_RELEASE_TEST_STUB) {
 }
 $updateWorkflows = if ($UpdateWorkflows) { $UpdateWorkflows } else { Join-Path (Split-Path -Parent $repo) 'app-rig-setup\workflows\update-workflows.ps1' }
 # Passed to update-workflows: this clone, so it reads the lib that released, not the one beside it.
-$flags = @('-LibCoenRigs', $repo); if ($Force) { $flags += '-Force' }
+$flags = @('-LibCoenRigs', $repo)
 $updateLine = (@('powershell -NoProfile -ExecutionPolicy Bypass -File', $updateWorkflows) + $flags) -join ' '
 $update = if ($PublishOnly) { 'print the workflow update line' } else { "run $updateWorkflows $($flags -join ' '), then refresh this machine's own clones" }
 function Stop-Release([string]$why) { if ($DryRun) { "Dry run: a release would stop here: $why" } else { throw $why } }
@@ -114,8 +111,6 @@ if ($finish) {
     if (-not (Test-Path $wheel)) { Stop-Release "no $wheel, the wheel $last built ($digest): put it there; a rebuild is not the same bytes" }
     elseif ((Get-FileDigest $wheel) -ne $digest) { Stop-Release "$wheel is $(Get-FileDigest $wheel), not the $digest $last's tag records: put the wheel $last built there; a rebuild is not the same bytes" }
 } else {
-    $refusal = Get-ReleaseRefusal -Repo $repo
-    if ($refusal -and $Force) { "-Force: $refusal" } elseif ($refusal) { Stop-Release $refusal }
     $released = Get-Native git -C $repo show HEAD:VERSION
     $next = Get-NextVersion $released $Bump
     $tags = @((Get-Native git -C $repo tag --list --sort=-v:refname 'v[1-9]*') -split "`n" | Where-Object { $_ })

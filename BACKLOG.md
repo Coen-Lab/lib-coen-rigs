@@ -14,12 +14,13 @@ Changed (the C#, the `.bonsai` include and `coen_rigs` text reach rigs only with
 - L3-L2: a Bonsai whose path cannot be read skips only the clone whose `.bonsai\Bonsai.exe` is in use, not every clone; `COEN_RIGS_REFRESH_TEST_BONSAI` is the tests' seam (`test_the_refresh_skips_a_clone_bonsai_runs_from_and_one_unreadable_bonsai_skips_only_its_own`).
 - L3-L5: `-Bump`'s comment and CONTRIBUTING say a finishing run still needs it and ignores it.
 - L4-L1 not changed here: `quietWaitSeconds`' shared description naming the start gate must land with the same words in each trial-loop task's `schemas\trial-columns.yml` (three tasks; their `test_trial_columns` compares it), so it waits for a run that may edit the tasks' repos (the release dry run's rehearsal caught it). L4-L2: the projector live view's `rate` says "at most 60", schema and `LabRig.Generated.cs` regenerated.
+- L3-L1, on Pip's word (17 Dec 2026, "forget the 90 min rule"): the 90-minute rule is gone, with `Get-ReleaseRefusal` and `release.ps1 -Force`; a release passes update-workflows only `-LibCoenRigs`, and `Get-UpdateWorkflowsRefusals` asks for `-LibCoenRigs`, `-DryRun` and `-TestWheel` in place of `-Force`.
 - S4-M1 / L3-M3: `fixtures\rig-yml\{B1,B2,G1,G2}.yml` recopied byte for byte from the share on 17 Dec 2026 (they had been edited by hand on 14 Dec); the docstrings say they are recopied, never edited, whenever the model changes a key; the Python and C# fixture tests expect the first blue rig's Zapit and the sync square's height 40; `test_lab_free.py`'s counts follow the real files.
 
 Not changed, do not raise again without new information:
 - T1 (lab modules imported inside functions) is the rig app's, another repository's, not this one's.
 - L2-L4's other two lines (`KeepWindowOnTop.cs:39`, `ExpectedFiles.cs:206`): the accepted finding was the LED arena port's catches only.
-- Open questions for the maintainers, not declined: L2-L1 (a frame replaced while another is in flight leaves no trace in the frame log), L3-L1 (record who forced a release, and why), L3-L4 (the nightly CI packs the wheel and runs its check), L3-M1's other half (the rehearsal before the tag in a real release), L3-M2 (update-workflows in two phases, in the setup tool's repository).
+- Open questions for the maintainers, not declined: L2-L1 (a frame replaced while another is in flight leaves no trace in the frame log), L3-L4 (the nightly CI packs the wheel and runs its check), L3-M1's other half (the rehearsal before the tag in a real release), L3-M2 (update-workflows in two phases, in the setup tool's repository).
 
 ## Audit 2026-12-12 second run (/audit-rigs, changed repos and seams)
 
