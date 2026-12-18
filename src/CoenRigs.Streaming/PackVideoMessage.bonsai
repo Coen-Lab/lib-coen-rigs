@@ -4,6 +4,7 @@
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:cv="clr-namespace:Bonsai.Vision;assembly=Bonsai.Vision"
                  xmlns:dsp="clr-namespace:Bonsai.Dsp;assembly=Bonsai.Dsp"
+                 xmlns:st="clr-namespace:CoenRigs.Streaming;assembly=CoenRigs.Streaming"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Workflow>
     <Nodes>
@@ -32,9 +33,8 @@
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">
-        <Combinator xsi:type="cv:EncodeImage">
-          <cv:Extension>.jpg</cv:Extension>
-          <cv:CompressionParameters />
+        <Combinator xsi:type="st:EncodeJpeg">
+          <st:Quality>95</st:Quality>
         </Combinator>
       </Expression>
       <Expression xsi:type="Combinator">
