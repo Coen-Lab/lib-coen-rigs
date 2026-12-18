@@ -58,11 +58,14 @@ import argparse
 import csv
 import json
 import math
+import re
 import statistics
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Tuple
+
+import yaml
 
 from coen_rigs import chunks, trial_log
 from coen_rigs.core.task import PENALTY_TIMEOUT_SECONDS
@@ -128,8 +131,9 @@ CORE_COLUMNS: List[Column] = [
 
 QUIET_WAIT_COLUMNS: List[Column] = [
     ("quietWaitSeconds", "double", "s",
-     "How long the quiet waits (lickQuietSeconds, wheelQuietSeconds and wheelQuietCm; CoenRigs.Core QuietWait) "
-     "held this trial's start past the end of its interval less the lead; 0 with the waits off or a quiet mouse."),
+     "How long the quiet waits (lickQuietSeconds, wheelQuietSeconds and wheelQuietCm; CoenRigs.Core QuietWait), and the "
+     "trial loop's start gate where the task has one, held this trial's start past the end of its interval less the lead; "
+     "0 with the waits off or a quiet mouse."),
 ]
 
 TRIAL_END_COLUMNS: List[Column] = [
@@ -258,6 +262,57 @@ def shared_block_problems(columns: Dict[str, Any], blocks: Iterable[str]) -> Lis
         if description is not None and entry.get("description") != description:
             problems.append(f"{name}'s description is not the shared block's (coen_rigs.trials.trials)")
     return problems
+
+
+def regenerate_shared_descriptions(path: Path) -> List[str]:
+    """A task's trial columns file (its schemas/trial-columns.yml) with each shared column described in this release's
+    words, every other line as it was; returns the columns rewritten. The blocks are the ones whose columns the file has
+    all of; a file that does not start with their shared block is not a shared-block task's and is left alone. Run by
+    the workflow update (app-rig-setup's update-workflows, as regenerate-trial-columns) when it moves a task to a new
+    release, so a reworded shared column reaches each task in the same commit. Raises when a description is still not
+    the shared block's after the rewrite."""
+    text = path.read_bytes().decode("utf-8")
+    columns = yaml.safe_load(text) or {}
+    blocks = [name for name, (_, block) in BLOCKS.items() if all(column[0] in columns for column in block)]
+    shared = {name: description for name, _, _, description in shared_columns(blocks)}
+    if list(columns)[: len(shared)] != list(shared):
+        return []
+    newline = "\r\n" if "\r\n" in text else "\n"
+    lines = text.splitlines(keepends=True)
+    changed: List[str] = []
+    column, i = "", 0
+    while i < len(lines):
+        top = re.match(r"([A-Za-z]\w*):\s*$", lines[i])
+        if top:
+            column = top.group(1)
+        key = re.match(r"(\s+)description:", lines[i])
+        end = i + 1
+        if key and shared.get(column) is not None:
+            indent = key.group(1)
+            # A description folded over several lines: those indented past its key are its own.
+            while end < len(lines) and lines[end].strip() and len(lines[end]) - len(lines[end].lstrip()) > len(indent):
+                end += 1
+            if yaml.safe_load("".join(line[len(indent):] for line in lines[i:end]))["description"] != shared[column]:
+                said = yaml.safe_dump({"description": shared[column]}, width=1_000_000, allow_unicode=True)
+                lines[i:end] = [indent + said.rstrip("\n") + newline]
+                changed.append(column)
+                end = i + 1
+        i = end
+    if changed:
+        written = "".join(lines)
+        problems = [p for p in shared_block_problems(yaml.safe_load(written), blocks) if "description" in p]
+        if problems:
+            raise ValueError(f"{path}: {'; '.join(problems)} after the rewrite; nothing written")
+        path.write_bytes(written.encode("utf-8"))
+    return changed
+
+
+def regenerate_main() -> None:
+    """regenerate-trial-columns [file]: regenerate_shared_descriptions on the file (schemas/trial-columns.yml by
+    default), each column rewritten said."""
+    path = Path(sys.argv[1] if len(sys.argv) > 1 else "schemas/trial-columns.yml")
+    for name in regenerate_shared_descriptions(path):
+        print(f"{path}: {name}'s description is the shared block's")
 
 
 OUTCOMES = ("correct", "incorrect", "noResponse", "probe", "auto")  # in the task's camelCase, as its targets and trialType

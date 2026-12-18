@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+import yaml
 
 from coen_rigs.trials import trials as trials_module
 from coen_rigs.trials.trials import CORE_COLUMNS, OUTCOMES, shared_block_problems, shared_columns, summarise
@@ -197,6 +198,40 @@ def test_each_block_sits_in_its_place_in_the_core():
         "rewardOfferedUl", "rewarded", "penaltyTimeoutSeconds", "penaltyFlashBrightness", "penalised", "laserCondition",
         "laserPointsMm", "laserPowerMw", "laserTriggerTime", "laserOn", "laserStarted"]
     assert len(both) == 22 and len(core) == 15
+
+
+def test_quiet_wait_seconds_counts_the_start_gate_as_the_loop_does():
+    description = {name: text for name, _, _, text in shared_columns(BOTH)}["quietWaitSeconds"]
+    assert description and "and the trial loop's start gate where the task has one, held this trial's start" in description
+
+
+def test_a_task_s_shared_descriptions_are_regenerated_in_place_and_nothing_else(tmp_path, monkeypatch, capsys):
+    shared = {name: text for name, _, _, text in shared_columns(BOTH)}
+    columns = {**_block(), "outcomeReason": {"type": "string", "description": "the task's own", "note": "kept"}}
+    columns["quietWaitSeconds"]["description"] = "Old words: the release before."
+    columns["itiSeconds"]["note"] = "This task's note."
+    text = "# The task's header, kept.\n\n" + yaml.safe_dump(columns, sort_keys=False, width=1_000_000)
+    # A description folded over two lines, as an editor may leave it.
+    text = text.replace(f"  description: {shared['harpTime']}\n", "  description: Older words\n    over two lines.\n")
+    path = tmp_path / "trial-columns.yml"
+    path.write_bytes(text.replace("\n", "\r\n").encode("utf-8"))
+    monkeypatch.setattr(sys, "argv", ["regenerate-trial-columns", str(path)])
+    trials_module.regenerate_main()
+    assert capsys.readouterr().out.split() == f"{path}: harpTime's description is the shared block's {path}: quietWaitSeconds's description is the shared block's".split()
+    written = path.read_bytes().decode("utf-8")
+    assert written.startswith("# The task's header, kept.\r\n") and "\n" not in written.replace("\r\n", "")
+    loaded = yaml.safe_load(written)
+    assert shared_block_problems(loaded, BOTH) == []
+    assert loaded["itiSeconds"]["note"] == "This task's note." and loaded["outcomeReason"] == columns["outcomeReason"]
+    assert loaded["trialType"]["description"] == "this task's trialType"
+    assert trials_module.regenerate_shared_descriptions(path) == [] and path.read_bytes().decode("utf-8") == written
+
+
+def test_a_file_that_does_not_start_with_the_shared_block_is_left_alone(tmp_path):
+    path = tmp_path / "trial-columns.yml"
+    path.write_text("harpTime:\n  type: double\n  description: A box task's own words.\noutcome:\n  type: string\n", encoding="utf-8")
+    assert trials_module.regenerate_shared_descriptions(path) == []
+    assert "A box task's own words." in path.read_text(encoding="utf-8")
 
 
 def test_a_conditioned_task_s_blocks_follow_optogenetics_in_order():
