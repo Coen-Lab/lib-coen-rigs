@@ -268,7 +268,7 @@ def regenerate_shared_descriptions(path: Path) -> List[str]:
     """A task's trial columns file (its schemas/trial-columns.yml) with each shared column described in this release's
     words, every other line as it was; returns the columns rewritten. The blocks are the ones whose columns the file has
     all of; a file that does not start with their shared block is not a shared-block task's and is left alone. Run by
-    the workflow update (app-rig-setup's update-workflows, as regenerate-trial-columns) when it moves a task to a new
+    the workflow update (the setup tool's update-workflows, as regenerate-trial-columns) when it moves a task to a new
     release, so a reworded shared column reaches each task in the same commit. Raises when a description is still not
     the shared block's after the rewrite."""
     text = path.read_bytes().decode("utf-8")
