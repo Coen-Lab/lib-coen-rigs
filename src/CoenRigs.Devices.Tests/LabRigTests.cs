@@ -122,7 +122,8 @@ namespace CoenRigs.Devices.Tests
             Assert.AreEqual(128, zapit.RecordingWhiteCounts);
             Assert.AreEqual(19000, SpinnakerCameraEntry.Take(Camera(rig, "Camera-Face")).Settings.ExposureUs);
             var m8 = Assert.ThrowsException<InvalidOperationException>(() => SpinnakerCameraEntry.Take(Camera(rig, "Camera-Zapit")));
-            Assert.AreEqual("Camera-Zapit is a PylonCamera: the SpinnakerCamera piece opens only SpinnakerCamera entries", m8.Message);
+            Assert.AreEqual("Camera-Zapit is a PylonCamera: the SpinnakerCamera piece opens only SpinnakerCamera entries. In rig.yml, give a FLIR camera "
+                + "discriminatorType: SpinnakerCamera; a Basler camera (PylonCamera) is opened only as Zapit's, at camera: zapit:.", m8.Message);
             Assert.AreEqual(4095, ((PylonCamera)Deserialize("camera:\n  zapit: { discriminatorType: PylonCamera, serialNumber: '1', pfsPath: a.pfs }\n").Camera["zapit"]).RecordingWhiteCounts);
         }
 

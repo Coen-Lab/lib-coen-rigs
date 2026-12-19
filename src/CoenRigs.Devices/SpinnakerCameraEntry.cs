@@ -29,7 +29,9 @@ namespace CoenRigs.Devices
             if (camera == null)
             {
                 throw new InvalidOperationException(string.Format(
-                    "{0} is a {1}: the SpinnakerCamera piece opens only SpinnakerCamera entries", device.Name, device.Settings.GetType().Name));
+                    "{0} is a {1}: the SpinnakerCamera piece opens only SpinnakerCamera entries. In rig.yml, give a FLIR camera "
+                    + "discriminatorType: SpinnakerCamera; a Basler camera (PylonCamera) is opened only as Zapit's, at camera: zapit:.",
+                    device.Name, device.Settings.GetType().Name));
             }
             return new NamedDevice<SpinnakerCamera>(device.Name, camera);
         }
