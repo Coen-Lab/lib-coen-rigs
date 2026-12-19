@@ -448,22 +448,32 @@ def test_the_build_stub_is_refused_unless_origin_is_local_and_gh_beside_it(stage
     assert "it is for the tests only; unset it" in " ".join(run.stderr.split()), run.stderr
 
 
-def test_a_release_goes_out_and_a_workflow_the_update_leaves_unmoved_is_named_last(staged):
+@pytest.mark.parametrize("held", [False, True], ids=["failed only", "held"])
+def test_a_release_goes_out_and_a_workflow_the_update_leaves_unmoved_is_named_last(staged, held):
     lib, updated = staged
-    # An earlier run's rows, then this run's: only this run's unmoved workflows are named.
+    # An earlier run's rows, then this run's: only this run's unmoved workflows are named. A held row (the setup tool's
+    # update-workflows since 19 Dec 2026) is a branch that passed but was not pushed because another failed.
+    a = "  held: Coen-Lab/a@main: passed, but held back because Coen-Lab/b@main failed\n" if held else "  updated: Coen-Lab/a@main: 2 change(s)\n"
     (lib.parent / "rows.log").write_text(
         "2026-12-17T09:00:00Z update-workflows to coen-rigs 0.9.0\n  FAILED: Coen-Lab/old@main: gone by now\n"
-        "2026-12-18T09:00:00Z update-workflows to coen-rigs 1.0.0\n  updated: Coen-Lab/a@main: 2 change(s)\n"
+        "2026-12-18T09:00:00Z update-workflows to coen-rigs 1.0.0\n" + a +
         "  FAILED: Coen-Lab/b@main: Workflow tests failed (x); not committed: y\n  up to date: Coen-Lab/c@main\n"
         "  FAILED: Coen-Lab/d@work: could not clone it\n  pin clash: Bonsai.Core at 2.9.0 and 2.8.0\n"
         "  finished: 4 branches, 2 not on the lab's packages\n", encoding="utf-8")
     run = ship(lib, UPDATE_WORKFLOWS_FAIL="1")
     last = run.stdout.strip().splitlines()[-1]
     assert run.returncode == 1 and "Released coen-rigs 1.0.0, its digest checked" in run.stdout, run.stdout + run.stderr
-    assert last.startswith("v1.0.0 is out, but update-workflows did not move 2 to it (rows above): Coen-Lab/b@main (FAILED), "
-                           "Coen-Lab/d@work (FAILED). Where a check or test failed, fix it and release a patch: "
-                           "scripts\\release.ps1 -Bump patch. Where a push, a sync or the record failed, run the update "
-                           "again on its own: "), last
+    if held:
+        assert last.startswith("v1.0.0 is out, but update-workflows did not move 3 to it (rows above): Coen-Lab/a@main (held), "
+                               "Coen-Lab/b@main (FAILED), Coen-Lab/d@work (FAILED). The held ones moved nothing because "
+                               "another failed: nothing was pushed and lab-package-versions.json was left as it was. Fix the "
+                               "failed one (a patch release, scripts\\release.ps1 -Bump patch, or the workflow), then run "
+                               "the update again on its own: "), last
+    else:
+        assert last.startswith("v1.0.0 is out, but update-workflows did not move 2 to it (rows above): Coen-Lab/b@main (FAILED), "
+                               "Coen-Lab/d@work (FAILED). Where a check or test failed, fix it and release a patch: "
+                               "scripts\\release.ps1 -Bump patch. Where a push, a sync or the record failed, run the update "
+                               "again on its own: "), last
     assert "update-workflows.ps1" in last, last  # a refused push or a failed record needs no new release
     assert (lib.parent / "refreshed.txt").read_text().strip() == str(lib), "the clones refreshed all the same"
     head = git(lib, "rev-parse", "HEAD")
