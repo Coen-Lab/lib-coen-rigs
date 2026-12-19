@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                 xmlns:ctl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>ExperimentLogs on the subjects a task's other pieces declare (ReadLabRig's RigConfigs and ConfigRoot, LaunchSettings' ExperimentIds, ExperimentControl's ExperimentGo, ControlServer's ControlEvents), built in BlocksPiecesTests; none comes, so nothing is logged.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Rigs:ReadLabRig.bonsai">
+        <ConfigRoot>CONFIG_ROOT</ConfigRoot>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="sys:Tuple(sys:String,sys:String)">
+        <rx:Name>ExperimentIds</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="ctl:ControlEvent">
+        <rx:Name>ExperimentGo</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:PublishSubject" TypeArguments="ctl:ControlEvent">
+        <rx:Name>ControlEvents</rx:Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Blocks:ExperimentLogs.bonsai" />
+    </Nodes>
+    <Edges>
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

@@ -117,6 +117,19 @@ namespace CoenRigs.Blocks.Tests
             Assert.IsTrue(tapped.Count >= 2, rigList + "Taps taps " + tapped.Count + " devices");
         }
 
+        // ExperimentLogs builds on the subjects a task's other pieces declare, as a task has them.
+        [TestMethod]
+        public void ExperimentLogsBuildsOnATasksSubjects()
+        {
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(Path.Combine(Folder, "ExperimentLogs.bonsai")))
+            {
+                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            }
+            builder.Workflow.Build();
+            Assert.IsNotNull(Included(builder.Workflow, "CoenRigs.Blocks:ExperimentLogs.bonsai"));
+        }
+
         static IncludeWorkflowBuilder Included(ExpressionBuilderGraph workflow, string path) => WorkflowPieces.Included(workflow, path);
 
         static void RequireSpinnaker()
