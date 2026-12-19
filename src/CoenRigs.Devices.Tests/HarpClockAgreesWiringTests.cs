@@ -12,20 +12,20 @@ namespace CoenRigs.Devices.Tests
 {
     /// <summary>
     /// HarpClockAgrees.bonsai as a rig builds it (Pieces\HarpClockAgrees.bonsai), in this process: the rig's clock and a board's
-    /// heartbeats agree, Go comes, then the board's clock drifts. Its ReadyStages announcement and its HarpClockOff Events row,
-    /// which HarpClockAgreesTests' operator test does not reach, are what the include's wiring makes of them.
+    /// heartbeats agree, Go comes, then the board's clock drifts and comes back. Its ReadyStages announcement and its HarpClockOff
+    /// and HarpClockBack Events rows, which HarpClockAgreesTests' operator test does not reach, are what the include's wiring makes of them.
     /// </summary>
     [TestClass]
     public class HarpClockAgreesWiringTests
     {
         [TestMethod]
-        public void DriftAfterGoIsOneHarpClockOffRowInEventsAndTheDeviceIsAnnouncedOnce()
+        public void DriftAfterGoIsOneHarpClockOffRowInEventsItsReturnOneHarpClockBackRowAndTheDeviceIsAnnouncedOnce()
         {
             var xml = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(HarpClockAgreesWiringTests).Assembly.Location), "Pieces", "HarpClockAgrees.bonsai"));
             HarpClockScript.Reset();
             var run = InProcessWorkflow.Run(xml, 4);   // the script plays at 1 s: the rest shows nothing more comes
             Assert.IsNull(run.Item2, InProcessWorkflow.Innermost(run.Item2));
-            CollectionAssert.AreEqual(new[] { "ReadyStages BehaviorBoard-Main", "Events HarpClockOff,BehaviorBoard-Main,10.8" }, run.Item1, string.Join(" | ", run.Item1));
+            CollectionAssert.AreEqual(new[] { "ReadyStages BehaviorBoard-Main", "Events HarpClockOff,BehaviorBoard-Main,10.8", "Events HarpClockBack,BehaviorBoard-Main,0" }, run.Item1, string.Join(" | ", run.Item1));
         }
     }
 
@@ -44,7 +44,8 @@ namespace CoenRigs.Devices.Tests
     {
         const double Now = 3.8e9;
         static readonly double[][] Steps = { new[] { Now, Now }, new[] { Now + 1, Now + 1 }, new[] { Now + 2, Now + 2 },
-            new[] { Now + 3, Now + 13.6 }, new[] { Now + 4, Now + 14.7 }, new[] { Now + 5, Now + 15.8 }, new[] { Now + 6, Now + 16.9 } };
+            new[] { Now + 3, Now + 13.6 }, new[] { Now + 4, Now + 14.7 }, new[] { Now + 5, Now + 15.8 }, new[] { Now + 6, Now + 16.9 },
+            new[] { Now + 7, Now + 7 }, new[] { Now + 8, Now + 8 }, new[] { Now + 9, Now + 9 } };
         const int GoAt = 3;
 
         internal static Subject<double> Clock;
