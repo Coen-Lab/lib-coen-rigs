@@ -65,8 +65,6 @@ Changed (tests and docs only; no package source, so no package is changed since 
 - S5-M2 (this repo's line): building-blocks.md's Sound paragraph says `SpeakerBuffer` equalises the background noise as a stimulus (`Equalise` true in BackgroundNoise.bonsai since Audio .27), no longer "or not (a background noise)". The two workflow repos' words are deferred to their owners.
 - S5-L3: the 9 Dec section below says Zapit .33 and Control .28 released on 10 Dec, and that 9 Dec's Q3 was answered (built on #48's branch, open until #48 merges).
 
-Carried: L2-M2 (open in the 9 Dec section; needs a rig).
-
 Decided (11 Dec 2026):
 - Q2 (L4-H1): a written rule only. speakers.md says to change the noise between sessions and check the first runs' manifests; no refusal at Start. Do not raise again without a mixed run found.
 - Q3 (L4-M2): the manifest does not record package versions for now; the workflow commit pins them.
@@ -84,7 +82,6 @@ Changed:
 - L2-M1 (Control .28 and Zapit .33, released 10 Dec 2026; option a, decided 9 Dec): EndAfterStop joins every close wait registered with `EndAfterStop.AddCloseWait` (thread and UTC deadline; the AppDomain slot `OpenRigs.CloseWaits` until CoenRigs 1.0.0, when Zapit came to reference Control), each up to its own deadline, once its grace has passed, then looks again for waits registered meanwhile (a camera whose Configure came after the grace) and joins those too, each once and to its own deadline (review of #49; .27, never released, is replaced), then gives Bonsai 1 s to exit by itself before it ends it, saying which waits it gave time to; `ZapitCameraOpening` registers its close wait there (deadline 5 s and 0.5 s for its warning), so the 2 s grace of the two-camera rig preflight and the Zapit calibration no longer ends Bonsai mid-close. Held by Faults cases `stop-close-wait` (a 3 s close outlasts the 2 s grace, no EndAfterStop line, exit 0) and `stop-close-overrun` (a close that never ends holds the end only to its 3 s deadline) and `TheWaitIsRegisteredForEndAfterStop`; the late wait and the bound by Control.Tests' "a close wait registered while the first is joined is joined too" and "... holds the join only to its own deadline". The workflows need no edit.
 
 Open:
-- L2-M2 (carried, tests): the projector window tests' crash is inside `DisposeOnRenderThread_GivesUpOnABusyRenderThread_SayingSo` (21 of 22 results on a crashed run), an unhandled managed exception (e0434352) on Bonsai.Shaders' render thread as OpenTK destroys the window, not at exit after every assert. Fix: a small net472 console host (`CoenRigs.Devices.WindowHost`) that references CoenRigs.Vision and the test operators, runs the test body with an `AppDomain.UnhandledException` handler printing the type and stack, and exits 0 only when every check passed; the MSTest method starts it, waits at most 60 s and asserts its exit code, quoting stderr. Whether a projector rig crashes there needs a rig.
 - Zapit close wait across subscriptions (review of #49; not reachable today, no workflow resubscribes the camera): `ZapitCameraOpening.Open` clears `grabThread` and `closing` on every subscription, so a second subscription (Retry or Repeat, which resubscribes inside the first's OnError, before its `Using` disposes) would leave the first camera's close with no wait. Fix: per-subscription close state that Configure reaches, with a test that resubscribes during the first close; with Zapit's next build.
 
 
@@ -120,9 +117,7 @@ Changed:
 - L4-H1 (decided 3 Dec 2026): after Go, a Harp device that falls off the rig's clock also writes a `HarpClockOff` row into the experiment's Events (`Detail` the device, `Value` its clock minus the rig's in seconds), once each time it falls out, as its stderr warning; no row for its return. Changes what a rig records; reaches rigs with the next Devices release.
 
 Open:
-- L4-L2 (changes data): MicrophoneCapture drops the last part-buffer and any queued blocks at Stop, in no record. Fix: on Dispose stop the stream (`StopStream`, not Abort), drain `blocks` and send the part-buffer as a shorter last buffer; a test of a `MicrophoneBuffers` flush. The WAV gains its tail.
 - L4-L3: the trial loop's Stopping, and ZapitDaqTrials' zero at it, come only when a running piece declares a stop delay (`ControlServer` sends Stopping only for `StopDelaySeconds > 0`; only LickSpoutStage declares one). Fix: ZapitDaqTrials declares its own `StopDelaySeconds` (0.5 s), the Trials docs say Stopping needs one, and workflow_lint checks that a workflow using the stopping overload has a piece with a stop delay.
-- L1-I2: `ControlState.FinishedAt` (`ControlServer.cs`) is read by `ControlExperiment` across threads with no lock or volatile. Fix: a `Locked` read, or a volatile backing flag, as `StopReason` has.
 - L4-H1 (return row): no Events row is written when a Harp device comes back onto the rig's clock, so a second `HarpClockOff` row is the only sign it came back and fell out again. A return row needs a name of its own beside `HarpClockOff` (`HarpClockAgrees.cs`); like that row it changes what a rig records and reaches rigs with the next Devices release (decided 4 Dec 2026, backlogged).
 
 Not changed, do not raise again without new information:
@@ -254,7 +249,6 @@ CoenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, an
 - The hand-written `rig.yml` readers (Core's internal `RigDevices`, Audio's `SpeakerSet`) can read the rig model now that `CoenRigs.Rigs` sits directly above Core: a later change that breaks no workflow.
 - The speaker check and test pattern moved into lib includes: arena work, and it needs hardware tests.
 - Preflight taps generated from rig.yml (a `TapDevices` builder) instead of a hand list per rig kind (`DomeHardwareTaps`, `BBoxHardwareTaps`).
-- Removing `ApplyBalancePort` and `BalancePort` (CoenRigs.Core `Calibration\ManualBalance.cs`, their tests, and the mentions in `ManualBalance.bonsai`, `docs\articles\calibration.md` and `patches\README.md`), unused since the lab's valve calibration went manual-only (decided 6 Nov 2026).
 
 ## Audit 2026-12-19 (/audit-rigs, full, with the backlog review)
 
@@ -272,6 +266,12 @@ Changed:
 - Backlog L2-L2 (rest): `ZapitDaqTests`' second exit pass is bounded at 0.6 s, below the 0.7 s wait it guards against (Monitor.TryEnter on the wall clock, which no test scheduler reaches).
 - Backlog lint rules: `workflow_lint.carried_problems` refuses a property an include exposes onto a lab include that does not take it (the Binning trap), run on every rig list and held over every lib include by a test. The "run-trials shape" half named no rule and is dropped.
 - Backlog L2-I1: each rig list's preflight taps, and ExperimentLogs, are built in a test; HarpClockAgrees.bonsai's wiring runs in process (one HarpClockOff row in Events after Go, the device announced once).
+- T2: the copier template's third-party pins are the lab's: `Extensions.csproj` on `src\Directory.Packages.props` (YamlDotNet 17.1.0, was 16.3.0), `Bonsai.config.jinja` on this repo's `.bonsai\Bonsai.config`, else on `Directory.Packages.props` (14 ids moved, their `Packages/` paths with them); `test_the_template_pins_the_lab_s_third_party_versions` holds every id either file pins.
+- T6: the LED arena keep-alive test waits for three keep-alives and bounds the count by a stopwatch started before the brightness (at most one each `KeepAliveMs`), not a 1.9 s sleep; the port's reader thread has no clock to replace.
+- Backlog L4-L2 (Data, Devices minor: `MicrophoneCapture.Generate<TStop>` is new): at the controller's stop (`OnStopping`; the piece declares a 0.5 s stop delay) the microphone's device is stopped with `StopStream`, and every block it captured and the part-filled buffer are logged, the last buffer shorter, before the workflow ends. A flush at disposal, as first planned, cannot work: Rx lets go of the subscribers before the source is disposed. A run that ends on an error still loses what was not yet logged. Tests: `MicrophoneSender` and `MicrophoneBuffers.Flush` without a device, and the include's wiring.
+- Backlog L2-M2: the projector window tests run each in a process of its own (`CoenRigs.Tests.OwnProcess`; `CoenRigs.Tests` is an exe as well), so a crash on the render thread fails that one test, quoting the exception, and the run goes on (`OwnProcessTests`). Whether a projector rig's Bonsai crashes there is still open, answerable from the Bonsai dumps already on two rigs.
+- Backlog L1-I2: `ControlState.FinishedAt` is kept in one word (`DateTime.ToBinary`), written with `Interlocked` under the lock and read whole with none, as the manifest reads it as Bonsai exits; the value written is unchanged.
+- Backlog: `ApplyBalancePort` and `BalancePort` removed (no use in this repo, the workflow repos or the rig app), with their tests and mentions; a public removal, so the next release is a minor.
 - Deleted as done: the 12 Dec Questions (in 1.2.0), the spout motors left powered and #48's notes (merged), StopStimulusSoundsTests (on a virtual clock), the duplicate L2-M2 harness line, S2-H1 (fixed in the rig agent), DO3 after Bonsai dies (TaskPulse), the harp_delays review (no defect named, no SVG committed). The Zapit camera heading reads "(not recommended)".
 
 Not changed, do not raise again without new information:
