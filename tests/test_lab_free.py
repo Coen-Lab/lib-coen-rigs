@@ -32,7 +32,8 @@ NAMES_THE_LAB = {
     "fixtures/manifest/v3/refuse/version-2.json": 2,
     "fixtures/manifest/v3/running.json": 1,
     "fixtures/manifest/v3/stopped-not-final.json": 2,
-    "fixtures/rig-yml/B1.yml": 14,  # four rigs' rig.yml, byte copies of the share's, recopied whenever the model changes a key: real records
+    "fixtures/rig-yml/A1.yml": 1,  # five rigs' rig.yml, byte copies of the share's, recopied whenever the model changes a key: real records
+    "fixtures/rig-yml/B1.yml": 14,
     "fixtures/rig-yml/B2-both.yml": 4,  # B2 with ZapitDaq's fields
     "fixtures/rig-yml/B2.yml": 7,  # its zapit block's dated decisions
     "fixtures/rig-yml/G1.yml": 9,

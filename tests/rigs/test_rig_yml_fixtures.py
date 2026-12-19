@@ -1,8 +1,8 @@
-"""Every rig.yml fixture loads through the lab rig model. B1, B2, G1 and G2 are the four rigs' rig.yml copied byte for byte
-(Copy-Item) from the share's machines folder, last on 17 Dec 2026, and recopied, never edited, whenever the model changes a
+"""Every rig.yml fixture loads through the lab rig model. A1, B1, B2, G1 and G2 are five rigs' rig.yml copied byte for byte
+(Copy-Item) from the share's machines folder, last on 19 Dec 2026, and recopied, never edited, whenever the model changes a
 key: a change of rig.yml's shape edits the model's own test rig.yml and the template, and these only by a recopy once the
 share's files carry it. They hold what the model must keep reading: a reversed motor, both blue rigs' Zapit camera and zapit
-block, a microphone, the sync square with its height. B2-both is a test input built from the blue rig's file before its
+block (one with a laser enable line), a microphone, the sync square with its height, and the LED arena. B2-both is a test input built from the blue rig's file before its
 zapit block was filed, with ZapitDaq's fields; MATLAB Zapit's retired keys are refused."""
 from pathlib import Path
 
@@ -34,6 +34,19 @@ def test_the_copies_keep_a_reversed_motor_the_zapit_camera_a_microphone_and_the_
     assert model.microphone["ultraMic"].sample_rate == 192000
     square = model.projector.sync_square
     assert (square.azimuth, square.elevation, square.size, square.height) == (130, -22.5, 30, 40)
+
+
+@pytest.mark.parametrize("rig, enable, off_volts, microns", [("B1", "port0/line2", 0.0, 11.72), ("B2", None, -0.5, 11.72)])
+def test_the_blue_rigs_keep_their_laser_enable_line_off_level_and_camera_scale(rig, enable, off_volts, microns):
+    zapit = LabRig.model_validate(load(rig)).zapit
+    assert (zapit.laser_enable_channel, zapit.laser_min_max_control_volts[0], zapit.microns_per_pixel) == (enable, off_volts, microns)
+
+
+def test_the_arena_copy_keeps_its_led_arena_tiles_and_spout_tiles():
+    arena = LabRig.model_validate(load("A1")).led_arena["main"]
+    assert len(arena.tiles) == 25
+    assert sum(tile.led_count for tile in arena.tiles.values()) == arena.led_count == 400
+    assert set(arena.spout_tiles) == {"left", "right"} and set(arena.spout_tiles.values()) <= set(arena.tiles)
 
 
 def test_a_blue_rig_carries_zapit_daq_s_fields():

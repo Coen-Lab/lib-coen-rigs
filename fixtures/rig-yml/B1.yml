@@ -154,12 +154,13 @@ zapit:
   galvoXChannel: ao0   # MATLAB Zapit's AOchans 0:3 and AI 0 (+zapit/+hardware/DAQ.m), as on BLUE-OPTO-2; CHECK the wiring
   galvoYChannel: ao1
   laserChannel: ao2
+  laserEnableChannel: port0/line2   # OBIS digital modulation input, wired to PFI2/P0.2 (mixed modulation: digital on/off, ao2 sets the power)
   ledChannel: ao3
   photodiodeChannel: ai0
   triggerChannel: PFI0
   sampleRate: 100000
   laserMinMaxMw: [0.0, 100.0]   # CHECK: the settings file's range, likely the laser's nominal rating; BLUE-OPTO-2 uses a measured 50.1 mW top. The Zapit Laser Curve calibration replaces it
-  laserMinMaxControlVolts: [-0.5, 5.0]   # off level -0.5 V as BLUE-OPTO-2's (Pip, 16 Dec 2026; was MATLAB Zapit's 0.0)
+  laserMinMaxControlVolts: [0.0, 5.0]   # off level 0 V: the OBIS is in mixed modulation, laserEnableChannel gates it (18 Dec 2026; was -0.5 V, BLUE-OPTO-2's)
   ceilingMw: 30   # the settings file's maxValueInGUI
   micronsPerPixel: 11.72   # the settings file's camera.micronsPerPixel
   voltsPerPixel: 0.001   # CHECK: the settings file's, but the same as BLUE-OPTO-2's

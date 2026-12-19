@@ -6,10 +6,10 @@ using CoenRigs.Rigs;
 
 namespace CoenRigs.Devices.Tests
 {
-    /// <summary>rig.yml as the workflow reads it at Start: every fixture, including the four rigs' files copied byte for byte
-    /// from the share, last on 17 Dec 2026 and recopied whenever the model changes a key (a reversed motor, the Zapit camera and
-    /// zapit block on both blue rigs, a microphone and the sync square with its height on each), and a blue rig carrying
-    /// ZapitDaq's fields.</summary>
+    /// <summary>rig.yml as the workflow reads it at Start: every fixture, including five rigs' files copied byte for byte
+    /// from the share, last on 19 Dec 2026 and recopied whenever the model changes a key (a reversed motor, the Zapit camera and
+    /// zapit block on both blue rigs, one with a laser enable line, a microphone and the sync square with its height on each,
+    /// and the LED arena), and a blue rig carrying ZapitDaq's fields.</summary>
     [TestClass]
     public class RigZapitTests
     {
@@ -47,6 +47,15 @@ namespace CoenRigs.Devices.Tests
                 var square = model.Projector.SyncSquare;
                 Assert.AreEqual((130.0, -22.5, 30.0, (double?)40), (square.Azimuth, square.Elevation, square.Size, square.Height), rig);
             }
+        }
+
+        // The copies' laser enable line, as ZapitDaq takes it, and the arena's tiles.
+        [TestMethod]
+        public void TheCopiesKeepTheLaserEnableLineAndTheArenasTiles()
+        {
+            Assert.AreEqual("Dev1/port0/line2", Fixture("B1").Zapit.LaserEnableChannelPath);
+            Assert.AreEqual("", Fixture("B2").Zapit.LaserEnableChannelPath);
+            Assert.AreEqual(25, Fixture("A1").LedArena["main"].Tiles.Count);
         }
 
         // ZapitDaq's channels joined from the device and each line in one place (Rigs.ZapitRig).
