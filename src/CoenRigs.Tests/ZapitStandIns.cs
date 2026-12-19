@@ -70,8 +70,8 @@ namespace CoenRigs.Tests
     /// <summary>The task's optogenetics block.</summary>
     public class ZapitOptogenetics
     {
-        /// <summary>Whether the experiment is an optogenetics one.</summary>
-        public bool Enabled { get; set; }
+        /// <summary>Whether the task's device is Zapit-Bonsai: the experiment is an optogenetics one on ZapitDaq.</summary>
+        public bool ZapitBonsai { get; set; }
 
         /// <summary>The Zapit conditions file.</summary>
         public string ZapitConditionsPath { get; set; }
