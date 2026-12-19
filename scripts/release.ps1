@@ -204,7 +204,7 @@ if ($refreshed -ne 0) { Write-Warning "v$next is out, but this machine's own clo
 # Last, a workflow the update left unmoved: the run ends non-zero, its last line naming each.
 if ($updateExit -ne 0) {
     $unmoved = try { @(Get-UnmovedWorkflows $updateSaid $next) } catch { @() }
-    if ($unmoved) { "v$next is out, but update-workflows did not move $($unmoved.Count) to it (rows above): $($unmoved -join ', '). Fix each and release a patch: scripts\release.ps1 -Bump patch" }
+    if ($unmoved) { "v$next is out, but update-workflows did not move $($unmoved.Count) to it (rows above): $($unmoved -join ', '). Where a check or test failed, fix it and release a patch: scripts\release.ps1 -Bump patch. Where a push, a sync or the record failed, run the update again on its own: $updateLine" }
     else { "v$next is out, but update-workflows exited $updateExit (above) and its rows name no workflow left unmoved: fix what it says, then run it again on its own: $updateLine" }
     exit 1
 }

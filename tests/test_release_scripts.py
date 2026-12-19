@@ -460,8 +460,11 @@ def test_a_release_goes_out_and_a_workflow_the_update_leaves_unmoved_is_named_la
     run = ship(lib, UPDATE_WORKFLOWS_FAIL="1")
     last = run.stdout.strip().splitlines()[-1]
     assert run.returncode == 1 and "Released coen-rigs 1.0.0, its digest checked" in run.stdout, run.stdout + run.stderr
-    assert last == ("v1.0.0 is out, but update-workflows did not move 2 to it (rows above): Coen-Lab/b@main (FAILED), "
-                    "Coen-Lab/d@work (FAILED). Fix each and release a patch: scripts\\release.ps1 -Bump patch"), last
+    assert last.startswith("v1.0.0 is out, but update-workflows did not move 2 to it (rows above): Coen-Lab/b@main (FAILED), "
+                           "Coen-Lab/d@work (FAILED). Where a check or test failed, fix it and release a patch: "
+                           "scripts\\release.ps1 -Bump patch. Where a push, a sync or the record failed, run the update "
+                           "again on its own: "), last
+    assert "update-workflows.ps1" in last, last  # a refused push or a failed record needs no new release
     assert (lib.parent / "refreshed.txt").read_text().strip() == str(lib), "the clones refreshed all the same"
     head = git(lib, "rev-parse", "HEAD")
     assert origin_ref(lib, "refs/heads/main") == head == git(lib, "rev-parse", "v1.0.0^{commit}"), "main and the tag on origin, the checkout on them"
