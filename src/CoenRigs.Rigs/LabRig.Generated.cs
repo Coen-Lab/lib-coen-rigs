@@ -2562,13 +2562,11 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The LEDs' brightness on FastLED's 0 to 255 scale, which scales every colour sent (10 is about 4%): the piece sends it to the sketch at its ready line, and the sketch, dark until then, confirms it. 0 is refused: every LED would stay dark.
+        /// The LEDs' brightness at the start of a run, on FastLED's 0 to 255 scale, which scales every colour sent (10 is about 4%): the piece sends it to the sketch at its ready line, and the sketch, dark until then, confirms it. A frame built with LedFrame.WithBrightness changes it for that frame and those after, and each frame's row in the arena's Frames log has the brightness it was shown at. 0 is refused: every LED would stay dark.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("brightness", Required=Newtonsoft.Json.Required.Always)]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="brightness")]
-        [System.ComponentModel.DescriptionAttribute("The LEDs\' brightness on FastLED\'s 0 to 255 scale, which scales every colour sent " +
-            "(10 is about 4%): the piece sends it to the sketch at its ready line, and the sk" +
-            "etch, dark until then, confirms it. 0 is refused: every LED would stay dark.")]
+        [System.ComponentModel.DescriptionAttribute(@"The LEDs' brightness at the start of a run, on FastLED's 0 to 255 scale, which scales every colour sent (10 is about 4%): the piece sends it to the sketch at its ready line, and the sketch, dark until then, confirms it. A frame built with LedFrame.WithBrightness changes it for that frame and those after, and each frame's row in the arena's Frames log has the brightness it was shown at. 0 is refused: every LED would stay dark.")]
         public int Brightness
         {
             get

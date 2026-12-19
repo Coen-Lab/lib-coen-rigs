@@ -40,8 +40,9 @@ class LedArena(BaseSchema):
     led_count: data_types.Int = Field(gt=0, description="The LEDs on the strip: the sketch's NUM_LEDS, which its ready line says.")
     brightness: data_types.Byte = Field(
         ge=1,
-        description="The LEDs' brightness on FastLED's 0 to 255 scale, which scales every colour sent (10 is about 4%): the piece sends it to the sketch at its ready line, "
-        "and the sketch, dark until then, confirms it. 0 is refused: every LED would stay dark.",
+        description="The LEDs' brightness at the start of a run, on FastLED's 0 to 255 scale, which scales every colour sent (10 is about 4%): the piece sends it to the sketch "
+        "at its ready line, and the sketch, dark until then, confirms it. A frame built with LedFrame.WithBrightness changes it for that frame and those after, and each "
+        "frame's row in the arena's Frames log has the brightness it was shown at. 0 is refused: every LED would stay dark.",
     )
     camera: str = Field(examples=["Camera-Overhead"], description="The camera that sees the arena, by its Kind-Instance name: a camera in this rig.yml.")
     tracking: ArenaTracking = Field(description="Finding the mouse in the camera's image (read by the task, not the LedArena piece).")
