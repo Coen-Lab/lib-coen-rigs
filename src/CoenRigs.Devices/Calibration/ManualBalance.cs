@@ -12,67 +12,6 @@ using CoenRigs.Core.Calibration;
 namespace CoenRigs.Devices
 {
     /// <summary>
-    /// The balance a dispense calibration uses, given at run time: a serial port for a balance the
-    /// computer reads, or <see cref="Manual"/> for one read by eye, each weight typed when asked.
-    /// </summary>
-    public static class BalancePort
-    {
-        /// <summary>The port value that means a balance read by eye.</summary>
-        public const string Manual = "manual";
-
-        /// <summary>Whether a port value means a balance read by eye, ignoring case and spaces.</summary>
-        public static bool IsManual(string port)
-        {
-            return string.Equals((port ?? "").Trim(), Manual, StringComparison.OrdinalIgnoreCase);
-        }
-    }
-
-    /// <summary>
-    /// Sets the dispense calibration's balance port from the one given at run time. A manual balance
-    /// (port <c>manual</c>) gets a settle window of one reading, the one weight typed, and
-    /// <see cref="ManualTimeoutSeconds"/> to type it.
-    /// </summary>
-    [Combinator]
-    [Description("Sets the settings' balance port to the one given at run time (second input), as written: a COM port, or 'manual' (written in lower case) for a balance read by eye, which also makes each weighing take the one weight typed (settleReadings 1) and wait ManualTimeoutSeconds for it. An empty port fails, naming both choices. Input is a Tuple of the DispenseCalibration settings and the port.")]
-    [WorkflowElementCategory(ElementCategory.Transform)]
-    public class ApplyBalancePort
-    {
-        /// <summary>Gets or sets how long a manual weighing waits for the weight to be typed, in seconds.</summary>
-        [Description("How long a manual weighing waits for the weight to be typed, in seconds.")]
-        public double ManualTimeoutSeconds { get; set; } = 3600;
-
-        /// <summary>Sets each settings' balance port.</summary>
-        public IObservable<DispenseCalibration> Process(IObservable<Tuple<DispenseCalibration, string>> source)
-        {
-            return source.Select(input => Apply(input.Item1, input.Item2, ManualTimeoutSeconds));
-        }
-
-        internal static DispenseCalibration Apply(DispenseCalibration settings, string port, double manualTimeoutSeconds)
-        {
-            port = (port ?? "").Trim();
-            if (port.Length == 0)
-            {
-                throw new InvalidOperationException(
-                    "The balance port is empty: give the balance's COM port, such as COM5, or manual to type each weight.");
-            }
-
-            if (settings.Balance == null) settings.Balance = new SerialBalance();
-            if (BalancePort.IsManual(port))
-            {
-                settings.Balance.PortName = BalancePort.Manual;
-                settings.Procedure.SettleReadings = 1;
-                settings.Procedure.WeighTimeoutSeconds = manualTimeoutSeconds;
-            }
-            else
-            {
-                settings.Balance.PortName = port;
-            }
-
-            return settings;
-        }
-    }
-
-    /// <summary>
     /// What a manual balance says and takes: the line telling the person what to do, and the weight
     /// they typed when one was due.
     /// </summary>

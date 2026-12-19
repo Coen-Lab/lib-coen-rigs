@@ -103,21 +103,38 @@ namespace CoenRigs.Devices.Tests
         {
             var run = Run(1, Drift);
             Assert.IsNull(run.Item2);
-            CollectionAssert.AreEqual(new[] { Now + 2, Now + 9 }, run.Item1);
+            CollectionAssert.AreEqual(new[] { Now + 2 }, run.Item1, "Now + 9, the third agreeing again, is the HarpClockBack beat");
             StringAssert.StartsWith(run.Item3, "HarpClockAgrees: warning: BehaviorBoard-Main's Harp clock is 10.8 s from the rig's clock");
             StringAssert.Contains(run.Item3, "check its clock-sync cable");
             Assert.AreEqual(1, run.Item3.Split(new[] { "warning:" }, StringSplitOptions.None).Length - 1, run.Item3);
         }
 
         // L4-H1 (audit 3 Dec 2026): the fall-out after Go is also one Events row, so the experiment records it: the device
-        // and how far its clock is from the rig's, once each time it falls out, as the warning.
+        // and how far its clock is from the rig's, once each time it falls out, as the warning. Its return (decided 19 Dec
+        // 2026) is one HarpClockBack row, once each time it comes back, so a second HarpClockOff reads as a second fall.
         [TestMethod]
-        public void DriftAfterGo_IsOneHarpClockOffRowEachTimeItFallsOut()
+        public void DriftAfterGo_IsOneHarpClockOffRowEachTimeItFallsOutAndOneHarpClockBackRowEachTimeItComesBack()
         {
             Assert.IsTrue(Run(-1, Drift).Item4.Count == 0, "before Go the workflow stops instead");
-            CollectionAssert.AreEqual(new[] { "HarpClockOff,BehaviorBoard-Main,10.8" }, Run(1, Drift).Item4);
-            var twice = Drift.Concat(new[] { new[] { Now + 10, Now - 2 }, new[] { Now + 11, Now - 1 }, new[] { Now + 12, Now }, new[] { Now + 13, Now + 1 } }).ToArray();
-            CollectionAssert.AreEqual(new[] { "HarpClockOff,BehaviorBoard-Main,10.8", "HarpClockOff,BehaviorBoard-Main,-12" }, Run(1, twice).Item4);
+            var run = Run(1, Drift);
+            CollectionAssert.AreEqual(new[] { "HarpClockOff,BehaviorBoard-Main,10.8", "HarpClockBack,BehaviorBoard-Main,0" }, run.Item4);
+            StringAssert.Contains(run.Item3, "HarpClockAgrees: BehaviorBoard-Main's Harp clock is back on the rig's clock (Timestamp), 0 s from it on 3 heartbeats in a row");
+            var twice = Drift.Concat(new[] { new[] { Now + 10, Now - 2 }, new[] { Now + 11, Now - 1 }, new[] { Now + 12, Now }, new[] { Now + 13, Now + 1 },
+                new[] { Now + 14, Now + 14.2 }, new[] { Now + 15, Now + 15.2 }, new[] { Now + 16, Now + 16.2 }, new[] { Now + 17, Now + 17.2 } }).ToArray();
+            CollectionAssert.AreEqual(new[] { "HarpClockOff,BehaviorBoard-Main,10.8", "HarpClockBack,BehaviorBoard-Main,0", "HarpClockOff,BehaviorBoard-Main,-12", "HarpClockBack,BehaviorBoard-Main,0.2" },
+                Run(1, twice).Item4);
+            CollectionAssert.AreEqual(new[] { Now + 2, Now + 17.2 }, Run(1, twice).Item1, "agreeing beats pass again after each return");
+        }
+
+        // One beat off after Go, or two, is no fall-out, so no return either: the rows come only in pairs of a fall and a return.
+        [TestMethod]
+        public void BeatsOffFewerThanBeatsAfterGo_WriteNoRow()
+        {
+            var run = Run(1, new[] { Now, Now }, new[] { Now + 1, Now + 1 }, new[] { Now + 2, Now + 2 }, new[] { Now + 3, Now + 30 }, new[] { Now + 4, Now + 31 },
+                new[] { Now + 5, Now + 5 }, new[] { Now + 6, Now + 6 }, new[] { Now + 7, Now + 7 });
+            Assert.IsNull(run.Item2);
+            Assert.AreEqual(0, run.Item4.Count, string.Join(" | ", run.Item4));
+            Assert.AreEqual("", run.Item3);
         }
 
         [TestMethod]

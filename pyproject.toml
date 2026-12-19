@@ -12,6 +12,7 @@ license-files = ["LICENSE", "src/coen_rigs/zapit/LICENSE", "THIRD-PARTY-NOTICES.
 requires-python = ">=3.11"
 dependencies = [
     "jsonschema>=4.26.0",
+    "numpy>=1.26",  # coen_rigs.devices.led_arena_fit, the LED arena's tile fit (decided 19 Dec 2026)
     "pydantic>=2.12.3",
     "pydantic-yaml>=1.6.0",
     "pyyaml>=6",

@@ -22,9 +22,33 @@ namespace CoenRigs.Devices.Tests
     /// then waits for the replay lock: neither thread moves, the workflow never finishes starting, and
     /// no error can stop it (on a rig, two launches in ten, Bonsai left in Starting until
     /// killed). The window of RawProjectorDisplay (ProjectorWindow) and of ProjectorDisplay is therefore created only once the workflow has subscribed.
+    /// Each test runs in a process of its own (OwnProcess, ProjectorWindowChecks): an unhandled exception on Bonsai.Shaders'
+    /// render thread as OpenTK destroys the window ended the whole test run inside the busy render thread's test.
     /// </summary>
     [TestClass]
     public class ProjectorWindowTests
+    {
+        [TestMethod]
+        public void TheWorkflowFinishesSubscribing_WhileItsWindowLoads()
+        {
+            CoenRigs.Tests.OwnProcess.Run(typeof(ProjectorWindowChecks), nameof(ProjectorWindowChecks.TheWorkflowFinishesSubscribing_WhileItsWindowLoads));
+        }
+
+        [TestMethod]
+        public void DisposeOnRenderThread_GivesUpOnABusyRenderThread_SayingSo()
+        {
+            CoenRigs.Tests.OwnProcess.Run(typeof(ProjectorWindowChecks), nameof(ProjectorWindowChecks.DisposeOnRenderThread_GivesUpOnABusyRenderThread_SayingSo));
+        }
+
+        [TestMethod]
+        public void KeepWindowOnTop_PutsTheWindowAboveEveryOther()
+        {
+            CoenRigs.Tests.OwnProcess.Run(typeof(ProjectorWindowChecks), nameof(ProjectorWindowChecks.KeepWindowOnTop_PutsTheWindowAboveEveryOther));
+        }
+    }
+
+    /// <summary>ProjectorWindowTests' bodies, each run in a process of its own.</summary>
+    public class ProjectorWindowChecks
     {
         static readonly XNamespace Bonsai = "https://bonsai-rx.org/2018/workflow";
         static readonly XNamespace Xsi = "http://www.w3.org/2001/XMLSchema-instance";
@@ -33,7 +57,6 @@ namespace CoenRigs.Devices.Tests
         // ProjectorWindow as it creates the window, small and windowed, then a node that subscribes the
         // window source while the window loads, as the stimuli a task draws do.
         // ProjectorDisplay's copy of the window is held equal to this one (ProjectorDisplayTests), so this tests both.
-        [TestMethod]
         public void TheWorkflowFinishesSubscribing_WhileItsWindowLoads()
         {
             WindowLoadOverlap.Loaded.Reset();
@@ -62,7 +85,6 @@ namespace CoenRigs.Devices.Tests
 
         // DisposeOnRenderThread over a sequence whose disposal holds the render thread past TimeoutSeconds: the stop goes on,
         // saying so, and the disposal finishes on a background thread.
-        [TestMethod]
         public void DisposeOnRenderThread_GivesUpOnABusyRenderThread_SayingSo()
         {
             ProjectorDisplayTests.RequireHardwareGL();
@@ -100,7 +122,6 @@ namespace CoenRigs.Devices.Tests
 
         // KeepWindowOnTop, on the projector's window as ProjectorWindow creates it (64 px and windowed): the window is put above
         // every window not itself always on top, so no window opened later can cover it (Windows slows a covered window's frames).
-        [TestMethod]
         public void KeepWindowOnTop_PutsTheWindowAboveEveryOther()
         {
             ProjectorDisplayTests.RequireHardwareGL();

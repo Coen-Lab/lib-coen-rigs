@@ -45,6 +45,7 @@ name = "coen-rigs"
 source = { editable = "." }
 dependencies = [
     { name = "jsonschema" },
+    { name = "numpy" },
     { name = "pydantic" },
     { name = "pydantic-yaml" },
     { name = "pyyaml" },
@@ -74,6 +75,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "jsonschema", specifier = ">=4.26.0" },
+    { name = "numpy", specifier = ">=1.26" },
     { name = "numpy", marker = "extra == 'zapit'", specifier = ">=1.26" },
     { name = "opencv-python", marker = "extra == 'zapit'", specifier = ">=4.9" },
     { name = "pydantic", specifier = ">=2.12.3" },

@@ -101,7 +101,7 @@ def zapit_daq_for_task_problems(root: ET.Element) -> list[str]:
     paths, and ZapitSetup, in one SelectMany fed from ZapitRig (rig.yml's Zapit behind a Condition on its device, once
     completed); ZapitCamera at its top
     level, where its Camera-Zapit.Frames reaches the task (a SelectMany is a subject scope of its own); and
-    publishes Optogenetics from optogenetics.enabled and OptogeneticsLaserEnabled. `root` is CoenRigs.Zapit's ConnectForTaskZapitDaq.bonsai."""
+    publishes Optogenetics from the glue's Optogenetics.ZapitBonsai and OptogeneticsLaserEnabled. `root` is CoenRigs.Zapit's ConnectForTaskZapitDaq.bonsai."""
     nodes, edges = nodes_and_edges(child(root, W + "Workflow"))
     problems = []
     groups = [i for i, n in enumerate(nodes) if n.get(XSI) == "rx:SelectMany" and _name(n) == "Zapit"]
@@ -152,8 +152,8 @@ def zapit_daq_for_task_problems(root: ET.Element) -> list[str]:
     if any(e.tag.endswith("}CeilingMw") and e.text != "0" for e in inner.iter()):
         problems.append("ZapitDaq's CeilingMw default is not 0 (a lost mapping must fail safe)")
     flags = [i for i, n in enumerate(nodes) if n.get(XSI) == "rx:AsyncSubject" and _name(n) == "Optogenetics"]
-    if len(flags) != 1 or "TaskParameters.Optogenetics.Enabled" not in {nodes[a].findtext(W + "Selector") for a in upstream(edges, flags[0])}:
-        problems.append("ConnectForTaskZapitDaq does not publish Optogenetics from Optogenetics.Enabled")
+    if len(flags) != 1 or "TaskParameters.Optogenetics.ZapitBonsai" not in {nodes[a].findtext(W + "Selector") for a in upstream(edges, flags[0])}:
+        problems.append("ConnectForTaskZapitDaq does not publish Optogenetics from Optogenetics.ZapitBonsai")
     # The condition of the files only a beam makes (workflow_lint.ZAPIT_LASER_FILES): Optogenetics and ceilingMw above 0.
     laser = [i for i, n in enumerate(nodes) if n.get(XSI) == "rx:AsyncSubject" and _name(n) == "OptogeneticsLaserEnabled"]
     feed = [nodes[a] for a in upstream(edges, laser[0])] if len(laser) == 1 else []

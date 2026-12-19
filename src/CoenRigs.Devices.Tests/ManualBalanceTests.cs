@@ -32,35 +32,6 @@ namespace CoenRigs.Devices.Tests
             };
         }
 
-        static DispenseCalibration Apply(string port)
-        {
-            return new ApplyBalancePort().Process(Observable.Return(Tuple.Create(Settings(), port))).Wait();
-        }
-
-        [TestMethod]
-        public void ApplyBalancePort_SetsASerialPort()
-        {
-            var settings = Apply(" COM7 ");
-            Assert.AreEqual("COM7", settings.Balance.PortName);
-            Assert.AreEqual(10, settings.Procedure.SettleReadings);
-            Assert.AreEqual(60, settings.Procedure.WeighTimeoutSeconds);
-        }
-
-        [TestMethod]
-        public void ApplyBalancePort_ManualTakesOneTypedWeightAndWaits()
-        {
-            var settings = Apply("Manual");
-            Assert.AreEqual(BalancePort.Manual, settings.Balance.PortName);
-            Assert.AreEqual(1, settings.Procedure.SettleReadings);
-            Assert.AreEqual(3600, settings.Procedure.WeighTimeoutSeconds);
-        }
-
-        [TestMethod]
-        public void ApplyBalancePort_RefusesAnEmptyPort()
-        {
-            Assert.ThrowsException<InvalidOperationException>(() => Apply(" "));
-        }
-
         [TestMethod]
         public void ManualWeighing_AsksAfterEachBurstAndTakesOnlyDueWeights()
         {

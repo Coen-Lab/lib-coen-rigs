@@ -1036,7 +1036,7 @@
           "type": "integer"
         },
         "brightness": {
-          "description": "The LEDs' brightness on FastLED's 0 to 255 scale, which scales every colour sent (10 is about 4%): the piece sends it to the sketch at its ready line, and the sketch, dark until then, confirms it. 0 is refused: every LED would stay dark.",
+          "description": "The LEDs' brightness at the start of a run, on FastLED's 0 to 255 scale, which scales every colour sent (10 is about 4%): the piece sends it to the sketch at its ready line, and the sketch, dark until then, confirms it. A frame built with LedFrame.WithBrightness changes it for that frame and those after, and each frame's row in the arena's Frames log has the brightness it was shown at. 0 is refused: every LED would stay dark.",
           "maximum": 255,
           "minimum": 1,
           "title": "Brightness",

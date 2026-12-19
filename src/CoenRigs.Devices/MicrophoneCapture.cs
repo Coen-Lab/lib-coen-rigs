@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
+using System.Reactive;
 using System.Reactive.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -85,6 +86,151 @@ namespace CoenRigs.Devices
             }
             return full;
         }
+
+        /// <summary>
+        /// Returns the buffer being filled, cut to the samples it holds, with its first block's losses, or null when none
+        /// is part-filled. The next sample added starts a new buffer.
+        /// </summary>
+        public MicrophoneBuffer? Flush()
+        {
+            if (buffer == null) return null;
+            var last = new MicrophoneBuffer(filled, sampleRate, buffer.DroppedSamples, buffer.OverflowEvents);
+            var samples = new short[filled];
+            Marshal.Copy(buffer.Data, samples, 0, filled);
+            Marshal.Copy(samples, 0, last.Data, filled);
+            buffer.Dispose();
+            buffer = null;
+            filled = 0;
+            return last;
+        }
+    }
+
+    // The capture's own thread: fills the buffers from the device's blocks and sends them, so what the workflow does with
+    // a buffer never holds up the device. At Finish (the controller's stop) it stops the device, then sends every block
+    // the device captured and the last buffer, shorter, before the workflow ends; then it sends nothing more. At Cancel
+    // (the workflow ending) it sends nothing more: Rx has already let go of the buffers' subscribers by then.
+    sealed class MicrophoneSender
+    {
+        const double SilentWarningSeconds = 2;
+        readonly BlockingCollection<Block> blocks = new BlockingCollection<Block>();
+        readonly CancellationTokenSource cancel = new CancellationTokenSource();
+        readonly CancellationTokenSource finish = new CancellationTokenSource();
+        readonly IObserver<MicrophoneBuffer> observer;
+        readonly MicrophoneBuffers buffers;
+        readonly string deviceName;
+        readonly long maxQueuedSamples;
+        readonly Action stopDevice;
+        readonly Thread thread;
+        long queuedSamples;
+        long overflows;
+        long droppedSamples;
+        long reportedOverflows;
+        long reportedDropped;
+
+        internal MicrophoneSender(string deviceName, int sampleRate, int frames, IObserver<MicrophoneBuffer> observer, Action stopDevice)
+        {
+            this.deviceName = deviceName;
+            this.observer = observer;
+            this.stopDevice = stopDevice;
+            buffers = new MicrophoneBuffers(frames, sampleRate);
+            maxQueuedSamples = 30L * sampleRate;
+            thread = new Thread(Run) { IsBackground = true, Name = "MicrophoneCapture " + deviceName };
+        }
+
+        internal void Start() { thread.Start(); }
+
+        /// <summary>A block from the device, on its thread: queued, or dropped and counted while 30 s of samples wait.</summary>
+        internal void Add(short[] samples, bool overflow)
+        {
+            if (overflow) Interlocked.Increment(ref overflows);
+            if (samples.Length == 0) return;
+            if (Interlocked.Read(ref queuedSamples) + samples.Length > maxQueuedSamples)
+            {
+                Interlocked.Add(ref droppedSamples, samples.Length);
+                return;
+            }
+            Interlocked.Add(ref queuedSamples, samples.Length);
+            blocks.Add(new Block(samples, Interlocked.Read(ref droppedSamples), Interlocked.Read(ref overflows)));
+        }
+
+        /// <summary>The controller's stop: the device stops and every sample it captured is sent.</summary>
+        internal void Finish() { finish.Cancel(); }
+
+        /// <summary>The workflow ends: nothing more is sent. Waits for the thread unless called from it.</summary>
+        internal void Cancel()
+        {
+            cancel.Cancel();
+            if (thread.IsAlive && thread != Thread.CurrentThread) thread.Join();
+        }
+
+        void Run()
+        {
+            var silentSince = DateTime.UtcNow;
+            var warnedSilent = false;
+            try
+            {
+                using (var either = CancellationTokenSource.CreateLinkedTokenSource(cancel.Token, finish.Token))
+                {
+                    while (true)
+                    {
+                        Block block;
+                        try
+                        {
+                            if (!blocks.TryTake(out block, 500, either.Token))
+                            {
+                                if (!warnedSilent && (DateTime.UtcNow - silentSince).TotalSeconds >= SilentWarningSeconds)
+                                {
+                                    Console.Error.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                                        "MicrophoneCapture: '{0}' has sent nothing for {1} s (unplugged?). The run goes on without it.", deviceName, SilentWarningSeconds));
+                                    warnedSilent = true;
+                                }
+                                continue;
+                            }
+                        }
+                        catch (OperationCanceledException) { break; }
+                        silentSince = DateTime.UtcNow;
+                        warnedSilent = false;
+                        Send(block);
+                    }
+                }
+                if (cancel.IsCancellationRequested) return;
+                // The device first, so no block comes after the last one taken here.
+                stopDevice();
+                while (!cancel.IsCancellationRequested && blocks.TryTake(out var rest)) Send(rest);
+                var last = buffers.Flush();
+                if (last != null && !cancel.IsCancellationRequested) observer.OnNext(last);
+            }
+            catch (Exception error) { observer.OnError(error); }
+        }
+
+        void Send(Block block)
+        {
+            Interlocked.Add(ref queuedSamples, -block.Samples.Length);
+            foreach (var buffer in buffers.Add(block.Samples, block.DroppedBefore, block.OverflowsBefore)) observer.OnNext(buffer);
+            var o = Interlocked.Read(ref overflows);
+            var d = Interlocked.Read(ref droppedSamples);
+            if (o != reportedOverflows || d != reportedDropped)
+            {
+                Console.Error.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                    "MicrophoneCapture: '{0}' lost samples: {1} device overflows and {2} samples dropped behind a slow workflow, so far.", deviceName, o, d));
+                reportedOverflows = o;
+                reportedDropped = d;
+            }
+        }
+
+        readonly struct Block
+        {
+            public Block(short[] samples, long droppedBefore, long overflowsBefore)
+            {
+                Samples = samples;
+                DroppedBefore = droppedBefore;
+                OverflowsBefore = overflowsBefore;
+            }
+
+            public short[] Samples { get; }
+            public long DroppedBefore { get; }
+            public long OverflowsBefore { get; }
+        }
     }
 
     /// <summary>
@@ -95,9 +241,12 @@ namespace CoenRigs.Devices
     /// 2 Dec 2026). The device must open at SampleRate, or the workflow stops at Start saying why, as it does when another
     /// program has the microphone; the stream is asked for 1 channel, and the device's own channel count is reported on
     /// stderr, not checked. A microphone that stops sending mid-run is reported on stderr and the run
-    /// goes on. Each buffer carries the losses since Start (MicrophoneBuffer: DroppedSamples, OverflowEvents).
+    /// goes on. Each buffer carries the losses since Start (MicrophoneBuffer: DroppedSamples, OverflowEvents). Given an
+    /// input (the controller's stop, OnStopping), it stops the device at the input's first value and sends every sample
+    /// captured to then, the last buffer shorter, while the workflow still runs; samples still in hand when the workflow
+    /// ends some other way (an error) are lost, as nothing downstream takes a buffer by then.
     /// </summary>
-    [Description("Records a microphone through WASAPI exclusive mode as 16-bit mono buffers, as AudioCapture's, at the device's own SampleRate. Stops the workflow at Start, saying why, if the device cannot be opened at SampleRate.")]
+    [Description("Records a microphone through WASAPI exclusive mode as 16-bit mono buffers, as AudioCapture's, at the device's own SampleRate. Stops the workflow at Start, saying why, if the device cannot be opened at SampleRate. Given an input (the controller's stop), stops the device at its first value and sends every sample captured to then, the last buffer shorter.")]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class MicrophoneCapture : Source<MicrophoneBuffer>
     {
@@ -123,11 +272,25 @@ namespace CoenRigs.Devices
         /// <summary>Opens the device at subscription and sends a buffer each BufferLength ms until unsubscribed.</summary>
         public override IObservable<MicrophoneBuffer> Generate()
         {
+            return Capture(null);
+        }
+
+        /// <summary>
+        /// Opens the device at subscription and sends a buffer each BufferLength ms until <paramref name="stop"/>'s first
+        /// value: then stops the device and sends every sample captured, the last buffer shorter, and nothing more.
+        /// </summary>
+        public IObservable<MicrophoneBuffer> Generate<TStop>(IObservable<TStop> stop)
+        {
+            return Capture(stop.Select(_ => Unit.Default));
+        }
+
+        IObservable<MicrophoneBuffer> Capture(IObservable<Unit>? stop)
+        {
             return Observable.Create<MicrophoneBuffer>(observer =>
             {
                 var frames = (int)Math.Round(SampleRate * BufferLength / 1000.0);
                 if (frames < 1) throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture, "MicrophoneCapture's BufferLength {0} ms is less than one sample at {1} Hz.", BufferLength, SampleRate));
-                return new CaptureStream(DeviceName, SampleRate, frames, Exclusive, observer);
+                return new CaptureStream(DeviceName, SampleRate, frames, Exclusive, observer, stop);
             });
         }
 
@@ -188,35 +351,28 @@ namespace CoenRigs.Devices
             return text;
         }
 
-        // One open stream: PortAudio's callback copies each block of samples into a queue, and a thread of its own fills
-        // the buffers and sends them, so what the workflow does with a buffer never holds up the device.
+        // One open stream: PortAudio's callback copies each block of samples into the sender's queue (MicrophoneSender).
         sealed unsafe class CaptureStream : IDisposable
         {
-            const double SilentWarningSeconds = 2;
             const uint DeviceInUse = 0x8889000A;  // AUDCLNT_E_DEVICE_IN_USE: another program has the device in exclusive mode
-            readonly IObserver<MicrophoneBuffer> observer;
             readonly string deviceName;
             readonly int sampleRate;
             readonly int frames;
-            readonly BlockingCollection<Block> blocks = new BlockingCollection<Block>();
             readonly PortAudio.PaStreamCallback callback;
-            readonly CancellationTokenSource cancel = new CancellationTokenSource();
-            readonly Thread thread;
-            readonly long maxQueuedSamples;
+            readonly MicrophoneSender sender;
+            readonly IDisposable? stopping;
+            readonly object streamGate = new object();
             PaStream* stream;
             bool initialized;
-            long queuedSamples;
-            long overflows;
-            long droppedSamples;
+            bool stopped;
 
-            public CaptureStream(string deviceName, int sampleRate, int frames, bool exclusive, IObserver<MicrophoneBuffer> observer)
+            public CaptureStream(string deviceName, int sampleRate, int frames, bool exclusive, IObserver<MicrophoneBuffer> observer, IObservable<Unit>? stop)
             {
-                this.observer = observer;
                 this.deviceName = deviceName;
                 this.sampleRate = sampleRate;
                 this.frames = frames;
-                maxQueuedSamples = 30L * sampleRate;
                 callback = OnBlock;
+                sender = new MicrophoneSender(deviceName, sampleRate, frames, observer, StopDevice);
                 try
                 {
                     Check(PortAudio.Initialize(), "PortAudio would not start");
@@ -228,8 +384,9 @@ namespace CoenRigs.Devices
                     Close();
                     throw;
                 }
-                thread = new Thread(SendBuffers) { IsBackground = true, Name = "MicrophoneCapture " + deviceName };
-                thread.Start();
+                sender.Start();
+                // Its errors and end are the workflow's own end, which reaches this piece as its disposal.
+                stopping = stop?.Take(1).Subscribe(_ => sender.Finish(), _ => { }, () => { });
             }
 
             void Open(bool exclusive)
@@ -295,94 +452,50 @@ namespace CoenRigs.Devices
             // PortAudio's thread: copy and go.
             PaStreamCallbackResult OnBlock(void* input, void* output, uint frameCount, PaStreamCallbackTimeInfo* timeInfo, PaStreamCallbackFlags statusFlags, void* userData)
             {
-                if ((statusFlags & PaStreamCallbackFlags.InputOverflow) != 0) Interlocked.Increment(ref overflows);
-                if (input == null || frameCount == 0) return PaStreamCallbackResult.Continue;
-                if (Interlocked.Read(ref queuedSamples) + frameCount > maxQueuedSamples)
-                {
-                    Interlocked.Add(ref droppedSamples, frameCount);
-                    return PaStreamCallbackResult.Continue;
-                }
-                var samples = new short[frameCount];
-                Marshal.Copy((IntPtr)input, samples, 0, (int)frameCount);
-                Interlocked.Add(ref queuedSamples, frameCount);
-                blocks.Add(new Block(samples, Interlocked.Read(ref droppedSamples), Interlocked.Read(ref overflows)));
+                var overflow = (statusFlags & PaStreamCallbackFlags.InputOverflow) != 0;
+                var samples = new short[input == null ? 0 : frameCount];
+                if (samples.Length > 0) Marshal.Copy((IntPtr)input, samples, 0, samples.Length);
+                sender.Add(samples, overflow);
                 return PaStreamCallbackResult.Continue;
             }
 
-            void SendBuffers()
+            // The sender's thread, at the controller's stop: StopStream, not AbortStream, so the device hands over what it
+            // holds; no callback comes once it returns.
+            void StopDevice()
             {
-                var token = cancel.Token;
-                var buffers = new MicrophoneBuffers(frames, sampleRate);
-                var silentSince = DateTime.UtcNow;
-                var warnedSilent = false;
-                long reportedOverflows = 0, reportedDropped = 0;
-                try
+                lock (streamGate)
                 {
-                    while (!token.IsCancellationRequested)
-                    {
-                        if (!blocks.TryTake(out var block, 500, token))
-                        {
-                            if (!warnedSilent && (DateTime.UtcNow - silentSince).TotalSeconds >= SilentWarningSeconds)
-                            {
-                                Console.Error.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                                    "MicrophoneCapture: '{0}' has sent nothing for {1} s (unplugged?). The run goes on without it.", deviceName, SilentWarningSeconds));
-                                warnedSilent = true;
-                            }
-                            continue;
-                        }
-                        silentSince = DateTime.UtcNow;
-                        warnedSilent = false;
-                        Interlocked.Add(ref queuedSamples, -block.Samples.Length);
-                        foreach (var buffer in buffers.Add(block.Samples, block.DroppedBefore, block.OverflowsBefore)) observer.OnNext(buffer);
-                        var o = Interlocked.Read(ref overflows);
-                        var d = Interlocked.Read(ref droppedSamples);
-                        if (o != reportedOverflows || d != reportedDropped)
-                        {
-                            Console.Error.WriteLine(string.Format(CultureInfo.InvariantCulture,
-                                "MicrophoneCapture: '{0}' lost samples: {1} device overflows and {2} samples dropped behind a slow workflow, so far.", deviceName, o, d));
-                            reportedOverflows = o;
-                            reportedDropped = d;
-                        }
-                    }
+                    if (stream == null || stopped) return;
+                    var error = PortAudio.StopStream(stream);
+                    stopped = true;
+                    if (error < PaError.NoError)
+                        Console.Error.WriteLine("MicrophoneCapture: '" + deviceName + "' would not stop cleanly at the stop: " + Describe(error));
                 }
-                catch (OperationCanceledException) { }
-                catch (Exception error) { observer.OnError(error); }
-            }
-
-            readonly struct Block
-            {
-                public Block(short[] samples, long droppedBefore, long overflowsBefore)
-                {
-                    Samples = samples;
-                    DroppedBefore = droppedBefore;
-                    OverflowsBefore = overflowsBefore;
-                }
-
-                public short[] Samples { get; }
-                public long DroppedBefore { get; }
-                public long OverflowsBefore { get; }
             }
 
             void Close()
             {
-                if (stream != null)
+                lock (streamGate)
                 {
-                    PortAudio.AbortStream(stream);
-                    PortAudio.CloseStream(stream);
-                    stream = null;
-                }
-                if (initialized)
-                {
-                    PortAudio.Terminate();
-                    initialized = false;
+                    if (stream != null)
+                    {
+                        if (!stopped) PortAudio.AbortStream(stream);
+                        PortAudio.CloseStream(stream);
+                        stream = null;
+                    }
+                    if (initialized)
+                    {
+                        PortAudio.Terminate();
+                        initialized = false;
+                    }
                 }
             }
 
             public void Dispose()
             {
+                stopping?.Dispose();
+                sender.Cancel();
                 Close();
-                cancel.Cancel();
-                if (thread != null && thread != Thread.CurrentThread) thread.Join();
                 GC.KeepAlive(callback);
             }
         }

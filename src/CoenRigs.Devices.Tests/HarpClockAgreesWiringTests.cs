@@ -1,0 +1,110 @@
+using System;
+using System.Linq;
+using System.Reactive.Linq;
+using System.Reactive.Subjects;
+using System.Threading;
+using Bonsai;
+using Bonsai.Harp;
+using CoenRigs.Tests;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+
+namespace CoenRigs.Devices.Tests
+{
+    /// <summary>
+    /// HarpClockAgrees.bonsai as a rig builds it (Pieces\HarpClockAgrees.bonsai), in this process: the rig's clock and a board's
+    /// heartbeats agree, Go comes, then the board's clock drifts and comes back. Its ReadyStages announcement and its HarpClockOff
+    /// and HarpClockBack Events rows, which HarpClockAgreesTests' operator test does not reach, are what the include's wiring makes of them.
+    /// </summary>
+    [TestClass]
+    public class HarpClockAgreesWiringTests
+    {
+        [TestMethod]
+        public void DriftAfterGoIsOneHarpClockOffRowInEventsItsReturnOneHarpClockBackRowAndTheDeviceIsAnnouncedOnce()
+        {
+            var xml = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(HarpClockAgreesWiringTests).Assembly.Location), "Pieces", "HarpClockAgrees.bonsai"));
+            HarpClockScript.Reset();
+            var run = InProcessWorkflow.Run(xml, 4);   // the script plays at 1 s: the rest shows nothing more comes
+            Assert.IsNull(run.Item2, InProcessWorkflow.Innermost(run.Item2));
+            CollectionAssert.AreEqual(new[] { "ReadyStages BehaviorBoard-Main", "Events HarpClockOff,BehaviorBoard-Main,10.8", "Events HarpClockBack,BehaviorBoard-Main,0" }, run.Item1, string.Join(" | ", run.Item1));
+        }
+    }
+
+    /// <summary>The device's subject as the include reads it: its Name.</summary>
+    public class HarpClockScriptDevice
+    {
+        /// <summary>The device's name.</summary>
+        public string Name { get; set; }
+    }
+
+    /// <summary>
+    /// One script for the three sources, played on one thread once all three are subscribed and the workflow has settled:
+    /// each step Go (when due), then the rig's clock, then the board's heartbeat, as HarpClockAgreesTests' Drift.
+    /// </summary>
+    static class HarpClockScript
+    {
+        const double Now = 3.8e9;
+        static readonly double[][] Steps = { new[] { Now, Now }, new[] { Now + 1, Now + 1 }, new[] { Now + 2, Now + 2 },
+            new[] { Now + 3, Now + 13.6 }, new[] { Now + 4, Now + 14.7 }, new[] { Now + 5, Now + 15.8 }, new[] { Now + 6, Now + 16.9 },
+            new[] { Now + 7, Now + 7 }, new[] { Now + 8, Now + 8 }, new[] { Now + 9, Now + 9 } };
+        const int GoAt = 3;
+
+        internal static Subject<double> Clock;
+        internal static Subject<HarpMessage> Beats;
+        internal static Subject<bool> Go;
+        static int subscribed;
+
+        internal static void Reset()
+        {
+            Clock = new Subject<double>();
+            Beats = new Subject<HarpMessage>();
+            Go = new Subject<bool>();
+            subscribed = 0;
+        }
+
+        internal static IObservable<T> Played<T>(IObservable<T> source) => Observable.Defer(() =>
+        {
+            if (Interlocked.Increment(ref subscribed) == 3)
+                new Thread(Play) { IsBackground = true }.Start();
+            return source;
+        });
+
+        static void Play()
+        {
+            Thread.Sleep(1000);   // every subscriber in the include is in place
+            for (var i = 0; i < Steps.Length; i++)
+            {
+                if (i == GoAt) { Go.OnNext(true); Go.OnCompleted(); }   // ExperimentGo is an AsyncSubject: Go is its one value and its end
+                Clock.OnNext(Steps[i][0]);
+                Beats.OnNext(HarpMessage.FromUInt32(TimestampSeconds.Address, Steps[i][1], MessageType.Event, (uint)Steps[i][1]));
+            }
+        }
+    }
+
+    /// <summary>The rig's clock in seconds, as ClockFromTimestampGenerator's Timestamp.</summary>
+    public class HarpClockScriptClock : Source<double>
+    {
+        /// <summary>The script's clock.</summary>
+        public override IObservable<double> Generate() => HarpClockScript.Played(HarpClockScript.Clock);
+    }
+
+    /// <summary>The board's heartbeats.</summary>
+    public class HarpClockScriptBeats : Source<HarpMessage>
+    {
+        /// <summary>The script's heartbeats.</summary>
+        public override IObservable<HarpMessage> Generate() => HarpClockScript.Played(HarpClockScript.Beats);
+    }
+
+    /// <summary>Go, once.</summary>
+    public class HarpClockScriptGo : Source<bool>
+    {
+        /// <summary>The script's Go.</summary>
+        public override IObservable<bool> Generate() => HarpClockScript.Played(HarpClockScript.Go);
+    }
+
+    /// <summary>The device's subject's one value.</summary>
+    public class HarpClockScriptNamed : Source<HarpClockScriptDevice>
+    {
+        /// <summary>The device, named BehaviorBoard-Main.</summary>
+        public override IObservable<HarpClockScriptDevice> Generate() => Observable.Return(new HarpClockScriptDevice { Name = "BehaviorBoard-Main" }).Concat(Observable.Never<HarpClockScriptDevice>());
+    }
+}

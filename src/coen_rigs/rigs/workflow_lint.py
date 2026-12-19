@@ -192,6 +192,7 @@ SIGNATURES = RIG_LISTS | {LICK_SPOUT_STAGE: "The two-driver lick spout stage", R
                           REWARDS: "Every reward a task gives",
                           MANUAL_PULSES: "A person's pulses on a Behavior board's lines",
                           CAMERA_LIVE_CONTROLS: "Optional live controls for one SpinnakerCamera piece",
+                          MICROPHONE: "One microphone, Name",
                           PREFLIGHT_CHECKS: "A preflight's check, the same for every rig kind"}
 # lib-coen-rigs' own source, when this module runs from it (its tests); a workflow's lint reads its package instead.
 LIB_SRC = Path(__file__).parents[2]
@@ -564,6 +565,28 @@ def _rig_list_problems(wf: Workflow) -> list[str]:
             name = path.split(":")[1].removesuffix(".bonsai")
             problems += [f"{name} is given {p}, which it does not expose ({', '.join(sorted(exposed)) or 'none'})"
                          for p in _properties(node) if p not in exposed and p not in ("Name", "Description")]
+            problems += carried_problems(wf, package_include(wf, path), name)
+    return problems
+
+
+def carried_problems(wf: Workflow, root: ET.Element, name: str) -> list[str]:
+    """Each property an include (`root`, said as `name`) exposes onto a lab include that does not take it: Bonsai drops
+    the value without a word, as a rig list's Binning once was. Checked where the mapping feeds a lab include this
+    module can read (lib-coen-rigs' source, or one of SIGNATURES from the installed packages)."""
+    problems = []
+    for nodes, edges in _scopes(root):
+        for i, node in enumerate(nodes):
+            if node.get(XSI) != "ExternalizedMapping":
+                continue
+            for target in sorted({b for a, b, _ in edges if a == i}):
+                path = nodes[target].get("Path") or ""
+                if nodes[target].get(XSI) != "IncludeWorkflow" or not (_is_package(path) and _readable(path)):
+                    continue
+                takes = {p.get("DisplayName") or p.get("Name") or "" for m in package_include(wf, path).iter(W + "Expression")
+                         if m.get(XSI) == "ExternalizedMapping" for p in m.iter(W + "Property")}
+                problems += [f"{name} exposes {p.get('DisplayName') or p.get('Name')} onto {path.split(':')[1].removesuffix('.bonsai')}, "
+                             f"which does not take {p.get('Name')} ({', '.join(sorted(takes)) or 'none'})"
+                             for p in node.iter(W + "Property") if p.get("Name") not in takes]
     return problems
 
 

@@ -76,12 +76,13 @@ namespace CoenRigs.Opto.Tests
             }
         }
 
-        // The defaults are unchanged for a workflow that includes Zapit on optogenetics.enabled.
+        // The defaults: the glue's ZapitBonsai switch (the retired optogenetics.enabled is no task's), and no OpenedBy.
         [TestMethod]
-        public void ThePiecesDefaultsAreTheEnabledSwitchAndNoOpenedBy()
+        public void ThePiecesDefaultsAreTheZapitBonsaiSwitchAndNoOpenedBy()
         {
             var bonsai = WorkflowPieces.IncludedAnywhere(LiveView().Workflow, "CoenRigs.Zapit:ConnectForTaskZapitDaq.bonsai");
-            CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.Enabled", "TaskParameters.Optogenetics.Enabled" }, Selectors(bonsai.Workflow, "Optogenetics.Enabled"));
+            CollectionAssert.AreEquivalent(new[] { "TaskParameters.Optogenetics.ZapitBonsai", "TaskParameters.Optogenetics.ZapitBonsai" }, Selectors(bonsai.Workflow, "Optogenetics.ZapitBonsai"));
+            Assert.AreEqual(0, Selectors(bonsai.Workflow, "Optogenetics.Enabled").Length);
             // No OpenedBy opens, the file not read: a workflow with one Zapit opens it on any rig with zapit.device, as before.
             var openedBy = Switch(bonsai.Workflow);
             Assert.AreEqual("", openedBy.Path);

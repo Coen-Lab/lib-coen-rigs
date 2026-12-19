@@ -1005,7 +1005,9 @@ namespace CoenRigs.Zapit.Tests
             ZapitDaq.ZeroUndisposed();   // then the process-exit handler, the gate still held
             var second = watch.Elapsed.TotalSeconds;
             Assert.IsTrue(first >= 1.6, $"the BeforeExit pass waited {first:0.00} s, not both of its waits");
-            Assert.IsTrue(second < 0.35, $"the process-exit pass waited {second:0.00} s on a gate the BeforeExit pass had waited on already");
+            // The gate waits are Monitor.TryEnter on the wall clock, which no test scheduler reaches: the bound is set below the
+            // 0.7 s second wait it guards against, with the rest left for a loaded machine.
+            Assert.IsTrue(second < 0.6, $"the process-exit pass waited {second:0.00} s on a gate the BeforeExit pass had waited on already");
             AssertZeros(h.Device.OnDemandWrites.Last());
             slow.Release.Set();
             Assert.IsTrue(pointer.Join(5000));
