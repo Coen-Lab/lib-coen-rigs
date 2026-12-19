@@ -9,7 +9,7 @@ A rig turns a quantity the task asks for, such as a reward volume, into somethin
 - **Pulse and weighing operators**: `FirePulses` (`CoenRigs.Core`) fires a train of `(line, pulseWidthMs)` requests for a board's `<Board>.TriggerCalibratedPulse` (`PulseOutputs`), timed on the Harp clock with `pulseGapMs` off-to-on between pulses, and completes once the last pulse has closed; `WeighStable` (`CoenRigs.Devices`, with the balances) takes a weight once that step is over and the balance has settled. `WriteCalibrationArtefact` files an artefact made in Bonsai; a tool that fits in Python writes the same file itself.
 - **Settings types** `DispenseProcedure` and `SerialBalance`, committed by the experiment repository as one `DispenseCalibration` YAML.
 - **A serial balance include**, `CoenRigs.Devices:SerialBalance.bonsai`.
-- **A manual balance include**, `CoenRigs.Devices:ManualBalance.bonsai` (lab addition), for a balance with no data port. It follows the procedure's pulse requests, asks for a weight once each burst has landed, and publishes each weight typed on its entries subject as a stable `WeightMeasurement`. Run its settings through `ApplyBalancePort` with `manual` first, so each weighing takes one reading and waits long enough for a person to type it.
+- **A manual balance include**, `CoenRigs.Devices:ManualBalance.bonsai` (lab addition), for a balance with no data port. It follows the procedure's pulse requests, asks for a weight once each burst has landed, and publishes each weight typed on its entries subject as a stable `WeightMeasurement`. Give it settings with `settleReadings` 1 and a long `weighTimeoutSeconds`, so each weighing takes one reading and waits long enough for a person to type it.
 
 ## Where artefacts live
 
