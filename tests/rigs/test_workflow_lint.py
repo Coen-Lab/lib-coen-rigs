@@ -287,6 +287,22 @@ def test_a_piece_s_kind_board_and_camera_are_its_own(tmp_path):
         "ManualPulses BehaviorBoard-Other's BoardCommandsSubjectName is BehaviorBoard-Main.Data, not BehaviorBoard-Other.Commands"]
 
 
+def test_a_property_exposed_onto_a_lab_include_that_does_not_take_it_is_refused(tmp_path):
+    # The Binning trap: a rig list exposed Binning onto a camera piece that did not take it, and Bonsai dropped the value.
+    root = lint.ET.fromstring(HEAD + '<Expression xsi:type="ExternalizedMapping"><Property Name="Binning" /><Property Name="PieceStages" /></Expression>'
+                              + include(lint.READY_GATE) + '</Nodes><Edges><Edge From="0" To="1" Label="Source1" /></Edges></Workflow></WorkflowBuilder>')
+    assert lint.carried_problems(workflow(tmp_path, ""), root, "SomeHardware") == [
+        "SomeHardware exposes Binning onto ReadyGate, which does not take Binning (PieceStages, WorkflowStages)"]
+
+
+def test_every_lab_include_carries_each_property_it_exposes_onto_another():
+    found = []
+    for path in sorted((ROOT / "src").glob("CoenRigs.*/**/*.bonsai")):
+        if not path.relative_to(ROOT / "src").parts[0].endswith("Tests"):
+            found += lint.carried_problems(None, lint.ET.fromstring(path.read_text(encoding="utf-8-sig").encode("utf-8")), path.name)
+    assert found == []
+
+
 def test_a_rig_list_given_a_property_it_does_not_expose_is_refused(tmp_path):
     wf = workflow(tmp_path, include(lint.READ_LAB_RIG) + include(lint.BLOCKS + "BBoxHardware.bonsai", "<PieceStages>HarpClockSet</PieceStages>"))
     assert lint.hardware_problems(wf) == ["BBoxHardware is given PieceStages, which it does not expose (Binning, WorkflowStages)"]
