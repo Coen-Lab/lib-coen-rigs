@@ -64,15 +64,17 @@ namespace CoenRigs.Zapit.Tests
             }
         }
 
-        // The aim watchdog (from PR #9): an aim not renewed within AimTimeout is turned off once, the lines zeroed.
+        // The aim watchdog (from PR #9): an aim not renewed within AimTimeout is turned off once, the lines zeroed. The
+        // timeout tests run on a virtual clock (timers:), so a busy machine stalling the test cannot fire or miss a timeout.
         [TestMethod]
         public void AnAimNotRenewedIsZeroedAfterTheTimeout()
         {
-            using var rig = new Rig(aimTimeout: TimeSpan.FromMilliseconds(100));
+            var clock = new HistoricalScheduler();
+            using var rig = new Rig(aimTimeout: TimeSpan.FromMilliseconds(100), timers: clock);
             rig.Aims.OnNext("1,1,0.4");
-            var until = DateTime.UtcNow.AddSeconds(5);
-            while (DateTime.UtcNow < until && !rig.Steps.ToArray().Any(s => s.Stage == "Off")) System.Threading.Thread.Sleep(10);
-            System.Threading.Thread.Sleep(300);
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(90));
+            Assert.IsFalse(rig.Steps.Any(s => s.Stage == "Off"), "off before the timeout: " + string.Join("; ", rig.Steps));
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(310));
             Assert.IsNull(rig.Error, rig.Error?.ToString());
             var offs = rig.Steps.ToArray().Where(s => s.Stage == "Off").ToArray();
             Assert.AreEqual(1, offs.Length, "turned off once: " + string.Join("; ", rig.Steps));
@@ -85,16 +87,17 @@ namespace CoenRigs.Zapit.Tests
         [TestMethod]
         public void ARenewedAimStaysOnAndAnEndedAimIsNotTimedOutLater()
         {
-            using var rig = new Rig(aimTimeout: TimeSpan.FromMilliseconds(400));
-            for (int i = 0; i < 10; i++) { rig.Aims.OnNext("1,1,0.4"); System.Threading.Thread.Sleep(100); }
+            var clock = new HistoricalScheduler();
+            using var rig = new Rig(aimTimeout: TimeSpan.FromMilliseconds(400), timers: clock);
+            for (int i = 0; i < 10; i++) { rig.Aims.OnNext("1,1,0.4"); clock.AdvanceBy(TimeSpan.FromMilliseconds(350)); }
             Assert.IsFalse(rig.Steps.ToArray().Any(s => s.Stage == "Off"), string.Join("; ", rig.Steps));
             rig.Grids.OnNext(rig.Run("Frames_T", "{\"volts\": [[1, 0]], \"laserVolts\": 0.3}"));
-            System.Threading.Thread.Sleep(800);
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(800));   // past the aim's timeout, inside the grid run's 2 s frame timeout
             Assert.IsFalse(rig.Steps.ToArray().Any(s => s.Stage == "Off"), "the grid run ended the aim: " + string.Join("; ", rig.Steps));
             rig.LaserOffs.OnNext("");   // ends the grid run
             rig.Aims.OnNext("1,1,0.4");
             rig.LaserOffs.OnNext("");   // ends the aim: Off Laser Off, and no Off no aim after it
-            System.Threading.Thread.Sleep(800);
+            clock.AdvanceBy(TimeSpan.FromSeconds(5));
             Assert.IsNull(rig.Error, rig.Error?.ToString());
             Assert.AreEqual("Off Laser Off", string.Join("; ", rig.Steps.ToArray().Where(s => s.Stage == "Off")));
         }
@@ -104,24 +107,27 @@ namespace CoenRigs.Zapit.Tests
         public void APlayArmedGoOrARefusedPointLeavesNoLateWatchdogOff()
         {
             var timeout = TimeSpan.FromMilliseconds(200);
-            using (var rig = new Rig(aimTimeout: timeout))
+            var clock = new HistoricalScheduler();
+            using (var rig = new Rig(aimTimeout: timeout, timers: clock))
             {
                 rig.Aims.OnNext("1,1,0.4");
                 rig.Events.OnNext(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Armed });
-                System.Threading.Thread.Sleep(600);
+                clock.AdvanceBy(TimeSpan.FromMilliseconds(600));
                 Assert.IsFalse(rig.Steps.ToArray().Any(s => s.Stage == "Off"), "armed: " + string.Join("; ", rig.Steps));
             }
-            using (var rig = new Rig(aimTimeout: timeout))
+            clock = new HistoricalScheduler();
+            using (var rig = new Rig(aimTimeout: timeout, timers: clock))
             {
                 rig.Aims.OnNext("1,1,0.4");
                 rig.Aims.OnCompleted();   // Go
-                System.Threading.Thread.Sleep(600);
+                clock.AdvanceBy(TimeSpan.FromMilliseconds(600));
                 Assert.AreEqual("Off Go", string.Join("; ", rig.Steps.ToArray().Where(s => s.Stage == "Off")));
             }
-            using (var rig = new Rig(aimTimeout: timeout, pointed: false))
+            clock = new HistoricalScheduler();
+            using (var rig = new Rig(aimTimeout: timeout, pointed: false, timers: clock))
             {
                 rig.Aims.OnNext("1,1,0.4");
-                System.Threading.Thread.Sleep(600);
+                clock.AdvanceBy(TimeSpan.FromMilliseconds(600));
                 Assert.IsNull(rig.Error, rig.Error?.ToString());
                 Assert.IsFalse(rig.Steps.ToArray().Any(s => s.Stage == "Off"), "refused: " + string.Join("; ", rig.Steps));
             }
@@ -182,10 +188,11 @@ namespace CoenRigs.Zapit.Tests
         [TestMethod]
         public void AGridRunWhosePointIsRefusedTimesOutAndTheNextStepIsTaken()
         {
-            using var rig = new Rig(frameTimeout: TimeSpan.FromMilliseconds(50), pointed: false);
+            var clock = new HistoricalScheduler();
+            using var rig = new Rig(frameTimeout: TimeSpan.FromMilliseconds(50), pointed: false, timers: clock);
             var folder = rig.Run("Frames_T", "{\"volts\": [[1, 2]], \"laserVolts\": 0.3}");
             rig.Grids.OnNext(folder);
-            for (int i = 0; i < 100 && rig.Steps.Count < 2; i++) System.Threading.Thread.Sleep(10);
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(60));
             var refused = rig.Steps.Last();
             StringAssert.StartsWith(refused.ToString(), "Refused ZapitDaq did not point the galvos");
             StringAssert.EndsWith(refused.Detail, folder + "; press Laser Off and run the grid again");
@@ -236,9 +243,10 @@ namespace CoenRigs.Zapit.Tests
         [TestMethod]
         public void AStillWithNoFrameIsRefusedAndTheNextStepTaken()
         {
-            using var rig = new Rig(frameTimeout: TimeSpan.FromMilliseconds(50));
+            var clock = new HistoricalScheduler();
+            using var rig = new Rig(frameTimeout: TimeSpan.FromMilliseconds(50), timers: clock);
             rig.Stills.OnNext(Path.Combine(rig.Pending, "still.png"));
-            for (int i = 0; i < 100 && rig.Steps.Count < 2; i++) System.Threading.Thread.Sleep(10);
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(60));
             StringAssert.StartsWith(rig.Steps.Last().ToString(), "Refused no camera frame came");
             rig.Stills.OnNext(Path.Combine(rig.Pending, "still2.png"));
             Assert.AreEqual("Pointing", rig.Steps.Last().Stage);
@@ -385,12 +393,15 @@ namespace CoenRigs.Zapit.Tests
         [TestMethod]
         public void ARunWithNoFrameAfterPointedIsRefusedAndZeroed()
         {
-            using var rig = new Rig(TimeSpan.FromMilliseconds(100));
+            var clock = new HistoricalScheduler();
+            using var rig = new Rig(TimeSpan.FromMilliseconds(100), timers: clock);
             var folder = rig.Run("Frames_T", "{\"volts\": [[1, 2], [-1, 0.5]], \"laserVolts\": 0.3, \"skipFrames\": 1}");
             rig.Grids.OnNext(folder);
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(90));
             rig.Frame();   // the skipped frame: the next must come within the timeout too
-            var until = DateTime.UtcNow.AddSeconds(5);
-            while (DateTime.UtcNow < until && !rig.Steps.Any(s => s.Stage == "Refused")) System.Threading.Thread.Sleep(10);
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(90));
+            Assert.IsFalse(rig.Steps.Any(s => s.Stage == "Refused"), "refused before the timeout: " + string.Join("; ", rig.Steps));
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(60));
             Assert.IsNull(rig.Error, rig.Error?.ToString());
             var refused = rig.Steps.Last();
             Assert.AreEqual("Refused", refused.Stage, string.Join("; ", rig.Steps));
@@ -398,8 +409,8 @@ namespace CoenRigs.Zapit.Tests
             Assert.AreEqual(ZapitDaqCommandKind.Zero, refused.Command.Kind);
             rig.Frame();
             Assert.AreEqual(0, Directory.GetFiles(folder, "*.png").Length, "the refused run saves nothing more");
-            rig.Grids.OnNext(rig.Run("Frames_U", "{\"volts\": [[1, 0]], \"laserVolts\": 0.3}"));
-            Assert.AreEqual("Pointing", rig.Steps.Last(s => s.Command?.Kind == ZapitDaqCommandKind.Point || s.Stage == "Refused").Stage, "a new run may start");
+            rig.Grids.OnNext(rig.Run("Frames_U", "{\"volts\": [[1, 0]], \"laserVolts\": 0.3}"));   // the clock stands: its own timeout cannot fire
+            Assert.AreEqual("Pointing", rig.Steps.Last().Stage, "a new run may start: " + string.Join("; ", rig.Steps));
         }
 
         // A run whose frames come in time is never refused, however long it lasts in all. On a virtual clock: a busy machine
@@ -463,12 +474,12 @@ namespace CoenRigs.Zapit.Tests
         [TestMethod]
         public void ABadCameraBlockIsRefusedAndAStalledRunPutsTheCameraBack()
         {
-            using var rig = new Rig(TimeSpan.FromMilliseconds(100));
+            var clock = new HistoricalScheduler();
+            using var rig = new Rig(TimeSpan.FromMilliseconds(100), timers: clock);
             rig.Grids.OnNext(rig.Run("Frames_T", "{\"volts\": [[1, 2]], \"laserVolts\": 0.3, \"camera\": {\"exposureUs\": 0, \"gainDb\": 0}}"));
             StringAssert.Contains(rig.Steps.Single().Detail, "exposureUs must be");
             rig.Grids.OnNext(rig.Run("Frames_U", "{\"volts\": [[1, 2]], \"laserVolts\": 0.3, \"camera\": {\"exposureUs\": 2000, \"gainDb\": 0}}"));
-            var until = DateTime.UtcNow.AddSeconds(5);
-            while (DateTime.UtcNow < until && rig.Steps.Count(s => s.Stage == "Refused") < 2) System.Threading.Thread.Sleep(10);
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(150));
             var refused = rig.Steps.Last();
             Assert.AreEqual("Refused", refused.Stage, string.Join("; ", rig.Steps));
             Assert.IsTrue(refused.Camera.Restore);
@@ -865,12 +876,13 @@ namespace CoenRigs.Zapit.Tests
             var opening = new ZapitCameraOpening(() => "24876055", () => null, _ => { });
             var closed = new System.Threading.ManualResetEventSlim();
             var configured = new System.Threading.ManualResetEventSlim();
+            var close = new System.Threading.ManualResetEventSlim();   // held until the wait is read: a dead thread's IsBackground throws
             var grab = System.Reactive.Linq.Observable.Create<int>((observer, cancellation) => System.Threading.Tasks.Task.Factory.StartNew(() =>
             {
                 opening.Configure(_ => { });
                 configured.Set();
                 cancellation.WaitHandle.WaitOne();
-                System.Threading.Thread.Sleep(300);   // Stop, Close and Dispose
+                close.Wait();   // Stop, Close and Dispose
                 closed.Set();
             }, cancellation, System.Threading.Tasks.TaskCreationOptions.LongRunning, System.Threading.Tasks.TaskScheduler.Default));
             var subscription = opening.Open(() => grab).Subscribe(_ => { });
@@ -879,6 +891,8 @@ namespace CoenRigs.Zapit.Tests
             var wait = opening.CloseWait;
             Assert.IsNotNull(wait, "nothing keeps the process while the camera closes");
             Assert.IsFalse(wait!.IsBackground, "a background thread does not keep the process");
+            Assert.IsFalse(wait.Join(TimeSpan.FromMilliseconds(100)), "the wait ended before the camera had closed");
+            close.Set();
             Assert.IsTrue(wait.Join(TimeSpan.FromSeconds(10)), "the wait outlived the camera's close");
             Assert.IsTrue(closed.IsSet, "the wait ended before the camera had closed");
         }
@@ -957,11 +971,12 @@ namespace CoenRigs.Zapit.Tests
             var opening = new ZapitCameraOpening(() => "24876055", () => null, _ => { });
             var stopped = new System.Threading.ManualResetEventSlim();
             var closed = new System.Threading.ManualResetEventSlim();
+            var close = new System.Threading.ManualResetEventSlim();   // held until the wait is read: a dead thread's IsBackground throws
             var grab = System.Reactive.Linq.Observable.Create<int>((observer, cancellation) => System.Threading.Tasks.Task.Factory.StartNew(() =>
             {
                 stopped.Wait();   // Camera.Open() still running at the stop
                 opening.Configure(_ => { });
-                System.Threading.Thread.Sleep(300);   // Stop, Close and Dispose
+                close.Wait();   // Stop, Close and Dispose
                 closed.Set();
             }, System.Threading.CancellationToken.None, System.Threading.Tasks.TaskCreationOptions.LongRunning, System.Threading.Tasks.TaskScheduler.Default));
             opening.Open(() => grab).Subscribe(_ => { }).Dispose();
@@ -971,6 +986,7 @@ namespace CoenRigs.Zapit.Tests
             var wait = opening.CloseWait;
             Assert.IsNotNull(wait, "nothing keeps the process while the camera closes");
             Assert.IsFalse(wait!.IsBackground, "a background thread does not keep the process");
+            close.Set();
             Assert.IsTrue(wait.Join(TimeSpan.FromSeconds(10)), "the wait outlived the camera's close");
             Assert.IsTrue(closed.IsSet, "the wait ended before the camera had closed");
         }

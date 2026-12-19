@@ -1,0 +1,100 @@
+# PINK-ACUTE (rig-arena): the AV arena's rig.yml.
+# Modelled by lib-coen-rigs coen_rigs.rigs.lab_rig.LabRig; the arena's workflows (coen-arena-localization, the
+# arena preflight) take every device below by name.
+rootPath: C:\Coen-Lab-Local\Acquired-Data
+rigId: A1                 # app-rig-control's session numbering (A for arena)
+
+behaviorBoard:
+  main:
+    portName: COM7            # prototype
+    usbSerial: BG000RUNA      # the board's USB serial (a hardware scan lists each port's)
+    pulseController:
+      outputPulseEnable: "DO1, DO2"
+      outputs:
+        DO1: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Left.json }
+        DO2: { discriminatorType: CalibratedPulse, artefact: calibration/RewardValve-Right.json }
+        DO3: { discriminatorType: FixedPulse, pulseWidthMs: 0 }   # unused: no Zapit on the arena
+    wiring:
+      DI3: { device: LedArenaSync }      # the Arduino's sync pin (7): toggles each time the LEDs change
+      DO0: { device: CameraTrigger, targets: [Camera-Overhead] }
+      DO1: { device: RewardValve, name: left }
+      DO2: { device: RewardValve, name: right }
+    cameraTriggerController:
+      trigger0Enabled: true
+      trigger0Frequency: 150     # Hz
+      trigger1Enabled: false
+      trigger1Frequency: 150
+
+timestampGeneratorGen3:
+  main:
+    portName: COM12
+    usbSerial: AQ03WH44A
+    timerFrequency: Timer1000Hz
+
+licketySplit:
+  left:
+    portName: COM8            
+    usbSerial: E664C856C3705237
+  right:
+    portName: COM9            
+    usbSerial: E664C856C3861C22
+
+camera:
+  overhead:
+    discriminatorType: SpinnakerCamera
+    serialNumber: "26312595"
+    exposureUs: 5665
+    gainDb: 0
+    binning: 1
+    pixelFormat: Mono8
+
+videoEncoder:
+  codec: h264_nvenc          # NVIDIA GeForce RTX 5060 (checked 18 Dec 2026)
+
+# The LED arena: its Arduino's port, the tiles on the strip and in arena cm, the tile each spout sits on, and how the
+# task finds the mouse and the tiles in Camera-Overhead's image. COM11 is the prototype's port; the spout tiles are the
+# prototype's two reward tiles, which spout is on which is not known.
+ledArena:
+  main:
+    portName: COM11
+    usbSerial: 1453630333035131A1B1     # the Arduino's USB serial (a hardware scan lists each port's)
+    baudRate: 115200
+    ledCount: 400
+    brightness: 10  # 1 to 255, sent to the board at connect; no lux calibration yet
+    camera: Camera-Overhead   # the camera that sees the arena, a camera in this file
+    # Read by the task: finding the mouse in that camera's image (grey level 0 to 255, whether the mouse is darker than
+    # the floor, the smallest blob in pixels), and each tile before Ready (grey level 0 to 255, camera frames to wait
+    # after a tile is lit or cleared).
+    tracking: { threshold: 60, mouseIsDark: true, minAreaPixels: 200 }
+    tileMapping: { threshold: 128, settleFrames: 15 }   # 100 ms at the camera's 150 Hz (5 was 33 ms: a tile lit after a brightness change was read before it showed, 18 Dec 2026); threshold is no longer read: the task and the arena preflight find their own (since 19 Dec 2026; the preflight's judge uses it only for checks from before 18 Dec)
+    # Numbered left to right, row by row, as the camera sees the floor; on this arena the strip runs down column 1 and back up every second column.
+    # Renumbered 18 Dec 2026 from the LED map (calibration\LedArena-Main-Map.json, 400 of 400 LEDs, 08:32): the
+    # strip zigzags down and up the image's columns, so the old numbering was transposed against the camera
+    # (mirrored true, rotationDeg -87.6). Each tile keeps its LEDs; its name now follows the image, row by row.
+    tiles:
+      tile01: { firstLed: 0, ledCount: 16, xCm: 5, yCm: 5 }
+      tile02: { firstLed: 144, ledCount: 16, xCm: 15, yCm: 5 }
+      tile03: { firstLed: 160, ledCount: 16, xCm: 25, yCm: 5 }
+      tile04: { firstLed: 304, ledCount: 16, xCm: 35, yCm: 5 }
+      tile05: { firstLed: 320, ledCount: 16, xCm: 45, yCm: 5 }
+      tile06: { firstLed: 16, ledCount: 16, xCm: 5, yCm: 15 }
+      tile07: { firstLed: 128, ledCount: 16, xCm: 15, yCm: 15 }
+      tile08: { firstLed: 176, ledCount: 16, xCm: 25, yCm: 15 }
+      tile09: { firstLed: 288, ledCount: 16, xCm: 35, yCm: 15 }
+      tile10: { firstLed: 336, ledCount: 16, xCm: 45, yCm: 15 }
+      tile11: { firstLed: 32, ledCount: 16, xCm: 5, yCm: 25 }
+      tile12: { firstLed: 112, ledCount: 16, xCm: 15, yCm: 25 }
+      tile13: { firstLed: 192, ledCount: 16, xCm: 25, yCm: 25 }
+      tile14: { firstLed: 272, ledCount: 16, xCm: 35, yCm: 25 }
+      tile15: { firstLed: 352, ledCount: 16, xCm: 45, yCm: 25 }
+      tile16: { firstLed: 48, ledCount: 16, xCm: 5, yCm: 35 }
+      tile17: { firstLed: 96, ledCount: 16, xCm: 15, yCm: 35 }
+      tile18: { firstLed: 208, ledCount: 16, xCm: 25, yCm: 35 }
+      tile19: { firstLed: 256, ledCount: 16, xCm: 35, yCm: 35 }
+      tile20: { firstLed: 368, ledCount: 16, xCm: 45, yCm: 35 }
+      tile21: { firstLed: 64, ledCount: 16, xCm: 5, yCm: 45 }
+      tile22: { firstLed: 80, ledCount: 16, xCm: 15, yCm: 45 }
+      tile23: { firstLed: 224, ledCount: 16, xCm: 25, yCm: 45 }
+      tile24: { firstLed: 240, ledCount: 16, xCm: 35, yCm: 45 }
+      tile25: { firstLed: 384, ledCount: 16, xCm: 45, yCm: 45 }
+    spoutTiles: { left: tile06, right: tile22 }   # the same LEDs as before (16-31 left, 80-95 right), renamed; confirm by eye
