@@ -17,7 +17,7 @@
         <Name>OptogeneticsExperiment</Name>
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
-        <Property Name="LaserCeilingVolts" Description="The laser ceiling as control volts: rig.yml's zapit.ceilingMw through the rig's laser curve (lib_zapit's max_control_volts), a launch property. ZapitDaq and the Zapit setup refuse any laser volts above it; 0, the default, refuses any laser." />
+        <Property Name="LaserCeilingVolts" Description="The laser ceiling as control volts: rig.yml's zapit.ceilingMw through the rig's laser curve (coen_rigs.zapit's max_control_volts), a launch property. ZapitDaq and the Zapit setup refuse any laser volts above it; 0, the default, refuses any laser." />
         <Property Name="Simulated" Description="Whether ZapitDaq runs its simulated twin instead of the NI DAQ: false on a rig; true for a desk run of the workflow's Zapit wiring." />
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Zapit:ConnectForTaskZapitDaq.bonsai">
