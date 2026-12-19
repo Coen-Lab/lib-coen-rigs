@@ -192,6 +192,7 @@ SIGNATURES = RIG_LISTS | {LICK_SPOUT_STAGE: "The two-driver lick spout stage", R
                           REWARDS: "Every reward a task gives",
                           MANUAL_PULSES: "A person's pulses on a Behavior board's lines",
                           CAMERA_LIVE_CONTROLS: "Optional live controls for one SpinnakerCamera piece",
+                          MICROPHONE: "One microphone, Name",
                           PREFLIGHT_CHECKS: "A preflight's check, the same for every rig kind"}
 # lib-coen-rigs' own source, when this module runs from it (its tests); a workflow's lint reads its package instead.
 LIB_SRC = Path(__file__).parents[2]

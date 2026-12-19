@@ -8,6 +8,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="**\*.bonsai" />
+    <!-- MicrophoneSender: the microphone's stop, tested without a device. -->
+    <InternalsVisibleTo Include="CoenRigs.Devices.Tests" />
   </ItemGroup>
 
   <ItemGroup>

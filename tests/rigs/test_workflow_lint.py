@@ -890,7 +890,7 @@ def test_a_task_without_its_pieces_copies_passes_and_one_with_them_does_not(tmp_
         '<Packages><Package id="CoenRigs.Devices" version="1.2.0" /><Package id="CoenRigs.Blocks" version="1.2.0" /></Packages>')
     packages = tmp_path / "site" / "coen_rigs" / "packages"
     packages.mkdir(parents=True)
-    for package, resources in (("CoenRigs.Blocks", ("DomeHardware.bonsai",)), ("CoenRigs.Devices", ("LickSpoutStage.bonsai", "RewardValve.bonsai"))):
+    for package, resources in (("CoenRigs.Blocks", ("DomeHardware.bonsai",)), ("CoenRigs.Devices", ("LickSpoutStage.bonsai", "RewardValve.bonsai", "Microphone.bonsai"))):
         dll = b"MZ"
         for resource in resources:
             dll += b"\x00\x10" + (ROOT / "src" / package / resource).read_bytes()
