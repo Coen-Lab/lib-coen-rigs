@@ -295,11 +295,11 @@ def test_a_property_exposed_onto_a_lab_include_that_does_not_take_it_is_refused(
         "SomeHardware exposes Binning onto ReadyGate, which does not take Binning (PieceStages, WorkflowStages)"]
 
 
-def test_every_lab_include_carries_each_property_it_exposes_onto_another():
-    found = []
+def test_every_lab_include_carries_each_property_it_exposes_onto_another(tmp_path):
+    found, wf = [], workflow(tmp_path, "")  # the lib's own includes are read from its source, never through wf
     for path in sorted((ROOT / "src").glob("CoenRigs.*/**/*.bonsai")):
         if not path.relative_to(ROOT / "src").parts[0].endswith("Tests"):
-            found += lint.carried_problems(None, lint.ET.fromstring(path.read_text(encoding="utf-8-sig").encode("utf-8")), path.name)
+            found += lint.carried_problems(wf, lint.ET.fromstring(path.read_text(encoding="utf-8-sig").encode("utf-8")), path.name)
     assert found == []
 
 
