@@ -188,6 +188,24 @@ namespace CoenRigs.Control.Tests
                 Check("a request of two frames is refused, saying so", gotTwoFrames && !Ok(JObject.Parse(twoFrames)) && ((string)JObject.Parse(twoFrames)["why"]) == "one frame per request, got 2", twoFrames ?? "no reply in 5 s");
                 Check("... and the experiment goes on", Ok(Ask(socket, new { cmd = "status" })) && ended == null, ended == null ? "no status" : ended.Message);
 
+                Console.WriteLine("Finished:");
+                Check("FinishedAt is null until the run finishes", state.FinishedAt == null, state.FinishedAt.ToString());
+                state.SetPhase(ExperimentPhase.Finished);
+                var finishedSince = state.Locked(() => state.PhaseSince);
+                Check("... then the moment the phase became Finished, in UTC", state.FinishedAt == finishedSince && state.FinishedAt.Value.Kind == DateTimeKind.Utc, state.FinishedAt + " / " + finishedSince);
+                // The manifest reads it as Bonsai exits, when a thread held up may hold the state's lock.
+                using (var holding = new ManualResetEventSlim())
+                using (var release = new ManualResetEventSlim())
+                {
+                    var holder = new Thread(() => state.Locked(() => { holding.Set(); release.Wait(); return 0; }));
+                    holder.Start();
+                    holding.Wait();
+                    var read = System.Threading.Tasks.Task.Run(() => state.FinishedAt);
+                    Check("... read with no lock, while another thread holds the state's", read.Wait(2000) && read.Result == finishedSince, read.IsCompleted ? read.Result.ToString() : "still waiting after 2 s");
+                    release.Set();
+                    holder.Join();
+                }
+
                 Console.WriteLine("Stop:");
                 Check("stop is answered", Ok(Ask(socket, new { cmd = "stop", why = "mouse unwell", by = "Jo Bloggs" })), "refused");
                 stoppedAt.WaitOne(5000);

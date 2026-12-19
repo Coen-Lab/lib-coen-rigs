@@ -319,8 +319,18 @@ namespace CoenRigs.Control
 
         /// <summary>When the workflow reported Finished; null if it never did. Kept because the
         /// phase moves on to Stopping when the controller stops a finished experiment, as a controller
-        /// may after every run, and a run that finished is still one that finished.</summary>
-        public DateTime? FinishedAt { get; private set; }
+        /// may after every run, and a run that finished is still one that finished. Set under the lock; read with none, as
+        /// the manifest's thread reads it as Bonsai exits, from one word (DateTime.ToBinary, 0 for none), so a read on another
+        /// thread sees the whole value or none.</summary>
+        public DateTime? FinishedAt
+        {
+            get
+            {
+                var binary = Interlocked.Read(ref finishedAt);
+                return binary == 0 ? (DateTime?)null : DateTime.FromBinary(binary);
+            }
+        }
+        long finishedAt;
 
         // The pieces' declarations (DeclareControls) subscribed in this process, and the lock that
         // orders them with ControlServer's Start: a piece may subscribe before or after it.
@@ -496,7 +506,7 @@ namespace CoenRigs.Control
                     throw new InvalidOperationException("The workflow reported " + phase + " before Go: report Recording on the experiment folder and Finished on the end of the run, both of which come after Go (ExperimentGo).");
                 Phase = phase;
                 PhaseSince = DateTime.UtcNow;
-                if (phase == ExperimentPhase.Finished) FinishedAt = PhaseSince;
+                if (phase == ExperimentPhase.Finished) Interlocked.Exchange(ref finishedAt, PhaseSince.ToBinary());
             }
         }
 
