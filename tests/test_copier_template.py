@@ -45,3 +45,31 @@ def test_copier_copies_a_project_from_this_checkout(tmp_path):
     assert 'name = "coen-rigs-new-project"' in pyproject
     assert f"releases/download/v{version}/coen_rigs-{version}-py3-none-any.whl" in pyproject
     assert not (out / "BACKLOG.md").exists() and not (out / "template").exists(), "only the template's files"
+
+
+def _pins(text, pattern):
+    return {m[1]: m[2] for m in re.finditer(pattern, text)}
+
+
+def test_the_template_pins_the_lab_s_third_party_versions():
+    # A project made from the template starts on the lab's pin set: its csproj on src\Directory.Packages.props (a lower
+    # pin fails the build with NU1605 once the packages move past it, as YamlDotNet 16.3.0 did on 22 Nov 2026), and its
+    # Bonsai.config on this repo's .bonsai\Bonsai.config where that lists the id, else on Directory.Packages.props.
+    central = _pins((ROOT / "src" / "Directory.Packages.props").read_text(encoding="utf-8"),
+                    r'<PackageVersion\s+Include="([^"]+)"\s+Version="([^"]+)"')
+    lab_config = _pins((ROOT / ".bonsai" / "Bonsai.config").read_text(encoding="utf-8"), r'<Package id="([^"]+)" version="([^"]+)"')
+    files = ROOT / "template" / "template"
+    csproj = _pins((files / "src" / "Extensions.csproj").read_text(encoding="utf-8"),
+                   r'<PackageReference\s+Include="([^"]+)"\s+Version="([^"]+)"')
+    wrong = [f"Extensions.csproj {id} {v}, Directory.Packages.props {central[id]}"
+             for id, v in csproj.items() if id in central and v != central[id]]
+    config_text = (files / ".bonsai" / "Bonsai.config.jinja").read_text(encoding="utf-8")
+    config = _pins(config_text, r'<Package id="([^"]+)" version="([^"]+)"')
+    for id, v in config.items():
+        want = lab_config.get(id, central.get(id))
+        if want and v != want:
+            wrong.append(f"Bonsai.config.jinja {id} {v}, the lab's {want}")
+        for folder in re.findall(r"Packages/" + re.escape(id) + r"\.(\d[^/]*)/", config_text):
+            if re.sub(r"(\.0)+$", "", folder) != re.sub(r"(\.0)+$", "", v):
+                wrong.append(f"Bonsai.config.jinja Packages/{id}.{folder}/ under {id} {v}")
+    assert csproj and config and not wrong, "\n".join(wrong)
