@@ -110,7 +110,7 @@ namespace CoenRigs.Devices.Tests
         }
 
         // L4-H1 (audit 3 Dec 2026): the fall-out after Go is also one Events row, so the experiment records it: the device
-        // and how far its clock is from the rig's, once each time it falls out, as the warning. Its return (Pip, 19 Dec
+        // and how far its clock is from the rig's, once each time it falls out, as the warning. Its return (decided 19 Dec
         // 2026) is one HarpClockBack row, once each time it comes back, so a second HarpClockOff reads as a second fall.
         [TestMethod]
         public void DriftAfterGo_IsOneHarpClockOffRowEachTimeItFallsOutAndOneHarpClockBackRowEachTimeItComesBack()
