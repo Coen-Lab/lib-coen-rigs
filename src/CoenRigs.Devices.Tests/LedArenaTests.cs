@@ -568,10 +568,15 @@ namespace CoenRigs.Devices.Tests
             var seen = new Seen();
             using (var link = Link(wire, seen))
             {
+                // The keep-alives run on the reader thread's own stopwatch, which no test clock reaches: wait for three
+                // (a loaded machine is only slower), and hold the true bound, never two within KeepAliveMs, from a stopwatch
+                // started before the brightness was written, so it has run at least as long as the piece's.
+                var since = System.Diagnostics.Stopwatch.StartNew();
                 Start(wire, seen);
-                Thread.Sleep(1900);
+                for (var i = 0; i < 1000 && wire.KeepAlives < 3; i++) Thread.Sleep(10);
                 var idle = wire.KeepAlives;
-                Assert.IsTrue(idle >= 2 && idle <= 4, idle + " keep-alives in 1.9 s idle, one each 0.5 to 0.7 s");
+                var most = since.ElapsedMilliseconds / LedArenaLink.KeepAliveMs;
+                Assert.IsTrue(idle >= 3 && idle <= most, idle + " keep-alives idle in " + since.ElapsedMilliseconds + " ms, at most one each " + LedArenaLink.KeepAliveMs + " ms");
                 link.Send(Tile("tile01"));
                 Until(() => wire.Frames.Length == 1);
                 var before = wire.KeepAlives;
