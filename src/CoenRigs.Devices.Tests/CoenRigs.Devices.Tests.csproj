@@ -36,6 +36,8 @@
     <ProjectReference Include="..\CoenRigs.Control\CoenRigs.Control.csproj" />
     <ProjectReference Include="..\CoenRigs.Streaming\CoenRigs.Streaming.csproj" />
     <ProjectReference Include="..\CoenRigs.Records\CoenRigs.Records.csproj" />
+    <!-- ProjectorWindowTests: each runs in its own process (CoenRigs.Tests' OwnProcess) -->
+    <ProjectReference Include="..\OwnProcessHost\OwnProcessHost.csproj" />
   </ItemGroup>
 
 </Project>

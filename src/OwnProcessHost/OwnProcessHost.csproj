@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The process CoenRigs.Tests' OwnProcess runs a test's body in. An exe of its own, not CoenRigs.Tests: Bonsai's
+       lib scan loads that as a DLL for the tests that run Bonsai (LogHarpTests). Not a lab project: never packed. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MSTest.TestFramework" />
+  </ItemGroup>
+
+</Project>

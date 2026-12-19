@@ -4,8 +4,6 @@
     <Description>Common infrastructure shared by the CoenRigs test libraries.</Description>
     <TargetFrameworks>net472</TargetFrameworks>
     <IsPackable>false</IsPackable>
-    <!-- An exe as well: OwnProcess runs a test's body in a process of its own. -->
-    <OutputType>Exe</OutputType>
   </PropertyGroup>
 
   <!--
