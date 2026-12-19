@@ -1,6 +1,6 @@
 """One fit of an LED arena's tiles, the overhead camera's pixels to rig.yml's cm, each tile judged by where the others put
-it (decided 19 Dec 2026: one shared fit). numpy alone: the rig app's LED map and the rig preflight's tile check both call
-it, so they judge a floor by one function.
+it (decided 19 Dec 2026: one shared fit). numpy alone: the one fit the rig app's LED map and the rig preflight's tile
+check are to use, each moving to it with the release that carries it, so they judge a floor by one function.
 
 `fit_places` fits an affine map (the preflight's, from tile centres alone) or a homography (the LED map's, from 5 complete
 tiles: a lens tilted off the vertical sees a flat floor as a projective map). Tiles on or near one line, in rig.yml or as
@@ -57,7 +57,10 @@ def homography(source: np.ndarray, target: np.ndarray) -> np.ndarray:
         rows.append([-x, -y, -1, 0, 0, 0, u * x, u * y, u])
         rows.append([0, 0, 0, -x, -y, -1, v * x, v * y, v])
     _, singular, vt = np.linalg.svd(np.array(rows))
-    if singular[-2] < 1e-9 * singular[0]:
+    # The DLT matrix is 2n x 9, of rank 8 where the points fix one homography (its null vector): the 8th singular value
+    # is the one near 0 when they fix none (three of four on a line). With 4 points there are only 8 values, so the
+    # second last is the 7th, which missed it.
+    if singular[7] < 1e-9 * singular[0]:
         raise ValueError(on_a_line_words(len(source)))
     h = np.linalg.inv(b) @ vt[-1].reshape(3, 3) @ a
     return h / h[2, 2]
@@ -111,11 +114,13 @@ def fit_places(source: np.ndarray, target: np.ndarray, limit: float,
 
     Returns (the fit on the tiles kept, pixels to cm as a 3 x 3 matrix; the kept indices; each tile's place error, NaN
     where leaving it out leaves no fit; whether a kept tile is still over `limit`, so no fit placing over half the tiles
-    was found). Raises ValueError, saying what to check, for fewer tiles than the model needs, or kept tiles on or near
-    one line in rig.yml or as the camera saw them."""
+    was found). Raises ValueError, saying what to check, for a centre or place that is not a number, fewer tiles than
+    the model needs, or kept tiles on or near one line in rig.yml or as the camera saw them."""
     fit = homography if model == "homography" else affine
     least = HOMOGRAPHY_LEAST if model == "homography" else AFFINE_LEAST
     source, target = np.asarray(source, float), np.asarray(target, float)
+    if not (np.isfinite(source).all() and np.isfinite(target).all()):
+        raise ValueError("a tile's pixel centre or rig.yml place is not a number: check rig.yml's xCm and yCm")
     n = len(source)
     if n < least:
         raise ValueError(f"only {n} complete tiles, and a fit needs {least}")
@@ -128,13 +133,16 @@ def fit_places(source: np.ndarray, target: np.ndarray, limit: float,
     if math.isfinite(limit) and n > floor:
         agreed = consensus(source, target, CONSENSUS_SHARE * limit)
         if len(agreed) >= floor and not flat(agreed):
-            for _ in range(3):  # every tile the fit of the agreed places within the limit, until they settle
-                near = [int(i) for i in np.flatnonzero(
-                    np.linalg.norm(apply(fit(source[agreed], target[agreed]), source) - target, axis=1) <= limit)]
-                if len(near) < floor or near == agreed or flat(near):
-                    break
-                agreed = near
-            keep = agreed
+            try:
+                for _ in range(3):  # every tile the fit of the agreed places within the limit, until they settle
+                    near = [int(i) for i in np.flatnonzero(
+                        np.linalg.norm(apply(fit(source[agreed], target[agreed]), source) - target, axis=1) <= limit)]
+                    if len(near) < floor or near == agreed or flat(near):
+                        break
+                    agreed = near
+                keep = agreed
+            except ValueError:  # the agreed fix no homography (a row and one tile off it): start from them all
+                pass
     while True:
         if flat(keep):
             raise ValueError(on_a_line_words(len(keep)))

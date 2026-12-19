@@ -7,6 +7,7 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from coen_rigs.devices import led_arena_fit as fitting
 from coen_rigs.devices.led_arena_fit import (
     AFFINE_LEAST,
     HOMOGRAPHY_LEAST,
@@ -120,3 +121,38 @@ def test_the_consensus_is_the_most_tiles_one_map_through_three_places_within_the
     assert 0 not in agreed and 24 not in agreed and len(agreed) == 23
     line = np.array([(t, 0) for t in range(5)], float)
     assert consensus(line, line, 1.0) == list(range(5))  # no triple fixes a map: every tile
+
+
+def test_a_two_row_floor_with_four_tiles_wrong_names_them_not_a_line():
+    """The independent review of 19 Dec 2026: a 2 x 5 floor, four of row 1's tiles wrong in rig.yml, where the consensus
+    agrees on row 2 and one tile off it, which fix no homography: the fit starts from every tile, as before the fit
+    moved, and names the wrong tiles, not "the 6 tiles fitted lie on one line"."""
+    cm = np.array([(5 + 10 * (t % 5), 5 + 10 * (t // 5)) for t in range(10)], float)
+    pixels = 12 * cm + 40
+    typed = cm.copy()
+    typed[[0, 1, 2, 3]] = [(25, 45), (5, 35), (45, 35), (15, 55)]
+    _, _, error, still_over = fitting.fit_places(pixels, typed, 5.0, "homography")
+    named = {int(i) for i in np.flatnonzero(error > 5.0)}
+    assert not still_over and {2, 3} <= named and not named & {5, 6, 7, 8, 9}
+
+
+def test_five_perfect_tiles_fit_with_none_over_and_four_with_three_on_a_line_fix_no_homography():
+    """The independent review of 19 Dec 2026: with four points the DLT matrix is 8 x 9, so the SVD gives 8 singular
+    values and a rank deficit shows in the 8th, not the second last; four corners and the centre, each corner judged by
+    three on a diagonal, gave 6 to 11 cm and no fit placing over half the tiles."""
+    cm = np.array([(5, 5), (45, 5), (5, 45), (45, 45), (25, 25)], float)
+    pixels = 12 * cm + 40
+    _, keep, error, still_over = fitting.fit_places(pixels, cm, 5.0, "homography")
+    assert keep == [0, 1, 2, 3, 4] and not still_over and np.nanmax(error) < 1e-6
+    assert np.isnan(error[:4]).all()  # three of the other four on a diagonal: a corner cannot be judged by them
+    with pytest.raises(ValueError):
+        fitting.homography(pixels[1:], cm[1:])
+
+
+def test_a_centre_or_place_that_is_not_a_number_is_refused_as_a_value_error():
+    cm = np.array([(5 + 10 * (t % 3), 5 + 10 * (t // 3)) for t in range(9)], float)
+    for bad in ("pixels", "places"):
+        pixels, places = 12 * cm + 40, cm.copy()
+        (pixels if bad == "pixels" else places)[4, 0] = np.nan
+        with pytest.raises(ValueError, match="is not a number"):
+            fitting.fit_places(pixels, places, 5.0, "affine")

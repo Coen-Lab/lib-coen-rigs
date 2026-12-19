@@ -6,7 +6,7 @@ The LED arena is a strip of WS2812B LEDs under the floor's tiles, driven by an A
 
 ## Python schema
 
-`LedArena` is defined in `coen_rigs.devices` (`led_arena`). The fit of the overhead camera's tile centres to the tiles' `xCm` and `yCm`, judging each tile's place by the others (`fit_places`, numpy only), is `coen_rigs.devices.led_arena_fit`, shared by the rig app's LED map and the rig preflight's tile check.
+`LedArena` is defined in `coen_rigs.devices` (`led_arena`). The fit of the overhead camera's tile centres to the tiles' `xCm` and `yCm`, judging each tile's place by the others (`fit_places`, numpy only), is `coen_rigs.devices.led_arena_fit`: the one fit the rig app's LED map and the rig preflight's tile check are to use, each moving to it with the release that carries it.
 
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
