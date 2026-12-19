@@ -21,7 +21,7 @@ Changed (the C#, the `.bonsai` include and `coen_rigs` text reach rigs only with
 Not changed, do not raise again without new information:
 - T1 (lab modules imported inside functions) is the rig app's, another repository's, not this one's.
 - L2-L4's other two lines (`KeepWindowOnTop.cs:39`, `ExpectedFiles.cs:206`): the accepted finding was the LED arena port's catches only.
-- Open questions for the maintainers, not declined: L2-L1 (a frame replaced while another is in flight leaves no trace in the frame log), L3-L4 (the nightly CI packs the wheel and runs its check), L3-M2 (update-workflows in two phases, in the setup tool's repository).
+- Open question for the maintainers, not declined: L3-M2 (update-workflows in two phases, in the setup tool's repository).
 
 ## Audit 2026-12-12 second run (/audit-rigs, changed repos and seams)
 
@@ -118,7 +118,6 @@ Changed:
 
 Open:
 - L4-L3: the trial loop's Stopping, and ZapitDaqTrials' zero at it, come only when a running piece declares a stop delay (`ControlServer` sends Stopping only for `StopDelaySeconds > 0`; only LickSpoutStage declares one). Fix: ZapitDaqTrials declares its own `StopDelaySeconds` (0.5 s), the Trials docs say Stopping needs one, and workflow_lint checks that a workflow using the stopping overload has a piece with a stop delay.
-- L4-H1 (return row): no Events row is written when a Harp device comes back onto the rig's clock, so a second `HarpClockOff` row is the only sign it came back and fell out again. A return row needs a name of its own beside `HarpClockOff` (`HarpClockAgrees.cs`); like that row it changes what a rig records and reaches rigs with the next Devices release (decided 4 Dec 2026, backlogged).
 
 Not changed, do not raise again without new information:
 - L4-L4: `coen_rigs.zapit` reading rig.yml with a plain `safe_load`: the launch check reads the whole rig.yml through `rig_yaml.load` first, which refuses a duplicate key and a leading zero.
@@ -272,6 +271,9 @@ Changed:
 - Backlog L2-M2: the projector window tests run each in a process of its own (`CoenRigs.Tests.OwnProcess`, which starts `src\OwnProcessHost`'s exe; `CoenRigs.Tests` stays a library, as Bonsai's `--lib` scan loads only DLLs), so a crash on the render thread fails that one test, quoting the exception, and the run goes on (`OwnProcessTests`). Whether a projector rig's Bonsai crashes there is still open, answerable from the Bonsai dumps already on two rigs.
 - Backlog L1-I2: `ControlState.FinishedAt` is kept in one word (`DateTime.ToBinary`), written with `Interlocked` under the lock and read whole with none, as the manifest reads it as Bonsai exits; the value written is unchanged.
 - Backlog: `ApplyBalancePort` and `BalancePort` removed (no use in this repo, the workflow repos or the rig app), with their tests and mentions; a public removal, so the next release is a minor.
+- Backlog L2-L1 (Data, Pip, 19 Dec 2026): an LED arena frame held while the sketch was busy and replaced by a newer one before it was written gets a `<Name>_Frames` row, stamped when it was replaced, with `frameNumber` 0 (never written, shown or toggled), its mask and colour, and the brightness it asked for, else the one in force (`LedArenaEvent.Replaced`); a replaced frame of another length stops the workflow, as it would have had it been written. led-arena.md, the include's and the building-blocks descriptions say so.
+- Backlog L4-H1 return row (Data, Pip, 19 Dec 2026): a Harp device back on the rig's clock after a `HarpClockOff` (three heartbeats in a row agreeing again) writes a stderr line and one `HarpClockBack` Events row (`Detail` the device, `Value` its clock minus the rig's), once each time it comes back, in place of that agreeing beat; operator and include wiring tests.
+- Backlog L3-L4 (Pip, 19 Dec 2026): the nightly CoenRigs.yml's Windows release leg packs every package into the wheel at VERSION and runs `wheel_check.py`, as Build-Wheel does (about 7 s on a desk PC, under a minute on the runner with uv's setup).
 - Deleted as done: the 12 Dec Questions (in 1.2.0), the spout motors left powered and #48's notes (merged), StopStimulusSoundsTests (on a virtual clock), the duplicate L2-M2 harness line, S2-H1 (fixed in the rig agent), DO3 after Bonsai dies (TaskPulse), the harp_delays review (no defect named, no SVG committed). The Zapit camera heading reads "(not recommended)".
 
 Not changed, do not raise again without new information:
