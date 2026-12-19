@@ -185,6 +185,29 @@ jobs:
         id: pack
         run: dotnet pack --no-restore --no-build --configuration ${{matrix.configuration}}
 
+      # The wheel as scripts\build-steps.ps1's Build-Wheel makes it (at VERSION, the last release): every package packed
+      # into src\coen_rigs\packages with the props file, the wheel built, then scripts\wheel_check.py. About 7 s on a
+      # desk PC, under a minute here with uv's setup.
+      - name: Set up uv for the wheel
+        if: matrix.collect-packages
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.13"
+
+      - name: Pack the wheel and check it
+        if: matrix.collect-packages
+        shell: pwsh
+        run: |
+          $version = (Get-Content VERSION -Raw).Trim()
+          $packages = Join-Path $PWD 'src\coen_rigs\packages'
+          dotnet pack CoenRigs.sln --no-restore --no-build --configuration ${{matrix.configuration}} -nologo -v q "-p:PackageOutputPath=$packages"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item src\Directory.Packages.props $packages
+          uv build --wheel --no-config --out-dir wheel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          uv run --no-project python scripts\wheel_check.py "wheel\coen_rigs-$version-py3-none-any.whl" $version
+          exit $LASTEXITCODE
+
       # ----------------------------------------------------------------------- Test
       # Tests which launch Bonsai workflows headlessly need the repository environment bootstrapped,
       # so that BonsaiExecutablePath resolves. Only needed where the net472 tests actually run.
