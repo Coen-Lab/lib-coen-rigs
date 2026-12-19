@@ -270,8 +270,10 @@ def regenerate_shared_descriptions(path: Path) -> List[str]:
     all of; a file that does not start with their shared block is not a shared-block task's and is left alone. Run by
     the workflow update (the setup tool's update-workflows, as regenerate-trial-columns) when it moves a task to a new
     release, so a reworded shared column reaches each task in the same commit. Raises when a description is still not
-    the shared block's after the rewrite."""
-    text = path.read_bytes().decode("utf-8")
+    the shared block's after the rewrite. A byte order mark is kept, and written back as it was read."""
+    data = path.read_bytes()
+    bom = data.startswith(b"\xef\xbb\xbf")
+    text = data.decode("utf-8-sig")
     columns = yaml.safe_load(text) or {}
     blocks = [name for name, (_, block) in BLOCKS.items() if all(column[0] in columns for column in block)]
     shared = {name: description for name, _, _, description in shared_columns(blocks)}
@@ -291,8 +293,17 @@ def regenerate_shared_descriptions(path: Path) -> List[str]:
         end = i + 1
         if key and key.group(1) == child and shared.get(column) is not None:
             indent = key.group(1)
-            # A description folded over several lines: those indented past its key are its own.
-            while end < len(lines) and lines[end].strip() and len(lines[end]) - len(lines[end].lstrip()) > len(indent):
+            # A description folded over several lines: those indented past its key are its own, and so is a blank line
+            # inside them (a block of two paragraphs).
+            while end < len(lines):
+                if lines[end].strip():
+                    if len(lines[end]) - len(lines[end].lstrip()) <= len(indent):
+                        break
+                    end += 1
+                    continue
+                after = next((line for line in lines[end:] if line.strip()), "")
+                if len(after) - len(after.lstrip()) <= len(indent):
+                    break
                 end += 1
             if yaml.safe_load("".join(line[len(indent):] for line in lines[i:end]))["description"] != shared[column]:
                 said = yaml.safe_dump({"description": shared[column]}, width=1_000_000, allow_unicode=True)
@@ -305,7 +316,7 @@ def regenerate_shared_descriptions(path: Path) -> List[str]:
         problems = [p for p in shared_block_problems(yaml.safe_load(written), blocks) if "description" in p]
         if problems:
             raise ValueError(f"{path}: {'; '.join(problems)} after the rewrite; nothing written")
-        path.write_bytes(written.encode("utf-8"))
+        path.write_bytes(written.encode("utf-8-sig" if bom else "utf-8"))
     return changed
 
 

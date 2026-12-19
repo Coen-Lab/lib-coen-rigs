@@ -227,6 +227,34 @@ def test_a_task_s_shared_descriptions_are_regenerated_in_place_and_nothing_else(
     assert trials_module.regenerate_shared_descriptions(path) == [] and path.read_bytes().decode("utf-8") == written
 
 
+def test_a_file_with_a_byte_order_mark_and_a_column_on_its_first_line_is_rewritten_and_keeps_the_mark(tmp_path):
+    shared = {name: text for name, _, _, text in shared_columns(BOTH)}
+    columns: dict = _block()
+    columns["harpTime"]["description"] = "Old words."
+    text = yaml.safe_dump(columns, sort_keys=False, width=1_000_000)
+    assert text.startswith("harpTime:")
+    path = tmp_path / "trial-columns.yml"
+    path.write_bytes(text.encode("utf-8-sig"))
+    assert trials_module.regenerate_shared_descriptions(path) == ["harpTime"]
+    data = path.read_bytes()
+    assert data.startswith(b"\xef\xbb\xbfharpTime:")
+    assert yaml.safe_load(data.decode("utf-8-sig"))["harpTime"]["description"] == shared["harpTime"]
+    assert trials_module.regenerate_shared_descriptions(path) == [] and path.read_bytes() == data
+
+
+@pytest.mark.parametrize("style", [">", "|"])
+def test_a_description_block_of_two_paragraphs_is_rewritten_whole(tmp_path, style):
+    shared = {name: text for name, _, _, text in shared_columns(BOTH)}
+    text = yaml.safe_dump(_block(), sort_keys=False, width=1_000_000)
+    text = text.replace(f"  description: {shared['harpTime']}\n", f"  description: {style}\n    Older words.\n\n    A second paragraph.\n")
+    path = tmp_path / "trial-columns.yml"
+    path.write_text(text, encoding="utf-8")
+    assert trials_module.regenerate_shared_descriptions(path) == ["harpTime"]
+    written = path.read_text(encoding="utf-8")
+    assert yaml.safe_load(written)["harpTime"]["description"] == shared["harpTime"] and "second paragraph" not in written
+    assert trials_module.regenerate_shared_descriptions(path) == []
+
+
 def test_a_commented_column_line_and_a_nested_description_do_not_mislead_the_rewrite(tmp_path):
     shared = {name: text for name, _, _, text in shared_columns(BOTH)}
     columns: dict = _block()
