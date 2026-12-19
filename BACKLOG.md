@@ -4,7 +4,7 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 ## Audit 2026-12-17 (/audit-rigs, full)
 
-Changed (the C#, the `.bonsai` include and `coen_rigs` text reach rigs only with the next release, a minor one: `LedArenaPort.ReadySeconds` is a new property):
+Changed (shipped in 2.4.0, 18 Dec 2026; `LedArenaPort.ReadySeconds` is a new property):
 - L2-H1: `LedArenaPort.ReadySeconds` (default 10, in `LedArena.bonsai`): a board that sends no ready line in time (a portName that is another device, no sketch) stops the workflow naming the piece, rig.yml's portName, the seconds and the last line it sent, not ReadyGate's 180 s watchdog (`ABoardThatNeverSaysReadyStopsTheWorkflowNamingThePortAndItsLastLine`). `LedArenaLink`'s constructor takes the port name and the ready time.
 - L2-M1: the port-will-not-open refusal was already reached by `PiecesSubscribeTests.LedArena` (COM97); it now also checks the PC's ports are named.
 - L2-L2: TrialLoop's summary and `trial-loop.md` say an input sent from inside a rules call is taken at once (`AGateClosedFromInsideTheDrawHoldsTheTrialItDraws`).
@@ -208,10 +208,6 @@ Not changed, do not raise again without new information:
 - `CopyDisplayTests.ProjectorDisplayPublishesACopy_OfRigYmlsWidth_NoWiderThanTheWindow` (the whole display on a 64 px window: a 32 px copy arriving for `width: 32`, a 64 px one for the 480 left out) and `ProjectorDisplayTests.ProjectorDisplayRendersFrames_WithMeshAndGamma` open a window, so they have not been run here.
 - The copy is taken after BonVision's `Gamma` shader's queued draws (`CopyDisplay.ShaderName`), which relies on Bonsai.Shaders 2.9 dispatching each shader's queue in order once the frame's chain has run; a Bonsai.Shaders or BonVision upgrade must rerun the test above.
 
-## Spouts out at the stop, 30 Nov 2026 (open)
-
-`LickSpoutStage` declares a 2 s stop delay (`StopDelaySeconds`), five times the computed retract (1500 steps at 280 us on separate motors in parallel, about 0.4 s plus the firmware's ramp), and the workflow ends when it has passed. Follow-up: end the delay early on arrival, once each moving motor's `MotorStopped` has come for the retract, so a stop takes only as long as the spouts do. Needs a way for a piece to release the delay (Control) and the drivers' `MotorStopped` joined in the piece; measure the retract on a rig first.
-
 ## Sample registration margin, 26 Nov 2026 (open)
 
 The real pair (`tests/zapit/data`, the two skull stills) registers on 33 to 36 ORB inliers on Windows and 32 on Linux CI, against `MIN_INLIERS` 30; its round trip is 19 um on Windows and 56 um on Linux (limit 25), with the same opencv lock. So a small change in the matched set moves the rigid fit by a few pixels, and `test_the_real_pair_registers_both_ways_and_the_round_trip_lands_within_25_um` is Windows-only until this is fixed. Candidates: more ORB features, or a subpixel refinement (ECC on the contrast-equalised stills) after the rigid refit. Either changes rig behaviour, so test it on a Zapit rig before merging, then drop the skip.
@@ -245,9 +241,7 @@ CoenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, an
 ## Deferred leads, 16 Nov 2026 (open)
 
 - A shared `SpeakerSet.AtLevel`: not urgent; when an arena needs it.
-- The hand-written `rig.yml` readers (Core's internal `RigDevices`, Audio's `SpeakerSet`) can read the rig model now that `CoenRigs.Rigs` sits directly above Core: a later change that breaks no workflow.
 - The speaker check and test pattern moved into lib includes: arena work, and it needs hardware tests.
-- Preflight taps generated from rig.yml (a `TapDevices` builder) instead of a hand list per rig kind (`DomeHardwareTaps`, `BBoxHardwareTaps`).
 
 ## Audit 2026-12-19 (/audit-rigs, full, with the backlog review)
 
@@ -280,3 +274,6 @@ Changed:
 
 Not changed, do not raise again without new information:
 - `ZapitDaqTests`' exit bound made deterministic: the gate waits are Monitor.TryEnter on the wall clock; a scheduler seam would change ZapitDaq itself.
+- Ending the spouts' 2 s stop delay early once `MotorStopped` has come ("Spouts out at the stop"): not worth a Control API change (Pip, 19 Dec 2026).
+- Replacing the hand-written `rig.yml` readers (Core's `RigDevices`, Audio's `SpeakerSet`) with the rig model: left until one breaks (Pip, 19 Dec 2026).
+- A `TapDevices` builder in place of the per-rig tap lists: not now (Pip, 19 Dec 2026).
