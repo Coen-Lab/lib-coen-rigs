@@ -18,7 +18,7 @@ namespace CoenRigs.Vision
     /// to Width and read into a pixel buffer that is collected on a later frame, so the render loop never waits on it.
     /// </summary>
     [Combinator]
-    [Description("A small copy of what the window shows, for a live view: at Rate copies per second, taken after ShaderName's draws (the window's last), shrunk on the GPU to Width pixels wide, its height keeping the window's shape, and read back on a later frame, so the render loop never waits. 8-bit BGR, right way up, sent off the render thread. Passes nothing when Enabled is false. A Width wider than the window is shrunk to the window's. Stops the workflow at start on a Rate not above 0 and at most 60, or a Width not from 1 to 4096; a failure while copying is written once on stderr and ends the copies, never the display.")]
+    [Description("A small copy of what the window shows, for a live view: at Rate copies per second, taken after ShaderName's draws (the window's last), shrunk on the GPU to Width pixels wide, its height keeping the window's shape, and read back on a later frame, so the render loop never waits. 8-bit BGR, right way up, sent off the render thread. Passes nothing when Enabled is false. A Width wider than the window is shrunk to the window's. Stops the workflow at the window's first frame on a Rate not above 0 and at most 60, or a Width not from 1 to 4096; a failure while copying is written once on stderr and ends the copies, never the display.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class CopyDisplay
     {
@@ -195,7 +195,7 @@ namespace CoenRigs.Vision
         }
 
         // A failure while copying, on the render thread: said once on stderr, the objects freed and no more copies this
-        // run. The display goes on; only a bad Rate or Width (the constructor's, at start) stops the workflow.
+        // run. The display goes on; only a bad Rate or Width (the constructor's, at the window's first frame) stops the workflow.
         void Stop(Exception error)
         {
             if (disposed) return;
