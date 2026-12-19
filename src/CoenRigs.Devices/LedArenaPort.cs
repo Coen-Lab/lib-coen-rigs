@@ -93,10 +93,12 @@ namespace CoenRigs.Devices
                 LedArenaLink link;
                 try
                 {
-                    // Checked before the port opens: a timer refuses a negative wait, and the port would stay open.
-                    if (ready < TimeSpan.Zero || reply < TimeSpan.Zero)
-                        throw new InvalidOperationException(string.Format(
-                            "{0}: ReadySeconds ({1}) and ReplySeconds ({2}) must not be negative.", device.Name, ReadySeconds, ReplySeconds));
+                    // Checked before the port opens: a timer refuses a negative wait or one past its longest, and the port
+                    // would stay open (or, for ReplySeconds, the reader thread would end Bonsai naming nothing).
+                    if (ready < TimeSpan.Zero || reply < TimeSpan.Zero || ready > LongestWait || reply > LongestWait)
+                        throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
+                            "{0}: ReadySeconds ({1}) and ReplySeconds ({2}) must each be from 0 to {3} s, a timer's longest wait.",
+                            device.Name, ReadySeconds, ReplySeconds, Math.Floor(LongestWait.TotalSeconds)));
                     link = new LedArenaLink(device.Name, device.Settings.PortName, device.Settings.LedCount, Brightness(device), Open(device), observer, reply, ready);
                 }
                 catch (Exception e)
@@ -108,6 +110,9 @@ namespace CoenRigs.Devices
                 return new CompositeDisposable(sent, link);
             }));
         }
+
+        // System.Threading.Timer's longest due time: 4294967294 ms, about 49.7 days.
+        static readonly TimeSpan LongestWait = TimeSpan.FromMilliseconds(4294967294);
 
         internal static string Instance(string name)
         {

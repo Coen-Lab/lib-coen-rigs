@@ -406,6 +406,25 @@ namespace CoenRigs.Devices.Tests
             }
         }
 
+        // A negative ReadySeconds or ReplySeconds, or one past a timer's longest wait, stops the workflow before the port opens
+        // (the port named here does not exist, so reaching it would say so instead).
+        [TestMethod]
+        public void AWaitNegativeOrPastATimersLimitStopsTheWorkflowBeforeThePortOpens()
+        {
+            foreach (var (ready, reply) in new[] { (-1.0, 2.0), (10.0, -0.5), (5e6, 2.0), (10.0, 5e6) })
+            {
+                var arena = Arena();
+                arena.PortName = "COM_NONE";
+                Exception error = null;
+                new LedArenaPort { ReadySeconds = ready, ReplySeconds = reply }
+                    .Process(Observable.Return(new NamedDevice<LedArena>("LedArena-Main", arena)), Observable.Never<LedFrame>())
+                    .Subscribe(_ => { }, e => error = e);
+                Assert.IsNotNull(error, ready + " " + reply);
+                Assert.AreEqual(string.Format(System.Globalization.CultureInfo.InvariantCulture,
+                    "LedArena-Main: ReadySeconds ({0}) and ReplySeconds ({1}) must each be from 0 to 4294967 s, a timer's longest wait.", ready, reply), error.Message);
+            }
+        }
+
         // The sketch answers the brightness with another value, an error line, or nothing: the workflow stops, no frame sent.
         [TestMethod]
         public void ABrightnessRefusedOrUnconfirmedStopsTheWorkflowAndNoFrameIsSent()
