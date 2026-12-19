@@ -30,11 +30,11 @@ The floor's cm are as the overhead camera sees it: `xCm` grows to the right and 
 
 | Log | Column | Type | What |
 |---|---|---|---|
-| `<Name>_Frames` | `harpTime` | double | The Harp time the frame was written to the serial port (not when the light changed: see the sync pin) |
-| | `frameNumber` | int64 | The frame's number: every frame written to the board since the port opened, counted from 1, including frames written before the experiment folder existed; frame n causes the sketch's n-th sync line toggle, and the sketch echoes it (its low 16 bits) once shown |
-| | `ledsOn` | string | The mask as sent, in hex, LED 0 in the first byte's lowest bit |
+| `<Name>_Frames` | `harpTime` | double | The Harp time the frame was written to the serial port (not when the light changed: see the sync pin), or, for a frame replaced, the time a newer frame replaced it |
+| | `frameNumber` | int64 | The frame's number: every frame written to the board since the port opened, counted from 1, including frames written before the experiment folder existed; frame n causes the sketch's n-th sync line toggle, and the sketch echoes it (its low 16 bits) once shown. 0 for a frame replaced (below): never written, never shown, no toggle |
+| | `ledsOn` | string | The mask as sent (for a frame replaced, as it would have been), in hex, LED 0 in the first byte's lowest bit |
 | | `red`, `green`, `blue` | byte | The colour as sent, 0 to 255; the strip shows it scaled by `brightness` |
-| | `brightness` | byte | The brightness in force as the frame was sent, 1 to 255: `rig.yml`'s until a frame changes it (below) |
+| | `brightness` | byte | The brightness in force as the frame was sent, 1 to 255: `rig.yml`'s until a frame changes it (below); for a frame replaced, the brightness it asked for, else the one in force |
 | `<Name>_Lines` | `harpTime` | double | The Harp time the line was read |
 | | `text` | string | The line the sketch sent; every line but its answers to keep-alives (`ARDUINO :: MSG - Alive`) |
 
@@ -100,7 +100,7 @@ Each answer must be exactly the one its packet asks for. The piece stops the wor
 - a packet unanswered within `ReplySeconds` (2 s);
 - no ready line within `ReadySeconds` (10 s) of the port opening (a portName that is another device, a board with no sketch): the message names the port and the last line received.
 
-At the ready line the piece sends the brightness and holds every frame until the sketch confirms it; a frame at another brightness sends its brightness first, under the same rule (above). Frames sent into `<Name>.Commands` while a packet is in flight are held, and only the latest is written next. As the workflow ends, the piece waits for the packet in flight to be answered, then writes a bitmask packet with every LED off; after a stop too, as a best effort (a port that is gone or a board that does not answer is only logged).
+At the ready line the piece sends the brightness and holds every frame until the sketch confirms it; a frame at another brightness sends its brightness first, under the same rule (above). Frames sent into `<Name>.Commands` while a packet is in flight are held, and only the latest is written next; each one it replaced gets a `<Name>_Frames` row with `frameNumber` 0. As the workflow ends, the piece waits for the packet in flight to be answered, then writes a bitmask packet with every LED off; after a stop too, as a best effort (a port that is gone or a board that does not answer is only logged).
 
 ### Keep-alive and blackout
 
@@ -121,10 +121,10 @@ behaviorBoard:
 
 The board logs each edge on the Harp clock with its other inputs, so each LED update has its Harp time. The `<Name>_Frames` log is stamped when the frame is written to the serial port and the light changes about 20 ms later, so take stimulus onset from the `LedArenaSync` input.
 
-Pair a `<Name>_Frames` row with its edge by `frameNumber`, not by order. Frame n is the sketch's n-th toggle after the ready line, so it leaves the line high when n is odd and low when n is even, which also tells a toggle's number from the board's log alone once one is known. Every toggle is accounted for:
-- Frames written before the experiment folder existed (the tile mapping, a frame at Ready) have no row: the first row's `frameNumber` less 1 is how many there were. The board's log also starts at the folder, so its first edge may be the toggle of a frame written just before it; the line's level after that edge says which.
+Pair a `<Name>_Frames` row with its edge by `frameNumber`, not by order, and leave out the rows with `frameNumber` 0 (frames replaced, below), which have no edge. Frame n is the sketch's n-th toggle after the ready line, so it leaves the line high when n is odd and low when n is even, which also tells a toggle's number from the board's log alone once one is known. Every toggle is accounted for:
+- Frames written before the experiment folder existed (the tile mapping, a frame at Ready) have no row: the first row's `frameNumber` above 0, less 1, is how many there were. The board's log also starts at the folder, so its first edge may be the toggle of a frame written just before it; the line's level after that edge says which.
 - The all-off packet written as the workflow ends is the last toggle and has no row: its number is one more than the last frame written. A frame written in the moment the workflow stops may also have no row; it is numbered between the last row and the all-off.
 - A frame the sketch drops or refuses (`ARDUINO :: ERR`) has a number and a row but shows nothing and toggles nothing, so from it on the numbers run one ahead of the toggles: with N the last number written, the final all-off is toggle N, not N + 1. The ERR line stops the workflow, so this happens only in a run's last packets.
 - A blackout toggles with no number. It never comes while the piece runs normally: after Bonsai is killed it is the last toggle, and when the link stalls the piece stops on its line and its all-off follows it, so from the blackout on the toggles run one ahead of the numbers. Either way it is only ever among a run's last toggles.
 
-A frame sent into `<Name>.Commands` while the sketch is busy and replaced by a later one is never written, so it has no number and no row. The rig model requires one `LedArenaSync` line, on a digital input, on a rig with `ledArena`, and refuses more than one.
+A frame sent into `<Name>.Commands` while the sketch is busy (a packet in flight, or before the sketch has confirmed the starting brightness) and replaced by a later one before it could be written is never shown. Once the experiment folder exists it has a row, stamped when it was replaced, with `frameNumber` 0, its mask and colour, and the brightness it asked for, else the one in force, so a task's own record of the frames it sent can be checked against what was shown. A frame still held as the workflow ends is dropped with no row. The rig model requires one `LedArenaSync` line, on a digital input, on a rig with `ledArena`, and refuses more than one.

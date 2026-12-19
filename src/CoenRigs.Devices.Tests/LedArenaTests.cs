@@ -284,12 +284,16 @@ namespace CoenRigs.Devices.Tests
             Assert.IsNull(seen.Error);
             lock (seen.Events)
             {
-                CollectionAssert.AreEqual(new[] { "booting", Ready, "ARDUINO :: MSG - Brightness 10", null, "ARDUINO :: MSG - Bitmask shown, frame 1", null, "ARDUINO :: MSG - Bitmask shown, frame 2" },
+                CollectionAssert.AreEqual(new[] { "booting", Ready, "ARDUINO :: MSG - Brightness 10", null, null, "ARDUINO :: MSG - Bitmask shown, frame 1", null, "ARDUINO :: MSG - Bitmask shown, frame 2" },
                                           seen.Events.Select(e => e.Line).ToArray());
                 Assert.IsTrue(seen.Events[1].Ready && !seen.Events[0].Ready && !seen.Events[2].Ready);
                 Assert.AreEqual(100, seen.Events[3].LedsOn.Length);
-                CollectionAssert.AreEqual(new long[] { 0, 0, 0, 1, 0, 2, 0 }, seen.Events.Select(e => e.FrameNumber).ToArray(),
-                    "each frame written is numbered from 1, lines 0; the brightness is not numbered; the all-off at the end is frame 3, with no event");
+                CollectionAssert.AreEqual(new long[] { 0, 0, 0, 1, 0, 0, 2, 0 }, seen.Events.Select(e => e.FrameNumber).ToArray(),
+                    "each frame written is numbered from 1, lines 0; tile02, replaced, 0; the brightness is not numbered; the all-off at the end is frame 3, with no event");
+                CollectionAssert.AreEqual(new[] { false, true, false }, seen.Events.Where(e => e.Frame != null).Select(e => e.Replaced).ToArray());
+                var replaced = seen.Events[4];
+                Assert.AreEqual(LedArenaPacket.MaskHex(LedArenaPacket.Build(Tile("tile02"), 400, 0)), replaced.LedsOn, "tile02's mask, as it would have been sent");
+                Assert.AreEqual(10, replaced.Brightness, "the brightness in force");
             }
         }
 
@@ -355,9 +359,10 @@ namespace CoenRigs.Devices.Tests
                 "rig.yml's, then 40 once (tile04 at 40 sends none), then 10");
             lock (seen.Events)
             {
-                CollectionAssert.AreEqual(new long[] { 1, 2, 3, 4 }, seen.Events.Where(e => e.Frame != null).Select(e => e.FrameNumber).ToArray());
-                CollectionAssert.AreEqual(new byte[] { 10, 40, 40, 10 }, seen.Events.Where(e => e.Frame != null).Select(e => e.Brightness).ToArray(),
-                    "each frame's brightness in force");
+                CollectionAssert.AreEqual(new long[] { 1, 0, 2, 3, 4 }, seen.Events.Where(e => e.Frame != null).Select(e => e.FrameNumber).ToArray(),
+                    "tile02, held while its brightness was in flight and replaced by tile03, is passed on unnumbered");
+                CollectionAssert.AreEqual(new byte[] { 10, 40, 40, 40, 10 }, seen.Events.Where(e => e.Frame != null).Select(e => e.Brightness).ToArray(),
+                    "each frame's brightness in force; tile02's the one it asked for");
                 Assert.IsTrue(seen.Events.Where(e => e.Frame == null).All(e => e.Brightness == 0), "a line has none");
                 Assert.IsTrue(seen.Lines.Contains("ARDUINO :: MSG - Brightness 40"));
             }
@@ -994,6 +999,62 @@ namespace CoenRigs.Devices.Tests
                 Assert.AreEqual(0xFF, wire.Frames[0][3 + 16 / 8], "tile02 is shown");
             }
             Assert.IsNull(seen.Error);
+            lock (seen.Events)
+            {
+                var frames = seen.Events.Where(e => e.Frame != null).ToArray();
+                CollectionAssert.AreEqual(new long[] { 0, 1 }, frames.Select(e => e.FrameNumber).ToArray(), "tile01 replaced, then tile02 written");
+                Assert.IsTrue(frames[0].Replaced && !frames[1].Replaced);
+                Assert.AreEqual(LedArenaPacket.MaskHex(LedArenaPacket.Build(Tile("tile01"), 400, 0)), frames[0].LedsOn);
+            }
+        }
+
+        // A frame of another length held and replaced stops the workflow, as it would have had it been written, and the
+        // newer frame is not written; a frame a replaced row's subscriber sends is newer than the one it replaced.
+        [TestMethod]
+        public void AReplacedFrameOfAnotherLengthStopsTheWorkflowAndAFrameSentOnAReplacedRowIsTheNewest()
+        {
+            var wire = new Wire();
+            var seen = new Seen();
+            using (var link = Link(wire, seen))
+            {
+                Start(wire, seen);
+                link.Send(Tile("tile01"));
+                Until(() => wire.Frames.Length == 1);
+                link.Send(new LedFrame(new bool[8], 1, 1, 1));
+                link.Send(Tile("tile02"));
+                Until(() => seen.Error != null);
+                StringAssert.Contains(seen.Error.Message, "An LED frame of 8 LEDs, and the LED arena has 400");
+                wire.Answer();
+                Thread.Sleep(100);
+                Assert.AreEqual(1, wire.Frames.Length, "nothing more is written while the workflow stops");
+            }
+
+            wire = new Wire();
+            seen = new Seen();
+            LedArenaLink resent = null;
+            var observer = Observer.Create<LedArenaEvent>(e =>
+            {
+                seen.Observer.OnNext(e);
+                if (e.Replaced && e.LedsOn == LedArenaPacket.MaskHex(LedArenaPacket.Build(Tile("tile02"), 400, 0))) resent.Send(Tile("tile04"));
+            }, e => seen.Error = e);
+            using (resent = Link(wire, observer))
+            {
+                Start(wire, seen);
+                resent.Send(Tile("tile01"));
+                Until(() => wire.Frames.Length == 1);
+                resent.Send(Tile("tile02"));
+                resent.Send(Tile("tile03"));
+                wire.Answer();
+                Until(() => wire.Frames.Length == 2);
+                Assert.AreEqual(0xFF, wire.Frames[1][3 + 48 / 8], "tile04, sent on tile02's replaced row, goes next");
+                wire.Answer();
+                Thread.Sleep(100);
+            }
+            Assert.IsNull(seen.Error);
+            Assert.AreEqual(3, wire.Frames.Length, "tile01, tile04, every LED off");
+            lock (seen.Events)
+                CollectionAssert.AreEqual(new long[] { 1, 0, 0, 2 }, seen.Events.Where(e => e.Frame != null).Select(e => e.FrameNumber).ToArray(),
+                    "tile01 written, tile02 and tile03 replaced, tile04 written");
         }
 
         // Every LED is turned off at the end after a stop too, best effort: after an ERR line (the sketch idle, showing

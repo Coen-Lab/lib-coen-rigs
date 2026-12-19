@@ -15,34 +15,45 @@ using System.Threading;
 
 namespace CoenRigs.Devices
 {
-    /// <summary>One thing that happened on the LED arena's port: a line its Arduino sent, or a frame written to it.</summary>
+    /// <summary>
+    /// One thing that happened on the LED arena's port: a line its Arduino sent, a frame written to it, or a frame held and
+    /// replaced by a newer one before it could be written (<see cref="Replaced"/>).
+    /// </summary>
     public class LedArenaEvent
     {
-        /// <summary>The line the Arduino sent, without its line ending; null for a frame sent.</summary>
+        /// <summary>The line the Arduino sent, without its line ending; null for a frame.</summary>
         public string Line { get; set; }
 
         /// <summary>Whether <see cref="Line"/> is the sketch's ready line, sent once at boot.</summary>
         public bool Ready { get; set; }
 
-        /// <summary>The frame written to the port; null for a line received.</summary>
+        /// <summary>The frame written to the port, or the frame replaced; null for a line received.</summary>
         public LedFrame Frame { get; set; }
 
-        /// <summary>The frame's mask as sent, in hex (<see cref="LedArenaPacket.MaskHex"/>); null for a line received.</summary>
+        /// <summary>The frame's mask in hex (<see cref="LedArenaPacket.MaskHex"/>), as sent or as it would have been; null for a line received.</summary>
         public string LedsOn { get; set; }
 
         /// <summary>
         /// The frame's number: every frame packet written to the board since the port opened, counted from 1, so the
-        /// sketch's n-th sync line toggle is frame n (odd leaves the line high, even low); 0 for a line received. The packet
-        /// carries its low 16 bits and the sketch echoes them once it has shown it. The all-off packet written as the port
-        /// closes is the last, numbered one more than the last frame written, and raises no event.
+        /// sketch's n-th sync line toggle is frame n (odd leaves the line high, even low); 0 for a line received and for a
+        /// frame replaced, which was never written. The packet carries its low 16 bits and the sketch echoes them once it
+        /// has shown it. The all-off packet written as the port closes is the last, numbered one more than the last frame
+        /// written, and raises no event.
         /// </summary>
         public long FrameNumber { get; set; }
 
         /// <summary>
         /// The brightness the frame is shown at, FastLED's 1 to 255: rig.yml's until a frame with its own
-        /// <see cref="LedFrame.Brightness"/> changes it; 0 for a line received.
+        /// <see cref="LedFrame.Brightness"/> changes it; for a frame replaced, the brightness it asked for, else the one in
+        /// force; 0 for a line received.
         /// </summary>
         public byte Brightness { get; set; }
+
+        /// <summary>
+        /// Whether <see cref="Frame"/> was sent into the piece while the sketch was busy and replaced by a newer frame before
+        /// it could be written: never written, never shown, no sync line toggle, <see cref="FrameNumber"/> 0.
+        /// </summary>
+        public bool Replaced { get { return Frame != null && FrameNumber == 0; } }
     }
 
     /// <summary>The LED arena's serial line as <see cref="LedArenaLink"/> uses it: a serial port on a rig, a stand-in in a test.</summary>
@@ -72,7 +83,7 @@ namespace CoenRigs.Devices
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board, which boots dark), passes on each line it sends but its keep-alive replies, sends the entry's brightness at its ready line, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has confirmed the brightness, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next); a frame with its own Brightness (LedFrame.WithBrightness) other than the one in force first sends it and is written once the sketch confirms it, and it stays in force for later frames; each passed on with its FrameNumber (every frame written since the port opened, from 1: the sketch's sync line toggles once for each, and echoes it) and the Brightness in force. Sends a keep-alive whenever it has written nothing for LedArenaLink.KeepAliveMs, so the sketch, which turns every LED off after 2 s of silence, stays lit. Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a brightness in rig.yml outside 1 to 255, no ready line within ReadySeconds (naming the port and the last line it sent), a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a bad checksum), a reply other than the one its packet asks for (another frame number, another brightness, or a reply with nothing waiting for it), the sketch's blackout line (the link stalled), or a packet unanswered for ReplySeconds.")]
+    [Description("The LED arena's Arduino: opens the port rig.yml's entry names (resetting the board, which boots dark), passes on each line it sends but its keep-alive replies, sends the entry's brightness at its ready line, and writes each frame (the second input) as one bitmask packet shown at once: only once the sketch has confirmed the brightness, and each only after the sketch has shown the one before (frames sent meanwhile: the latest is sent next, and each it replaced is passed on with FrameNumber 0, never written); a frame with its own Brightness (LedFrame.WithBrightness) other than the one in force first sends it and is written once the sketch confirms it, and it stays in force for later frames; each passed on with its FrameNumber (every frame written since the port opened, from 1: the sketch's sync line toggles once for each, and echoes it) and the Brightness in force. Sends a keep-alive whenever it has written nothing for LedArenaLink.KeepAliveMs, so the sketch, which turns every LED off after 2 s of silence, stays lit. Writes every LED off as the workflow ends. Stops the workflow, naming the arena, on a port that will not open, a brightness in rig.yml outside 1 to 255, no ready line within ReadySeconds (naming the port and the last line it sent), a ready line with another protocol than its own (LedArenaLink.Protocol) or another LED count, a second ready line (the board restarted, its LEDs dark), an error line from the sketch (ARDUINO :: ERR, such as a bad checksum), a reply other than the one its packet asks for (another frame number, another brightness, or a reply with nothing waiting for it), the sketch's blackout line (the link stalled), or a packet unanswered for ReplySeconds.")]
     public class LedArenaPort
     {
         /// <summary>The longest the sketch may take to answer a packet, in seconds.</summary>
@@ -83,7 +94,7 @@ namespace CoenRigs.Devices
         [Description("The longest the board may take to send its ready line once the port opens (resetting it), in seconds, before the workflow stops naming the port and the last line it sent. The sketch says it within about 2 s.")]
         public double ReadySeconds { get; set; } = 10;
 
-        /// <summary>The arena's events: every line received but the keep-alive replies, and every frame sent.</summary>
+        /// <summary>The arena's events: every line received but the keep-alive replies, every frame sent, and every frame held and replaced before it was sent.</summary>
         public IObservable<LedArenaEvent> Process(IObservable<NamedDevice<LedArena>> source, IObservable<LedFrame> frames)
         {
             var reply = TimeSpan.FromSeconds(ReplySeconds);
@@ -184,7 +195,7 @@ namespace CoenRigs.Devices
     /// <summary>
     /// The LED arena sketch's protocol 2 on an open line (<see cref="LedArenaPort"/>): the brightness sent at the ready line,
     /// frames held until the sketch confirms it, a frame's own brightness sent before it when it changes, one packet in flight at a time (a frame, the brightness or a keep-alive,
-    /// each written only once the sketch has answered the one before, the latest frame held meanwhile), each answer checked
+    /// each written only once the sketch has answered the one before, the latest frame held meanwhile and each it replaced passed on), each answer checked
     /// against its packet, a keep-alive whenever nothing was written for <see cref="KeepAliveMs"/>, every line but the
     /// keep-alive replies and every frame passed on, and every LED off at the end. Stops the workflow on no ready line within the ready time, a packet
     /// unanswered for the reply time, a wrong answer, a second ready line, an error line or the sketch's blackout line.
@@ -345,19 +356,33 @@ namespace CoenRigs.Devices
             return null;
         }
 
-        /// <summary>Shows the frame now if the sketch has confirmed the brightness and is idle, else holds it, replacing any frame held.</summary>
+        /// <summary>
+        /// Shows the frame now if the sketch has confirmed the brightness and is idle, else holds it, replacing any frame
+        /// held, which is passed on as <see cref="LedArenaEvent.Replaced"/>.
+        /// </summary>
         public void Send(LedFrame frame)
         {
             lock (gate)
             {
                 if (closing || failed || stopped) return;
+                var replaced = pending;  // a frame held before this one is older
+                pending = null;
                 if (!confirmed || expected != null) pending = frame;
-                else
-                {
-                    pending = null;  // a frame held before this one is older
-                    Show(frame);
-                }
+                else Show(frame);
+                // Passed on once the new frame is in its place, so a frame sent from this event's subscriber is newer than it.
+                if (replaced != null) PassReplaced(replaced);
             }
+        }
+
+        // Under the lock: passes on the held frame a newer one replaced, with its mask as it would have been sent. A frame of
+        // another length stops the workflow, as it would have had it been written.
+        void PassReplaced(LedFrame frame)
+        {
+            if (closing || failed || stopped) return;
+            byte[] packet;
+            try { packet = LedArenaPacket.Build(frame, ledCount, 0); }
+            catch (ArgumentException e) { Fail(name + ": " + e.Message); return; }
+            observer.OnNext(new LedArenaEvent { Frame = frame, LedsOn = LedArenaPacket.MaskHex(packet), FrameNumber = 0, Brightness = frame.Brightness != 0 ? frame.Brightness : brightness });
         }
 
         /// <summary>Stops the workflow with <paramref name="error"/> (the frames' input failed), under the link's lock as every event is.</summary>
