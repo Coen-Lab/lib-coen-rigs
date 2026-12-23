@@ -180,6 +180,6 @@ CoenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, an
 
 Not changed, do not raise again without new information:
 - `ZapitDaqTests`' exit bound made deterministic: the gate waits are Monitor.TryEnter on the wall clock; a scheduler seam would change ZapitDaq itself.
-- Ending the spouts' 2 s stop delay early once `MotorStopped` has come ("Spouts out at the stop"): not worth a Control API change (Pip, 19 Dec 2026).
-- Replacing the hand-written `rig.yml` readers (Core's `RigDevices`, Audio's `SpeakerSet`) with the rig model: left until one breaks (Pip, 19 Dec 2026).
-- A `TapDevices` builder in place of the per-rig tap lists: not now (Pip, 19 Dec 2026).
+- Ending the spouts' 2 s stop delay early once `MotorStopped` has come ("Spouts out at the stop"): not worth a Control API change (19 Dec 2026).
+- Replacing the hand-written `rig.yml` readers (Core's `RigDevices`, Audio's `SpeakerSet`) with the rig model: left until one breaks (19 Dec 2026).
+- A `TapDevices` builder in place of the per-rig tap lists: not now (19 Dec 2026).
