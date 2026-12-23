@@ -38,12 +38,22 @@ def test_a_deliberate_control_is_read_from_its_attributes_and_saved_back(tmp_pat
 
 @pytest.mark.parametrize("attributes, beside, said", [
     (", control: yes please", "", "not true or false"),
+    (", control: 1", "", "not true or false"),
+    (", control: null", "", "not true or false"),
     (", Control: true", "", "in lower case"),
     ("", "  control: true\n", "beside Class and Type"),
 ])
 def test_a_control_flag_that_would_read_as_absent_is_refused(tmp_path, attributes, beside, said):
     with pytest.raises(StimConfigError, match=said):
         StimConfig.load(_one_condition(tmp_path, attributes, beside))
+
+
+@pytest.mark.parametrize("spelling, control", [("true", True), ("True", True), ("yes", True), ("on", True),
+                                               ("false", False), ("no", False), ("off", False)])
+def test_a_control_flag_reads_as_yaml_1_1_booleans_as_the_conditions_editor_reads_it(tmp_path, spelling, control):
+    # safe_load is YAML 1.1, so yes and on are true; the conditions editor's own reader takes the file the same way, spelling
+    # for spelling (y, 1, 'true' and null are refused by both), so a file never reads one way there and another here.
+    assert StimConfig.load(_one_condition(tmp_path, f", control: {spelling}")).conditions[0].control is control
 
 
 def test_malformed_keys(data_dir):
