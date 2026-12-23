@@ -4,20 +4,6 @@ Changes considered and not made, with the reason, so they are not proposed again
 
 ## Audit 2026-12-17 (/audit-rigs, full)
 
-Changed (shipped in 2.4.0, 18 Dec 2026; `LedArenaPort.ReadySeconds` is a new property):
-- L2-H1: `LedArenaPort.ReadySeconds` (default 10, in `LedArena.bonsai`): a board that sends no ready line in time (a portName that is another device, no sketch) stops the workflow naming the piece, rig.yml's portName, the seconds and the last line it sent, not ReadyGate's 180 s watchdog (`ABoardThatNeverSaysReadyStopsTheWorkflowNamingThePortAndItsLastLine`). `LedArenaLink`'s constructor takes the port name and the ready time.
-- L2-M1: the port-will-not-open refusal was already reached by `PiecesSubscribeTests.LedArena` (COM97); it now also checks the PC's ports are named.
-- L2-L2: TrialLoop's summary and `trial-loop.md` say an input sent from inside a rules call is taken at once (`AGateClosedFromInsideTheDrawHoldsTheTrialItDraws`).
-- L2-L3: `ZapitSetupCapture`'s timeouts run on an internal `Timers` scheduler; `FramesInTimeKeepTheRunGoing` runs on a virtual clock.
-- L2-L4 / T3: `LedArenaPort.cs`'s two empty catches at the end carry their reason. L2-L5: `KeepAliveMs`'s comment and `led-arena.md` say the 700 ms holds while the events' subscribers return promptly.
-- L3-M1 (the dry-run half): `release.ps1 -DryRun` runs update-workflows' rehearsal (`-DryRun -TestWheel <wheel> -LibCoenRigs`) after the build and says "a release would stop here" when it fails, then prints `refresh-local-clones.ps1 -DryRun`'s plan (`test_a_dry_run_rehearses_the_workflow_update_on_its_wheel_and_prints_the_refresh_s_plan`).
-- L3-M1 (the real-release half), on the release owner's word (17 Dec 2026, Q7): a real `release.ps1` runs the same rehearsal after the build and before `git tag`, and a failure stops it with nothing tagged or pushed; one copy of the code serves both. Dropped on the release owner's word (18 Dec 2026): the real update-workflows checks every workflow again and commits none that fails, so the rehearsal was a duplicate; a real release now ends non-zero naming each workflow left unmoved (`test_a_real_release_does_not_rehearse_and_builds_without_nuget_s_cached_copy_of_its_version`).
-- L3-L2: a Bonsai whose path cannot be read skips only the clone whose `.bonsai\Bonsai.exe` is in use, not every clone; `COEN_RIGS_REFRESH_TEST_BONSAI` is the tests' seam (`test_the_refresh_skips_a_clone_bonsai_runs_from_and_one_unreadable_bonsai_skips_only_its_own`).
-- L3-L5: `-Bump`'s comment and CONTRIBUTING say a finishing run still needs it and ignores it.
-- L4-L1: `quietWaitSeconds`' shared description names the trial loop's start gate. Each trial-loop task holds a copy in `schemas\trial-columns.yml` that its `test_trial_columns` compares (the release dry run's rehearsal caught three failing), so `regenerate-trial-columns` (`regenerate_shared_descriptions`) rewrites a task file's shared descriptions, and nothing else, from the installed coen-rigs; the setup tool's update-workflows runs it at each pin move, in the same commit (`test_a_task_s_shared_descriptions_are_regenerated_in_place_and_nothing_else`). L4-L2: the projector live view's `rate` says "at most 60", schema and `LabRig.Generated.cs` regenerated.
-- L3-L1, on the release owner's word (17 Dec 2026): the 90-minute rule is gone, with `Get-ReleaseRefusal` and `release.ps1 -Force`; a release passes update-workflows only `-LibCoenRigs`, and `Get-UpdateWorkflowsRefusals` asks for `-LibCoenRigs`, `-DryRun` and `-TestWheel` in place of `-Force`.
-- S4-M1 / L3-M3: `fixtures\rig-yml\{B1,B2,G1,G2}.yml` recopied byte for byte from the share on 17 Dec 2026 (they had been edited by hand on 14 Dec); the docstrings say they are recopied, never edited, whenever the model changes a key; the Python and C# fixture tests expect the first blue rig's Zapit and the sync square's height 40; `test_lab_free.py`'s counts follow the real files.
-
 Not changed, do not raise again without new information:
 - T1 (lab modules imported inside functions) is the rig app's, another repository's, not this one's.
 - L2-L4's other two lines (`KeepWindowOnTop.cs:39`, `ExpectedFiles.cs:206`): the accepted finding was the LED arena port's catches only.
@@ -25,28 +11,12 @@ Not changed, do not raise again without new information:
 
 ## Audit 2026-12-12 second run (/audit-rigs, changed repos and seams)
 
-Rigs run 1.1.0 for Monday's recordings, so nothing a workflow runs changed: no package source, no `coen_rigs` runtime code, no version.
-
-Changed (fixtures, tests, a check script and docs):
-- S4-H1 / L2-M1 / L3-M1: `fixtures\rig-yml\{B1,B2,G1,G2}.yml` recopied byte for byte (Copy-Item) from the share's machines folder on 12 Dec 2026; they had drifted in their bodies (Motor0 `reversed: true` on two rigs, the blue rig's Zapit camera and `zapit` block, the green rig's replacement board, the `microphone:` blocks, DO3 unused on the green rigs). The docstrings say when and how they were taken rather than that they equal the share. `test_every_fixture_loads` and `test_the_copies_keep_a_reversed_motor_the_zapit_camera_and_a_microphone` (Python), `EveryFixtureDeserializes` and `TheCopiesKeepAReversedMotorTheZapitCameraAndAMicrophone` (C#, `RigZapitTests`) load every fixture through the real models and fail if a copy loses those fields. `B2-both.yml`'s first line says it is a test input, not a copy. No other repo holds a copy of these fixtures.
-- L3-L2: `scripts\check-config-schemas.py` refuses a NaN or infinite value anywhere in a config file, naming its path, as the build does at Go (`test_a_nan_or_infinite_value_fails_naming_its_path`).
-- L2-L1 (this repo's docs): `log-video-ffmpeg.md` says the `.avi` reading is for older runs, LogVideo deleted in 1.1.0; `specs\logging.md` no longer lists an `.avi` among this library's writers. L1-L1: the first run's Setup.ps1 line says the workflow repos carry it.
-
 Not changed, do not raise again without new information:
 - The second behaviour box's rig.yml as a fixture: its share file still holds CHANGE-ME placeholders; the model's refusal of them is already tested in `test_lab_rig.py`.
 - The share's microphone comment "OpenRigs.Devices Microphone" (L4-L2) is in the B1, B2, G1 and G2 copies because they are byte copies; it changes here when the share's files change and are recopied.
 - A desk test diffing the fixtures against the share: the share is not on CI and its path would break `test_lab_free.py`; the copies are dated instead.
 
 ## Audit 2026-12-12 (/audit-rigs, full, after the lib-coen-rigs cut-over and task values as lists)
-
-Changed (Python, tests, docs, comments and metadata; the `.bonsai` Description and the `.csproj`/`.cs` text reach rigs only with the next release):
-- L4-M1: `performance()` decides go/no-go from `go`/`noGo` targets only, so a `noReward` probe in a two-spout run no longer makes its response rate NaN in `summarise-experiment` (test `test_a_no_reward_probe_in_a_two_spout_run_keeps_its_response_rate`).
-- L4-M3 / S5-M3: `trial_log` says a converted run's combinations table holds a value not known as the text "NaN" (read as NaN by `check`) and that `read` gives `task.` values as the table holds them (numbers, "mute", "NaN"); a test holds a row in that exact form. `read` is not changed: converting would change what readers get.
-- L3-M1: the template's `.bonsai\Setup.ps1` refuses `UV_PROJECT_ENVIRONMENT` with a sentence naming it (test in `test_copier_template.py`); all seven workflow repos carry it since 12 Dec 2026.
-- L3-L1, L3-L2, L3-L3: `release.ps1` passes `-LibCoenRigs` (this clone) to update-workflows and refuses an update-workflows without that parameter; `-Force` and rollback wording made true; the origin refusal no longer says the repo must be renamed.
-- L3-L4, L2-L2, L2-L3, L1-L1, S2-L1, L2-L1, S5-L3, S5-L4, S5-L6: wheel description, Video package metadata, notices heading (Rigs, Vision), Control README, package names in comments and the SpeakerMixer Description, fork-era wording, "Test Rig", the docs site line.
-- L4-L1: the penalty summarise test holds a null block at the task, the shape the build writes.
-- `fixtures\lab-settings\v1\as-on-k.yml` recopied byte for byte from its other reader (lib-coen-rigs on line 1).
 
 Decided (12 Dec 2026, for 1.1.0):
 - Q1 (a): `TrialConditions.Build` refuses a combination holding a NaN or infinite value (YAML `.nan` or `.inf`, which `TaskBlock` refuses in Python), naming the path, and `CombinationsJson` throws on one rather than write a bare `NaN` (`ANaNOrInfiniteTaskValueIsRefusedAtTheBuildAndByTheWriter`). Converted runs keep the text "NaN"; no reader changed.
@@ -59,12 +29,6 @@ Not changed, do not raise again without new information:
 
 ## Audit 2026-12-10 (/audit-rigs, full)
 
-Changed (tests and docs only; no package source, so no package is changed since built):
-- C3-L3: `RewardLineTests.ACurveCarryingAcceptedChangeLoadsAndPlansAsTheFixtureDoes` loads the fixture with the calibration writer's `acceptedChange` `{was, now, at}` added: the line, its gap and its plans at 0.5, 2 and 6.5 µl are the fixture's, and `CalibrationJson` (the run's logged copy) keeps the field. A strict member setting on `CalibrationCurve` would now fail a test rather than stop every rig with an accepted curve at Start. The writer's repo holds its half.
-- T2: the two wall-clock tests bound from their own deadlines, not a fixed 1 s margin. `TheWaitIsRegisteredForEndAfterStop` reads the clock either side of `Dispose()` and asserts the deadline lies 5.5 s after a moment between them, exact on any machine; Control.Tests' "... holds the join only to its own deadline" keeps its lower bound and asserts the join ends within 2.5 s (the Video tests' stall margin) of `never`'s registered deadline.
-- S5-M2 (this repo's line): building-blocks.md's Sound paragraph says `SpeakerBuffer` equalises the background noise as a stimulus (`Equalise` true in BackgroundNoise.bonsai since Audio .27), no longer "or not (a background noise)". The two workflow repos' words are deferred to their owners.
-- S5-L3: the 9 Dec section below says Zapit .33 and Control .28 released on 10 Dec, and that 9 Dec's Q3 was answered (built on #48's branch, open until #48 merges).
-
 Decided (11 Dec 2026):
 - Q2 (L4-H1): a written rule only. speakers.md says to change the noise between sessions and check the first runs' manifests; no refusal at Start. Do not raise again without a mixed run found.
 - Q3 (L4-M2): the manifest does not record package versions for now; the workflow commit pins them.
@@ -73,48 +37,16 @@ Decided (11 Dec 2026):
 
 ## Audit 2026-12-09 (/audit-rigs, full)
 
-Changed:
-- L2-H1 (Zapit .33, released 10 Dec 2026): when the Zapit camera has not closed within the close wait's limit (5 s, `ZapitCameraOpening.CloseLimit`, internal so a test can shorten it), the wait writes `WARNING ZapitPylonCapture: the Zapit camera (serial <s>) had not closed 5 s after the workflow ended; Bonsai exits without it. If this repeats, power-cycle the camera.` on stderr. `TheWaitSaysSoWhenTheCameraDoesNotCloseInTime` holds it.
-- L2-L1 (Zapit .33): a stop before the camera's Configure leaves the close wait to Configure, which starts it, so a launch stopped while the camera opens also keeps the process for its close. `AStopBeforeTheCameraIsConfiguredStillKeepsTheProcessForItsClose` holds it.
-- L4-M1: `test_lab_free` allows `local_packages/built.tsv` one lab line per data row (each names its .nupkg, whose version is the lab's), so a build no longer reddens it; lick-spout-stage.md names no rig ("one rig").
-- L4-L1: an unquoted `serialNumber` is told to be quoted "as written on the camera, as serialNumber: \"40123456\"", not as the number YAML read (`0123` reads as 83), in LabRig and ZapitRig; the test runs `24876055` and `0123`.
-- L2-L2 (Video tests): `FfmpegVideoWriterTests`' wait for 140 written frames fails after 30 s naming the count, not hanging the run; the two speed asserts keep their claims with bounds from the stop timeout (review of #49): Finish under a busy thread pool under the stop timeout, Finish's 1 s and 2.5 s for a loaded machine's stall of the test thread (4.5 s; a late kill's longer wait is 7 s), and 50 frames added within the stop timeout (1 s) on a thread of their own, so a blocking `Add` fails the test rather than hanging it; both keep their "was killed" and Dropped asserts.
-- L2-M1 (Control .28 and Zapit .33, released 10 Dec 2026; option a, decided 9 Dec): EndAfterStop joins every close wait registered with `EndAfterStop.AddCloseWait` (thread and UTC deadline; the AppDomain slot `OpenRigs.CloseWaits` until CoenRigs 1.0.0, when Zapit came to reference Control), each up to its own deadline, once its grace has passed, then looks again for waits registered meanwhile (a camera whose Configure came after the grace) and joins those too, each once and to its own deadline (review of #49; .27, never released, is replaced), then gives Bonsai 1 s to exit by itself before it ends it, saying which waits it gave time to; `ZapitCameraOpening` registers its close wait there (deadline 5 s and 0.5 s for its warning), so the 2 s grace of the two-camera rig preflight and the Zapit calibration no longer ends Bonsai mid-close. Held by Faults cases `stop-close-wait` (a 3 s close outlasts the 2 s grace, no EndAfterStop line, exit 0) and `stop-close-overrun` (a close that never ends holds the end only to its 3 s deadline) and `TheWaitIsRegisteredForEndAfterStop`; the late wait and the bound by Control.Tests' "a close wait registered while the first is joined is joined too" and "... holds the join only to its own deadline". The workflows need no edit.
-
 Open:
 - Zapit close wait across subscriptions (review of #49; not reachable today, no workflow resubscribes the camera): `ZapitCameraOpening.Open` clears `grabThread` and `closing` on every subscription, so a second subscription (Retry or Repeat, which resubscribes inside the first's OnError, before its `Using` disposes) would leave the first camera's close with no wait. Fix: per-subscription close state that Configure reaches, with a test that resubscribes during the first close; with Zapit's next build.
 
 
 ## Audit 2026-12-04 (/audit-rigs, full)
 
-Changed (tests, `src\open_rigs` and docs only; no package source, so no package is changed since built):
-- L1-M1: `AnnouncedStages_AllReachTheWatchdog` asserts that READY came after one of A, B or C and that nothing was named missing, not that C came last: headless Bonsai subscribes the three Timers' branches one at a time, so the order is not the workflow's to promise.
-- L1-M2: Trials' piece tests that assert what arrives (`RunEffects`, `RunZapitDaq` with a `count`) wait for that many outputs up to 10 s, so a slow runner waits and a fast one returns at once; the two that assert something never comes (`ZapitDaqTrialsBackstopAfterStoppingSendsOnlyAHarmlessEarlyStop`, `ZapitDaqTrialsWithoutALaserSendsNoCommand`) keep the fixed 1.6 s.
-- L2-M1: `AnEncoderFfmpegLacks_TheErrorQuotesFfmpeg` gives ffmpeg the product's deadline, `FfmpegVideoWriter.DefaultStopTimeout` (20 s), not 5 s, which ran out on a loaded runner before ffmpeg had started.
-- L3-L1: `regenerate-lab-rig` marks `discriminatorType` required on both camera kinds in `schemas\lab_rig.json`, so an editor or a jsonschema reader refuses a kindless camera entry as every workflow does at Start (M7); the generated C# is unchanged (regenerated and compared). The schema is not in any .nupkg. `test_the_committed_schema_refuses_a_camera_entry_that_does_not_state_its_kind` holds it.
-- L4-L1: the Python LabRig says M3 for a `camera: zapit:` entry of another kind and M4 for a PylonCamera under another name before pydantic picks a kind, so changing only the entry's word no longer gives "delete pfsPath"; two RULES rows hold it.
-- L4-L3: a blank `serialNumber` on the Zapit camera is refused by LabRig as by ZapitRig and the C#, and an unquoted one is told to be quoted (`SERIAL_IS_A_NUMBER`) by both Python validators.
-- L4-L2 (M1 only): M1 ends with its step, "add camera: zapit: { discriminatorType: PylonCamera, serialNumber, pfsPath }, or take zapit.camera out".
-- L4-L4: building-blocks' Operators table has a row for `SpinnakerCameraEntry`, `PylonCameraEntry` and `CheckZapitCamera`.
-- S5-L9: patches README's Devices row names `SpinnakerCameraEntry` and `PreflightTap`, the Zapit row `PylonCameraEntry`, `ZapitViewWhite`, `ZapitShownFrame`, `ZapitCameraErrors` and `ZapitFrameDepth`.
-- S5-L5: the PackVideoMessage decline gives its true reason: the Zapit camera is Mono12, and ZapitViewWhite sends the live view 8-bit frames (checked in `ZapitViewWhite.cs`).
-
 Decided:
 - Q10 (S5-M6, with claude-tools): decided 5 Dec 2026, "lib-open-rigs' BACKLOG": this BACKLOG takes the lines of claude-tools' `lib-open-rigs-backlog.md` that are still true (the last three sections, one block, "Audit rounds 1 to 3" to "Deferred leads"), and the open item that sat in the rig app's BACKLOG (removing `ApplyBalancePort` and `BalancePort`); claude-tools deletes that file and reverses the retired row.
 
 ## Audit 2026-12-03 (/audit-rigs, full)
-
-Changed:
-- L2-M1: the live view tests' `AssertSeen` matches a message's header `stream` field, not its text, so the `liveview` report (which names every stream in `Streamed`) is no longer taken for the spectrum; `TheLiveviewReportIsNotTakenForAStreamItNames` holds it.
-- L2-M2: `ZapitDaqTests.Harness.ErrorMessage` waits up to 5 s for the refusal, which the monitor thread may deliver, and `Error` is volatile.
-- L1-M1: the two `LoggedRows` tests that count rows from the process's subject are `[DoNotParallelize]`.
-- L2-L1: ZapitDaq's `Deliver` comment and the outbox line above say a command's events usually come inside its call, as the monitor may deliver them itself.
-- L4-L1: MicrophoneCapture's summary says the device's channel count is reported on stderr, not checked (only the rate stops the workflow).
-- T3: a reason comment on each of ZapitDaq's seven empty catches at exit.
-- L3-L2: patches README's Core row names Core's balance operators (`ApplyBalancePort`, `ManualWeighingEvent`) for `ManualBalance`, which is the Devices include.
-- S5-L8: patches README has rows for the Opto and Zapit packages.
-- Repeats: the "Lab workflows differ" note is whole in Project Structure only, the five tutorials point to it; LogEvents' docs point to LogTrials' for the flush and publish paragraph.
-- L4-H1 (decided 3 Dec 2026): after Go, a Harp device that falls off the rig's clock also writes a `HarpClockOff` row into the experiment's Events (`Detail` the device, `Value` its clock minus the rig's in seconds), once each time it falls out, as its stderr warning; no row for its return. Changes what a rig records; reaches rigs with the next Devices release.
 
 Open:
 - L4-L3: the trial loop's Stopping, and ZapitDaqTrials' zero at it, come only when a running piece declares a stop delay (`ControlServer` sends Stopping only for `StopDelaySeconds > 0`; only LickSpoutStage declares one). Fix: ZapitDaqTrials declares its own `StopDelaySeconds` (0.5 s), the Trials docs say Stopping needs one, and workflow_lint checks that a workflow using the stopping overload has a piece with a stop delay.
@@ -207,6 +139,7 @@ Not changed, do not raise again without new information:
 - Not measured either: whether the read into the pixel buffer returns at once on the projector rigs' NVIDIA drivers (some drivers wait on a read into a buffer object), and how long the halving blits take on the GPU at 1920 x 1080.
 - `CopyDisplayTests.ProjectorDisplayPublishesACopy_OfRigYmlsWidth_NoWiderThanTheWindow` (the whole display on a 64 px window: a 32 px copy arriving for `width: 32`, a 64 px one for the 480 left out) and `ProjectorDisplayTests.ProjectorDisplayRendersFrames_WithMeshAndGamma` open a window, so they have not been run here.
 - The copy is taken after BonVision's `Gamma` shader's queued draws (`CopyDisplay.ShaderName`), which relies on Bonsai.Shaders 2.9 dispatching each shader's queue in order once the frame's chain has run; a Bonsai.Shaders or BonVision upgrade must rerun the test above.
+- Backlog L2-M2: the projector window tests run each in a process of its own (`CoenRigs.Tests.OwnProcess`, which starts `src\OwnProcessHost`'s exe; `CoenRigs.Tests` stays a library, as Bonsai's `--lib` scan loads only DLLs), so a crash on the render thread fails that one test, quoting the exception, and the run goes on (`OwnProcessTests`). Whether a projector rig's Bonsai crashes there is still open, answerable from the Bonsai dumps already on two rigs.
 
 ## Sample registration margin, 26 Nov 2026 (open)
 
@@ -244,33 +177,6 @@ CoenRigs.Trials now names no opto system: `TrialLoop` runs any `IOptoSystem`, an
 - The speaker check and test pattern moved into lib includes: arena work, and it needs hardware tests.
 
 ## Audit 2026-12-19 (/audit-rigs, full, with the backlog review)
-
-Changed:
-- L2-M1: every ZapitSetupCaptureTests timeout test (the aim watchdog, the frame and Pointed timeouts) runs on a HistoricalScheduler through `timers:`, `AdvanceBy` in place of sleeps and polls; the two camera close-wait tests hold the close until the wait thread is read (a dead thread's IsBackground threw under load). The class run six at a time for three rounds: 18 of 18 passed.
-- S4-L1: `fixtures\rig-yml\B1.yml` and `B2.yml` recopied byte for byte from the share (19 Dec 2026; G1 and G2 still match), the arena rig's added as `A1.yml` (no placeholder left), each asserted in `test_rig_yml_fixtures.py` and `RigZapitTests` (a laser enable line and 0 V off level, the new camera scale, the arena's 25 tiles); `test_lab_free` lists A1 like the other copies.
-- L2-L1: LedArenaPort refuses a ReadySeconds or ReplySeconds past a timer's longest wait (4294967 s) before the port opens, with the negative ones, in one message; test.
-- L2-L2: rig.yml's `ledArena.<entry>.brightness` is the brightness at the start of a run, which a frame built with `LedFrame.WithBrightness` changes (model, schema and generated C# together).
-- L2-L3: patches README's Streaming row names `EncodeJpeg`.
-- L4-L1, L4-L2: regenerate-trial-columns reads a file with a byte order mark (its first line a column) and writes the mark back; a description block of two paragraphs is read whole and rewritten. Tests for both.
-- Backlog L2-L2 (Vision): CopyDisplay says a bad Rate or Width stops the workflow at the window's first frame.
-- Backlog T2, T3: ConnectForTaskZapitDaq's OptogeneticsSwitch defaults to `TaskParameters.Optogenetics.ZapitBonsai` (the only caller already passed it); LaserCeilingVolts' description names `coen_rigs.zapit`.
-- Backlog L4-L2 M8: SpinnakerCameraEntry's refusal says how to fix rig.yml.
-- Backlog S5-I2: the Streaming README is a pointer to its docs page and its dependency list.
-- Backlog L2-L2 (rest): `ZapitDaqTests`' second exit pass is bounded at 0.6 s, below the 0.7 s wait it guards against (Monitor.TryEnter on the wall clock, which no test scheduler reaches).
-- Backlog lint rules: `workflow_lint.carried_problems` refuses a property an include exposes onto a lab include that does not take it (the Binning trap), run on every rig list and held over every lib include by a test. The "run-trials shape" half named no rule and is dropped.
-- Backlog L2-I1: each rig list's preflight taps, and ExperimentLogs, are built in a test; HarpClockAgrees.bonsai's wiring runs in process (one HarpClockOff row in Events after Go, the device announced once).
-- T2: the copier template's third-party pins are the lab's: `Extensions.csproj` on `src\Directory.Packages.props` (YamlDotNet 17.1.0, was 16.3.0), `Bonsai.config.jinja` on this repo's `.bonsai\Bonsai.config`, else on `Directory.Packages.props` (14 ids moved, their `Packages/` paths with them); `test_the_template_pins_the_lab_s_third_party_versions` holds every id either file pins.
-- T6: the LED arena keep-alive test waits for three keep-alives and bounds the count by a stopwatch started before the brightness (at most one each `KeepAliveMs`), not a 1.9 s sleep; the port's reader thread has no clock to replace.
-- Backlog L4-L2 (Data, Devices minor: `MicrophoneCapture.Generate<TStop>` is new): at the controller's stop (`OnStopping`; the piece declares a 0.5 s stop delay) the microphone's device is stopped with `StopStream`, and every block it captured and the part-filled buffer are logged, the last buffer shorter, before the workflow ends. A flush at disposal, as first planned, cannot work: Rx lets go of the subscribers before the source is disposed. A run that ends on an error still loses what was not yet logged. Tests: `MicrophoneSender` and `MicrophoneBuffers.Flush` without a device, and the include's wiring.
-- Backlog L2-M2: the projector window tests run each in a process of its own (`CoenRigs.Tests.OwnProcess`, which starts `src\OwnProcessHost`'s exe; `CoenRigs.Tests` stays a library, as Bonsai's `--lib` scan loads only DLLs), so a crash on the render thread fails that one test, quoting the exception, and the run goes on (`OwnProcessTests`). Whether a projector rig's Bonsai crashes there is still open, answerable from the Bonsai dumps already on two rigs.
-- Backlog L1-I2: `ControlState.FinishedAt` is kept in one word (`DateTime.ToBinary`), written with `Interlocked` under the lock and read whole with none, as the manifest reads it as Bonsai exits; the value written is unchanged.
-- Backlog: `ApplyBalancePort` and `BalancePort` removed (no use in this repo, the workflow repos or the rig app), with their tests and mentions; a public removal, so the next release is a minor.
-- Backlog L2-L1 (Data, decided 19 Dec 2026): an LED arena frame held while the sketch was busy and replaced by a newer one before it was written gets a `<Name>_Frames` row, stamped when it was replaced, with `frameNumber` 0 (never written, shown or toggled), its mask and colour, and the brightness it asked for, else the one in force (`LedArenaEvent.Replaced`); a replaced frame of another length stops the workflow, as it would have had it been written. led-arena.md, the include's and the building-blocks descriptions say so.
-- Backlog L4-H1 return row (Data, decided 19 Dec 2026): a Harp device back on the rig's clock after a `HarpClockOff` (three heartbeats in a row agreeing again) writes a stderr line and one `HarpClockBack` Events row (`Detail` the device, `Value` its clock minus the rig's), once each time it comes back, in place of that agreeing beat; operator and include wiring tests.
-- Backlog L3-L4 (decided 19 Dec 2026): the nightly CoenRigs.yml's Windows release leg packs every package into the wheel at VERSION and runs `wheel_check.py`, as Build-Wheel does (about 7 s on a desk PC, under a minute on the runner with uv's setup).
-- Shared LED tile fit (decided 19 Dec 2026, one shared fit): `coen_rigs.devices.led_arena_fit` (`fit_places`, `consensus`, `on_a_line`, numpy only) is the rig app's tile fit moved here with its code unchanged, for the rig app's LED map and the rig preflight's tile check to call once a release carries it; numpy (>=1.26) is now a core dependency (it came in through swc-aeon already), the zapit extra's line kept. `tests\devices\test_led_arena_fit.py` holds it on the LED map tests' floors at tile level.
-- Release gate wording (decided 19 Dec 2026): the setup tool's update-workflows now pushes nothing and leaves `lab-package-versions.json` as it was unless every workflow passed, each that passed a held row; release.ps1's last line, when any row is held, says the held ones moved nothing because another failed, nothing was pushed, and to fix the failed one (a patch release or the workflow) and run the update again. CONTRIBUTING.md says so; the release test runs with and without a held row.
-- Deleted as done: the 12 Dec Questions (in 1.2.0), the spout motors left powered and #48's notes (merged), StopStimulusSoundsTests (on a virtual clock), the duplicate L2-M2 harness line, S2-H1 (fixed in the rig agent), DO3 after Bonsai dies (TaskPulse), the harp_delays review (no defect named, no SVG committed). The Zapit camera heading reads "(not recommended)".
 
 Not changed, do not raise again without new information:
 - `ZapitDaqTests`' exit bound made deterministic: the gate waits are Monitor.TryEnter on the wall clock; a scheduler seam would change ZapitDaq itself.
