@@ -193,7 +193,8 @@ SIGNATURES = RIG_LISTS | {LICK_SPOUT_STAGE: "The two-driver lick spout stage", R
                           MANUAL_PULSES: "A person's pulses on a Behavior board's lines",
                           CAMERA_LIVE_CONTROLS: "Optional live controls for one SpinnakerCamera piece",
                           MICROPHONE: "One microphone, Name",
-                          PREFLIGHT_CHECKS: "A preflight's check, the same for every rig kind"}
+                          PREFLIGHT_CHECKS: "A preflight's check, the same for every rig kind",
+                          ZAPIT_DAQ_TRIALS: "Zapit's trials on ZapitDaq, the same in every task"}
 # lib-coen-rigs' own source, when this module runs from it (its tests); a workflow's lint reads its package instead.
 LIB_SRC = Path(__file__).parents[2]
 # The lab's packages and the props file they were built from, as the coen-rigs wheel ships them (scripts/release.ps1).

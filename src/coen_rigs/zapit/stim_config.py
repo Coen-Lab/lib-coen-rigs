@@ -8,7 +8,9 @@ YAML schema::
       Class: stimulate
       Type: bilateral_points     # unilateral_point(s) | bilateral_point(s)
       Attributes: {laserPowerInMW: 2.0, offRampDownDuration_ms: 250.0, ephysWaveform: false}
-    stimLocations02: ...
+    stimLocations02:             # control: true marks a deliberate control (sites off the brain on purpose)
+      ...
+      Attributes: {laserPowerInMW: 2.0, offRampDownDuration_ms: 250.0, control: true}
     stimModulationFreqHz: 40.0   # one value for the whole file
 """
 from __future__ import annotations
@@ -40,6 +42,9 @@ class Condition:
     type: str = "unilateral_point"
     cls: str = "stimulate"
     ephys: bool = False
+    # A deliberate control, its sites off the brain on purpose (the headplate, the cement): `control: true` in Attributes.
+    # Aimed and played as any condition; app-rig-control's site check before Go skips its sites.
+    control: bool = False
 
     @property
     def points(self) -> np.ndarray:
@@ -76,7 +81,7 @@ class Condition:
         if ml.shape != ap.shape:
             raise StimConfigError(f"Condition {index}: ML and AP have different lengths")
         return cls(ml, ap, power, ramp, str(d.get("Type", "unilateral_point")),
-                   str(d.get("Class", "stimulate")), bool(attrs.get("ephysWaveform", False)))
+                   str(d.get("Class", "stimulate")), bool(attrs.get("ephysWaveform", False)), _control(d, attrs, index))
 
     def to_yaml(self) -> dict:
         def one_or_list(v):
@@ -85,8 +90,25 @@ class Condition:
                  "offRampDownDuration_ms": float(self.rampdown_ms)}
         if self.ephys:
             attrs["ephysWaveform"] = True
+        if self.control:
+            attrs["control"] = True
         return {"ML": one_or_list(self.ml), "AP": one_or_list(self.ap),
                 "Class": self.cls, "Type": self.type, "Attributes": attrs}
+
+
+def _control(d: dict, attrs: dict, index: int) -> bool:
+    """Condition `index`'s control flag, from its Attributes alone: one beside Class and Type, spelt in other capitals or
+    not true or false is refused, so a flag that would be read as absent never passes in silence."""
+    key = f"stimLocations{index:02d}"
+    if any(str(k).lower() == "control" for k in d):
+        raise StimConfigError(f"{key} has control beside Class and Type: write it in its Attributes, as {{..., control: true}}")
+    spelt = [k for k in attrs if str(k).lower() == "control" and k != "control"]
+    if spelt:
+        raise StimConfigError(f"{key}'s Attributes have {spelt[0]}: write it control, in lower case")
+    value = attrs.get("control", False)
+    if not isinstance(value, bool):
+        raise StimConfigError(f"{key}'s control is {value!r}, not true or false: write control: true for a deliberate control, or leave it out")
+    return value
 
 
 @dataclass

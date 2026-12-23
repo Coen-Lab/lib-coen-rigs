@@ -991,6 +991,48 @@ namespace CoenRigs.Zapit.Tests
             Assert.IsTrue(closed.IsSet, "the wait ended before the camera had closed");
         }
 
+        // A second subscription made before the first has ended (backlog, audit 2026-12-09): the first camera's close is still
+        // waited for, and the second's Configure, which PylonCapture's lock holds until that close, starts no wait while it
+        // grabs. Rx's Retry and Repeat dispose the first before they resubscribe, so only overlapping subscriptions reach this.
+        [TestMethod]
+        public void ASubscriptionBeforeTheFirstEndsLeavesEachCloseItsOwnWait()
+        {
+            var opening = new ZapitCameraOpening(() => "24876055", () => null, _ => { });
+            var captureLock = new object();   // PylonCapture's: a camera opens only once the last has closed
+            var subscriptions = 0;
+            var firstConfigured = new System.Threading.ManualResetEventSlim();
+            var firstClose = new System.Threading.ManualResetEventSlim();
+            var firstClosed = new System.Threading.ManualResetEventSlim();
+            var secondConfigured = new System.Threading.ManualResetEventSlim();
+            var grab = System.Reactive.Linq.Observable.Create<int>((observer, cancellation) => System.Threading.Tasks.Task.Factory.StartNew(() =>
+            {
+                lock (captureLock)
+                {
+                    var first = System.Threading.Interlocked.Increment(ref subscriptions) == 1;
+                    opening.Configure(_ => { });
+                    (first ? firstConfigured : secondConfigured).Set();
+                    cancellation.WaitHandle.WaitOne();
+                    if (first) { firstClose.Wait(); firstClosed.Set(); }   // Stop, Close and Dispose
+                }
+            }, cancellation, System.Threading.Tasks.TaskCreationOptions.LongRunning, System.Threading.Tasks.TaskScheduler.Default));
+            var firstSubscription = opening.Open(() => grab).Subscribe(_ => { });
+            Assert.IsTrue(firstConfigured.Wait(TimeSpan.FromSeconds(10)), "the first camera never opened");
+            var subscription = opening.Open(() => grab).Subscribe(_ => { });
+            firstSubscription.Dispose();
+            var firstWait = opening.CloseWait;
+            Assert.IsNotNull(firstWait, "nothing keeps the process while the first camera closes");
+            Assert.IsFalse(firstWait!.Join(TimeSpan.FromMilliseconds(100)), "the first wait ended before its camera had closed");
+            firstClose.Set();
+            Assert.IsTrue(firstWait.Join(TimeSpan.FromSeconds(10)), "the first wait outlived its camera's close");
+            Assert.IsTrue(firstClosed.IsSet, "the first wait ended before its camera had closed");
+            Assert.IsTrue(secondConfigured.Wait(TimeSpan.FromSeconds(10)), "the second camera never opened");
+            Assert.AreSame(firstWait, opening.CloseWait, "the second camera's Configure started a wait while it grabs");
+            subscription.Dispose();
+            var secondWait = opening.CloseWait;
+            Assert.AreNotSame(firstWait, secondWait, "nothing keeps the process while the second camera closes");
+            Assert.IsTrue(secondWait!.Join(TimeSpan.FromSeconds(10)), "the second wait outlived its camera's close");
+        }
+
         // #31: the camera is opened only once its settings (rig.yml's serial, .pfs, recording white) have come and been
         // applied, however late they come after the camera is subscribed; only the first is used.
         [TestMethod]

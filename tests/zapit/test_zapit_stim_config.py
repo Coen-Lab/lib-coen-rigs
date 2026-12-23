@@ -17,6 +17,35 @@ def test_load_and_roundtrip(data_dir, tmp_path):
         assert a.laser_power_mw == b.laser_power_mw and a.type == b.type
 
 
+def _one_condition(tmp_path, attributes: str, beside: str = ""):
+    path = tmp_path / "conditions.yml"
+    path.write_text("stimLocations01:\n  ML: 2.0\n  AP: -1.0\n  Class: stimulate\n  Type: unilateral_point\n" + beside +
+                    f"  Attributes: {{laserPowerInMW: 2.0, offRampDownDuration_ms: 250.0{attributes}}}\nstimModulationFreqHz: 40.0\n",
+                    encoding="utf-8")
+    return path
+
+
+def test_a_deliberate_control_is_read_from_its_attributes_and_saved_back(tmp_path):
+    # app-rig-control's conditions editor writes `control: true` in a condition's Attributes (Pip, 28 Nov 2026); a save
+    # through StimConfig, and the experiment's parameter log, keep it.
+    cfg = StimConfig.load(_one_condition(tmp_path, ", control: true"))
+    assert cfg.conditions[0].control is True
+    assert cfg.conditions[0].to_yaml()["Attributes"]["control"] is True
+    assert StimConfig.load(cfg.save(tmp_path / "copy.yml")).conditions[0].control is True
+    plain = StimConfig.load(_one_condition(tmp_path, ""))
+    assert plain.conditions[0].control is False and "control" not in plain.conditions[0].to_yaml()["Attributes"]
+
+
+@pytest.mark.parametrize("attributes, beside, said", [
+    (", control: yes please", "", "not true or false"),
+    (", Control: true", "", "in lower case"),
+    ("", "  control: true\n", "beside Class and Type"),
+])
+def test_a_control_flag_that_would_read_as_absent_is_refused(tmp_path, attributes, beside, said):
+    with pytest.raises(StimConfigError, match=said):
+        StimConfig.load(_one_condition(tmp_path, attributes, beside))
+
+
 def test_malformed_keys(data_dir):
     with pytest.raises(StimConfigError, match="duplicate"):
         StimConfig.load(data_dir / "duplicate_keys.yml")
