@@ -83,7 +83,13 @@ def test_a_zapit_daq_bank_s_longest_ramp_down_is_the_context_when_given(tmp_path
     assert check_task.context(on, str(bank)) == {}
 
 
-@pytest.mark.parametrize("opto", [["zapitBonsai"], "zapitBonsai", 1])
+def test_an_absent_null_or_empty_optogenetics_is_no_optogenetics():
+    for parameters in ({}, {"optogenetics": None}, {"optogenetics": {}}):
+        assert check_task.context(parameters) == {}
+        assert check_task.problems(Parameters, {"timing": {"iti": 1, "consumption": 0.5}, **parameters}) == []
+
+
+@pytest.mark.parametrize("opto", [["zapitBonsai"], "zapitBonsai", 1, [], "", 0, False])
 def test_an_optogenetics_that_is_not_a_mapping_is_refused_naming_the_key(opto, tmp_path, monkeypatch, capsys):
     expected = f"optogenetics: expected a mapping (device, zapitConditionsPath), got {type(opto).__name__} {opto!r}"
     assert check_task.problems(Parameters, {"optogenetics": opto}) == [expected]

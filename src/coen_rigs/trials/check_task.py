@@ -37,8 +37,11 @@ def model() -> type[BaseModel]:
 
 
 def optogenetics(parameters: dict) -> dict:
-    """taskParameters.optogenetics, {} when absent or empty; a TypeError naming the key and what it must be otherwise."""
-    opto = parameters.get("optogenetics") or {}
+    """taskParameters.optogenetics, {} when absent or null; a TypeError naming the key and what it must be for any other
+    value that is not a mapping, empty or not."""
+    opto = parameters.get("optogenetics")
+    if opto is None:
+        return {}
     if not isinstance(opto, dict):
         raise TypeError(f"optogenetics: expected a mapping (device, zapitConditionsPath), got {type(opto).__name__} {opto!r}")
     return opto
