@@ -43,7 +43,7 @@ class Condition:
     cls: str = "stimulate"
     ephys: bool = False
     # A deliberate control, its sites off the brain on purpose (the headplate, the cement): `control: true` in Attributes.
-    # Aimed and played as any condition; app-rig-control's site check before Go skips its sites.
+    # Aimed and played as any condition; a site check before the experiment may skip its sites.
     control: bool = False
 
     @property

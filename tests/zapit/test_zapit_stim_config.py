@@ -26,8 +26,8 @@ def _one_condition(tmp_path, attributes: str, beside: str = ""):
 
 
 def test_a_deliberate_control_is_read_from_its_attributes_and_saved_back(tmp_path):
-    # app-rig-control's conditions editor writes `control: true` in a condition's Attributes (Pip, 28 Nov 2026); a save
-    # through StimConfig, and the experiment's parameter log, keep it.
+    # A conditions editor writes `control: true` in a condition's Attributes; a save through StimConfig, and the
+    # experiment's parameter log, keep it.
     cfg = StimConfig.load(_one_condition(tmp_path, ", control: true"))
     assert cfg.conditions[0].control is True
     assert cfg.conditions[0].to_yaml()["Attributes"]["control"] is True
