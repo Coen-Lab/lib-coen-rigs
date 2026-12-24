@@ -193,6 +193,9 @@ namespace CoenRigs.Control.Tests
                 state.SetPhase(ExperimentPhase.Finished);
                 var finishedSince = state.Locked(() => state.PhaseSince);
                 Check("... then the moment the phase became Finished, in UTC", state.FinishedAt == finishedSince && state.FinishedAt.Value.Kind == DateTimeKind.Utc, state.FinishedAt + " / " + finishedSince);
+                Thread.Sleep(20);
+                state.SetPhase(ExperimentPhase.Finished);
+                Check("... which Finished reported again keeps", state.FinishedAt == finishedSince && state.Locked(() => state.PhaseSince) == finishedSince, state.FinishedAt + " / " + finishedSince);
                 // The manifest reads it as Bonsai exits, when a thread held up may hold the state's lock.
                 using (var holding = new ManualResetEventSlim())
                 using (var release = new ManualResetEventSlim())
