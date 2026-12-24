@@ -76,6 +76,37 @@ namespace CoenRigs.Opto.Tests
             Assert.AreEqual(reply + 0.001 + 0.05, next.Seconds, 1e-9, "the reply, then the margin from the next tick");
         }
 
+        // A trial whose system never confirmed the laser's start logs it as not started.
+        [TestMethod]
+        public void ALaserNeverConfirmedIsLoggedAsNotStarted()
+        {
+            var rig = new LoopRig(Rules(), opto: Other) { StopReplySeconds = null };
+            var arm = rig.RunTo(TrialEventKind.Arm);
+            rig.Loop.OnOpto(Armed(arm.Trial, 1.5));
+            var trigger = rig.RunTo(TrialEventKind.Trigger);
+            rig.Until(trigger.Seconds + 0.6);
+            rig.Lick(0);
+            var outcome = rig.Of(TrialEventKind.Outcome).Single().Outcome;
+            Assert.IsFalse(outcome.Times.LaserStarted);
+        }
+
+        // A trial armed with the laser off logs 0 mW, whatever power the system's Armed carried.
+        [TestMethod]
+        public void ALaserOffTrialLogsNoPower()
+        {
+            var rules = Rules();
+            rules.LaserOn = false;   // a laser-off trial of the condition: armed and triggered, its laser off
+            var rig = new LoopRig(rules, opto: Other) { StopReplySeconds = null };
+            var arm = rig.RunTo(TrialEventKind.Arm);
+            Assert.IsFalse(arm.Trial.LaserOn);
+            rig.Loop.OnOpto(Armed(arm.Trial, 1.5));
+            var trigger = rig.RunTo(TrialEventKind.Trigger);
+            rig.Loop.OnOpto(new OptoFeedback { Kind = OptoFeedbackKind.Started, Trial = trigger.Trial.TrialNumber });
+            rig.Until(trigger.Seconds + 0.6);
+            rig.Lick(0);
+            Assert.AreEqual(0, rig.Of(TrialEventKind.Outcome).Single().Outcome.Times.LaserPowerMw);
+        }
+
         // The stops are worded from the system's name (OptoSystem's defaults), and its Armed is checked.
         [TestMethod]
         public void AnOptoSystemsStopsNameIt()
