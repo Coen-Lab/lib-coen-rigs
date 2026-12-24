@@ -99,7 +99,7 @@ namespace CoenRigs.Zapit
             var floats = new float[raw.Length / sizeof(float)];
             Buffer.BlockCopy(raw, 0, floats, 0, raw.Length);
             if (floats.Any(v => !(Math.Abs(v) <= RangeVolts)))
-                throw new InvalidOperationException($"{binName} holds a value outside +/-{RangeVolts} V.");
+                throw new InvalidOperationException(FormattableString.Invariant($"{binName} holds a value outside +/-{RangeVolts} V."));
             var bank = new ZapitBank(jsonPath, index, floats.Take(scanRows * ScanChannels.Length).ToArray(), floats.Skip(scanRows * ScanChannels.Length).ToArray());
             bank.Check(name, scanRows, laserRows);
             return bank;
@@ -133,7 +133,7 @@ namespace CoenRigs.Zapit
                         if (tail.Length != v.TailRows)
                             throw new InvalidOperationException($"{name}'s condition {c.Condition} has a laser tail unlike its tail_cycles in length.");
                         if (laser[tail.Offset + tail.Length - 1] != (float)LaserOffVolts)
-                            throw new InvalidOperationException($"{name}'s condition {c.Condition} at {v.PowerMw} mW does not end with the laser at its off level ({LaserOffVolts} V).");
+                            throw new InvalidOperationException(FormattableString.Invariant($"{name}'s condition {c.Condition} at {v.PowerMw} mW does not end with the laser at its off level ({LaserOffVolts} V)."));
                     }
                 }
             }

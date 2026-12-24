@@ -1116,7 +1116,11 @@ namespace CoenRigs.Zapit.Tests
             File.WriteAllText(empty, emptyIndex.ToString());
 
             using var h = new Harness();
-            StringAssert.Contains(h.Refusal(Load(path)), "The Zapit bank's samples drive the laser from -0.0399");
+            // The refusal is a Refused row's detail: its numbers with a point whatever the PC's culture (de-DE wrote -0,0399).
+            var culture = Thread.CurrentThread.CurrentCulture;
+            Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+            try { StringAssert.Contains(h.Refusal(Load(path)), "The Zapit bank's samples drive the laser from -0.0399"); }
+            finally { Thread.CurrentThread.CurrentCulture = culture; }
             StringAssert.Contains(h.Refusal(Load(empty)), "Settings_ZapitBank_T.json holds no conditions.");
             StringAssert.Contains(h.Refusal(Load(Path.Combine(Path.GetDirectoryName(path), "not-there.json"))), "The Zapit bank does not read: ");
             StringAssert.Contains(h.Refusal(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.LoadBank }), "LoadBank needs the bank's Path.");
