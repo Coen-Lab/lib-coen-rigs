@@ -19,7 +19,8 @@ namespace CoenRigs.Logging.Tests
         {
             var xml = File.ReadAllText(Path.Combine(Folder, "LogControlEvents.bonsai"))
                 .Replace("CONTROL_EVENTS", "Set TrainingStage=3; Go; RewardValve-Left.Reward; Stopping operator");
-            var result = InProcessWorkflow.Run(xml, 10, count: 4);   // returns at the fourth row; 10 s only bounds a busy runner
+            // Returns at the fourth row (0.6 s of work); 60 s only bounds a loaded machine (10 s was missed once at 11 s)
+            var result = InProcessWorkflow.Run(xml, 60, count: 4);
             Assert.IsNull(result.Item2, InProcessWorkflow.Innermost(result.Item2));
             CollectionAssert.AreEqual(new[]
             {
