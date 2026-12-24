@@ -249,7 +249,7 @@ namespace CoenRigs.Devices.Tests
             var line = Calibrated();
             Assert.AreEqual(20, line.MaxRewardUl);
             Assert.AreEqual(7, PlanReward.Plan(line, 20).Pulses);  // the maximum itself is planned
-            foreach (var ul in new[] { 30.0, 1e12 })
+            foreach (var ul in new[] { 20.5, 30.0, 1e12 })
             {
                 var ex = Assert.ThrowsException<InvalidOperationException>(() => PlanReward.Plan(line, ul));
                 StringAssert.Contains(ex.Message, "more than the 20 ul one reward may give");
@@ -290,6 +290,97 @@ namespace CoenRigs.Devices.Tests
             }));
             var ex = Assert.ThrowsException<InvalidOperationException>(() => PlanReward.Plan(line, 20));
             StringAssert.Contains(ex.Message, "more than 65535");
+        }
+
+        // The fixture with its linearFit replaced: volume = slope * ms + intercept, from minX to maxX ms.
+        RewardLine Fitted(double slope, double intercept, int minX, int maxX)
+        {
+            return Load(Rig, Edit(Fixture, f =>
+            {
+                f["linearFit"]["slope"] = slope;
+                f["linearFit"]["intercept"] = intercept;
+                f["linearFit"]["minX"] = minX;
+                f["linearFit"]["maxX"] = maxX;
+            }));
+        }
+
+        // Each bound of the fit is checked on its own: minX from 1 ms, maxX to 65535 ms, a positive volume at minX and a positive slope.
+        [TestMethod]
+        public void RefusesAFitOutsideWhatTheBoardCanPulse()
+        {
+            foreach (var fit in new[] { new[] { 0.055, 0.1, 0, 60 }, new[] { 0.055, -0.1, 20, 70000 }, new[] { 0.055, -2, 20, 60 }, new[] { -0.01, 5, 20, 60 } })
+            {
+                var ex = Assert.ThrowsException<InvalidOperationException>(() => Fitted(fit[0], fit[1], (int)fit[2], (int)fit[3]));
+                StringAssert.Contains(ex.Message, "cannot be planned with", string.Join(", ", fit));
+            }
+            Assert.AreEqual(60, Fitted(0.055, 0.1, 1, 60).Calibration.LinearFit.MaxX);
+        }
+
+        [TestMethod]
+        public void RefusesACountJustAboveTheBoardsLimit()
+        {
+            // 2e-4 ul a pulse at most: 20 ul would be 100000 pulses, 13.1 ul 65500.
+            var line = Fitted(2e-4 / 60, 0, 20, 60);
+            Assert.AreEqual(65500, PlanReward.Plan(line, 13.1).Pulses);
+            var ex = Assert.ThrowsException<InvalidOperationException>(() => PlanReward.Plan(line, 20));
+            StringAssert.Contains(ex.Message, "more than 65535");
+        }
+
+        [TestMethod]
+        public void ATinyRewardIsOnePulseAtTheShortestWidth()
+        {
+            var plan = PlanReward.Plan(Calibrated(), 1e-12);
+            Assert.AreEqual(1, plan.Pulses);
+            Assert.AreEqual(20, plan.PulseWidthMs);
+            Assert.IsTrue(plan.Clamped);
+        }
+
+        [TestMethod]
+        public void AVolumeAtTheShortestWidthIsNotClamped()
+        {
+            // 0.055 * 20 - 0.1 = 1 ul: the shortest width itself, not raised to it.
+            var plan = PlanReward.Plan(Calibrated(), 1.0);
+            Assert.AreEqual(20, plan.PulseWidthMs);
+            Assert.IsFalse(plan.Clamped);
+        }
+
+        [TestMethod]
+        public void AHalfMillisecondWidthRoundsUp()
+        {
+            // 0.5 ul/ms: 19.25 ul is 38.5 ms, so 39 ms (to even would give 38).
+            Assert.AreEqual(39, PlanReward.Plan(Fitted(0.5, 0, 20, 60), 19.25).PulseWidthMs);
+        }
+
+        [TestMethod]
+        public void TheWidthNeverPassesTheLongestCalibrated()
+        {
+            // A nearly flat fit: a volume a hair above the largest pulse is still one pulse (the count's 1e-9 slack), whose
+            // width from the fit would be 500 ms; it is held to the longest calibrated, 10 ms.
+            var plan = PlanReward.Plan(Fitted(1e-12, 1, 1, 10), 1.0000000005);
+            Assert.AreEqual(1, plan.Pulses);
+            Assert.AreEqual(10, plan.PulseWidthMs);
+        }
+
+        // The line's own maximum, not the default, holds its rewards.
+        [TestMethod]
+        public void TheLinesMaximumIsTheOneLoaded()
+        {
+            var line = LoadRewardLine.Load(Write(Rig, Fixture), "RewardValve-Left", "BehaviorBoard-Main", "", Machine, 5);
+            Assert.AreEqual(5, line.MaxRewardUl);
+            var ex = Assert.ThrowsException<InvalidOperationException>(() => PlanReward.Plan(line, 6));
+            StringAssert.Contains(ex.Message, "more than the 5 ul one reward may give");
+        }
+
+        // A valve's Reward command plans manual drops, each plan saying so; a trial's rewards are not.
+        [TestMethod]
+        public void EachPlanSaysWhetherItIsAManualDrop()
+        {
+            foreach (var manual in new[] { true, false })
+            {
+                var plan = System.Reactive.Linq.Observable.Wait(new PlanReward { Manual = manual }.Process(System.Reactive.Linq.Observable.Return(Tuple.Create(2.0, Calibrated()))));
+                Assert.AreEqual(manual, plan.Manual);
+                Assert.AreEqual(38, plan.PulseWidthMs);
+            }
         }
 
         [TestMethod]
