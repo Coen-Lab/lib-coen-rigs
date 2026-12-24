@@ -157,7 +157,7 @@ namespace CoenRigs.Zapit
         /// <summary>Armed: how long building, writing and starting the task took, in seconds.</summary>
         public double ArmSeconds { get; set; }
 
-        /// <summary>Trial events: whether the trial is streamed (an Arm with UntilStopped or no duration) or written whole.</summary>
+        /// <summary>Trial events: whether the trial is streamed (an Arm with UntilStopped) or written whole.</summary>
         public bool Streamed { get; set; }
 
         /// <summary>Ended, Stopped of a streamed trial: the fewest samples per channel written ahead of the generation the

@@ -19,7 +19,7 @@ namespace CoenRigs.Zapit
     /// Runs Zapit on the rig's NI DAQ (or its simulated twin). Trials: a loaded bank's cycles and ramp tail concatenated
     /// into one finite AO task, armed on the trigger line, at most <see cref="ZapitBank.LongestTrialSeconds"/> long and ending with laser
     /// and LED at 0 V. A trial whose end is fixed at Arm (a duration, not UntilStopped) is written whole before its trigger.
-    /// A trial an EarlyStop may end (an Arm with UntilStopped, or no duration) is streamed: its task does not regenerate,
+    /// A trial an EarlyStop may end (an Arm with UntilStopped) is streamed: its task does not regenerate,
     /// the first samples are written before the start and a feeder thread (priority Highest, the Windows timer at 1 ms, the
     /// only thread that calls the DAQ while the trial streams) keeps the lead less its longest write and the bank's longest
     /// scan cycle written ahead (6292 samples for one rig's bank). Every write ends on a laser sample at 0 V (the galvos'
@@ -574,10 +574,10 @@ namespace CoenRigs.Zapit
                 var cycles = loaded.Cycles(command.Condition, variant, command.DurationSeconds);
                 var samples = loaded.Assemble(command.Condition, variant, cycles);
                 RefuseLaser(Laser(samples), $"Trial {command.Trial}'s bank samples");   // every sample written, streamed or not, comes from these
-                // A trial an EarlyStop may end (until stopped, or no duration) is streamed; one whose end is fixed at Arm is
+                // A trial an EarlyStop may end (until stopped) is streamed; one whose end is fixed at Arm is
                 // written whole, regeneration allowed, as it ran on a rig.
                 Feed? streamed = null;
-                if (command.UntilStopped || command.DurationSeconds == 0)
+                if (command.UntilStopped)
                 {
                     if (planned != loaded)
                     {
