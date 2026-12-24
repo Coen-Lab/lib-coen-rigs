@@ -238,6 +238,27 @@ def test_source_gives_the_version_alone_when_this_folder_is_not_tracked(monkeypa
     assert z.source() == "0.1.dev7"
 
 
+@pytest.mark.parametrize("call", ["ls-files", "rev-parse", "status"])
+def test_source_raises_when_git_does_not_answer(monkeypatch, call):
+    """A git too slow to answer must not leave the version alone in a record: that names a release that did not run."""
+    import subprocess
+    from importlib import metadata
+
+    import coen_rigs.zapit as z
+
+    real_run = subprocess.run
+
+    def slow_run(cmd, **kwargs):
+        if call in cmd:
+            raise subprocess.TimeoutExpired(cmd, kwargs["timeout"])
+        return real_run(cmd, **kwargs)
+
+    monkeypatch.setattr(metadata, "distributions", lambda name: [])
+    monkeypatch.setattr(subprocess, "run", slow_run)
+    with pytest.raises(subprocess.TimeoutExpired):
+        z.source()
+
+
 @pytest.mark.parametrize("record", [json.dumps({"url": "https://github.com/x/r/releases/download/v1/w.whl",
                                                  "archive_info": {"hashes": {"sha256": "ab"}}}), None])
 @pytest.mark.parametrize("version", ["1.0.0", "1.1.0.dev0+gab12cd3"])
