@@ -1,7 +1,7 @@
 """coen_rigs.video.video_frames' missed triggers: the edges a mutation run found untested."""
 
 from coen_rigs.video.video_frames import check_videos
-from test_video_frames import _clocked
+from test_video_frames import _clocked  # pyright: ignore[reportPrivateUsage]
 
 
 def test_a_csv_of_one_frame_has_no_step_and_no_note(tmp_path):
@@ -34,5 +34,5 @@ def test_a_csv_whose_clock_cannot_be_read_breaks_the_chain_of_steps(tmp_path):
     lines = bad.read_text().splitlines()
     bad.write_text("\n".join(lines[:5] + [lines[5].rsplit(",", 1)[0] + ",x"] + lines[6:]) + "\n")
     _clocked(tmp_path, "2026-11-14T12-00-00", list(range(5000, 5050)), first=100)  # the camera's clock restarted
-    first, second, third = check_videos(tmp_path)
+    _, second, third = check_videos(tmp_path)
     assert third.notes == [] and len(second.notes) == 1 and "not a number" in second.notes[0]

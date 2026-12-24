@@ -10,7 +10,8 @@ import yaml
 from coen_rigs.core.task import PENALTY_TIMEOUT_SECONDS
 from coen_rigs.trials import trials as trials_module
 from coen_rigs.trials.trials import shared_block_problems, shared_columns, summarise
-from test_shared_trials import COLUMNS, TASK, _chain, _experiment, _stimulus_state, _trial
+from test_shared_trials import COLUMNS, TASK
+from test_shared_trials import _chain, _experiment, _stimulus_state, _trial  # pyright: ignore[reportPrivateUsage]
 
 BOTH = ("optogenetics", "quietWait")
 
