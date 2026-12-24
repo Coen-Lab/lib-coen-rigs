@@ -641,6 +641,50 @@ namespace CoenRigs.Records.Tests
                     Check("... and the end-of-run write is completed and final", Field(last, "run.outcome") == "completed" && Field(last, "run.final") == "true", Field(last, "run.outcome") + " " + Field(last, "run.final"));
                 }
                 {
+                    // StopPoll: the controller's state is looked at every StopPoll while the run goes on, and each outcome
+                    // written once, not at every poll. A stop alone is stopped; a stop after Finished, as a controller sends
+                    // after every run, leaves it completed and writes nothing more.
+                    var saved = ManifestRecorder.StopPoll;
+                    ManifestRecorder.StopPoll = TimeSpan.FromMilliseconds(20);
+                    try
+                    {
+                        foreach (var finishedFirst in new[] { false, true })
+                        {
+                            var control = Controller();
+                            var folder = Path.Combine(root, "sub-TC002", "ses-poll" + finishedFirst + "_2026-10-30T19-57-12");
+                            var path = new Subject<string>();
+                            var recorder = new ManifestRecorder(null, "", null, ExpectedPlan.Create("", null, n => null));
+                            var subscription = recorder.Process(path).Subscribe(_ => { }, _ => { });
+                            control.SetPhase(ExperimentPhase.Recording);
+                            path.OnNext(folder);
+                            var manifest = Path.Combine(folder, ManifestWriter.FileName);
+                            var begun = File.GetLastWriteTimeUtc(manifest);
+                            System.Threading.Thread.Sleep(300);
+                            var running = File.ReadAllText(manifest);
+                            Check("polled every 20 ms, nothing is written while the run goes on with no stop or Finished", File.GetLastWriteTimeUtc(manifest) == begun && Field(running, "run.outcome") == "running", Field(running, "run.outcome"));
+                            var outcome = finishedFirst ? "completed" : "stopped";
+                            if (finishedFirst) control.SetPhase(ExperimentPhase.Finished);
+                            else Stop(control, "mouse unwell");
+                            var text = "";
+                            for (var waited = System.Diagnostics.Stopwatch.StartNew(); waited.ElapsedMilliseconds < WriteWaitMs; System.Threading.Thread.Sleep(10))
+                            {
+                                try { text = File.ReadAllText(manifest); } catch (IOException) { continue; }
+                                if (Field(text, "run.outcome") != "running") break;
+                            }
+                            var writtenAt = File.GetLastWriteTimeUtc(manifest);
+                            Check("a " + (finishedFirst ? "Finished" : "stop") + " is written as it comes, " + outcome + " and not final", Field(text, "run.outcome") == outcome && Field(text, "run.final") == "false", Field(text, "run.outcome") + " " + Field(text, "run.final"));
+                            if (finishedFirst) Stop(control, "the run is over");
+                            System.Threading.Thread.Sleep(300);
+                            Check("... once: 15 more polls" + (finishedFirst ? ", and a stop after it," : "") + " write nothing", File.GetLastWriteTimeUtc(manifest) == writtenAt, "written again: " + Field(File.ReadAllText(manifest), "run.outcome"));
+                            Finished(subscription);
+                            Set(null, "Current", null);
+                            var last = File.ReadAllText(manifest);
+                            Check("... and the end-of-run write is " + outcome + " and final", Field(last, "run.outcome") == outcome && Field(last, "run.final") == "true", Field(last, "run.outcome") + " " + Field(last, "run.final"));
+                        }
+                    }
+                    finally { ManifestRecorder.StopPoll = saved; }
+                }
+                {
                     // Every camera's CSV read closed: false, the final write made at disposal
                     // while ffmpeg's recording still held it. The write waits, at most CloseWait, for every
                     // file to read closed, on a thread of its own, so disposal does not block.
