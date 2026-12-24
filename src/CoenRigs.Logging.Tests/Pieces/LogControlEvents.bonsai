@@ -7,7 +7,7 @@
                  xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
                  xmlns:test="clr-namespace:CoenRigs.Tests;assembly=CoenRigs.Tests"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>LogControlEvents on a clock from Start (Timestamp, 0.01 s a tick) and the controller's events from 0.3 s (CONTROL_EVENTS, StandInControlEvents): each row it sends into Events as "Event|Detail|stamped", stamped true once the row has a Harp time.</Description>
+  <Description>LogControlEvents on a clock from Start (Timestamp, 0.01 s a tick) and the controller's events from 0.3 s (CONTROL_EVENTS, StandInControlEvents, replayed so a slow start of the include misses none): each row it sends into Events as "Event|Detail|stamped", stamped true once the row has a Harp time.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="rx:ReplaySubject" TypeArguments="harp:Timestamped(orl:EventRow)">
@@ -34,7 +34,7 @@
           <test:DueSeconds>0.3</test:DueSeconds>
         </Combinator>
       </Expression>
-      <Expression xsi:type="rx:PublishSubject">
+      <Expression xsi:type="rx:ReplaySubject">
         <Name>ControlEvents</Name>
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Logging:LogControlEvents.bonsai" />

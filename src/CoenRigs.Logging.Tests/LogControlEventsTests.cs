@@ -6,7 +6,7 @@ namespace CoenRigs.Logging.Tests
 {
     /// <summary>
     /// LogControlEvents, built and run in this process (Pieces\LogControlEvents.bonsai): the Events rows it names are what
-    /// app-rig-control reads. Its water counts from the first row whose Event is Go (trials.water_after_go), and a reward
+    /// a session app reads. Its water counts from the first row whose Event is Go (trials.water_after_go), and a reward
     /// button's drop is a row whose Detail starts "Command Reward" (trials.button_deliveries).
     /// </summary>
     [TestClass]
@@ -19,7 +19,7 @@ namespace CoenRigs.Logging.Tests
         {
             var xml = File.ReadAllText(Path.Combine(Folder, "LogControlEvents.bonsai"))
                 .Replace("CONTROL_EVENTS", "Set TrainingStage=3; Go; RewardValve-Left.Reward; Stopping operator");
-            var result = InProcessWorkflow.Run(xml, 5, count: 4);
+            var result = InProcessWorkflow.Run(xml, 10, count: 4);   // returns at the fourth row; 10 s only bounds a busy runner
             Assert.IsNull(result.Item2, InProcessWorkflow.Innermost(result.Item2));
             CollectionAssert.AreEqual(new[]
             {

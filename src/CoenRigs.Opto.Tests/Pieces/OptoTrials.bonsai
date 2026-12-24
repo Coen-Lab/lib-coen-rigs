@@ -6,7 +6,7 @@
                  xmlns:zap="clr-namespace:CoenRigs.Zapit;assembly=CoenRigs.Zapit"
                  xmlns:test="clr-namespace:CoenRigs.Opto.Tests;assembly=CoenRigs.Opto.Tests"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>OptoTrials as both dome workflows have it: the ZapitTrigger line DO1, TrialRules at 0.1 s for DEVICE (a laser for 0.5 s, the line's pulse width WIDTH ms), then trial 1's Arm, Trigger and TriggerOff as TrialEvents (ZapitDaqTrials' piece). The output describes Zapit.Commands and BehaviorBoard-Main.Commands.</Description>
+  <Description>OptoTrials as the Zapit workflows have it: the ZapitTrigger line DO1, TrialRules at 0.1 s for DEVICE (a laser for 0.5 s, the line's pulse width WIDTH ms), then trial 1's Arm, Trigger and TriggerOff as TrialEvents (ZapitDaqTrials' piece). The output describes Zapit.Commands and BehaviorBoard-Main.Commands.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="Combinator">
