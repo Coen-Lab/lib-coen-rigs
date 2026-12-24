@@ -44,7 +44,9 @@ A file without a column the checks read (harpTime, outcomeTime and the rest of t
 not checked further; without a Settings_Task file the checks that need the task are one problem. A trial row with an
 empty cell, text, an infinity or NaN in a number column is a problem and its trial is not checked, except a NaN stimulusOnsetTime
 (the stimulus never commanded), which is a NOTE, the trial left out of the response and interval times, and a NaN
-laserTriggerTime (no trigger), which is not checked. `summarise-experiment <experiment folder> ...` prints each summary,
+laserTriggerTime (no trigger), which is not checked. A killed run can leave the last WorkflowData_Events or
+WorkflowData_StimulusState file's last line half-written, without a line end: a NOTE, that row not read; any other row
+of theirs with more or fewer cells than its header is a problem, not read. `summarise-experiment <experiment folder> ...` prints each summary,
 note and failed check, exiting 1 when a check fails.
 
 With videos (`summarise-experiment --videos`), each camera video is also checked against its CSV, its frames counted
@@ -56,6 +58,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import io
 import json
 import math
 import re
@@ -432,12 +435,24 @@ def skipped(folder: Path) -> List[str]:
             for p in chunks.files(folder / sub, name, suffix)[1]]
 
 
-def _rows(folder: Path, files: Tuple[str, str, str]) -> List[Dict[str, str]]:
+def _rows(folder: Path, files: Tuple[str, str, str], problems: List[str], notes: List[str]) -> List[Dict[str, str]]:
+    """Every row of the chunked CSVs, in time order. The last file's last line without a line end is a row a killed run
+    left half-written: a note, not read. Any other row whose cells do not match its header is a problem, not read."""
     rows: List[Dict[str, str]] = []
-    for log in _chunks(folder, files):
+    logs = _chunks(folder, files)
+    for log in logs:
         with open(log, newline="", encoding="utf-8-sig") as f:
-            for row in csv.DictReader(f):
-                rows.append(row)
+            text = f.read()
+        if log == logs[-1] and text and not text.endswith("\n"):
+            notes.append(f"{log.name}: its last line has no line end, a row a killed run left half-written: not read")
+            text = text[: text.rfind("\n") + 1]
+        reader = csv.DictReader(io.StringIO(text, newline=""))
+        for row in reader:
+            if None in row or None in row.values():  # more cells than the header (key None), or fewer (value None)
+                cells = sum(v is not None for k, v in row.items() if k is not None) + len(row.get(None) or [])
+                problems.append(f"{log.name} line {reader.line_num}: {cells} cells, its header has {len(reader.fieldnames)}: not read")
+                continue
+            rows.append(row)
     return rows
 
 
@@ -605,7 +620,9 @@ def summarise(folder: Path, videos: bool = False) -> Summary:
 
 def _summarise(folder: Path) -> Summary:
     trials = trial_log.text_rows(folder)
-    events = _rows(folder, EVENTS_FILES)
+    read_problems: List[str] = []
+    read_notes: List[str] = []
+    events = _rows(folder, EVENTS_FILES, read_problems, read_notes)
     try:
         run = json.loads((folder / "manifest.json").read_text(encoding="utf-8-sig"))["run"]
         run_outcome = (run["outcome"] or "unknown") + (" (not final: the workflow never finished closing)" if run.get("final") is False else "")
@@ -614,10 +631,10 @@ def _summarise(folder: Path) -> Summary:
     missing = [f"WorkflowData_Trials has no {c} column" for c in TRIAL_NEEDS if trials and c not in trials[0]]
     missing += [f"WorkflowData_Events has no {c} column" for c in EVENT_NEEDS if events and c not in events[0]]
     if missing:
-        return Summary(folder.name, run_outcome, len(trials), 0, float("nan"), problems=missing)
+        return Summary(folder.name, run_outcome, len(trials), 0, float("nan"), problems=read_problems + missing, notes=read_notes)
     correct = sum(r["outcome"] == "correct" for r in trials)
     # It reads no lick data (licks are in the lick detectors' logs), so an auto trial's licks are unknown: left out.
-    s = Summary(folder.name, run_outcome, len(trials), correct, *performance(trials))
+    s = Summary(folder.name, run_outcome, len(trials), correct, *performance(trials), problems=read_problems, notes=read_notes)
     task = _task(folder)
     if trials and task is None:
         s.problems.append("no readable Settings/Settings_Task_*.json: Go, the laser trigger and the timeout not checked")
@@ -729,7 +746,7 @@ STIMULUS_ON_COLUMNS = {
 def _unfinished(s: Summary, folder: Path, trials: List[Dict[str, str]], last: Optional[Dict[str, str]]) -> None:
     """The trial after the last finished one, when StimulusState has rows for it: the run stopped in it. Its first
     row with a stimulus on (auditoryLevelDbfs not NaN or visualContrast above 0, whichever columns the log has) is the stimulus the last outcome's interval ran to."""
-    rows = _rows(folder, STIMULUS_FILES)
+    rows = _rows(folder, STIMULUS_FILES, s.problems, s.notes)
     if not rows or not trials:
         return
     onsets = [c for c in STIMULUS_ON_COLUMNS if c in rows[0]]

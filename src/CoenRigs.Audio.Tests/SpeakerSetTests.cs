@@ -321,5 +321,18 @@ namespace CoenRigs.Audio.Tests
             var none = Assert.ThrowsException<InvalidOperationException>(() => PenaltySound.Read(SpeakerSet.Load(Rig(extra: "  syncChannel: 31\n  penaltySoundChannel: 2\n"), "TEST-RIG")));
             StringAssert.Contains(none.Message, "rig.yml's speakerArray has no penaltySound");
         }
+
+        // A NaN level is mute for a list of sounds as for one: an empty buffer each, never a stop.
+        [TestMethod]
+        public void SpeakerBufferAtANaNLevelIsMuteForOneSoundOrAList()
+        {
+            var set = SpeakerSet.Load(Rig(), "TEST-RIG");
+            var buffer = new SpeakerBuffer { LevelDbfs = double.NaN };
+            var one = buffer.Process(Observable.Return(Tuple.Create(set, Row(0, 1, 0)))).Wait();
+            var list = buffer.Process(Observable.Return(Tuple.Create(set, (System.Collections.Generic.IList<Mat>)new[] { Row(0, 1, 0), Row(1, 0) }))).Wait();
+            Assert.AreEqual(Tuple.Create(32, 1), Tuple.Create(one.Rows, one.Cols));
+            CollectionAssert.AreEqual(new[] { 1, 1 }, list.Select(m => m.Cols).ToArray());
+            CollectionAssert.AreEqual(new[] { 32, 32 }, list.Select(m => m.Rows).ToArray());
+        }
     }
 }

@@ -53,10 +53,10 @@ namespace CoenRigs.Audio
             return source.Select(input => double.IsNaN(LevelDbfs) ? new Mat(input.Item1.ChannelCount, 1, Depth.F32, 1) : input.Item1.Buffer(input.Item2, Channels, LevelDbfs, Equalise, SyncCopy));
         }
 
-        /// <summary>Each sound's buffer, in order.</summary>
+        /// <summary>Each sound's buffer, in order; at a NaN level (mute) an empty one for each.</summary>
         public IObservable<IList<Mat>> Process(IObservable<Tuple<SpeakerSet, IList<Mat>>> source)
         {
-            return source.Select(input => (IList<Mat>)input.Item2.Select((sound, i) => input.Item1.Buffer(
+            return source.Select(input => (IList<Mat>)input.Item2.Select((sound, i) => double.IsNaN(LevelDbfs) ? new Mat(input.Item1.ChannelCount, 1, Depth.F32, 1) : input.Item1.Buffer(
                 sound, Channels, LevelDbfs, Equalise, SyncCopy, "Sound " + i + " of " + input.Item2.Count + " at " +
                 LevelDbfs.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " dBFS RMS")).ToList());
         }

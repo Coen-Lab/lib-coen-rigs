@@ -21,8 +21,9 @@ namespace CoenRigs.Core
         /// <summary>Each value with the Harp time it came at; none before the clock's first tick.</summary>
         public IObservable<Timestamped<TSource>> Process<TSource>(IObservable<TSource> source, IObservable<double> clock)
         {
-            return Observable.Create<Timestamped<TSource>>(observer =>
+            return Observable.Create<Timestamped<TSource>>(output =>
             {
+                var observer = System.Reactive.Observer.Synchronize(output);  // the clock's error and the values come on their own threads
                 var gate = new object();
                 var watch = Stopwatch.StartNew();
                 var tick = double.NaN;
