@@ -272,6 +272,40 @@ namespace CoenRigs.Logging.Tests
             lock (writingThreads) CollectionAssert.AreEqual(Enumerable.Repeat(Environment.CurrentManagedThreadId, 3).ToList(), writingThreads);
         }
 
+        // PublishRows works without AutoFlush: each row the Bonsai writer writes is published.
+        [DoNotParallelize]
+        [TestMethod]
+        public void PublishRowsAlone_PublishesEachRow()
+        {
+            var path = LogFile("WorkflowData_Events", "2026-11-05T08-00-00");
+            var writer = new CsvWriter { FileName = path, IncludeHeader = true, PublishRows = true };
+            var rows = Expression.Constant(Observable.Range(1, 3).Select(i => new EventRow("Go", "", i)), typeof(IObservable<EventRow>));
+            var written = (IObservable<EventRow>)Expression.Lambda(writer.Build(new Expression[] { rows })).Compile().DynamicInvoke();
+            var published = new List<LoggedRow>();
+            using (new LoggedRows().Generate().Subscribe(row => { lock (published) published.Add(row); }))
+            {
+                written.ToList().Wait();
+                for (int i = 0; i < 200; i++) { lock (published) if (published.Count >= 3) break; System.Threading.Thread.Sleep(10); }
+            }
+            lock (published) Assert.AreEqual(3, published.Count);
+        }
+
+        public class OwnHarpTime
+        {
+            public double harpTime { get; set; }
+            public int Trial { get; set; }
+        }
+
+        // A timestamped record with its own harpTime would write two columns of one name: refused, naming it.
+        [TestMethod]
+        public void ATimestampedRecordWithItsOwnHarpTimeIsRefused()
+        {
+            var writer = new CsvWriter { FileName = LogFile("WorkflowData_Other", "2026-11-05T08-00-00"), IncludeHeader = true };
+            var rows = Expression.Constant(Observable.Return(Bonsai.Harp.Timestamped.Create(new OwnHarpTime(), 1.0)), typeof(IObservable<Bonsai.Harp.Timestamped<OwnHarpTime>>));
+            var ex = Assert.ThrowsException<InvalidOperationException>(() => writer.Build(new Expression[] { rows }));
+            StringAssert.Contains(ex.Message, "The column name 'harpTime' appears more than once in the header");
+        }
+
         // LoggedRows' subject is the process's, so a test that counts its rows runs alone, after the parallel batch (L1-M1).
         [DoNotParallelize]
         [TestMethod]
