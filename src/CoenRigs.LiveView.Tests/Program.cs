@@ -257,6 +257,75 @@ namespace CoenRigs.LiveView.Tests
                     Check("EncodeJpeg at quality " + quality + " writes its quantisation table", step == expected, "DC step " + step + ", expected " + expected);
                 }
 
+                Console.WriteLine("Fields added to a message's header:");
+                const string header = "{\"rigId\":\"r\",\"experimentKey\":\"k\",\"stream\":\"Camera-Zapit.video\",\"index\":3,\"enc\":\"jpeg\",\"type\":\"Image\"}";
+                Func<string, NetMQ.NetMQMessage> message = h =>
+                {
+                    var m = new NetMQ.NetMQMessage();
+                    m.Append("topic");
+                    m.Append(h);
+                    m.Append(new byte[] { 1, 2, 3 });
+                    return m;
+                };
+                Func<NetMQ.NetMQMessage, string> frames = m => string.Join(" | ", m.Select((f, i) => i == 2 ? string.Join(",", f.ToByteArray()) : f.ConvertToString()));
+                // A comma-decimal culture whose minus is not "-": the header is JSON, so the culture must not reach it.
+                var culture = System.Threading.Thread.CurrentThread.CurrentCulture;
+                var odd = (System.Globalization.CultureInfo)System.Globalization.CultureInfo.GetCultureInfo("de-DE").Clone();
+                odd.NumberFormat.NegativeSign = "~";
+                System.Threading.Thread.CurrentThread.CurrentCulture = odd;
+                try
+                {
+                    var trimmed = new AddTrimToHeader().Process(Observable.Return(Tuple.Create(message(header), FrameTrim.Fit(480, 640, 320, 240)))).Wait();
+                    var expectedTrim = "topic | " + header.TrimEnd('}') + ",\"sourceSize\":[480,640],\"trim\":[-186,0,853,640]} | 1,2,3";
+                    Check("AddTrimToHeader puts sourceSize and trim last in the header, in JSON's numbers whatever the culture, the other frames kept", frames(trimmed) == expectedTrim, frames(trimmed));
+                }
+                finally { System.Threading.Thread.CurrentThread.CurrentCulture = culture; }
+                var noHeader = message("not json");
+                Check("AddTrimToHeader passes a header with no closing brace as it came", ReferenceEquals(new AddTrimToHeader().Process(Observable.Return(Tuple.Create(noHeader, FrameTrim.For(4, 4, 4, 4)))).Wait(), noHeader), "changed");
+                var spectrum = new AddToHeader().Process(Observable.Return(Tuple.Create(message(header), "\"kind\":\"spectrum\",\"bands\":64"))).Wait();
+                var expectedSpectrum = "topic | " + header.TrimEnd('}') + ",\"kind\":\"spectrum\",\"bands\":64} | 1,2,3";
+                Check("AddToHeader puts its fields last in the header, the other frames kept", frames(spectrum) == expectedSpectrum, frames(spectrum));
+                var plain = message(header);
+                Check("AddToHeader with no fields passes the message as it came", ReferenceEquals(new AddToHeader().Process(Observable.Return(Tuple.Create(plain, ""))).Wait(), plain), "changed");
+                Check("AddToHeader passes a header with no closing brace as it came", ReferenceEquals(new AddToHeader().Process(Observable.Return(Tuple.Create(noHeader, "\"a\":1"))).Wait(), noHeader), "changed");
+
+                Console.WriteLine("A device's data, never its end:");
+                var passed = new System.Collections.Generic.List<int>();
+                var ended = false;
+                Exception failedWith = null;
+                using (new IgnoreCompletion().Process(new[] { 1, 2 }.ToObservable()).Subscribe(passed.Add, e => failedWith = e, () => ended = true)) { }
+                Check("IgnoreCompletion passes each element and not the end", passed.SequenceEqual(new[] { 1, 2 }) && !ended && failedWith == null, string.Join(",", passed) + " ended " + ended);
+                using (new IgnoreCompletion().Process(Observable.Throw<int>(new InvalidOperationException("camera failed"))).Subscribe(_ => { }, e => failedWith = e)) { }
+                Check("IgnoreCompletion passes an error on", failedWith != null && failedWith.Message == "camera failed", failedWith == null ? "none" : failedWith.Message);
+
+                Console.WriteLine("Seconds since the experiment folder:");
+                var first = new System.Reactive.Subjects.Subject<string>();
+                var elapsed = new System.Collections.Concurrent.BlockingCollection<double>();
+                var counter = new ElapsedSeconds { IntervalXml = "PT0.1S" };
+                Check("Interval is read from the workflow file's duration", counter.Interval == TimeSpan.FromMilliseconds(100), counter.Interval.ToString());
+                using (counter.Process(first).Subscribe(elapsed.Add))
+                {
+                    System.Threading.Thread.Sleep(400);
+                    Check("nothing is sent before the first element", elapsed.Count == 0, elapsed.Count + " sent");
+                    first.OnNext("sub-TC002/ses-003B1");
+                    double zero;
+                    Check("0 is sent at once with the first element, not the time since the subscription", elapsed.TryTake(out zero, 1000) && zero == 0, zero.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    System.Threading.Thread.Sleep(450);
+                    first.OnNext("a second element");
+                    var ticks = new System.Collections.Generic.List<double>();
+                    for (var clock = System.Diagnostics.Stopwatch.StartNew(); clock.ElapsedMilliseconds < 1200;)
+                    {
+                        double next;
+                        if (elapsed.TryTake(out next, 100)) ticks.Add(next);
+                    }
+                    var line = string.Join(" ", ticks.Select(t => t.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+                    Check("then every Interval, rounded to 0.1 s and rising, a later element not starting the count again",
+                        ticks.Count >= 8 && ticks.All(t => Math.Round(t, 1) == t) && ticks.Zip(ticks.Skip(1), (a, b) => b >= a).All(up => up) && ticks.Last() >= 1.4, line);
+                }
+                var afterDispose = elapsed.Count;
+                System.Threading.Thread.Sleep(300);
+                Check("disposal stops the count", elapsed.Count == afterDispose, (elapsed.Count - afterDispose) + " sent after");
+
                 Console.WriteLine("The workflow's path, as the manifest has it:");
                 var repo = Path.Combine(root, "repo");
                 var src = Path.Combine(repo, "src");
