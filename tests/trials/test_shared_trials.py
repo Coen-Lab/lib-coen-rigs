@@ -369,6 +369,15 @@ def test_a_reward_is_checked_both_ways_and_by_its_request(tmp_path):
     assert s.requested_ul == 5.0
 
 
+def test_a_request_that_is_not_a_number_is_a_problem_not_a_pass(tmp_path):
+    # A comma-decimal PC wrote requested=2,5, which the row's writer made 2;5: the check read no request and passed.
+    trials = _chain(2)
+    rewards = [(t["outcomeTime"], 2.0, "left DO1 requested=2;5 pulses=3") for t in trials if t["outcome"] == "correct"]
+    at = rewards[0][0]
+    assert summarise(_experiment(tmp_path, trials, rewards)).problems == [
+        f"WorkflowData_Events: the RewardDelivered row at harpTime {at}: requested=2;5 is not a number, so its request is not checked"]
+
+
 def test_a_paid_probe_counts_as_asked_and_an_unpaid_one_offers_without_a_reward(tmp_path):
     trials = _chain(2)
     heads = _trial(3, _next(trials[-1]), 2.5, 3.0, outcome="probe", rewarded=True)

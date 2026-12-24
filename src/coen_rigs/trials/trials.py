@@ -491,13 +491,15 @@ def _rewarded(row: Dict[str, str]) -> bool:
 
 
 def _requested(detail: str) -> Optional[float]:
-    """A RewardDelivered row's requested microlitres (`requested=` in its Detail), or None without one."""
+    """A RewardDelivered row's requested microlitres (`requested=` in its Detail), or None without one. Raises ValueError
+    for a `requested=` that is not a number (a comma-decimal PC once wrote 2,5, which the row's writer made 2;5)."""
     for part in str(detail or "").split():
         if part.startswith("requested="):
+            value = part[len("requested="):]
             try:
-                return float(part[len("requested="):])
-            except ValueError:  # requested= without a number: as without one
-                return None
+                return float(value)
+            except ValueError:
+                raise ValueError(f"requested={value} is not a number") from None
     return None
 
 
@@ -629,9 +631,17 @@ def _summarise(folder: Path) -> Summary:
         except (TypeError, ValueError):
             s.problems.append(f"WorkflowData_Events: a RewardDelivered row's Value {e['Value']!r} is not a number")
         try:
-            reward_times.append((_f(e, TIME_COLUMN), _requested(e.get("Detail", ""))))
+            at = _f(e, TIME_COLUMN)
         except (TypeError, ValueError):
             s.problems.append(f"WorkflowData_Events: a RewardDelivered row's {TIME_COLUMN} {e[TIME_COLUMN]!r} is not a number")
+            continue
+        try:
+            requested = _requested(e.get("Detail", ""))
+        except ValueError as error:
+            s.problems.append(f"WorkflowData_Events: the RewardDelivered row at {TIME_COLUMN} {e[TIME_COLUMN]}: {error}, "
+                              "so its request is not checked")
+            requested = None
+        reward_times.append((at, requested))
     last: Optional[Dict[str, str]] = None  # the row before, when its numbers could be read
     for n, row in enumerate(trials):
         bad = _not_numbers(row)

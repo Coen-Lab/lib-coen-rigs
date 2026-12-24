@@ -11,6 +11,7 @@ using System.Linq;
 using System.Reactive.Linq;
 using YamlDotNet.RepresentationModel;
 using CoenRigs.Core;
+using CoenRigs.Logging;
 
 namespace CoenRigs.Devices
 {
@@ -255,6 +256,35 @@ namespace CoenRigs.Devices
 
         /// <summary>Gets the off-to-on time between pulses, in milliseconds: the calibration's.</summary>
         public int PulseGapMs { get { return RewardLine.PulseGapMs; } }
+    }
+
+    /// <summary>
+    /// Each delivered reward as its WorkflowData_Events row (Rewards): Event RewardDelivered, Detail the valve, its line and
+    /// the plan, Value the microlitres delivered. Numbers are written in the invariant culture: an expression's ToString used
+    /// the PC's, so a comma-decimal culture wrote "requested=2,5", which EventRow then turned into "2;5" and the trial check
+    /// could not read.
+    /// </summary>
+    [Combinator]
+    [WorkflowElementCategory(ElementCategory.Transform)]
+    [Description("Each delivered reward as an Events row: Event RewardDelivered, Detail the valve, its line, requested=, pulses=, pulseWidthMs=, pulseGapMs=, clamped= and file=, Value the microlitres delivered; numbers with a point whatever the PC's culture.")]
+    public class RewardEventRow
+    {
+        /// <summary>Makes each reward's row.</summary>
+        /// <param name="source">The delivered rewards' plans (RewardDelivered).</param>
+        /// <returns>One row for each reward.</returns>
+        public IObservable<EventRow> Process(IObservable<RewardPlan> source)
+        {
+            return source.Select(Of);
+        }
+
+        /// <summary>One reward's row.</summary>
+        public static EventRow Of(RewardPlan plan)
+        {
+            return new EventRow("RewardDelivered", string.Format(CultureInfo.InvariantCulture,
+                "{0} {1} requested={2} pulses={3} pulseWidthMs={4} pulseGapMs={5} clamped={6} file={7}",
+                plan.RewardLine.Instance, plan.Line, plan.RequestedUl, plan.Pulses, plan.PulseWidthMs, plan.PulseGapMs, plan.Clamped,
+                plan.RewardLine.CalibrationPath), plan.DeliveredUl);
+        }
     }
 
     /// <summary>
