@@ -255,7 +255,7 @@ def test_a_missed_trigger_is_a_note_not_a_problem(tmp_path, monkeypatch):
     _clocked(tmp_path, "2026-11-14T10-00-00", list(range(120)) + list(range(121, 201)))
     (check,) = check_videos(tmp_path)
     assert check.problems == [] and check.notes == [
-        "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: 1 frames whose camera clock step differs from their harpTime step "
+        "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: 1 frame whose camera clock step differs from their harpTime step "
         "by over half the trigger period (20.0 ms), first at Camera-Pupil_2026-11-14T10-00-00.csv line 122: a trigger the "
         "camera missed, after which every frame's harpTime is a period early"]
     assert _exit_code(tmp_path, monkeypatch) == 0

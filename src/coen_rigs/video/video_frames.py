@@ -202,7 +202,7 @@ def check_videos(folder: Path, ffprobe: Optional[str] = None, killed: Optional[b
                         check.notes.append(f"{name}: harpTime steps are not a trigger's (not {TRIGGER_REGULAR_SHARE:.0%} within"
                                            f" {TRIGGER_JITTER_S * 1000:g} ms of their median), so missed triggers are not checked")
                     elif missed:
-                        check.notes.append(f"{name}: {len(missed)} frames whose camera clock step differs from their harpTime step by over"
+                        check.notes.append(f"{name}: {len(missed)} frame{'' if len(missed) == 1 else 's'} whose camera clock step differs from their harpTime step by over"
                                            f" half the trigger period ({period * 1000:.1f} ms), first at {table.name} line {missed[0] + 2}:"
                                            " a trigger the camera missed, after which every frame's harpTime is a period early")
             column = next((c for c in FRAME_ID_COLUMNS if rows and c in rows[0]), None)
