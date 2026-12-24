@@ -35,21 +35,12 @@ Decided (11 Dec 2026):
 - Q1: the noise script on the server is `_make-background-noise.py`, so rigs no longer mirror it; it writes a temporary file and replaces.
 - README's Python commands take `--all-extras`: without it the Zapit tests are not collected (636 tests, not 856).
 
-## Audit 2026-12-09 (/audit-rigs, full)
-
-Open:
-- Zapit close wait across subscriptions (review of #49; not reachable today, no workflow resubscribes the camera): `ZapitCameraOpening.Open` clears `grabThread` and `closing` on every subscription, so a second subscription (Retry or Repeat, which resubscribes inside the first's OnError, before its `Using` disposes) would leave the first camera's close with no wait. Fix: per-subscription close state that Configure reaches, with a test that resubscribes during the first close; with Zapit's next build.
-
-
 ## Audit 2026-12-04 (/audit-rigs, full)
 
 Decided:
 - Q10 (S5-M6, with claude-tools): decided 5 Dec 2026, "lib-open-rigs' BACKLOG": this BACKLOG takes the lines of claude-tools' `lib-open-rigs-backlog.md` that are still true (the last three sections, one block, "Audit rounds 1 to 3" to "Deferred leads"), and the open item that sat in the rig app's BACKLOG (removing `ApplyBalancePort` and `BalancePort`); claude-tools deletes that file and reverses the retired row.
 
 ## Audit 2026-12-03 (/audit-rigs, full)
-
-Open:
-- L4-L3: the trial loop's Stopping, and ZapitDaqTrials' zero at it, come only when a running piece declares a stop delay (`ControlServer` sends Stopping only for `StopDelaySeconds > 0`; only LickSpoutStage declares one). Fix: ZapitDaqTrials declares its own `StopDelaySeconds` (0.5 s), the Trials docs say Stopping needs one, and workflow_lint checks that a workflow using the stopping overload has a piece with a stop delay.
 
 Not changed, do not raise again without new information:
 - L4-L4: `coen_rigs.zapit` reading rig.yml with a plain `safe_load`: the launch check reads the whole rig.yml through `rig_yaml.load` first, which refuses a duplicate key and a leading zero.

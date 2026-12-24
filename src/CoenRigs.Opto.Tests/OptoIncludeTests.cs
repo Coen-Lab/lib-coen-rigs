@@ -66,6 +66,18 @@ namespace CoenRigs.Opto.Tests
             CollectionAssert.AreEqual(new[] { "CoenRigs.Logging:LogDataSchema.bonsai", "CoenRigs.Opto:TaskLogsZapitDaq.bonsai" }, paths, "Settings_Combinations, then TaskLogsZapitDaq, whose output is the include's");
         }
 
+        // The controller sends Stopping, at which ZapitDaqTrials zeroes ZapitDaq and clears the line, only when a running piece
+        // declares a stop delay (backlog L4-L3), so ZapitDaqTrials declares its own, inside the SelectMany that runs only with a laser.
+        [TestMethod]
+        public void ZapitDaqTrialsDeclaresItsStopDelayOnlyWithALaser()
+        {
+            var zapit = Loaded("ZapitDaqTrials.bonsai").Workflow.Select(n => ExpressionBuilder.Unwrap(n.Value)).OfType<Bonsai.Reactive.SelectMany>().Single(s => s.Name == "Zapit");
+            var declared = zapit.Workflow.Select(n => ExpressionBuilder.GetWorkflowElement(n.Value)).OfType<CoenRigs.Control.DeclareControls>().Single();
+            Assert.AreEqual("ZapitDaqTrials", declared.Piece);
+            Assert.AreEqual(0.5, declared.StopDelaySeconds);
+            Assert.AreEqual(0, declared.Parameters.Count + declared.Commands.Count, "a stop delay only");
+        }
+
         // One of CoenRigs.Opto's embedded includes, loaded, not built.
         static WorkflowBuilder Loaded(string name)
         {
