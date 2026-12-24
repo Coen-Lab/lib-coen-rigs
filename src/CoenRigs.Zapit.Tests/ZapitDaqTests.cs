@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -1725,6 +1726,284 @@ namespace CoenRigs.Zapit.Tests
             q.Requests.OnCompleted();
             Assert.AreEqual("Off Go", q.Steps.Last().ToString());
             Assert.AreEqual(ZapitDaqCommandKind.Zero, q.Steps.Last().Command.Kind);
+        }
+
+        // rig.yml's laser off level is 0 V or below, down to the DAQ's -10 V: anything else stops ZapitDaq at subscribe.
+        [TestMethod]
+        public void AnOffLevelAboveZeroOrBelowTheRangeStopsZapitDaq()
+        {
+            foreach (var off in new[] { 0.5, -10.5 })
+            {
+                Exception error = null;
+                var device = new SimulatedZapitDevice();
+                using (new ZapitDaq { SampleRate = 100000, LaserOffVolts = off, DeviceFactory = () => device }.Process(new Subject<ZapitDaqCommand>()).Subscribe(_ => { }, e => error = e)) { }
+                StringAssert.Contains(error?.Message, "ZapitDaq's LaserOffVolts is ", $"{off} V");
+                Assert.AreEqual(0, device.OnDemandWrites.Count, $"{off} V: a line was written");
+            }
+        }
+
+        // LoadBank checks the hashes the experiment names (the conditions file, scanner fit, laser curve and samples).
+        [TestMethod]
+        public void LoadBankRefusesABankWhoseHashesAreNotTheOnesNamed()
+        {
+            var path = Unpack();
+            var bank = ZapitBank.Load(path);
+            var conditions = Path.Combine(Path.GetDirectoryName(path), "contract_conditions.yml");
+            var other = Path.GetTempFileName();
+            File.WriteAllText(other, File.ReadAllText(conditions) + "\n");
+            using var h = new Harness();
+            var load = Load(path);
+            load.ConditionsPath = other;
+            StringAssert.Contains(h.Refusal(load), "conditions hash differs");
+            load = Load(path);
+            load.ScannerFitHash = new string('0', 64);
+            StringAssert.Contains(h.Refusal(load), "scanner_fit hash");
+            load = Load(path);
+            load.ConditionsPath = conditions;
+            load.ScannerFitHash = bank.Hashes["scanner_fit"];
+            load.LaserCurveHash = bank.Hashes["laser_curve"];
+            load.SampleHash = bank.Hashes["sample"];
+            h.Send(load);
+            h.Next(ZapitDaqEventKind.BankLoaded);
+        }
+
+        // A bank built under a ceiling any higher than rig.yml's, by half a milliwatt, is refused.
+        [TestMethod]
+        public void ABankBuiltUnderACeilingJustAboveTheRigsIsRefused()
+        {
+            Assert.AreEqual(1e9, ZapitBank.Load(Unpack()).CeilingMw);
+            using var h = new Harness(ceilingMw: 1e9 - 0.5);
+            StringAssert.Contains(h.Refusal(Load(Unpack())), "rebuild the bank");
+        }
+
+        // A bank whose laser rests above 0 V (built for another line) is refused, though its samples are within the DAQ's limits.
+        [TestMethod]
+        public void ABankWhoseOffLevelIsAboveZeroIsRefused()
+        {
+            using var h = new Harness();
+            StringAssert.Contains(h.Refusal(Load(OffBank(0.25))), "The Zapit bank's laser off level is 0.25 V, above 0 V");
+        }
+
+        // An EarlyStop for another trial (a late one, its own trial over) leaves the trial armed now to run on.
+        [TestMethod]
+        public void AnEarlyStopForAnotherTrialLeavesTheTrialRunning()
+        {
+            using var h = new Harness(onboardSamples: 4095);
+            h.Send(Load(Unpack()));
+            h.Next(ZapitDaqEventKind.BankLoaded);
+            h.Send(ArmUntilStopped(2, 1, true, 8.0, 2.0));
+            Assert.IsTrue(h.Next(ZapitDaqEventKind.Armed).Streamed);
+            h.Device.Trigger();
+            h.Now = 0.1;
+            h.Next(ZapitDaqEventKind.Started);
+            h.Send(EarlyStop(1));
+            h.Now = 0.5;
+            h.NothingNext();
+            h.Send(EarlyStop(2));
+            h.Now = 1;
+            var stopped = h.Next(ZapitDaqEventKind.Stopped);
+            Assert.AreEqual(50000, stopped.EarlyStopAt, "the stop is trial 2's own, not trial 1's at 0.1 s");
+            Assert.IsNull(h.Error);
+        }
+
+        // A streamed trial whose last cycle is written (its tail not yet) when its EarlyStop comes plays whole: its own ramp
+        // ends it, and no early stop is logged.
+        [TestMethod]
+        public void AnEarlyStopAfterTheLastCycleIsWrittenLogsNoRamp()
+        {
+            using var h = new Harness();
+            h.Send(Load(Unpack()));
+            h.Next(ZapitDaqEventKind.BankLoaded);
+            h.Send(ArmUntilStopped(1, 1, true, 8.0, 0.2));
+            var armed = h.Next(ZapitDaqEventKind.Armed);
+            Assert.IsTrue(armed.Streamed);
+            Assert.AreEqual(8 * 2500 + 25000, armed.Samples);
+            h.Device.Trigger();
+            var now = 0.001;
+            h.Now = now;
+            h.Next(ZapitDaqEventKind.Started);
+            while (h.Device.SamplesWritten <= 7 * 2500) h.Now = now += 0.001;
+            Assert.IsTrue(h.Device.SamplesWritten <= 8 * 2500, $"{h.Device.SamplesWritten} written: into the tail");
+            h.Send(EarlyStop(1));
+            h.Now = 0.5;
+            var stopped = h.Next(ZapitDaqEventKind.Stopped);
+            Assert.AreEqual(-1, stopped.RampFrom);
+            Assert.AreEqual(-1, stopped.EarlyStopAt);
+            Assert.AreEqual(armed.Samples, stopped.SamplesGenerated);
+            Assert.IsNull(h.Error);
+        }
+
+        // The twin with a fault set: its Stop reports a generation error once a task has run, or it never reports a task done.
+        sealed class Faulty : IZapitDevice
+        {
+            public readonly SimulatedZapitDevice Twin;
+            public bool StopThrows, NeverDone;
+            public Faulty(SimulatedZapitDevice twin) => Twin = twin;
+            public void WriteOnDemand(double[] volts) => Twin.WriteOnDemand(volts);
+            public void ArmFinite(double[,] samples, double sampleRate, string triggerTerminal) => Twin.ArmFinite(samples, sampleRate, triggerTerminal);
+            public void CreateFinite(long samples, double sampleRate, string triggerTerminal) => Twin.CreateFinite(samples, sampleRate, triggerTerminal);
+            public void Write(double[,] samples) => Twin.Write(samples);
+            public void StartClocked() => Twin.StartClocked();
+            public double LaserEnableAboveVolts { get => Twin.LaserEnableAboveVolts; set => Twin.LaserEnableAboveVolts = value; }
+            public long SamplesGenerated => Twin.SamplesGenerated;
+            public long OnboardSamples => Twin.OnboardSamples;
+            public bool HasClockedTask => Twin.HasClockedTask;
+            public bool IsDone => !NeverDone && Twin.IsDone;
+            public void StopClocked()
+            {
+                var had = Twin.HasClockedTask;
+                Twin.StopClocked();
+                if (had && StopThrows) throw new InvalidOperationException("DAQmx: the generation failed.");
+            }
+            public double[] Staircase(double[,] samples, double sampleRate) => Twin.Staircase(samples, sampleRate);
+            public void Dispose() => Twin.Dispose();
+        }
+
+        // NI reports a generation error at Stop, after a trial written whole has played: the error stops the workflow.
+        [TestMethod]
+        public void AStopErrorAfterATrialWrittenWholeStopsTheWorkflow()
+        {
+            using var h = new Harness(onboardSamples: 4095, wrap: twin => new Faulty(twin) { StopThrows = true });
+            h.Send(Load(Unpack()));
+            h.Next(ZapitDaqEventKind.BankLoaded);
+            h.Send(Arm(1, 1, true, 8.0, 0.5));
+            Assert.IsFalse(h.Next(ZapitDaqEventKind.Armed).Streamed);
+            h.Device.Trigger();
+            h.Now = 0.1;
+            h.Next(ZapitDaqEventKind.Started);
+            h.Now = 0.8;
+            for (int i = 0; i < 500 && h.Error == null; i++) Thread.Sleep(10);
+            StringAssert.Contains(h.Error?.Message, "DAQmx: the generation failed.");
+            AssertZeros(h.Device.OnDemandWrites.Last());
+        }
+
+        // A trial written whole ends once its samples are generated, though the DAQ has yet to say its task is done.
+        [TestMethod]
+        public void ATrialWrittenWholeEndsOnItsCountBeforeTheDaqSaysDone()
+        {
+            using var h = new Harness(wrap: twin => new Faulty(twin) { NeverDone = true });
+            h.Send(Load(Unpack()));
+            h.Next(ZapitDaqEventKind.BankLoaded);
+            h.Send(Arm(1, 1, true, 8.0, 0.5));
+            var armed = h.Next(ZapitDaqEventKind.Armed);
+            h.Device.Trigger();
+            h.Now = 0.1;
+            h.Next(ZapitDaqEventKind.Started);
+            h.Now = 0.8;
+            Assert.AreEqual(armed.Samples, h.Next(ZapitDaqEventKind.Ended).SamplesGenerated);
+            Assert.IsNull(h.Error);
+        }
+
+        // A trial's events log the bank's powers: a laser-off trial 0 mW whatever its Arm said, and a power above what the
+        // laser delivers at a point capped there and said so (the contract bank's 40 mW: 27.474 mW).
+        [TestMethod]
+        public void ATrialsEventsLogTheBanksPowers()
+        {
+            using var h = new Harness();
+            h.Send(Load(Unpack()));
+            h.Next(ZapitDaqEventKind.BankLoaded);
+            h.Send(Arm(1, 1, false, 8.0, 0.05));
+            var off = h.Next(ZapitDaqEventKind.Armed);
+            Assert.AreEqual(0, off.PowerMw);
+            Assert.AreEqual(0, off.CappedPowerMw);
+            h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Zero });
+            h.Next(ZapitDaqEventKind.Zeroed);
+            h.Send(Arm(2, 1, true, 40.0, 0.05));
+            var capped = h.Next(ZapitDaqEventKind.Armed);
+            Assert.AreEqual(40.0, capped.PowerMw);
+            Assert.AreEqual(27.474, capped.CappedPowerMw, 1e-9);
+            Assert.IsTrue(capped.PowerCapped);
+        }
+
+        // A trial has started once the DAQ has generated its first sample.
+        [TestMethod]
+        public void ATrialStartsOnItsFirstSample()
+        {
+            using var h = new Harness();
+            h.Send(Load(Unpack()));
+            h.Next(ZapitDaqEventKind.BankLoaded);
+            h.Send(Arm(1, 1, true, 8.0, 0.5));
+            h.Next(ZapitDaqEventKind.Armed);
+            h.Device.Trigger();
+            h.Now = 0.00001;
+            Assert.AreEqual(1, h.Device.SamplesGenerated);
+            Assert.AreEqual(1, h.Next(ZapitDaqEventKind.Started).SamplesGenerated);
+        }
+
+        // The contract bank with its index and samples (scan section, then laser section, as floats) changed as given, the
+        // bin's hash made again.
+        static string Edited(Action<JObject> index, Action<int, List<float>> samples = null)
+        {
+            var path = Unpack();
+            var json = JObject.Parse(File.ReadAllText(path));
+            index?.Invoke(json);
+            if (samples != null)
+            {
+                var bin = Path.ChangeExtension(path, ".bin");
+                var raw = File.ReadAllBytes(bin);
+                var values = new float[raw.Length / sizeof(float)];
+                Buffer.BlockCopy(raw, 0, values, 0, raw.Length);
+                var list = values.ToList();
+                samples((int)json["scan_rows"] * 3, list);
+                raw = new byte[list.Count * sizeof(float)];
+                Buffer.BlockCopy(list.ToArray(), 0, raw, 0, raw.Length);
+                File.WriteAllBytes(bin, raw);
+                using var sha = System.Security.Cryptography.SHA256.Create();
+                json["hashes"]["bin"] = string.Concat(sha.ComputeHash(raw).Select(b => b.ToString("x2")));
+            }
+            File.WriteAllText(path, json.ToString());
+            return path;
+        }
+
+        static string Refused(Action<JObject> index, Action<int, List<float>> samples = null) =>
+            Assert.ThrowsException<InvalidOperationException>(() => ZapitBank.Load(Edited(index, samples))).Message;
+
+        // The bank is checked whole: its version, its samples' range and count, each condition's number and scan end, and
+        // each variant's blocks, tail and off level. Condition 1's first variant: laser cycle at 0 (2500 rows), tail at 2500
+        // (25000 rows, 10 cycles); its scan end is scan row 2500.
+        [TestMethod]
+        public void ABankOutOfShapeIsRefusedNamingWhat()
+        {
+            JToken First(JObject i) => i["conditions"][0]["variants"][0];
+            StringAssert.Contains(Refused(i => i["version"] = 1), "is a version 1 Zapit bank");
+            StringAssert.Contains(Refused(null, (laser, s) => s[laser + 10] = -10.5f), "holds a value outside +/-10 V");
+            StringAssert.Contains(Refused(null, (laser, s) => s.Add(0)), "does not match Settings_ZapitBank_T.json's scan_rows and laser_rows");
+            StringAssert.Contains(Refused(i => i["conditions"][1]["condition"] = 5), "condition 2 is numbered 5");
+            StringAssert.Contains(Refused(null, (laser, s) => s[2500 * 3 + 2] = 1), "condition 1 does not end with the LED at 0 V");
+            StringAssert.Contains(Refused(i => First(i)["tail_replaces"] = 1), "condition 1 has tail_cycles 10 with tail_replaces 1");
+            StringAssert.Contains(Refused(i => First(i)["laser_tail"]["offset"] = (int)i["laser_rows"] - 100), "condition 1 has a block outside its section");
+            StringAssert.Contains(Refused(i => First(i)["laser_cycle"]["length"] = 2499), "condition 1 has a laser cycle unlike its scan cycle in length");
+            StringAssert.Contains(Refused(i => First(i)["tail_cycles"] = 11), "condition 1 has a laser tail unlike its tail_cycles in length");
+            StringAssert.Contains(Refused(null, (laser, s) => s[laser + 27499] = 0.5f), "condition 1 at 2 mW does not end with the laser at its off level (0 V)");
+        }
+
+        // A trial's body is its laser cycles, then its tail from the tail's first row.
+        [TestMethod]
+        public void TheTailStartsOnTheRowAfterTheBody()
+        {
+            var bank = ZapitBank.Load(Edited(null, (laser, s) => s[laser + 2500] = 0.125f));
+            var variant = bank.Variant(1, true, 2.0);
+            var samples = bank.Assemble(1, variant, 3);
+            Assert.AreEqual(7500, bank.BodyRows(1, variant, 3));
+            Assert.AreEqual(0.125, samples[2, 7500]);
+            Assert.AreNotEqual(0.125, samples[2, 0]);
+        }
+
+        // A variant with no tail cycles ends on one row at the off level, which replaces the body's last row.
+        [TestMethod]
+        public void ATailOfNoCyclesReplacesTheBodysLastRow()
+        {
+            var bank = ZapitBank.Load(Edited(i =>
+            {
+                var v = i["conditions"][0]["variants"][0];
+                v["tail_cycles"] = 0;
+                v["tail_replaces"] = 1;
+                v["laser_tail"] = new JObject { ["offset"] = 27499, ["length"] = 1 };
+            }));
+            var variant = bank.Variant(1, true, 2.0);
+            Assert.AreEqual(7499, bank.BodyRows(1, variant, 3));
+            Assert.AreEqual(7500, bank.TrialRows(1, variant, 3));
+            Assert.AreEqual(7500, bank.Assemble(1, variant, 3).GetLength(1));
         }
     }
 }
