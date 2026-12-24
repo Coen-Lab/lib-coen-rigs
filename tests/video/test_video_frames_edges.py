@@ -5,7 +5,7 @@ import json
 import pytest
 
 from coen_rigs.video.video_frames import avi_frames, check_videos
-from test_video_frames import _avi, _camera, _chunk, _frames, _list
+from test_video_frames import _avi, _camera, _chunk, _frames, _list  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.mark.parametrize("run", [{"outcome": "running"}, {"outcome": "running", "final": True}, {"outcome": "killed"}])

@@ -450,7 +450,7 @@ def _rows(folder: Path, files: Tuple[str, str, str], problems: List[str], notes:
         for row in reader:
             if None in row or None in row.values():  # more cells than the header (key None), or fewer (value None)
                 cells = sum(v is not None for k, v in row.items() if k is not None) + len(row.get(None) or [])
-                problems.append(f"{log.name} line {reader.line_num}: {cells} cells, its header has {len(reader.fieldnames)}: not read")
+                problems.append(f"{log.name} line {reader.line_num}: {cells} cells, its header has {len(reader.fieldnames or [])}: not read")
                 continue
             rows.append(row)
     return rows

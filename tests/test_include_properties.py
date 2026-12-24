@@ -44,7 +44,8 @@ def problems(path: Path, known: dict[str, set[str]]) -> list[str]:
     found: list[str] = []
     where = path.relative_to(ROOT) if path.is_relative_to(ROOT) else path.name
     for workflow in ET.parse(path).getroot().iter(f"{W}Workflow"):
-        nodes = list(workflow.find(f"{W}Nodes") if workflow.find(f"{W}Nodes") is not None else [])
+        holder = workflow.find(f"{W}Nodes")
+        nodes = list(holder) if holder is not None else []
         targets: dict[int, str] = {}
         for index, node in enumerate(nodes):
             include = node.get("Path", "")

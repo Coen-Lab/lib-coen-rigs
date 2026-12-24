@@ -5,7 +5,7 @@ import math
 import pytest
 
 from coen_rigs import opto
-from test_opto import _task
+from test_opto import _task  # pyright: ignore[reportPrivateUsage]
 
 
 @pytest.mark.parametrize("lead", [math.inf, -math.inf, math.nan])
