@@ -305,3 +305,11 @@ def test_the_command_fails_when_any_folder_has_a_problem(tmp_path, monkeypatch, 
         trials_module.main()
     assert stop.value.code == 1 and "PROBLEM trial 1" in capsys.readouterr().out
 
+
+def test_a_run_stopped_in_its_first_trial_reports_it_unfinished(tmp_path):
+    # No trial finished: the trial after the last finished one is trial 1, and with no outcome before it there is no interval.
+    folder = _experiment(tmp_path, [], [], outcome="stopped")
+    _stimulus_state(folder, [[1001.0, 1, 0, "NaN", 0], [1002.5, 1, 0, -40, 1]])
+    s = summarise(folder)
+    assert (s.trials, s.unfinished, s.problems, s.interval_seconds) == (0, 1, [], [])
+    assert trials_module.describe(s).splitlines()[0].endswith("stopped, 0 trials, 0 correct, and trial 1 unfinished at the stop")
