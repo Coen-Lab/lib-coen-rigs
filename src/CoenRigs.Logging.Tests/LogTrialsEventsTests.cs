@@ -174,6 +174,16 @@ namespace CoenRigs.Logging.Tests
             Assert.IsFalse(e.Detail.Contains("\n") || e.Detail.Contains("\r"));
             Assert.AreEqual("A;B,x  y,1", e.ToString());
         }
+
+        // A comma-decimal PC wrote 2,5, which split the row: the value is written with a point whatever the culture.
+        [TestMethod]
+        public void TheValueIsWrittenWithAPointWhateverThePCsCulture()
+        {
+            var culture = System.Threading.Thread.CurrentThread.CurrentCulture;
+            System.Threading.Thread.CurrentThread.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("de-DE");
+            try { Assert.AreEqual("RewardDelivered,left,2.5", new EventRow("RewardDelivered", "left", 2.5).ToString()); }
+            finally { System.Threading.Thread.CurrentThread.CurrentCulture = culture; }
+        }
     }
 
     /// <summary>
