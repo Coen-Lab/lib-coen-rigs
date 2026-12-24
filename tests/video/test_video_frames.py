@@ -240,6 +240,50 @@ def test_a_csv_without_a_frame_id_column_is_a_note(tmp_path):
         "(frameId, ChunkData.FrameID, Value.ChunkData.FrameID, FrameID), so frames lost by the camera are not checked"]
 
 
+def _clocked(folder, name, exposed, first=0, harp=None):
+    """A triggered camera's CSV as FfmpegVideoWriter writes it: frame i paired with trigger first + i at 50 Hz, its
+    camera clock the trigger it was really exposed at (exposed, in trigger numbers)."""
+    video = _camera(folder, name, _avi(len(exposed)))
+    harp = harp or [1000 + (first + i) * 0.02 for i in range(len(exposed))]
+    lines = ["harpTime,frameId,cameraClockNs"] + [f"{h!r},{first + i},{5_000_000_000 + t * 20_000_000 + i % 3 * 1000}"
+                                                  for i, (h, t) in enumerate(zip(harp, exposed))]
+    video.with_suffix(".csv").write_text("\n".join(lines) + "\n")
+
+
+def test_a_missed_trigger_is_a_note_not_a_problem(tmp_path, monkeypatch):
+    # Trigger 120 came while the camera was still reading out: no frame and no frameId step, so frame 120 got its time.
+    _clocked(tmp_path, "2026-11-14T10-00-00", list(range(120)) + list(range(121, 201)))
+    (check,) = check_videos(tmp_path)
+    assert check.problems == [] and check.notes == [
+        "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: 1 frames whose camera clock step differs from their harpTime step "
+        "by over half the trigger period (20.0 ms), first at Camera-Pupil_2026-11-14T10-00-00.csv line 122: a trigger the "
+        "camera missed, after which every frame's harpTime is a period early"]
+    assert _exit_code(tmp_path, monkeypatch) == 0
+
+
+def test_a_trigger_missed_at_an_hour_split_is_found_from_the_last_file(tmp_path):
+    _clocked(tmp_path, "2026-11-14T10-00-00", list(range(100)))
+    _clocked(tmp_path, "2026-11-14T11-00-00", list(range(101, 151)), first=100)
+    first, second = check_videos(tmp_path)
+    assert first.notes == [] and len(second.notes) == 1 and "first at Camera-Pupil_2026-11-14T11-00-00.csv line 2:" in second.notes[0]
+
+
+def test_every_trigger_exposed_has_no_note(tmp_path):
+    _clocked(tmp_path, "2026-11-14T10-00-00", list(range(200)))
+    (check,) = check_videos(tmp_path)
+    assert check.problems == [] and check.notes == []
+
+
+def test_a_free_running_camera_is_not_checked_for_missed_triggers(tmp_path):
+    # The Zapit camera: harpTime is when each frame arrived, its steps 30 to 35 ms, not a trigger's period.
+    harp = [1000 + i * 0.0333 + (i % 5) * 0.002 for i in range(200)]
+    _clocked(tmp_path, "2026-11-14T10-00-00", list(range(200)), harp=harp)
+    (check,) = check_videos(tmp_path)
+    assert check.problems == [] and check.notes == [
+        "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: harpTime steps are not a trigger's (not 99% within 1 ms of "
+        "their median), so missed triggers are not checked"]
+
+
 def test_only_chunk_names_are_checked_and_the_rest_noted(tmp_path, capsys, monkeypatch):
     # A converted experiment keeps its video's crf copies beside it: not checked, each a note.
     _camera(tmp_path, "2026-11-14T10-00-00", _avi(3), rows=3)

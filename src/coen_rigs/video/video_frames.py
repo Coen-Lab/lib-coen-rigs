@@ -12,7 +12,10 @@ still, so the frames are counted from the file itself:
 
 Each video is checked for: a CSV beside it; as many frames as CSV rows; no .error.txt beside it (FfmpegVideoWriter
 leaves one saying what went wrong: frames dropped, ffmpeg failed or killed). Each camera's CSVs, in order, are checked
-for frameId steps other than 1 (frames the camera or the writer lost); a CSV without a frame id column is a note. Only
+for frameId steps other than 1 (frames the camera or the writer lost); a CSV without a frame id column is a note. A CSV
+with harpTime and cameraClockNs is checked for triggers the camera missed (missed_triggers): a missed trigger leaves no
+frameId step, but every later frame's harpTime is a period early, and the camera clock steps two periods where harpTime
+steps one. Frames found so are a note, not a problem, until it is decided whether they stop filing. Only
 videos named <Device>_<time><suffix> are read (coen_rigs.chunks); any other video file is a note, not checked. `check-videos <experiment folder> ...` prints
 each video, each note and each problem, exiting 1 when there is a problem.
 
@@ -33,19 +36,44 @@ import argparse
 import csv
 import json
 import shutil
+import statistics
 import subprocess
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 from coen_rigs import chunks
 
 VIDEO_SUFFIXES = (".mkv", ".avi", ".mp4")
 # The frame counter's column: FfmpegVideoWriter's, LogVideo's (runs before 1.1.0; Bonsai member paths), then old behaviour-box CSVs'.
 FRAME_ID_COLUMNS = ("frameId", "ChunkData.FrameID", "Value.ChunkData.FrameID", "FrameID")
+# FfmpegVideoWriter's trigger time and the camera's own clock for each frame; a CSV without both is not checked for missed triggers.
+CLOCK_COLUMNS = ("harpTime", "cameraClockNs")
 # Each CSV row is flushed just after its frame reaches ffmpeg, so a kill can leave one frame in the video without a row.
 KILL_TOLERANCE_FRAMES = 1
+# A triggered camera's harpTime steps are its trigger's period, Harp-timed: all but a pause or two within this of their
+# median. A camera whose steps are not (a free-running one timed on arrival, such as the Zapit camera) has no trigger to miss.
+TRIGGER_JITTER_S = 0.001
+TRIGGER_REGULAR_SHARE = 0.99
+
+
+def missed_triggers(rows: List[dict], last: Optional[Tuple[float, float]]) -> Tuple[Optional[List[int]], Optional[Tuple[float, float]], float]:
+    """The rows (0-based) whose cameraClockNs step from the frame before differs from their harpTime step by more than
+    half the trigger period (the median harpTime step): a trigger the camera did not expose, after which TriggeredSpinnaker
+    pairs every later frame with the trigger before its own, so its harpTime is one period early. None when the steps are
+    not a trigger's (TRIGGER_REGULAR_SHARE of them within TRIGGER_JITTER_S of the median). last: the camera's last frame
+    (harpTime, camera clock in seconds) in its CSV before, which this CSV's first row steps from. Also returns this CSV's
+    last frame and the period. Raises ValueError for a cell that is not a number."""
+    times = ([last] if last else []) + [(float(r["harpTime"]), int(r["cameraClockNs"]) / 1e9) for r in rows]
+    steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(times, times[1:])]
+    if not steps:
+        return [], times[-1] if times else None, float("nan")
+    period = statistics.median(h for h, _ in steps)
+    if sum(abs(h - period) <= TRIGGER_JITTER_S for h, _ in steps) < TRIGGER_REGULAR_SHARE * len(steps):
+        return None, times[-1], period
+    first = 0 if last else 1  # the row each step ends at
+    return [i + first for i, (h, c) in enumerate(steps) if abs(c - h) > period / 2], times[-1], period
 
 
 @dataclass
@@ -128,6 +156,7 @@ def check_videos(folder: Path, ffprobe: Optional[str] = None, killed: Optional[b
     for device in sorted(p for p in folder.iterdir() if p.is_dir()):
         videos = sorted((p for suffix in VIDEO_SUFFIXES for p in chunks.files(device, device.name, suffix)[0]), key=chunks.time_of)
         last_id: Optional[int] = None
+        last_clock: Optional[Tuple[float, float]] = None  # the camera's last frame's (harpTime, camera clock s)
         for video in videos:
             name = f"{device.name}/{video.name}"
             check = VideoCheck(video, None, None)
@@ -161,6 +190,21 @@ def check_videos(folder: Path, ffprobe: Optional[str] = None, killed: Optional[b
                 else:
                     check.problems.append(f"{name}: holds {check.frames} frames, but {table.name} lists {check.rows}"
                                           + (f" ({-extra} missing from the video)" if extra < 0 else ""))
+            if rows and all(c in rows[0] for c in CLOCK_COLUMNS):
+                # A note, not a problem: whether a missed trigger stops filing is not decided yet.
+                try:
+                    missed, last_clock, period = missed_triggers(rows, last_clock)
+                except (TypeError, ValueError):
+                    check.notes.append(f"{name}: {table.name} has a {' or '.join(CLOCK_COLUMNS)} that is not a number, so missed triggers are not checked")
+                    last_clock = None
+                else:
+                    if missed is None:
+                        check.notes.append(f"{name}: harpTime steps are not a trigger's (not {TRIGGER_REGULAR_SHARE:.0%} within"
+                                           f" {TRIGGER_JITTER_S * 1000:g} ms of their median), so missed triggers are not checked")
+                    elif missed:
+                        check.notes.append(f"{name}: {len(missed)} frames whose camera clock step differs from their harpTime step by over"
+                                           f" half the trigger period ({period * 1000:.1f} ms), first at {table.name} line {missed[0] + 2}:"
+                                           " a trigger the camera missed, after which every frame's harpTime is a period early")
             column = next((c for c in FRAME_ID_COLUMNS if rows and c in rows[0]), None)
             if column is None:
                 if rows:

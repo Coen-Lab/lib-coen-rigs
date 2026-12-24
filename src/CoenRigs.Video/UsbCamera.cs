@@ -23,7 +23,7 @@ namespace CoenRigs.Video
     /// only powers of two of a second, so the nearest is used. No gain: a USB camera's has no unit
     /// common to its models, and exposure is what makes a display readable.
     /// </summary>
-    [Description("A USB (DirectShow) camera that is not the rig's own: the first whose device path carries none of rig.yml's camera serial numbers and no FLIR or Basler vendor id (or the one DevicePath names), streamed free-running. ExposureUs is taken live, at the nearest power of two of a second.")]
+    [Description("A USB (DirectShow) camera that is not the rig's own: the first whose device path carries none of rig.yml's camera serial numbers and no FLIR or Basler vendor id (or the one DevicePath names), streamed free-running; without a readable rig.yml only DevicePath can name it. ExposureUs is taken live, at the nearest power of two of a second.")]
     public class UsbCamera : Source<IplImage>
     {
         // Settings a PropertyMapping writes while the camera streams, applied by the thread that
@@ -141,9 +141,7 @@ namespace CoenRigs.Video
                 return named;
             }
             if (string.IsNullOrWhiteSpace(ConfigRoot)) throw new InvalidOperationException("UsbCamera has no ConfigRoot, the folder holding <MACHINE-NAME>\\rig.yml whose cameras are the rig's own.");
-            string problem;
-            var devices = RigDevices.Read(RigDevices.PathFor(ConfigRoot), out problem) ?? new List<RigEntry>();
-            var serials = RigSerials(devices);
+            var serials = RigSerials(ConfigRoot);
             for (var i = 0; i < cameras.Count; i++)
             {
                 if (!IsRigOwn(cameras[i].Path, serials)) return i;
@@ -165,9 +163,15 @@ namespace CoenRigs.Video
             return RigVendors.Any(lower.Contains) || serials.Any(s => s.Length > 0 && lower.Contains(s));
         }
 
-        /// <summary>rig.yml's camera serial numbers, each as written and as the 8 hex digits a USB instance id carries.</summary>
-        internal static List<string> RigSerials(IEnumerable<RigEntry> devices)
+        /// <summary>
+        /// This machine's rig.yml camera serial numbers, each as written and as the 8 hex digits a USB instance id
+        /// carries. Throws when rig.yml cannot be read: without it a rig's own camera could be taken for the calibration's.
+        /// </summary>
+        internal static List<string> RigSerials(string configRoot)
         {
+            string problem;
+            var devices = RigDevices.Read(RigDevices.PathFor(configRoot), out problem)
+                ?? throw new InvalidOperationException("The calibration camera cannot be told from the rig's own: " + problem + ". Give the camera's DevicePath, or fix rig.yml.");
             var serials = new List<string>();
             foreach (var device in devices.Where(d => d.Kind == "camera"))
             {
