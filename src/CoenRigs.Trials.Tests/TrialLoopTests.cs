@@ -343,9 +343,12 @@ namespace CoenRigs.Trials.Tests
         {
             var rig = new LoopRig(new StubRules { Plan = n => Timing(0.5, true), Laser = LaserTiming.UntilOutcome(true, 0, double.PositiveInfinity) });
             rig.RunTo(TrialEventKind.Arm);
-            rig.Loop.OnStopping();
+            rig.Events.AddRange(rig.Loop.OnStopping());
+            var seen = rig.Events.Count;
             rig.Loop.OnOpto(new OptoFeedback { Kind = OptoFeedbackKind.Armed, Condition = 2, On = true });
             rig.Loop.OnOpto(new OptoFeedback { Kind = OptoFeedbackKind.Started, Trial = 1 });
+            rig.Until(rig.Now + 10);
+            Assert.AreEqual(seen, rig.Events.Count, "after the two replies: " + string.Join(", ", rig.Events.Skip(seen).Select(e => e.Kind)));
         }
 
         [TestMethod]
