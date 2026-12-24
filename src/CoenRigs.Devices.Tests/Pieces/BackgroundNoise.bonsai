@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                 xmlns:cvn="clr-namespace:OpenCV.Net;assembly=OpenCV.Net"
+                 xmlns:aud="clr-namespace:CoenRigs.Audio;assembly=CoenRigs.Audio"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>BackgroundNoise on the subjects SpeakerMixer (Speakers, BackgroundNoise) and ReadyGate (Ready) declare, built in IncludeBuildTests; nothing comes, so nothing plays.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="aud:SpeakerSet">
+        <rx:Name>Speakers</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="cvn:Mat">
+        <rx:Name>BackgroundNoise</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="sys:String">
+        <rx:Name>Ready</rx:Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Audio:BackgroundNoise.bonsai" />
+    </Nodes>
+    <Edges />
+  </Workflow>
+</WorkflowBuilder>

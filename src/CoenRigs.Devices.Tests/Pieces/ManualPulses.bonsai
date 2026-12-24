@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
+                 xmlns:rig="clr-namespace:CoenRigs.Rigs;assembly=CoenRigs.Rigs"
+                 xmlns:ctl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>ManualPulses as the three coen-qc-preflight-rig workflows have it (BehaviorBoard-Main and its Commands), on ReadLabRig's RigConfigs, ControlServer's ControlEvents and the board piece's Commands, built in IncludeBuildTests; nothing comes.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="rig:LabRig">
+        <rx:Name>RigConfigs</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:PublishSubject" TypeArguments="ctl:ControlEvent">
+        <rx:Name>ControlEvents</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="harp:HarpMessage">
+        <rx:Name>BehaviorBoard-Main.Commands</rx:Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ManualPulses.bonsai">
+        <Board>BehaviorBoard-Main</Board>
+        <BoardCommandsSubjectName>BehaviorBoard-Main.Commands</BoardCommandsSubjectName>
+      </Expression>
+    </Nodes>
+    <Edges />
+  </Workflow>
+</WorkflowBuilder>

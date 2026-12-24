@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                 xmlns:cal="clr-namespace:CoenRigs.Core.Calibration;assembly=CoenRigs.Core"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>ManualBalance as coen-qc-calibrate-valve has it (BurstPulses, WeightEntries, ManualReading), given the run's DispenseCalibration settings, built in IncludeBuildTests; nothing comes. The output is its prompt.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="cal:DispenseCalibration">
+        <rx:Name>DispenseSettings</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:Tuple(sys:String,sys:Int32)">
+        <rx:Name>BurstPulses</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:PublishSubject" TypeArguments="sys:String">
+        <rx:Name>WeightEntries</rx:Name>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>DispenseSettings</Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ManualBalance.bonsai">
+        <RequestSubjectName>BurstPulses</RequestSubjectName>
+        <EntriesSubjectName>WeightEntries</EntriesSubjectName>
+        <ReadingsSubjectName>ManualReading</ReadingsSubjectName>
+      </Expression>
+      <Expression xsi:type="WorkflowOutput" />
+    </Nodes>
+    <Edges>
+      <Edge From="3" To="4" Label="Source1" />
+      <Edge From="4" To="5" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>

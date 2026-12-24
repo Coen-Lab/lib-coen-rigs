@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:test="clr-namespace:CoenRigs.Tests;assembly=CoenRigs.Tests"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>LaunchSettings as a task has it (SubjectId and TaskPath set as a launch sets them), with ExperimentControl's ExperimentGo a Go at 0.3 s (StandInControlEvents: subject test, session 001). The output is SubjectId, TaskPath and ExperimentIds, each as it comes.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="test:StandInControlEvents">
+          <test:Events>Go</test:Events>
+          <test:DueSeconds>0.3</test:DueSeconds>
+        </Combinator>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject">
+        <Name>ExperimentGo</Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Control:LaunchSettings.bonsai">
+        <SubjectId>test</SubjectId>
+        <TaskPath>..\config\task.yml</TaskPath>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>SubjectId</Name>
+      </Expression>
+      <Expression xsi:type="Format">
+        <Format>subject {0}</Format>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>TaskPath</Name>
+      </Expression>
+      <Expression xsi:type="Format">
+        <Format>task {0}</Format>
+      </Expression>
+      <Expression xsi:type="SubscribeSubject">
+        <Name>ExperimentIds</Name>
+      </Expression>
+      <Expression xsi:type="Format">
+        <Format>ids {0} {1}</Format>
+        <Selector>Item1,Item2</Selector>
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Merge" />
+      </Expression>
+      <Expression xsi:type="WorkflowOutput" />
+    </Nodes>
+    <Edges>
+      <Edge From="0" To="1" Label="Source1" />
+      <Edge From="3" To="4" Label="Source1" />
+      <Edge From="5" To="6" Label="Source1" />
+      <Edge From="7" To="8" Label="Source1" />
+      <Edge From="4" To="9" Label="Source1" />
+      <Edge From="6" To="9" Label="Source2" />
+      <Edge From="8" To="9" Label="Source3" />
+      <Edge From="9" To="10" Label="Source1" />
+    </Edges>
+  </Workflow>
+</WorkflowBuilder>
