@@ -744,10 +744,10 @@ STIMULUS_ON_COLUMNS = {
 
 
 def _unfinished(s: Summary, folder: Path, trials: List[Dict[str, str]], last: Optional[Dict[str, str]]) -> None:
-    """The trial after the last finished one, when StimulusState has rows for it: the run stopped in it. Its first
+    """The trial after the last finished one (trial 1 when none finished), when StimulusState has rows for it: the run stopped in it. Its first
     row with a stimulus on (auditoryLevelDbfs not NaN or visualContrast above 0, whichever columns the log has) is the stimulus the last outcome's interval ran to."""
     rows = _rows(folder, STIMULUS_FILES, s.problems, s.notes)
-    if not rows or not trials:
+    if not rows:
         return
     onsets = [c for c in STIMULUS_ON_COLUMNS if c in rows[0]]
     if any(c not in rows[0] for c in ("harpTime", "trialNumber")) or not onsets:
@@ -755,7 +755,7 @@ def _unfinished(s: Summary, folder: Path, trials: List[Dict[str, str]], last: Op
                           "(auditoryLevelDbfs, visualContrast): the unfinished trial not looked for")
         return
     try:
-        cut = int(_f(trials[-1], "trialNumber")) + 1
+        cut = int(_f(trials[-1], "trialNumber")) + 1 if trials else 1
     except (TypeError, ValueError):  # the last trial has no number: no unfinished trial to look for
         return
     mine = []
