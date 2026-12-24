@@ -12,10 +12,13 @@ still, so the frames are counted from the file itself:
 
 Each video is checked for: a CSV beside it; as many frames as CSV rows; no .error.txt beside it (FfmpegVideoWriter
 leaves one saying what went wrong: frames dropped, ffmpeg failed or killed). Each camera's CSVs, in order, are checked
-for frameId steps other than 1 (frames the camera or the writer lost); a CSV without a frame id column is a note. A CSV
-with harpTime and cameraClockNs is checked for triggers the camera missed (missed_triggers): a missed trigger leaves no
-frameId step, but every later frame's harpTime is a period early, and the camera clock steps two periods where harpTime
-steps one. Frames found so are a note, not a problem, until it is decided whether they stop filing. Only
+for frameId steps other than 1 (frames the camera or the writer lost); a CSV without a frame id column is a note. A
+camera whose CSVs carry harpTime and cameraClockNs is checked frame by frame across its CSVs (trigger_timing) for two
+things the frameId cannot show, each a note, not a problem, until it is decided whether they stop filing: a trigger the
+camera missed (every later frame's harpTime a period early; the camera clock steps two periods where harpTime steps
+one), and a Harp time stamp glitch (one frame's harpTime off the trigger grid, the next frame back on it, the camera
+clock regular throughout), which names the triggered cameras that have it at the same trigger time and the trigger time
+its neighbours put it at. Only
 videos named <Device>_<time><suffix> are read (coen_rigs.chunks); any other video file is a note, not checked. `check-videos <experiment folder> ...` prints
 each video, each note and each problem, exiting 1 when there is a problem.
 
@@ -36,12 +39,14 @@ import argparse
 import csv
 import json
 import shutil
-import statistics
 import subprocess
 import sys
+from array import array
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import List, Optional, Sequence, Tuple
+
+import numpy as np
 
 from coen_rigs import chunks
 
@@ -58,22 +63,50 @@ TRIGGER_JITTER_S = 0.001
 TRIGGER_REGULAR_SHARE = 0.99
 
 
-def missed_triggers(rows: List[dict], last: Optional[Tuple[float, float]]) -> Tuple[Optional[List[int]], Optional[Tuple[float, float]], float]:
-    """The rows (0-based) whose cameraClockNs step from the frame before differs from their harpTime step by more than
-    half the trigger period (the median harpTime step): a trigger the camera did not expose, after which TriggeredSpinnaker
-    pairs every later frame with the trigger before its own, so its harpTime is one period early. None when the steps are
-    not a trigger's (TRIGGER_REGULAR_SHARE of them within TRIGGER_JITTER_S of the median). last: the camera's last frame
-    (harpTime, camera clock in seconds) in its CSV before, which this CSV's first row steps from. Also returns this CSV's
-    last frame and the period. Raises ValueError for a cell that is not a number."""
-    times = ([last] if last else []) + [(float(r["harpTime"]), int(r["cameraClockNs"]) / 1e9) for r in rows]
-    steps = [(b[0] - a[0], b[1] - a[1]) for a, b in zip(times, times[1:])]
-    if not steps:
-        return [], times[-1] if times else None, float("nan")
-    period = statistics.median(h for h, _ in steps)
-    if sum(abs(h - period) <= TRIGGER_JITTER_S for h, _ in steps) < TRIGGER_REGULAR_SHARE * len(steps):
-        return None, times[-1], period
-    first = 0 if last else 1  # the row each step ends at
-    return [i + first for i, (h, c) in enumerate(steps) if abs(c - h) > period / 2], times[-1], period
+@dataclass
+class TriggerTiming:
+    """What a camera's harpTime and camera clock say about its triggers (trigger_timing), by frame (0-based, over the
+    camera's frames in order). period: the median harpTime step, NaN with under two frames."""
+    period: float
+    regular: bool  # TRIGGER_REGULAR_SHARE of the harpTime steps within TRIGGER_JITTER_S of the period: a trigger's
+    missed: List[int] = field(default_factory=list)  # frames after a trigger the camera missed
+    glitches: List[Tuple[int, float]] = field(default_factory=list)  # (frame, the trigger time its neighbours put it at)
+
+
+def trigger_timing(harp: Sequence[float], clock: Sequence[float]) -> TriggerTiming:
+    """A camera's frames' harpTime and camera clock (seconds), in order, checked step by step against the trigger
+    period (the median harpTime step). A step whose camera clock and harpTime differ by over half a period is one of two
+    things:
+    - a Harp time stamp glitch: the camera clock steps one period into and out of the frame, and the next frame's
+      harpTime is back on the trigger grid (two periods after the frame before), so only this frame's harpTime is wrong.
+      Its trigger time is the midpoint of its neighbours'. Every one found in the filed runs to 23 Dec 2026 is the
+      Behavior board's own Camera0Frame event for a trigger 608 us before a whole second, sent with its 32 us tick
+      count as 0xFFFF in place of 0x79FF, so 1.0977 s late; the board's once a second clock sync writes 0x79FF into
+      that counter at that instant, which can tear the event's two-byte read of it.
+    - a missed trigger: the camera did not expose a trigger, so TriggeredSpinnaker pairs every later frame with the
+      trigger before its own and its harpTime stays a period early (the camera clock steps two periods, harpTime one).
+    Only a camera whose steps are a trigger's (regular) is checked."""
+    if len(harp) < 2:
+        return TriggerTiming(float("nan"), True)
+    dh, dc = np.diff(np.asarray(harp, dtype=float)), np.diff(np.asarray(clock, dtype=float))  # step k - 1 is into frame k
+    period = float(np.median(dh))
+    timing = TriggerTiming(period, bool(np.count_nonzero(np.abs(dh - period) <= TRIGGER_JITTER_S) >= TRIGGER_REGULAR_SHARE * len(dh)))
+    if not timing.regular:
+        return timing
+
+    def one_period(k: int) -> bool:  # the camera clock steps one period into frame k
+        return k <= len(dc) and abs(dc[k - 1] - period) <= period / 4
+
+    after = 0  # the frame after the last glitch, whose step in is the glitch's own
+    for k in (np.flatnonzero(np.abs(dc - dh) > period / 2) + 1).tolist():
+        if k == after:
+            continue
+        if one_period(k) and one_period(k + 1) and abs(dh[k - 1] + dh[k] - 2 * period) <= TRIGGER_JITTER_S:
+            timing.glitches.append((k, float(harp[k - 1] + harp[k + 1]) / 2))
+            after = k + 1
+        else:
+            timing.missed.append(k)
+    return timing
 
 
 @dataclass
@@ -140,23 +173,81 @@ def decoded_frames(path: Path, ffprobe: str) -> int:
     return int(text)
 
 
-def _rows(path: Path) -> List[dict]:
-    with open(path, newline="", encoding="utf-8-sig") as f:
-        return list(csv.DictReader(f))
+@dataclass
+class _Glitch:
+    check: VideoCheck
+    where: str  # "<device>/<video>: <csv> line <n>"
+    device: str
+    harp: float
+    trigger: float
+
+
+class _Clocks:
+    """One camera's harpTime and camera clock, frame by frame across its CSVs in order (8 bytes a value, not a row
+    table), checked by trigger_timing when the run of CSVs that carry both ends."""
+
+    def __init__(self) -> None:
+        self.harp, self.clock = array("d"), array("d")
+        self.spans: List[Tuple[int, VideoCheck, str, str]] = []  # (first frame, check, its name, its CSV's name)
+
+    def start(self, check: VideoCheck, name: str, table: str) -> None:
+        self.spans.append((len(self.harp), check, name, table))
+
+    def drop_last(self) -> None:
+        """Forget the CSV started last (a cell that is not a number)."""
+        del self.harp[self.spans[-1][0]:], self.clock[self.spans[-1][0]:]
+        self.spans.pop()
+
+    def finish(self, device: str, glitches: List[_Glitch], triggered: set) -> None:
+        """Notes the missed triggers on each CSV's check, and adds the glitches (noted once every camera is read)."""
+        if self.spans:
+            timing = trigger_timing(self.harp, self.clock)
+            if timing.regular:
+                triggered.add(device)
+            bounds = [s[0] for s in self.spans[1:]] + [len(self.harp)]
+            for (first, check, name, table), end in zip(self.spans, bounds):
+                if not timing.regular:
+                    check.notes.append(f"{name}: harpTime steps are not a trigger's (not {TRIGGER_REGULAR_SHARE:.0%} within"
+                                       f" {TRIGGER_JITTER_S * 1000:g} ms of their median), so missed triggers are not checked")
+                    continue
+                missed = [k for k in timing.missed if first <= k < end]
+                if missed:
+                    check.notes.append(f"{name}: {len(missed)} frame{'' if len(missed) == 1 else 's'} whose camera clock step differs from their harpTime step by over"
+                                       f" half the trigger period ({timing.period * 1000:.1f} ms), first at {table} line {missed[0] - first + 2}:"
+                                       " a trigger the camera missed, after which every frame's harpTime is a period early")
+                glitches += [_Glitch(check, f"{name}: {table} line {k - first + 2}", device, self.harp[k], trigger)
+                             for k, trigger in timing.glitches if first <= k < end]
+        self.__init__()
+
+
+def _note_glitches(glitches: List[_Glitch], triggered: set) -> None:
+    """A note for each glitch, naming the triggered cameras that have it at the same trigger time."""
+    at = {}
+    for g in glitches:
+        at.setdefault(round(g.trigger, 3), set()).add(g.device)
+    for g in glitches:
+        cameras = sorted(at[round(g.trigger, 3)])
+        whom = (f"on every triggered camera at once ({', '.join(cameras)})" if set(cameras) >= triggered and len(cameras) > 1
+                else f"on {', '.join(cameras)} only of {len(triggered)} triggered camera{'' if len(triggered) == 1 else 's'}")
+        g.check.notes.append(f"{g.where}: harpTime {g.harp:.6f} is {g.harp - g.trigger:+.4f} s off the trigger grid on this one frame,"
+                             f" the next back on it, {whom}: a Harp time stamp glitch on one frame, not a missed trigger;"
+                             f" its trigger time is {g.trigger:.6f}")
 
 
 def check_videos(folder: Path, ffprobe: Optional[str] = None, killed: Optional[bool] = None) -> List[VideoCheck]:
     """Every camera video in an experiment folder (<Device>/<Device>_<time>.mkv, .avi or .mp4), each with its problems
-    and notes. Any other video file is skipped (skipped names them).
+    and notes. Any other video file is skipped (skipped names them). Each CSV is read a row at a time.
     killed: whether the run was killed; None reads it from the folder's manifest.json."""
     folder = Path(folder)
     ffprobe = ffprobe or shutil.which("ffprobe")
     killed = run_killed(folder) if killed is None else killed
     checks: List[VideoCheck] = []
+    glitches: List[_Glitch] = []
+    triggered: set = set()  # the cameras whose harpTime steps are a trigger's
     for device in sorted(p for p in folder.iterdir() if p.is_dir()):
         videos = sorted((p for suffix in VIDEO_SUFFIXES for p in chunks.files(device, device.name, suffix)[0]), key=chunks.time_of)
         last_id: Optional[int] = None
-        last_clock: Optional[Tuple[float, float]] = None  # the camera's last frame's (harpTime, camera clock s)
+        clocks = _Clocks()
         for video in videos:
             name = f"{device.name}/{video.name}"
             check = VideoCheck(video, None, None)
@@ -177,8 +268,47 @@ def check_videos(folder: Path, ffprobe: Optional[str] = None, killed: Optional[b
             if not table.is_file():
                 check.problems.append(f"{name}: no {table.name} beside it")
                 continue
-            rows = _rows(table)
-            check.rows = len(rows)
+            steps = 0
+            with open(table, newline="", encoding="utf-8-sig") as f:
+                reader = csv.reader(f)
+                header = next(reader, [])
+                column = next((c for c in FRAME_ID_COLUMNS if c in header), None)
+                at_id = header.index(column) if column else None
+                at_clock = [header.index(c) for c in CLOCK_COLUMNS] if all(c in header for c in CLOCK_COLUMNS) else None
+                if at_clock:
+                    clocks.start(check, name, table.name)
+                else:
+                    clocks.finish(device.name, glitches, triggered)
+                check.rows = 0
+                for row in reader:
+                    check.rows += 1
+                    if at_clock:
+                        try:
+                            harp, clock = float(row[at_clock[0]]), int(row[at_clock[1]]) / 1e9
+                        except (IndexError, ValueError):
+                            check.notes.append(f"{name}: {table.name} has a {' or '.join(CLOCK_COLUMNS)} that is not a number, so missed triggers are not checked")
+                            clocks.drop_last()
+                            clocks.finish(device.name, glitches, triggered)
+                            at_clock = None
+                        else:
+                            clocks.harp.append(harp)
+                            clocks.clock.append(clock)
+                    if at_id is None:
+                        continue
+                    try:
+                        frame_id = int(float(row[at_id]))
+                    except (IndexError, ValueError):
+                        check.problems.append(f"{name}: {table.name} has a {column} that is not a number: {row[at_id] if at_id < len(row) else None!r}")
+                        at_id = None
+                        continue
+                    if last_id is not None and frame_id != last_id + 1:
+                        steps += 1
+                        if steps <= 3:
+                            check.problems.append(f"{name}: {column} goes from {last_id} to {frame_id}"
+                                                  + (f" ({frame_id - last_id - 1} frames lost)" if frame_id > last_id else ""))
+                    last_id = frame_id
+            if steps > 3:
+                check.problems.append(f"{name}: {steps - 3} more {column} steps other than 1")
             unlisted = 0  # a killed run's frames in the video beyond its CSV, accepted as a note
             if check.frames is not None and check.frames != check.rows:
                 extra = check.frames - check.rows
@@ -190,44 +320,14 @@ def check_videos(folder: Path, ffprobe: Optional[str] = None, killed: Optional[b
                 else:
                     check.problems.append(f"{name}: holds {check.frames} frames, but {table.name} lists {check.rows}"
                                           + (f" ({-extra} missing from the video)" if extra < 0 else ""))
-            if rows and all(c in rows[0] for c in CLOCK_COLUMNS):
-                # A note, not a problem: whether a missed trigger stops filing is not decided yet.
-                try:
-                    missed, last_clock, period = missed_triggers(rows, last_clock)
-                except (TypeError, ValueError):
-                    check.notes.append(f"{name}: {table.name} has a {' or '.join(CLOCK_COLUMNS)} that is not a number, so missed triggers are not checked")
-                    last_clock = None
-                else:
-                    if missed is None:
-                        check.notes.append(f"{name}: harpTime steps are not a trigger's (not {TRIGGER_REGULAR_SHARE:.0%} within"
-                                           f" {TRIGGER_JITTER_S * 1000:g} ms of their median), so missed triggers are not checked")
-                    elif missed:
-                        check.notes.append(f"{name}: {len(missed)} frame{'' if len(missed) == 1 else 's'} whose camera clock step differs from their harpTime step by over"
-                                           f" half the trigger period ({period * 1000:.1f} ms), first at {table.name} line {missed[0] + 2}:"
-                                           " a trigger the camera missed, after which every frame's harpTime is a period early")
-            column = next((c for c in FRAME_ID_COLUMNS if rows and c in rows[0]), None)
-            if column is None:
-                if rows:
-                    check.notes.append(f"{name}: {table.name} has no frame id column ({', '.join(FRAME_ID_COLUMNS)}),"
-                                       " so frames lost by the camera are not checked")
-                continue
-            steps = 0
-            for row in rows:
-                try:
-                    frame_id = int(float(row[column]))
-                except (TypeError, ValueError):
-                    check.problems.append(f"{name}: {table.name} has a {column} that is not a number: {row[column]!r}")
-                    break
-                if last_id is not None and frame_id != last_id + 1:
-                    steps += 1
-                    if steps <= 3:
-                        check.problems.append(f"{name}: {column} goes from {last_id} to {frame_id}"
-                                              + (f" ({frame_id - last_id - 1} frames lost)" if frame_id > last_id else ""))
-                last_id = frame_id
-            if last_id is not None:
+            if column is None and check.rows:
+                check.notes.append(f"{name}: {table.name} has no frame id column ({', '.join(FRAME_ID_COLUMNS)}),"
+                                   " so frames lost by the camera are not checked")
+            if column is not None and last_id is not None:
                 last_id += unlisted  # the next video's first frame follows the ones this CSV never listed
-            if steps > 3:
-                check.problems.append(f"{name}: {steps - 3} more {column} steps other than 1")
+        clocks.finish(device.name, glitches, triggered)
+    # Notes, not problems: whether a missed trigger stops filing is not decided yet, and a glitch's frame is otherwise sound.
+    _note_glitches(glitches, triggered)
     return checks
 
 

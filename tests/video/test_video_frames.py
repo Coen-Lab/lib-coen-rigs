@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
+import tracemalloc
 
 import pytest
 
@@ -63,10 +64,9 @@ def test_avi_frames_counts_frames_in_rec_lists_and_not_audio(tmp_path):
     assert avi_frames(path) == 3
 
 
-def _camera(folder, name, video_bytes=None, rows=None, column="frameId", first_id=0, suffix=".avi"):
-    device = folder / "Camera-Pupil"
-    device.mkdir(parents=True, exist_ok=True)
-    video = device / f"Camera-Pupil_{name}{suffix}"
+def _camera(folder, name, video_bytes=None, rows=None, column="frameId", first_id=0, suffix=".avi", device="Camera-Pupil"):
+    video = folder / device / f"{device}_{name}{suffix}"
+    video.parent.mkdir(parents=True, exist_ok=True)
     if video_bytes is not None:
         video.write_bytes(video_bytes)
     if rows is not None:
@@ -240,10 +240,10 @@ def test_a_csv_without_a_frame_id_column_is_a_note(tmp_path):
         "(frameId, ChunkData.FrameID, Value.ChunkData.FrameID, FrameID), so frames lost by the camera are not checked"]
 
 
-def _clocked(folder, name, exposed, first=0, harp=None):
+def _clocked(folder, name, exposed, first=0, harp=None, device="Camera-Pupil"):
     """A triggered camera's CSV as FfmpegVideoWriter writes it: frame i paired with trigger first + i at 50 Hz, its
     camera clock the trigger it was really exposed at (exposed, in trigger numbers)."""
-    video = _camera(folder, name, _avi(len(exposed)))
+    video = _camera(folder, name, _avi(len(exposed)), device=device)
     harp = harp or [1000 + (first + i) * 0.02 for i in range(len(exposed))]
     lines = ["harpTime,frameId,cameraClockNs"] + [f"{h!r},{first + i},{5_000_000_000 + t * 20_000_000 + i % 3 * 1000}"
                                                   for i, (h, t) in enumerate(zip(harp, exposed))]
@@ -282,6 +282,103 @@ def test_a_free_running_camera_is_not_checked_for_missed_triggers(tmp_path):
     assert check.problems == [] and check.notes == [
         "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: harpTime steps are not a trigger's (not 99% within 1 ms of "
         "their median), so missed triggers are not checked"]
+
+
+SECOND = 3880181364  # GN014 ses-089B1's whole Harp second before its glitch
+TICK = 32e-6  # a Harp timestamp's microsecond field counts 32 us ticks
+CAMERAS = ("Camera-Body", "Camera-Face", "Camera-Pupil")
+
+
+def _grid(frames, glitch=None):
+    """harpTime of 50 Hz triggers on the six real runs' grid (606 + 625 k ticks into each second); frame glitch, if given,
+    sent with its tick count 0xFFFF as the Behavior board did (1.0977 s late)."""
+    harp = [SECOND + (606 + 625 * j) * TICK for j in range(frames)]
+    if glitch is not None:
+        harp[glitch] = SECOND + (606 + 625 * glitch) // 31250 + 0xFFFF * TICK
+    return harp
+
+
+def _glitch_note(device, name, line, cameras):
+    return (f"{device}/{device}_{name}.avi: {device}_{name}.csv line {line}: harpTime 3880181366.097120 is +1.0977 s off the "
+            f"trigger grid on this one frame, the next back on it, {cameras}: a Harp time stamp glitch on one frame, not a "
+            "missed trigger; its trigger time is 3880181364.999392")
+
+
+def test_a_one_frame_harp_time_glitch_on_every_camera_is_a_glitch_note_not_a_missed_trigger(tmp_path, monkeypatch):
+    # The six real runs: the trigger due 608 us before a whole second came stamped 1.0977 s late on all three cameras,
+    # and the next frame was back on time; the camera clocks stepped evenly throughout. The free-running Zapit camera
+    # is not a triggered camera, so it does not stop the glitch being every triggered camera's.
+    for device in CAMERAS:
+        _clocked(tmp_path, "2026-11-25T09-33-16", list(range(400)), harp=_grid(400, glitch=49), device=device)
+    _clocked(tmp_path, "2026-11-25T09-33-16", list(range(400)), harp=[1000 + i * 0.0333 + (i % 5) * 0.002 for i in range(400)],
+             device="Camera-Zapit")
+    checks = check_videos(tmp_path)
+    assert [c.problems for c in checks] == [[]] * 4
+    every = "on every triggered camera at once (Camera-Body, Camera-Face, Camera-Pupil)"
+    assert [c.notes for c in checks if c.video.parent.name in CAMERAS] == [
+        [_glitch_note(device, "2026-11-25T09-33-16", 51, every)] for device in CAMERAS]
+    assert not any("a trigger the camera missed" in n for c in checks for n in c.notes)
+    assert _exit_code(tmp_path, monkeypatch) == 0
+
+
+def test_a_glitch_on_the_last_frame_of_an_hour_s_csv_is_found_from_the_next(tmp_path):
+    harp = _grid(400, glitch=49)
+    _clocked(tmp_path, "2026-11-14T10-00-00", list(range(50)), harp=harp[:50])
+    _clocked(tmp_path, "2026-11-14T11-00-00", list(range(50, 400)), first=50, harp=harp[50:])
+    first, second = check_videos(tmp_path)
+    assert first.notes == [_glitch_note("Camera-Pupil", "2026-11-14T10-00-00", 51, "on Camera-Pupil only of 1 triggered camera")]
+    assert second.notes == [] and first.problems == second.problems == []
+
+
+def test_a_glitch_on_one_camera_of_three_says_so(tmp_path):
+    for device in CAMERAS:
+        _clocked(tmp_path, "2026-11-14T10-00-00", list(range(400)), harp=_grid(400, glitch=49 if device == "Camera-Face" else None), device=device)
+    body, face, pupil = check_videos(tmp_path)
+    assert body.notes == pupil.notes == []
+    assert face.notes == [_glitch_note("Camera-Face", "2026-11-14T10-00-00", 51, "on Camera-Face only of 3 triggered cameras")]
+
+
+def test_a_missed_trigger_on_one_camera_of_three_keeps_its_own_note(tmp_path):
+    # Face missed trigger 120: its harpTime stays a period early from there, the camera clock never comes back.
+    for device in CAMERAS:
+        exposed = list(range(120)) + list(range(121, 201)) if device == "Camera-Face" else list(range(200))
+        _clocked(tmp_path, "2026-11-14T10-00-00", exposed, harp=_grid(200), device=device)
+    body, face, pupil = check_videos(tmp_path)
+    assert body.notes == pupil.notes == []
+    assert face.notes == [
+        "Camera-Face/Camera-Face_2026-11-14T10-00-00.avi: 1 frame whose camera clock step differs from their harpTime step "
+        "by over half the trigger period (20.0 ms), first at Camera-Face_2026-11-14T10-00-00.csv line 122: a trigger the "
+        "camera missed, after which every frame's harpTime is a period early"]
+
+
+def test_a_glitch_and_a_missed_trigger_in_one_run_are_told_apart(tmp_path):
+    exposed = list(range(120)) + list(range(121, 401))
+    _clocked(tmp_path, "2026-11-14T10-00-00", exposed, harp=_grid(400, glitch=49))
+    (check,) = check_videos(tmp_path)
+    assert check.notes == [
+        "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: 1 frame whose camera clock step differs from their harpTime step "
+        "by over half the trigger period (20.0 ms), first at Camera-Pupil_2026-11-14T10-00-00.csv line 122: a trigger the "
+        "camera missed, after which every frame's harpTime is a period early",
+        _glitch_note("Camera-Pupil", "2026-11-14T10-00-00", 51, "on Camera-Pupil only of 1 triggered camera")]
+
+
+def test_a_long_run_s_csvs_are_read_a_row_at_a_time(tmp_path):
+    # GN019 ses-030B2: three 210,195-row CSVs ran a worker out of memory when each was loaded as a table of rows. Read a
+    # row at a time, a camera costs two numbers a frame.
+    rows = 210_195
+    for device in CAMERAS:
+        video = _camera(tmp_path, "2026-12-16T10-03-41", _avi(rows), device=device)
+        with open(video.with_suffix(".csv"), "w") as f:
+            f.write("harpTime,frameId,cameraClockNs\n")
+            f.writelines(f"{SECOND + j * 0.02!r},{j},{5_000_000_000 + j * 20_000_000}\n" for j in range(rows))
+    tracemalloc.start()
+    try:
+        checks = check_videos(tmp_path)
+        peak = tracemalloc.get_traced_memory()[1]
+    finally:
+        tracemalloc.stop()
+    assert [(c.rows, c.problems, c.notes) for c in checks] == [(rows, [], [])] * 3
+    assert peak < 64 * rows, f"{peak / 1e6:.0f} MB for {rows} rows"  # a table of rows took over 400 bytes a row
 
 
 def test_only_chunk_names_are_checked_and_the_rest_noted(tmp_path, capsys, monkeypatch):
