@@ -137,7 +137,6 @@
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Logging:LogDataSchema.bonsai">
         <Name>UNMAPPED</Name>
-        <Extension>json</Extension>
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
         <Property Name="Name" DisplayName="BoardDataSubjectName" Description="Board.Data: the board's message subject, whose answer to the valve's write is the delivery." Category="Subjects" />

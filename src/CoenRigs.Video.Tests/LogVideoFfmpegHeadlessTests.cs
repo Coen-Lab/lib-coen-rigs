@@ -107,6 +107,7 @@ namespace CoenRigs.Video.Tests
             var (videos, listing) = RunAcrossTheHour(null);
             Assert.AreEqual(1, videos.Length, "Expected one .mkv for the run." + listing);
             var device = Path.GetFileName(Path.GetDirectoryName(videos[0]));
+            Assert.AreEqual("Camera-Test", device, "the include's Name names the device's folder" + listing);
             var start = CoenRigs.Core.FormatDate.FolderStart(Path.GetDirectoryName(Path.GetDirectoryName(videos[0])));
             Assert.AreEqual(device + "_" + CoenRigs.Core.FormatDate.Format(start, TimeZoneInfo.Local) + ".mkv", Path.GetFileName(videos[0]), listing);
             CheckVideo(videos[0], 250, 0, listing);

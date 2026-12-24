@@ -4,7 +4,7 @@
                  xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
                  xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>Each controller event (ControlEvents: a command by its name, else its kind, with the event as Detail) as an EventRow named Control, stamped on the Harp clock (Timestamp), into Events (ExperimentLogs's LogEvents), so WorkflowData_Events records every command, set and Go. Its own include, not ExperimentLogs's: a device's log waits for ExperimentLogs's PathPrefix and the clock waits for the device, so one include holding both PathPrefix and a Timestamp reader is "defined in terms of itself".</Description>
+  <Description>Each controller event (ControlEvents: a command by its name, else its kind, with the event as Detail) as an EventRow named by the command, else by its kind (Go, Set or Stopping; the record's Event field, so CreateEvent's own Event is unused), stamped on the Harp clock (Timestamp), into Events (ExperimentLogs's LogEvents), so WorkflowData_Events records every command, set and Go. Its own include, not ExperimentLogs's: a device's log waits for ExperimentLogs's PathPrefix and the clock waits for the device, so one include holding both PathPrefix and a Timestamp reader is "defined in terms of itself".</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="SubscribeSubject">

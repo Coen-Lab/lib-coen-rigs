@@ -44,7 +44,7 @@
         <Property Name="ConfigRoot" />
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Logging:LogVideoFfmpeg.bonsai">
-        <LogName>Camera-Test</LogName>
+        <Name>Camera-Test</Name>
         <FrameRate>50</FrameRate>
         <ConfigRoot>C:\nowhere</ConfigRoot>
         <ChunkSize>0</ChunkSize>
