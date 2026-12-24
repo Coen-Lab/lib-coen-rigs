@@ -510,18 +510,18 @@ namespace CoenRigs.Zapit
                 {
                     loaded = ZapitBank.Load(command.Path ?? throw new InvalidOperationException("LoadBank needs the bank's Path."));
                     if (loaded.SampleRate != node.SampleRate)
-                        throw new InvalidOperationException($"The Zapit bank was built for {loaded.SampleRate} samples/s; the rig runs {node.SampleRate}.");
+                        throw new InvalidOperationException(FormattableString.Invariant($"The Zapit bank was built for {loaded.SampleRate} samples/s; the rig runs {node.SampleRate}."));
                     loaded.Verify(command.ConditionsPath, command.ScannerFitHash, command.LaserCurveHash, command.SampleHash);
                     if (!(loaded.CeilingMw <= node.CeilingMw))
-                        throw new InvalidOperationException($"The Zapit bank was built under a {loaded.CeilingMw} mW ceiling, above rig.yml's zapit.ceilingMw ({node.CeilingMw} mW): rebuild the bank.");
+                        throw new InvalidOperationException(FormattableString.Invariant($"The Zapit bank was built under a {loaded.CeilingMw} mW ceiling, above rig.yml's zapit.ceilingMw ({node.CeilingMw} mW): rebuild the bank."));
                     // Like with like: ceiling_mw and ceilingMw are peak powers (above); a variant's powers are time-averaged per
                     // point, so its delivered average is held to its asked average. The bank's ceiling_mw is its own claim: its
                     // samples' peak is held to the rig's ceiling as volts (LaserCeilingVolts, ceilingMw through the laser curve).
                     var raised = loaded.Conditions.SelectMany(c => c.Variants).FirstOrDefault(v => v.LaserOn && !(v.CappedPowerMw <= v.PowerMw + FloatSlackMw));
                     if (raised != null)
-                        throw new InvalidOperationException($"The Zapit bank delivers {raised.CappedPowerMw} mW on average where {raised.PowerMw} mW was asked: rebuild the bank.");
+                        throw new InvalidOperationException(FormattableString.Invariant($"The Zapit bank delivers {raised.CappedPowerMw} mW on average where {raised.PowerMw} mW was asked: rebuild the bank."));
                     if (!(loaded.LaserOffVolts <= FloatSlackVolts))
-                        throw new InvalidOperationException($"The Zapit bank's laser off level is {loaded.LaserOffVolts} V, above 0 V: rebuild the bank.");
+                        throw new InvalidOperationException(FormattableString.Invariant($"The Zapit bank's laser off level is {loaded.LaserOffVolts} V, above 0 V: rebuild the bank."));
                     RefuseLaser(new[] { loaded.MinLaserVolts, loaded.MaxLaserVolts }, "The Zapit bank's samples");
                 }
                 catch (Exception refusal)
@@ -723,11 +723,11 @@ namespace CoenRigs.Zapit
             {
                 double max = volts.Max(), min = volts.Min();
                 if (node.CeilingMw <= 0 && max > 0)
-                    throw new InvalidOperationException($"{what} drive the laser to {max} V, but rig.yml's zapit.ceilingMw is 0 (laser disabled).");
+                    throw new InvalidOperationException(FormattableString.Invariant($"{what} drive the laser to {max} V, but rig.yml's zapit.ceilingMw is 0 (laser disabled)."));
                 if (!(max <= node.LaserMaxVolts + FloatSlackVolts) || !(min >= node.LaserOffVolts - FloatSlackVolts))
-                    throw new InvalidOperationException($"{what} drive the laser from {min} to {max} V, outside {node.LaserOffVolts} to {node.LaserMaxVolts} V (the laser's off level, 0 mW on rig.yml's zapit laserMinMaxMw and laserMinMaxControlVolts, to laserMinMaxControlVolts[1]).");
+                    throw new InvalidOperationException(FormattableString.Invariant($"{what} drive the laser from {min} to {max} V, outside {node.LaserOffVolts} to {node.LaserMaxVolts} V (the laser's off level, 0 mW on rig.yml's zapit laserMinMaxMw and laserMinMaxControlVolts, to laserMinMaxControlVolts[1])."));
                 if (ceilingVolts && !(max <= node.LaserCeilingVolts + FloatSlackVolts))
-                    throw new InvalidOperationException($"{what} drive the laser to {max} V, above the ceiling's {node.LaserCeilingVolts} V (LaserCeilingVolts: rig.yml's zapit.ceilingMw through the laser curve).");
+                    throw new InvalidOperationException(FormattableString.Invariant($"{what} drive the laser to {max} V, above the ceiling's {node.LaserCeilingVolts} V (LaserCeilingVolts: rig.yml's zapit.ceilingMw through the laser curve)."));
             }
 
             static double[] Laser(double[,] samples) => Enumerable.Range(0, samples.GetLength(1)).Select(i => samples[2, i]).ToArray();

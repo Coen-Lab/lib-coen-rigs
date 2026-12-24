@@ -25,8 +25,8 @@
           <orcl:Parameter>ExposureUs</orcl:Parameter>
         </Combinator>
       </Expression>
-      <Expression xsi:type="scr:ExpressionTransform">
-        <scr:Expression>Convert.ToDouble(it)</scr:Expression>
+      <Expression xsi:type="Parse">
+        <Pattern>%d</Pattern>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="vid:CameraLiveSetting">
@@ -43,8 +43,8 @@
           <orcl:Parameter>GainDb</orcl:Parameter>
         </Combinator>
       </Expression>
-      <Expression xsi:type="scr:ExpressionTransform">
-        <scr:Expression>Convert.ToDouble(it)</scr:Expression>
+      <Expression xsi:type="Parse">
+        <Pattern>%d</Pattern>
       </Expression>
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="vid:CameraLiveSetting">
