@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:sys="clr-namespace:System;assembly=mscorlib"
+                 xmlns:ctl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>UsbCamera with ExposureUs 31250 (coen-qc-calibrate-valve sets 15625, its default, so another value shows the setting arrives), on ReadLabRig's ConfigRoot and ControlServer's ControlEvents, built in IncludeBuildTests; never subscribed, so no camera is opened.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="sys:String">
+        <rx:Name>ConfigRoot</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:PublishSubject" TypeArguments="ctl:ControlEvent">
+        <rx:Name>ControlEvents</rx:Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:UsbCamera.bonsai">
+        <ExposureUs>31250</ExposureUs>
+      </Expression>
+    </Nodes>
+    <Edges />
+  </Workflow>
+</WorkflowBuilder>

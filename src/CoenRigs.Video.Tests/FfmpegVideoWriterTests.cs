@@ -9,6 +9,7 @@ using System.Threading;
 using Bonsai.Harp;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using OpenCV.Net;
+using CoenRigs.Tests;
 
 namespace CoenRigs.Video.Tests
 {
@@ -44,7 +45,7 @@ namespace CoenRigs.Video.Tests
         {
             // CI's Windows test job installs ffmpeg (.github\workflows\CoenRigs.yml), so these tests never skip there.
             if (ffmpeg == null && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true") Assert.Fail("ffmpeg.exe is not on CI's PATH.");
-            if (ffmpeg == null) Assert.Inconclusive("ffmpeg.exe is not on PATH.");
+            if (ffmpeg == null) RequiredHardware.Missing("ffmpeg.exe is not on PATH.");
         }
 
         // A config root holding this machine's rig.yml with these lines.
