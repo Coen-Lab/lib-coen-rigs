@@ -2,6 +2,7 @@ using Bonsai;
 using Bonsai.Expressions;
 using Bonsai.Shaders;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
+using OpenTK;
 using System;
 using System.IO;
 using System.Linq;
@@ -80,7 +81,7 @@ namespace CoenRigs.Devices.Tests
             if (subscription != null) subscription.Dispose();
 
             Assert.IsTrue(subscribed, "The workflow's subscription and the window's load deadlocked.");
-            if (!loaded) RequiredHardware.Missing("No shader window loaded here, so nothing was tested: " + error);
+            if (!loaded) NoWindow("no shader window loaded within 20 s: " + error);
             Assert.IsNull(error, "The workflow stopped: " + error);
         }
 
@@ -100,7 +101,7 @@ namespace CoenRigs.Devices.Tests
                 var running = new ManualResetEventSlim();
                 using (ShaderManager.WindowSource.Subscribe(w => w.Update(() => running.Set())))
                 {
-                    if (!running.Wait(TimeSpan.FromSeconds(20))) RequiredHardware.Missing("No shader window ran here.");
+                    if (!running.Wait(TimeSpan.FromSeconds(20))) NoWindow("no shader window ran within 20 s");
                 }
                 // Subscribed while the window runs; the render thread is learnt in a frame queued before this test's own.
                 var dispose = new CoenRigs.Vision.DisposeOnRenderThread { TimeoutSeconds = 0.5 }.Process(new SlowDispose().Generate()).Subscribe(_ => { });
@@ -137,11 +138,20 @@ namespace CoenRigs.Devices.Tests
             using (new CoenRigs.Vision.KeepWindowOnTop().Process(Observable.Never<Unit>()).Subscribe(_ => { }, e => error = e))
             {
                 var window = ProjectorDisplayTests.Window();
-                if (window == IntPtr.Zero) RequiredHardware.Missing("No shader window ran here.");
+                if (window == IntPtr.Zero) NoWindow("no shader window ran");
                 onTop = ProjectorDisplayTests.WaitOnTop(window);
             }
             Assert.IsNull(error, "KeepWindowOnTop stopped: " + error);
             Assert.IsTrue(onTop, "the window was not on top of every other window within 5 s");
+        }
+
+        // A shader window that did not load or run: missing hardware without a display or hardware OpenGL here, else a
+        // failure saying what happened, never the release's "run it on a PC that has this" (audit, 24 Dec 2026).
+        static void NoWindow(string what)
+        {
+            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) RequiredHardware.Missing("No display here, so " + what + ".");
+            ProjectorDisplayTests.RequireHardwareGL();
+            Assert.Fail("On a display with hardware OpenGL 3.3, " + what + ".");
         }
 
         static XElement TestWorkflow(bool windowOnly = false)

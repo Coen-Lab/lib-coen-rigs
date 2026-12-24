@@ -127,6 +127,25 @@ def test_a_dev_wheel_s_pins_reach_pyproject_bonsai_config_and_the_csproj_files(t
     assert run.returncode != 0 and "does not name ../.venv/Lib/site-packages/coen_rigs/packages/" in run.stderr
 
 
+def test_a_test_says_hardware_is_missing_only_when_it_is():
+    # RequiredHardware.Missing fails a release saying to run the test on a PC that has the hardware. A window that did not
+    # load or run on a display with hardware OpenGL is a failure of its own, said as one (audit, 24 Dec 2026).
+    absent = re.compile(r"if \((DisplayDevice\.GetDisplay\(DisplayIndex\.First\) == null|software != null|ffmpeg == null"
+                        r"|!File\.Exists\(ffprobe\)|problem != null)\) RequiredHardware\.Missing\(")
+    calls = []
+    for cs in (ROOT / "src").glob("*.Tests/*.cs"):
+        if cs.name == "RequiredHardwareTests.cs":
+            continue
+        lines = cs.read_text(encoding="utf-8").splitlines()
+        for i, line in enumerate(lines):
+            if "RequiredHardware.Missing(" not in line:
+                continue
+            spinnaker = "problem != null" not in line or "WorkflowPieces.SpinnakerProblem()" in lines[i - 1]
+            calls.append((f"{cs.name}:{i + 1}", bool(absent.search(line)) and spinnaker))
+    assert len(calls) > 10, calls
+    assert [where for where, ok in calls if not ok] == []
+
+
 def test_origin_must_name_the_github_repo_in_either_form():
     test = "if (Test-OriginIs '{}' 'Coen-Lab/lib-coen-rigs') {{ 'yes' }} else {{ 'no' }}"
     for url in (GITHUB, "https://github.com/coen-lab/LIB-COEN-RIGS", "git@github.com:Coen-Lab/lib-coen-rigs.git",
