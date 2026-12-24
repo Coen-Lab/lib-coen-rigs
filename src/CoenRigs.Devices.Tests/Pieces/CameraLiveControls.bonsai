@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WorkflowBuilder Version="2.9.0"
+                 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+                 xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
+                 xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
+                 xmlns:rig="clr-namespace:CoenRigs.Rigs;assembly=CoenRigs.Rigs"
+                 xmlns:ctl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
+                 xmlns="https://bonsai-rx.org/2018/workflow">
+  <Description>CameraLiveControls as coen-behaviour-box has it (Camera-Overhead on BehaviorBoard-Main), on the subjects its SpinnakerCamera and BehaviorBoard pieces and ControlServer declare, built in IncludeBuildTests without the Spinnaker SDK; nothing comes.</Description>
+  <Workflow>
+    <Nodes>
+      <Expression xsi:type="rx:PublishSubject" TypeArguments="ctl:ControlEvent">
+        <rx:Name>ControlEvents</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="core:NamedDevice(rig:SpinnakerCamera)">
+        <rx:Name>Camera-Overhead</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="core:NamedDevice(rig:BehaviorBoard)">
+        <rx:Name>BehaviorBoard-Main</rx:Name>
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:CameraLiveControls.bonsai">
+        <Camera>Camera-Overhead</Camera>
+        <Board>BehaviorBoard-Main</Board>
+      </Expression>
+    </Nodes>
+    <Edges />
+  </Workflow>
+</WorkflowBuilder>

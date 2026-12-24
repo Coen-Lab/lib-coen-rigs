@@ -8,6 +8,7 @@ using System.Linq;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
+using CoenRigs.Tests;
 
 namespace CoenRigs.Devices.Tests
 {
@@ -104,7 +105,7 @@ namespace CoenRigs.Devices.Tests
         [DataRow("calibration/Projector-Mesh.csv", "rig.yml's projector.meshPath names calibration/Projector-Mesh.csv, and there is no such file: {0}")]
         public void ProjectorDisplayRefusesAFullOrMissingPath_AtStart(string meshPath, string refusal)
         {
-            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) Assert.Inconclusive("No display here, so ProjectorDisplay stops on that first.");
+            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) RequiredHardware.Missing("No display here, so ProjectorDisplay stops on that first.");
             RequireHardwareGL();
             var root = Path.Combine(Path.GetTempPath(), "ProjectorDisplayTests", Guid.NewGuid().ToString("N"));
             var rig = Path.Combine(root, Environment.MachineName);
@@ -169,7 +170,7 @@ namespace CoenRigs.Devices.Tests
         [TestMethod]
         public void ProjectorDisplayRendersFrames_WithMeshAndGamma()
         {
-            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) Assert.Inconclusive("No display here, so no window can open.");
+            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) RequiredHardware.Missing("No display here, so no window can open.");
             RequireHardwareGL();
             var root = Path.Combine(Path.GetTempPath(), "ProjectorDisplayTests", Guid.NewGuid().ToString("N"));
             var rig = Path.Combine(root, Environment.MachineName);
@@ -268,14 +269,14 @@ namespace CoenRigs.Devices.Tests
         internal static void RequireHardwareGL()
         {
             var software = CoenRigs.Vision.RequireDisplay.SoftwareOpenGL();
-            if (software != null) Assert.Inconclusive($"OpenGL {software} here; ProjectorDisplay needs 3.3 on graphics hardware.");
+            if (software != null) RequiredHardware.Missing($"OpenGL {software} here; ProjectorDisplay needs 3.3 on graphics hardware.");
         }
 
         // Without hardware OpenGL, RequireDisplay stops the workflow naming the renderer before any window; with it, it passes through.
         [TestMethod]
         public void RequireDisplayRefusesSoftwareOpenGL_NamingTheRenderer()
         {
-            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) Assert.Inconclusive("No display here.");
+            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) RequiredHardware.Missing("No display here.");
             var software = CoenRigs.Vision.RequireDisplay.SoftwareOpenGL();
             var check = new CoenRigs.Vision.RequireDisplay { Name = "ProjectorDisplay" };
             var error = (Exception)null;

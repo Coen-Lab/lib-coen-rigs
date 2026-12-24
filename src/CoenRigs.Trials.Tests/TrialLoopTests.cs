@@ -242,6 +242,7 @@ namespace CoenRigs.Trials.Tests
             var trigger = rig.RunTo(TrialEventKind.Trigger);
             var cap = rig.RunTo(TrialEventKind.LaserCap);
             Assert.AreEqual(trigger.Seconds + 12.5, cap.Seconds, 1e-9, "the laser's cap, on the Harp clock");
+            rig.Until(cap.Seconds + 0.5);
             rig.Lick(0);
             var outcome = rig.Of(TrialEventKind.Outcome).Single();
             Assert.AreEqual(1, rig.Of(TrialEventKind.LaserCap).Count(), "one cap");
@@ -262,6 +263,92 @@ namespace CoenRigs.Trials.Tests
             rig.Lick(0);
             var outcome = rig.Of(TrialEventKind.Outcome).Single();
             Assert.AreEqual(outcome.Seconds + 0.3, rig.RunTo(TrialEventKind.TriggerOff).Seconds, 1e-9, "every optogenetics outcome clears the line");
+        }
+
+        // The cap counts from the trigger, which a negative lead puts after the start: never from the start.
+        [TestMethod]
+        public void UntilOutcomeTheCapCountsFromTheTriggerAfterTheStart()
+        {
+            var rig = new LoopRig(new StubRules { Plan = n => Timing(-0.5, true, 30), Laser = LaserTiming.UntilOutcome(true, 0.3, 2) });
+            rig.Reply(rig.RunTo(TrialEventKind.Arm).Trial);
+            var start = rig.RunTo(TrialEventKind.Start);
+            var trigger = rig.RunTo(TrialEventKind.Trigger);
+            Assert.AreEqual(start.Seconds + 0.5, trigger.Seconds, 1e-9);
+            Assert.AreEqual(trigger.Seconds + 2, rig.RunTo(TrialEventKind.LaserCap).Seconds, 1e-9);
+        }
+
+        // As UntilOutcome: a trial answered before its trigger has the line lowered at its outcome, and no laser.
+        [TestMethod]
+        public void UntilStimulusOffTheLineFallsOnATrialEndedBeforeItsTrigger()
+        {
+            Func<TrialTiming> late = () => { var t = OffTiming(1.0, null); t.LaserToStimulusSeconds = -0.5; return t; };
+            var rig = new LoopRig(new StubRules { Plan = n => late(), Laser = LaserTiming.UntilStimulusOff(true, 0.3, 10) });
+            rig.Reply(rig.RunTo(TrialEventKind.Arm).Trial);
+            rig.RunTo(TrialEventKind.Stimulus);
+            rig.Lick(0);
+            var outcome = rig.Of(TrialEventKind.Outcome).Single();
+            Assert.AreEqual(outcome.Seconds + 0.3, rig.RunTo(TrialEventKind.TriggerOff).Seconds, 1e-9, "every optogenetics outcome clears the line");
+            Assert.AreEqual(outcome.Seconds + 0.3, rig.Of(TrialEventKind.Arm).ElementAt(1).Seconds, 1e-9, "the next armed once it has fallen");
+            Assert.IsFalse(rig.Of(TrialEventKind.Trigger).Any() || rig.Of(TrialEventKind.LaserOff).Any(), "no laser for the trial answered first");
+        }
+
+        // An Arm the system never answered whose trial ended before its trigger stops the workflow at the next Arm, naming it.
+        [TestMethod]
+        public void AnArmNeverAnsweredStopsTheNextArmNamingIt()
+        {
+            var rig = new LoopRig(new StubRules { Plan = n => Timing(-0.5, true), Laser = LaserTiming.UntilOutcome(true, 0, double.PositiveInfinity) });
+            rig.RunTo(TrialEventKind.Arm);
+            rig.RunTo(TrialEventKind.Stimulus);
+            rig.Lick(0);
+            StringAssert.Contains(Refusal(() => rig.RunTo(TrialEventKind.Arm)), "Stub never armed trial 1");
+        }
+
+        // A trial the rules end on a tick has that outcome alone, even on the tick its window closes.
+        [TestMethod]
+        public void AnOutcomeOnTheWindowsLastTickIsTheOnlyOne()
+        {
+            var ends = 0;
+            var rig = new LoopRig(new StubRules
+            {
+                OnTick = (t, x, u) => x.Now >= x.ResponseEndTime - TrialLoop.Tolerance ? StubRules.Outcome("Tick", 1, x) : null,
+                OnResponseEnd = (t, x) => { ends++; return StubRules.Outcome("noResponse", 0, x); },
+            });
+            rig.RunTo(TrialEventKind.Outcome);
+            rig.Tick();
+            Assert.AreEqual("Tick", rig.Of(TrialEventKind.Outcome).Single().Outcome.Choice);
+            Assert.AreEqual(0, ends);
+        }
+
+        // The response window opens on the tick its delay ends, not one later.
+        [TestMethod]
+        public void TheWindowOpensOnTheTickItsStartIsDue()
+        {
+            var seen = new List<bool>();
+            var rig = new LoopRig(new StubRules
+            {
+                Plan = n => new TrialTiming { ItiSeconds = 2, ResponseDelaySeconds = 0.5, ResponseWindowSeconds = 1.5 },
+                OnLick = (t, s, x, u) => { seen.Add(x.Responding); return null; },
+            });
+            var stimulus = rig.RunTo(TrialEventKind.Stimulus);
+            rig.Until(stimulus.Seconds + 0.499);
+            rig.Lick(0);
+            rig.Until(stimulus.Seconds + 0.5);
+            rig.Lick(0);
+            CollectionAssert.AreEqual(new[] { false, true }, seen);
+        }
+
+        // After the stop the opto system's messages change nothing: an Arm answered wrongly then stops nothing.
+        [TestMethod]
+        public void AfterTheStopAnOptoReplyChangesNothing()
+        {
+            var rig = new LoopRig(new StubRules { Plan = n => Timing(0.5, true), Laser = LaserTiming.UntilOutcome(true, 0, double.PositiveInfinity) });
+            rig.RunTo(TrialEventKind.Arm);
+            rig.Events.AddRange(rig.Loop.OnStopping());
+            var seen = rig.Events.Count;
+            rig.Loop.OnOpto(new OptoFeedback { Kind = OptoFeedbackKind.Armed, Condition = 2, On = true });
+            rig.Loop.OnOpto(new OptoFeedback { Kind = OptoFeedbackKind.Started, Trial = 1 });
+            rig.Until(rig.Now + 10);
+            Assert.AreEqual(seen, rig.Events.Count, "after the two replies: " + string.Join(", ", rig.Events.Skip(seen).Select(e => e.Kind)));
         }
 
         [TestMethod]
@@ -453,6 +540,7 @@ namespace CoenRigs.Trials.Tests
             rig.RunTo(TrialEventKind.Stimulus);
             rig.Lick(0);
             var outcome = rig.Of(TrialEventKind.Outcome).Single();
+            Assert.AreEqual(outcome.Seconds, outcome.Outcome.Times.TrialEndTime, 1e-12, "a trial answered ends at its outcome, its window cut short");
             rig.Until(outcome.Seconds + 4.0);
             Assert.AreEqual(1, rig.Of(TrialEventKind.Iti).Count(), "the timeout first");
             var interval = rig.RunTo(TrialEventKind.Iti);
@@ -547,12 +635,15 @@ namespace CoenRigs.Trials.Tests
         {
             var rig = new LoopRig(new StubRules());
             rig.Tick();
+            StringAssert.Contains(Refusal(() => rig.Loop.OnClock(rig.Now - 0.001)), "went backwards");
             StringAssert.Contains(Refusal(() => rig.Loop.OnClock(99)), "went backwards");
             StringAssert.Contains(Refusal(() => rig.Loop.OnWheel(double.NaN)), "NaN");
 
             Func<TrialTiming, string> refused = timing => Refusal(() => new LoopRig(new StubRules { Plan = n => timing }).Tick());
             StringAssert.Contains(refused(new TrialTiming { ItiSeconds = 0.4, LaserToStimulusSeconds = 0.5 }), "longer than its interval");
             StringAssert.Contains(refused(new TrialTiming { ItiSeconds = double.NaN }), "its interval is NaN");
+            StringAssert.Contains(refused(new TrialTiming { ItiSeconds = double.PositiveInfinity }), "not a finite number from 0");
+            StringAssert.Contains(refused(new TrialTiming { ItiSeconds = 2, ResponseDelaySeconds = -1 }), "its response delay is -1 s");
             StringAssert.Contains(refused(new TrialTiming { ItiSeconds = 2, Laser = true }), "no LaserTiming");
             StringAssert.Contains(refused(new TrialTiming { ItiSeconds = 2, ResponseWindowSeconds = 0 }), "response window");
             StringAssert.Contains(refused(new TrialTiming { ItiSeconds = 2, WheelQuietSeconds = 11 }), "wheelQuietSeconds");
@@ -560,6 +651,8 @@ namespace CoenRigs.Trials.Tests
             StringAssert.Contains(Refusal(() => LaserTiming.ForDuration(true, -1)), "rampDownSeconds");
             StringAssert.Contains(Refusal(() => LaserTiming.DurationOf(new PlainTrial { TrialNumber = 4 })), "Trial 4 is a laser trial of a LaserTiming.ForDuration task");
             StringAssert.Contains(Refusal(() => new TrialCue("Drink", CueAnchor.NextIti, double.NaN)), "Drink");
+            StringAssert.Contains(Refusal(() => new TrialCue("Drink", CueAnchor.NextIti, -1)), "from 0 unless timed from the stimulus");
+            StringAssert.Contains(Refusal(() => LaserTiming.DurationOf(new DurationTrial { TrialNumber = 5 })), "trial 5's laserDurationSeconds is 0; it must be a finite number above 0");
 
             var forever = new LoopRig(new StubRules { OnLick = (t, s, x, u) => StubRules.Outcome("Left", double.PositiveInfinity, x) });
             forever.RunTo(TrialEventKind.Stimulus);
@@ -816,6 +909,17 @@ namespace CoenRigs.Trials.Tests
         class PlainTrial : ITrial
         {
             public int TrialNumber { get; set; }
+        }
+
+        // A laser trial whose own duration is 0 s, as a task file could give it.
+        class DurationTrial : IOptoDurationTrial
+        {
+            public int TrialNumber { get; set; }
+            public int LaserCondition { get { return 1; } }
+            public string LaserPointsMm { get { return ""; } }
+            public bool LaserOn { get { return true; } }
+            public double LaserPowerMw { get { return 2; } }
+            public double LaserDurationSeconds { get { return 0; } }
         }
 
         class PlainRules : ITrialRules<PlainTrial, string, StubOutcome>

@@ -39,6 +39,17 @@ namespace CoenRigs.Video.Tests
             StringAssert.StartsWith(error.Message, "Camera-Face: the frame counter went back, from 6 to 2");
         }
 
+        // A counter repeated (the same frame twice) stops the frames too: passed on, every later frame would pair with the trigger before its own.
+        [TestMethod]
+        public void ARepeatedCounterStopsTheFrames()
+        {
+            var seen = new System.Collections.Generic.List<int?>();
+            Exception error = null;
+            Frames(5, 6, 6, 7).Subscribe(seen.Add, e => error = e);
+            CollectionAssert.AreEqual(new int?[] { 5, 6 }, seen);
+            StringAssert.StartsWith(error?.Message, "Camera-Face: the frame counter went back, from 6 to 6");
+        }
+
         // The camera's own error (not found, unplugged) reaches the workflow instead of being thrown on its thread.
         [TestMethod]
         public void TheSourcesErrorIsPassedOn()

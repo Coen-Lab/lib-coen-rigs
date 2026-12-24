@@ -14,6 +14,7 @@ using System.Reactive.Linq;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
+using CoenRigs.Tests;
 
 namespace CoenRigs.Devices.Tests
 {
@@ -192,7 +193,7 @@ namespace CoenRigs.Devices.Tests
         // (edges "a-b,..." among them, numbered from 8), with a Harp clock counting milliseconds on Timestamp,, run until done() returns or 20 s; the error it stopped with, if any.
         static Exception Run(string projector, Func<string, string> nodes, string edges, Func<bool> done, out string root, bool mirrored = false)
         {
-            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) Assert.Inconclusive("No display here, so no window can open.");
+            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) RequiredHardware.Missing("No display here, so no window can open.");
             ProjectorDisplayTests.RequireHardwareGL();
             root = Path.Combine(Path.GetTempPath(), "SyncSquareTests", Guid.NewGuid().ToString("N"));
             var rig = Path.Combine(root, Environment.MachineName);

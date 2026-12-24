@@ -36,11 +36,22 @@ def model() -> type[BaseModel]:
     return found[0].load()
 
 
+def optogenetics(parameters: dict) -> dict:
+    """taskParameters.optogenetics, {} when absent or null; a TypeError naming the key and what it must be for any other
+    value that is not a mapping, empty or not."""
+    opto = parameters.get("optogenetics")
+    if opto is None:
+        return {}
+    if not isinstance(opto, dict):
+        raise TypeError(f"optogenetics: expected a mapping (device, zapitConditionsPath), got {type(opto).__name__} {opto!r}")
+    return opto
+
+
 def context(parameters: dict, bank: str | None = None) -> dict:
     """The validation context from files the task names, where they are (the rig): with optogenetics on, the largest
     ramp-down (RAMP_DOWN_CONTEXT) of the ZapitDaq experiment's bank when given, else of its Zapit conditions file. None
     readable: {}, and the workflow checks at Go. Optogenetics is on with optogenetics.device zapitBonsai."""
-    opto = parameters.get("optogenetics") or {}
+    opto = optogenetics(parameters)
     if opto.get("device") != OptoDevice.ZAPIT_BONSAI:
         return {}
     if bank:
@@ -59,8 +70,13 @@ def context(parameters: dict, bank: str | None = None) -> dict:
 
 def problems(parameters_model: type[BaseModel], parameters: dict, bank: str | None = None) -> list[str]:
     """What the model refuses in a task's taskParameters, each in its words, its field's path before it when it has one.
-    optogenetics.device zapitMatlab, MATLAB Zapit's record label, is refused alone, in so many words (ZAPIT_MATLAB_RETIRED)."""
-    if (parameters.get("optogenetics") or {}).get("device") == ZAPIT_MATLAB_RECORD:
+    optogenetics.device zapitMatlab, MATLAB Zapit's record label, is refused alone, in so many words (ZAPIT_MATLAB_RETIRED),
+    as is an optogenetics that is not a mapping."""
+    try:
+        opto = optogenetics(parameters)
+    except TypeError as error:
+        return [str(error)]
+    if opto.get("device") == ZAPIT_MATLAB_RECORD:
         return [ZAPIT_MATLAB_RETIRED]
     try:
         parameters_model.model_validate(parameters, context=context(parameters, bank))
@@ -92,7 +108,7 @@ def main() -> None:
         sys.exit(2)
     if len(sys.argv) > 1:
         said = problems(found, yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))["taskParameters"])
-        print("\n".join(said) or "fits")
+        print("\n".join(f"{sys.argv[1]}: {p}" for p in said) or "fits")
         sys.exit(1 if said else 0)
     print(json.dumps({"model": f"{found.__module__}:{found.__qualname__}"}), flush=True)
     for line in sys.stdin:

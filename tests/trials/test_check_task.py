@@ -83,6 +83,28 @@ def test_a_zapit_daq_bank_s_longest_ramp_down_is_the_context_when_given(tmp_path
     assert check_task.context(on, str(bank)) == {}
 
 
+def test_an_absent_null_or_empty_optogenetics_is_no_optogenetics():
+    for parameters in ({}, {"optogenetics": None}, {"optogenetics": {}}):
+        assert check_task.context(parameters) == {}
+        assert check_task.problems(Parameters, {"timing": {"iti": 1, "consumption": 0.5}, **parameters}) == []
+
+
+@pytest.mark.parametrize("opto", [["zapitBonsai"], "zapitBonsai", 1, [], "", 0, False])
+def test_an_optogenetics_that_is_not_a_mapping_is_refused_naming_the_key(opto, tmp_path, monkeypatch, capsys):
+    expected = f"optogenetics: expected a mapping (device, zapitConditionsPath), got {type(opto).__name__} {opto!r}"
+    assert check_task.problems(Parameters, {"optogenetics": opto}) == [expected]
+    with pytest.raises(TypeError, match="optogenetics: expected a mapping"):
+        check_task.context({"optogenetics": opto})
+    task = tmp_path / "task.yml"
+    task.write_text(json.dumps({"taskParameters": {"timing": {"iti": 1, "consumption": 0.5}, "optogenetics": opto}}), encoding="utf-8")
+    monkeypatch.setattr(check_task, "model", lambda: Parameters)
+    monkeypatch.setattr("sys.argv", ["check_task", str(task)])
+    with pytest.raises(SystemExit) as exit_:
+        check_task.main()
+    assert exit_.value.code == 1
+    assert capsys.readouterr().out.strip() == f"{task}: {expected}"
+
+
 def test_zapit_bonsai_is_optogenetics_on_and_matlab_zapit_s_record_label_is_refused(tmp_path):
     # optogenetics.device zapitBonsai reads the file; none, no device, or zapitMatlab (a record label, not a device) does not,
     # and a task file with zapitMatlab is refused in so many words, never run as none.

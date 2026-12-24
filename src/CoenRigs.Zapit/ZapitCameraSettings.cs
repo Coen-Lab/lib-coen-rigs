@@ -170,9 +170,19 @@ namespace CoenRigs.Zapit
         readonly Action<string?> setParameterFile;
         string? parameterFile;   // the .pfs this opening loads in Configure
         volatile bool opened;   // Configure reached: the camera was found and opened
-        readonly object closeGate = new object();   // grabThread and closing, so one of KeepUntilClosed and Configure starts the wait
-        System.Threading.Thread? grabThread;   // the thread Configure ran on: PylonCapture's own, which closes the camera
-        bool closing;   // the subscription has ended: a Configure after it starts the wait itself
+
+        /// <summary>One subscription's close: the thread its Configure ran on (PylonCapture's own, which closes the camera) and
+        /// whether the subscription has ended, so one of KeepUntilClosed and Configure starts its wait. Per subscription, so a
+        /// second one made before the first has ended never takes the first's thread or its end.</summary>
+        sealed class CloseState
+        {
+            public System.Threading.Thread? GrabThread;
+            public bool Closing;
+        }
+
+        /// <summary>The subscription whose grab is being subscribed: PylonCapture's thread, started by that subscribe
+        /// (Task.Factory.StartNew), carries it in its execution context, so its Configure reaches its own CloseState.</summary>
+        static readonly System.Threading.AsyncLocal<CloseState?> subscribing = new System.Threading.AsyncLocal<CloseState?>();
 
         /// <summary>How long the process is kept for the camera's close at most.</summary>
         internal static TimeSpan CloseLimit = TimeSpan.FromSeconds(5);
@@ -196,11 +206,17 @@ namespace CoenRigs.Zapit
             ZapitCameraRefusal.CheckFile(serialNumber(), file);
             parameterFile = file;
             opened = false;
-            lock (closeGate) { grabThread = null; closing = false; }
+            var close = new CloseState();
             setParameterFile(null);
             return Observable.Using(
-                () => Disposable.Create(KeepUntilClosed),
-                _ => ZapitCameraRefusal.NameOpenErrors(grab(), () => opened, serialNumber()).Finally(PutBack));
+                () => Disposable.Create(() => KeepUntilClosed(close)),
+                _ => ZapitCameraRefusal.NameOpenErrors(Observable.Create<T>(observer =>
+                {
+                    var outer = subscribing.Value;
+                    subscribing.Value = close;
+                    try { return grab().Subscribe(observer); }
+                    finally { subscribing.Value = outer; }
+                }), () => opened, serialNumber()).Finally(PutBack));
         });
 
         /// <summary>
@@ -211,12 +227,12 @@ namespace CoenRigs.Zapit
         /// (<see cref="CoenRigs.Control.EndAfterStop.AddCloseWait"/>), so EndAfterStop's grace does not end Bonsai mid-close either. A subscription that
         /// ends before Configure leaves the wait to it.
         /// </summary>
-        void KeepUntilClosed()
+        void KeepUntilClosed(CloseState close)
         {
-            lock (closeGate)
+            lock (close)
             {
-                closing = true;
-                if (grabThread != null) KeepFor(grabThread);
+                close.Closing = true;
+                if (close.GrabThread != null) KeepFor(close.GrabThread);
             }
         }
 
@@ -244,14 +260,17 @@ namespace CoenRigs.Zapit
         public static IObservable<T> After<TCamera, T>(IObservable<TCamera> camera, Action<TCamera> apply, IObservable<T> frames) =>
             camera.Take(1).SelectMany(values => { apply(values); return frames; });
 
-        /// <summary>The camera is open: puts ParameterFile back and loads the .pfs with <paramref name="load"/>, a refusal said as one.</summary>
+        /// <summary>The camera is open: puts ParameterFile back and loads the .pfs with <paramref name="load"/>, a refusal said as one.
+        /// Called on the thread a subscription of Open started, as PylonCapture does.</summary>
         public void Configure(Action<string> load)
         {
             opened = true;
-            lock (closeGate)
+            var close = subscribing.Value ?? throw new InvalidOperationException(
+                "ZapitCameraOpening.Configure ran on a thread no subscription of Open started, so the camera's close cannot be waited for.");
+            lock (close)
             {
-                grabThread = System.Threading.Thread.CurrentThread;
-                if (closing) KeepFor(grabThread);
+                close.GrabThread = System.Threading.Thread.CurrentThread;
+                if (close.Closing) KeepFor(close.GrabThread);
             }
             PutBack();
             var file = parameterFile;

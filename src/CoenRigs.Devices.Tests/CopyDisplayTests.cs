@@ -12,6 +12,7 @@ using System.Reactive.Linq;
 using System.Threading;
 using System.Xml;
 using System.Xml.Linq;
+using CoenRigs.Tests;
 
 namespace CoenRigs.Devices.Tests
 {
@@ -213,7 +214,7 @@ namespace CoenRigs.Devices.Tests
         [DataRow("", 64)]
         public void ProjectorDisplayPublishesACopy_OfRigYmlsWidth_NoWiderThanTheWindow(string liveView, int side)
         {
-            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) Assert.Inconclusive("No display here, so no window can open.");
+            if (DisplayDevice.GetDisplay(DisplayIndex.First) == null) RequiredHardware.Missing("No display here, so no window can open.");
             ProjectorDisplayTests.RequireHardwareGL();
             var root = Path.Combine(Path.GetTempPath(), "CopyDisplayTests", Guid.NewGuid().ToString("N"));
             var rig = Path.Combine(root, Environment.MachineName);

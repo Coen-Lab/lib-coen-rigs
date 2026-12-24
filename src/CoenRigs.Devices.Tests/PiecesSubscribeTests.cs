@@ -207,7 +207,7 @@ namespace CoenRigs.Devices.Tests
         static void RequireSpinnaker()
         {
             var problem = WorkflowPieces.SpinnakerProblem();
-            if (problem != null) Assert.Inconclusive(problem);
+            if (problem != null) RequiredHardware.Missing(problem);
         }
 
         static void Check(List<string> errors, string alsoAllowed = null)

@@ -17,6 +17,8 @@
     <PackageReference Include="MSTest.TestFramework" />
     <!-- Matches the version in the Bonsai environment, since the output directory is also its lib path -->
     <PackageReference Include="OpenCV.Net" />
+    <!-- LogControlEventsTests: LogControlEvents' ExpressionTransform, built in this process -->
+    <PackageReference Include="Bonsai.Scripting.Expressions" />
     <PackageReference Include="coverlet.collector">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>

@@ -165,6 +165,29 @@ def test_an_infinite_number_or_a_reward_value_that_is_not_one_is_a_problem_not_a
     assert s.delivered_ul == 4.0
 
 
+def test_a_killed_run_s_half_written_last_events_row_is_a_note_not_read(tmp_path):
+    trials = _chain(2)
+    folder = _experiment(tmp_path, trials, [(trials[0]["outcomeTime"], 2.0)])
+    events = folder / "WorkflowData" / "WorkflowData_Events_2026-11-14T01-00-00.csv"
+    with open(events, "a", newline="") as f:
+        f.write("1020.5,RewardDelivered,left DO1,1")  # 1.5 cut short by the kill: read, it added 1 ul
+    s = summarise(folder)
+    assert (s.problems, s.delivered_ul) == ([], 2.0)
+    assert s.notes == [f"{events.name}: its last line has no line end, a row a killed run left half-written: not read"]
+
+
+def test_any_other_row_that_does_not_fit_its_header_is_a_problem_not_read(tmp_path):
+    trials = _chain(2)
+    folder = _experiment(tmp_path, trials, [(trials[0]["outcomeTime"], 2.0)])
+    events = folder / "WorkflowData" / "WorkflowData_Events_2026-11-14T01-00-00.csv"
+    text = events.read_text()
+    events.write_text(text.replace("harpTime,Event,Detail,Value\n", "harpTime,Event,Detail,Value\n1001.0,RewardDelivered\n1002.0,RewardDelivered,left DO1,2,9\n"))
+    s = summarise(folder)
+    assert s.problems == [f"{events.name} line 2: 2 cells, its header has 4: not read",
+                          f"{events.name} line 3: 5 cells, its header has 4: not read"]
+    assert s.delivered_ul == 2.0
+
+
 def test_no_trials_and_no_manifest(tmp_path):
     folder = _experiment(tmp_path, [], [])
     (folder / "manifest.json").unlink()
