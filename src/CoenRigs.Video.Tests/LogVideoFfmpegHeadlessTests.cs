@@ -117,7 +117,7 @@ namespace CoenRigs.Video.Tests
         // include's ChunkSize given, or left at its default when null. The videos in name order.
         (string[] Videos, string Listing) RunAcrossTheHour(string chunkSize)
         {
-            if (ffmpeg == null) Assert.Inconclusive("ffmpeg.exe is not on PATH.");
+            if (ffmpeg == null) RequiredHardware.Missing("ffmpeg.exe is not on PATH.");
             var data = Path.Combine(folder, "data");
             var configRoot = Path.Combine(folder, "config");
             Directory.CreateDirectory(configRoot);
@@ -176,7 +176,7 @@ namespace CoenRigs.Video.Tests
         // for the video to be closed, and gives it and the CSV's frame rows.
         (string Video, int Rows) KillBonsai(bool tree)
         {
-            if (ffmpeg == null) Assert.Inconclusive("ffmpeg.exe is not on PATH.");
+            if (ffmpeg == null) RequiredHardware.Missing("ffmpeg.exe is not on PATH.");
             var video = Path.Combine(folder, "data", "Camera-Test", "Camera-Test.mkv");
             var csv = Path.ChangeExtension(video, ".csv");
             var configRoot = Path.Combine(folder, "config");
@@ -279,7 +279,7 @@ namespace CoenRigs.Video.Tests
 
         void Check(string workflow, int count, int width, int height, int channels, int takeCount)
         {
-            if (ffmpeg == null) Assert.Inconclusive("ffmpeg.exe is not on PATH.");
+            if (ffmpeg == null) RequiredHardware.Missing("ffmpeg.exe is not on PATH.");
             var data = Path.Combine(folder, "data");
             var configRoot = Path.Combine(folder, "config");  // no rig.yml: libx264, ffmpeg.exe on PATH
             Directory.CreateDirectory(configRoot);
@@ -318,7 +318,7 @@ namespace CoenRigs.Video.Tests
         int DecodedFrames(string video)
         {
             var ffprobe = Path.Combine(Path.GetDirectoryName(ffmpeg), "ffprobe.exe");
-            if (!File.Exists(ffprobe)) Assert.Inconclusive("No ffprobe.exe beside " + ffmpeg + ".");
+            if (!File.Exists(ffprobe)) RequiredHardware.Missing("No ffprobe.exe beside " + ffmpeg + ".");
             var info = new ProcessStartInfo(ffprobe,
                 "-v error -count_frames -select_streams v:0 -show_entries stream=nb_read_frames -of csv=p=0 \"" + video + "\"")
             {

@@ -407,6 +407,7 @@ function Build-Wheel([string]$Tree, [string]$Version, [string]$Out, [switch]$Tes
     Set-Version $Tree $Version
     if ($env:STUB_TOUCH) { Add-Content (Join-Path $Tree $env:STUB_TOUCH) 'rewritten' }
     $null = New-Item -ItemType Directory -Force $Out
+    [IO.File]::WriteAllText((Join-Path $Out 'tested.txt'), "Test=$Test RequireHardware=$env:COENRIGS_REQUIRE_HARDWARE")
     $wheel = Join-Path $Out (Get-WheelName $Version)
     [IO.File]::WriteAllText($wheel, "coen-rigs $Version, built in $Tree")
     $wheel
@@ -564,6 +565,9 @@ def test_a_real_release_does_not_rehearse_and_builds_without_nuget_s_cached_copy
     said = " ".join(run.stdout.split())
     assert run.returncode == 0 and updated.exists() and origin_ref(lib, "refs/tags/v1.0.0"), run.stdout + run.stderr
     assert not (lib.parent / "rehearsed.txt").exists()
+    # Every test, the hardware tests failing where they cannot run (CoenRigs.Tests' RequiredHardware), not skipped as in CI.
+    assert (lib / "dist" / "tested.txt").read_text() == "Test=True RequireHardware=1"
+    assert 'Variable = "COENRIGS_REQUIRE_HARDWARE"' in (ROOT / "src" / "CoenRigs.Tests" / "RequiredHardware.cs").read_text(encoding="utf-8")
     assert f"Removed NuGet's cached {nuget / 'coenrigs.core' / '1.0.0'}, so the build restores its own packages" in said, said
     assert sorted(p.relative_to(nuget).as_posix() for p in nuget.glob("*/*")) == ["coenrigs.core/0.9.0", "other.core/1.0.0"]
 
