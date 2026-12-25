@@ -176,6 +176,18 @@ def test_a_killed_run_s_half_written_last_events_row_is_a_note_not_read(tmp_path
     assert s.notes == [f"{events.name}: its last line has no line end, a row a killed run left half-written: not read"]
 
 
+def test_a_killed_run_s_last_events_row_cut_inside_a_character_is_a_note_not_a_crash(tmp_path):
+    # The kill cut the row inside the two bytes of an é (a Go or Stopping row carries text the controller sent).
+    trials = _chain(2)
+    folder = _experiment(tmp_path, trials, [(trials[0]["outcomeTime"], 2.0)])
+    events = folder / "WorkflowData" / "WorkflowData_Events_2026-11-14T01-00-00.csv"
+    with open(events, "ab") as f:
+        f.write("1020.5,Stopping,Stopping café".encode()[:-1])  # decoded before the cut, it raised UnicodeDecodeError
+    s = summarise(folder)
+    assert (s.problems, s.delivered_ul) == ([], 2.0)
+    assert s.notes == [f"{events.name}: its last line has no line end, a row a killed run left half-written: not read"]
+
+
 def test_any_other_row_that_does_not_fit_its_header_is_a_problem_not_read(tmp_path):
     trials = _chain(2)
     folder = _experiment(tmp_path, trials, [(trials[0]["outcomeTime"], 2.0)])

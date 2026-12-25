@@ -57,6 +57,15 @@ def test_a_blank_line_is_no_row(tmp_path):
     assert trial_log.read(tmp_path) == [{"trialNumber": 1}, {"trialNumber": 2}]
 
 
+def test_a_last_row_cut_inside_a_character_is_left_out(tmp_path):
+    # A string column holds any text the workflow logs; a kill can cut the last row inside a character's bytes.
+    manifest(tmp_path, trial_columns={"columns": COLUMNS})
+    (tmp_path / "WorkflowData").mkdir()
+    (tmp_path / "WorkflowData" / "WorkflowData_Trials_2026-11-05T10-00-00.csv").write_bytes(
+        "trialNumber,outcome\n1,correct\n2,caf\u00e9".encode()[:-1])  # decoded before the cut, it raised UnicodeDecodeError
+    assert trial_log.read(tmp_path) == [{"trialNumber": 1, "outcome": "correct"}]
+
+
 def test_a_copy_off_by_half_a_percent_disagrees(tmp_path):
     # Numbers agree to 1e-6 relative: a float's rounding, never a value 0.5% off.
     log = [dict(row) for row in TABLE_LOG]
