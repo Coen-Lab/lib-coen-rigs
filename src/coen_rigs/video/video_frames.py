@@ -13,10 +13,11 @@ still, so the frames are counted from the file itself:
 Each video is checked for: a CSV beside it; as many frames as CSV rows; no .error.txt beside it (FfmpegVideoWriter
 leaves one saying what went wrong: frames dropped, ffmpeg failed or killed). Each camera's CSVs, in order, are checked
 for frameId steps other than 1 (frames the camera or the writer lost); a CSV without a frame id column is a note. A
-camera whose CSVs carry harpTime and cameraClockNs is checked frame by frame across its CSVs (trigger_timing) for two
+camera whose CSVs carry harpTime and cameraClockNs is checked frame by frame across its CSVs (trigger_timing) for three
 things the frameId cannot show, each a note, not a problem, until it is decided whether they stop filing: a trigger the
 camera missed (every later frame's harpTime a period early; the camera clock steps two periods where harpTime steps
-one), and a Harp time stamp glitch (one frame's harpTime off the trigger grid, the next frame back on it, the camera
+one), a trigger event the board's log lacks (every later frame's harpTime a period late; harpTime steps two periods
+where the camera clock steps one), and a Harp time stamp glitch (one frame's harpTime off the trigger grid, the next frame back on it, the camera
 clock regular throughout), which names the triggered cameras that have it at the same trigger time and the trigger time
 its neighbours put it at. Only
 videos named <Device>_<time><suffix> are read (coen_rigs.chunks); any other video file is a note, not checked. `check-videos <experiment folder> ...` prints
@@ -70,12 +71,13 @@ class TriggerTiming:
     period: float
     regular: bool  # TRIGGER_REGULAR_SHARE of the harpTime steps within TRIGGER_JITTER_S of the period: a trigger's
     missed: List[int] = field(default_factory=list)  # frames after a trigger the camera missed
+    lost: List[int] = field(default_factory=list)  # frames after a trigger event the board's log lacks (harpTime a period late)
     glitches: List[Tuple[int, float]] = field(default_factory=list)  # (frame, the trigger time its neighbours put it at)
 
 
 def trigger_timing(harp: Sequence[float], clock: Sequence[float]) -> TriggerTiming:
     """A camera's frames' harpTime and camera clock (seconds), in order, checked step by step against the trigger
-    period (the median harpTime step). A step whose camera clock and harpTime differ by over half a period is one of two
+    period (the median harpTime step). A step whose camera clock and harpTime differ by over half a period is one of three
     things:
     - a Harp time stamp glitch: the camera clock steps one period into and out of the frame, and the next frame's
       harpTime is back on the trigger grid (two periods after the frame before), so only this frame's harpTime is wrong.
@@ -85,6 +87,9 @@ def trigger_timing(harp: Sequence[float], clock: Sequence[float]) -> TriggerTimi
       that counter at that instant, which can tear the event's two-byte read of it.
     - a missed trigger: the camera did not expose a trigger, so TriggeredSpinnaker pairs every later frame with the
       trigger before its own and its harpTime stays a period early (the camera clock steps two periods, harpTime one).
+    - a lost trigger event: the camera exposed a trigger whose event the board's log lacks, so TriggeredSpinnaker pairs
+      every later frame with the trigger after its own and its harpTime stays a period late (harpTime steps two periods,
+      the camera clock one).
     Only a camera whose steps are a trigger's (regular) is checked."""
     if len(harp) < 2:
         return TriggerTiming(float("nan"), True)
@@ -104,6 +109,8 @@ def trigger_timing(harp: Sequence[float], clock: Sequence[float]) -> TriggerTimi
         if one_period(k) and one_period(k + 1) and abs(dh[k - 1] + dh[k] - 2 * period) <= TRIGGER_JITTER_S:
             timing.glitches.append((k, float(harp[k - 1] + harp[k + 1]) / 2))
             after = k + 1
+        elif dh[k - 1] > dc[k - 1]:  # harpTime stepped further than the camera: a trigger event lost, later frames late
+            timing.lost.append(k)
         else:
             timing.missed.append(k)
     return timing
@@ -199,7 +206,7 @@ class _Clocks:
         self.spans.pop()
 
     def finish(self, device: str, glitches: List[_Glitch], triggered: set) -> None:
-        """Notes the missed triggers on each CSV's check, and adds the glitches (noted once every camera is read)."""
+        """Notes the missed triggers and lost trigger events on each CSV's check, and adds the glitches (noted once every camera is read)."""
         if self.spans:
             timing = trigger_timing(self.harp, self.clock)
             if timing.regular:
@@ -215,6 +222,11 @@ class _Clocks:
                     check.notes.append(f"{name}: {len(missed)} frame{'' if len(missed) == 1 else 's'} whose camera clock step differs from their harpTime step by over"
                                        f" half the trigger period ({timing.period * 1000:.1f} ms), first at {table} line {missed[0] - first + 2}:"
                                        " a trigger the camera missed, after which every frame's harpTime is a period early")
+                lost = [k for k in timing.lost if first <= k < end]
+                if lost:
+                    check.notes.append(f"{name}: {len(lost)} frame{'' if len(lost) == 1 else 's'} whose harpTime steps over half the trigger"
+                                       f" period ({timing.period * 1000:.1f} ms) further than their camera clock, first at {table} line {lost[0] - first + 2}:"
+                                       " a trigger event the board's log lacks, after which every frame's harpTime is a period late")
                 glitches += [_Glitch(check, f"{name}: {table} line {k - first + 2}", device, self.harp[k], trigger)
                              for k, trigger in timing.glitches if first <= k < end]
         self.__init__()

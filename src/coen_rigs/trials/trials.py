@@ -441,11 +441,11 @@ def _rows(folder: Path, files: Tuple[str, str, str], problems: List[str], notes:
     rows: List[Dict[str, str]] = []
     logs = _chunks(folder, files)
     for log in logs:
-        with open(log, newline="", encoding="utf-8-sig") as f:
-            text = f.read()
-        if log == logs[-1] and text and not text.endswith("\n"):
+        data = log.read_bytes()
+        if log == logs[-1] and data and not data.endswith(b"\n"):
             notes.append(f"{log.name}: its last line has no line end, a row a killed run left half-written: not read")
-            text = text[: text.rfind("\n") + 1]
+            data = data[: data.rfind(b"\n") + 1]  # cut before decoding: the cut can fall inside a character
+        text = data.decode("utf-8-sig")
         reader = csv.DictReader(io.StringIO(text, newline=""))
         for row in reader:
             if None in row or None in row.values():  # more cells than the header (key None), or fewer (value None)
