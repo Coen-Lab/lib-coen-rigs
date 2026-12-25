@@ -104,10 +104,10 @@ def _text_rows(experiment: Union[str, Path]) -> Iterator[Tuple[Path, int, Dict[s
     file, line number and cells by column name. A file's last line without a newline (still being written) is left out.
     Only chunk names are read (coen_rigs.chunks); any other file is skipped."""
     for path in chunks.files(Path(experiment) / LOG.split("_", 1)[0], LOG, ".csv")[0]:
-        text = path.read_text(encoding="utf-8-sig")
-        if not text.endswith("\n"):
-            text = text[: text.rfind("\n") + 1]
-        lines = [r for r in csv.reader(text.splitlines()) if r]
+        data = path.read_bytes()
+        if not data.endswith(b"\n"):
+            data = data[: data.rfind(b"\n") + 1]  # cut before decoding: the cut can fall inside a character
+        lines = [r for r in csv.reader(data.decode("utf-8-sig").splitlines()) if r]
         for number, cells in enumerate(lines[1:], 2):
             yield path, number, dict(zip(lines[0], cells))
 
