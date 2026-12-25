@@ -39,7 +39,9 @@ def source() -> str:
     """The code that ran, for the records it writes. A built install (a release or dev wheel): its full version, which
     a dev build's ``+g<sha>`` already names. Installed from git: ``<version>+g<commit12>``, the commit from the install
     record. Editable, or not installed: ``<version>+g<commit12>[-dirty]`` from the checkout that tracks this folder
-    (-dirty for local edits), the version alone when no checkout tracks it. Only those last two run git."""
+    (-dirty for local edits), the version alone when no checkout tracks it or git is not on the PATH. Only those last two
+    run git. A git that does not answer in 60 s raises ``subprocess.TimeoutExpired``: the version alone would name a
+    release that did not run (a loaded PC can take over 5 s to start git)."""
     import subprocess
     from pathlib import Path
 
@@ -50,7 +52,7 @@ def source() -> str:
 
     def git(*args):
         return subprocess.run(["git", "-C", str(Path(__file__).resolve().parent), *args], capture_output=True,
-                              text=True, timeout=5, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                              text=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
     try:
         # Only a checkout that tracks this folder says which code ran (not an install inside another repo).
@@ -60,6 +62,6 @@ def source() -> str:
         if head.returncode:
             return base
         dirty = git("status", "--porcelain", "--untracked-files=no", "--", ".").stdout.strip()
-    except (OSError, subprocess.SubprocessError):
+    except OSError:  # no git to ask
         return base
     return f"{base}+g{head.stdout.strip()}{'-dirty' if dirty else ''}"
