@@ -261,4 +261,4 @@ ledArena:
       tile23: { firstLed: 352, ledCount: 16, xCm: 25, yCm: 45 }
       tile24: { firstLed: 368, ledCount: 16, xCm: 35, yCm: 45 }
       tile25: { firstLed: 384, ledCount: 16, xCm: 45, yCm: 45 }
-    spoutTiles: { left: tile02, right: tile10 }
+    spoutTiles: { left: tile06, right: tile22 }   # the tiles at (5, 15) and (15, 45) cm, where the arena's two spouts sit
