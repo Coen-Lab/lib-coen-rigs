@@ -44,7 +44,7 @@ A file without a column the checks read (harpTime, outcomeTime and the rest of t
 not checked further; without a Settings_Task file the checks that need the task are one problem. A trial row with an
 empty cell, text, an infinity or NaN in a number column is a problem and its trial is not checked, except a NaN stimulusOnsetTime
 (the stimulus never commanded), which is a NOTE, the trial left out of the response and interval times, and a NaN
-laserTriggerTime (no trigger), which is not checked. A killed run can leave the last WorkflowData_Events or
+laserTriggerTime (no trigger), which is not checked. An empty rewarded or penalised cell is a NOTE and read as False. A killed run can leave the last WorkflowData_Events or
 WorkflowData_StimulusState file's last line half-written, without a line end: a NOTE, that row not read; any other row
 of theirs with more or fewer cells than its header is a problem, not read. `summarise-experiment <experiment folder> ...` prints each summary,
 note and failed check, exiting 1 when a check fails.
@@ -669,6 +669,9 @@ def _summarise(folder: Path) -> Summary:
         number = int(_f(row, "trialNumber"))
         if number != n + 1:
             s.problems.append(f"row {n + 1} is trial {number}: trial numbers should run 1, 2, 3 ...")
+        empty = [c for c in ("rewarded", "penalised") if not row[c].strip()]
+        if empty:
+            s.notes.append(f"trial {number}: {' and '.join(empty)} empty, read as False")
         if row["outcome"] not in OUTCOMES:
             s.problems.append(f"trial {number}: outcome {row['outcome']!r} is not one of {', '.join(OUTCOMES)}")
         onset, end = _f(row, "stimulusOnsetTime"), _f(row, "outcomeTime")

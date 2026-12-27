@@ -155,6 +155,20 @@ def test_a_nan_or_empty_number_is_a_problem_not_a_pass_or_a_crash(tmp_path, monk
     assert stop.value.code == 1 and "PROBLEM row 2: outcomeTime ''" in capsys.readouterr().out
 
 
+def test_an_empty_rewarded_or_penalised_cell_is_a_note_read_as_false(tmp_path, monkeypatch, capsys):
+    trials = _chain(2)
+    trials[0]["penalised"] = ""  # a correct trial, not penalised
+    trials[1]["rewarded"] = ""  # an incorrect trial, not rewarded
+    folder = _experiment(tmp_path, trials, [(trials[0]["outcomeTime"], 2.0)])
+    s = summarise(folder)
+    assert s.problems == []
+    assert s.notes == ["trial 1: penalised empty, read as False", "trial 2: rewarded empty, read as False"]
+    monkeypatch.setattr(sys, "argv", ["summarise-experiment", str(folder)])
+    with pytest.raises(SystemExit) as stop:
+        trials_module.main()
+    assert stop.value.code == 0 and "NOTE trial 2: rewarded empty, read as False" in capsys.readouterr().out
+
+
 def test_an_infinite_number_or_a_reward_value_that_is_not_one_is_a_problem_not_a_crash(tmp_path):
     trials = _chain(3)
     trials[0]["trialNumber"] = "inf"  # int(inf) raised OverflowError and stopped the command
