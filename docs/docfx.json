@@ -61,9 +61,6 @@
       "docfx-tools/template",
       "template"
     ],
-    "sitemap": {
-      "baseUrl": "https://coen-lab.github.io/lib-coen-rigs"
-    },
     "globalMetadata": {
       "_appName": "CoenRigs",
       "_appTitle": "CoenRigs",

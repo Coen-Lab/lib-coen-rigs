@@ -79,7 +79,7 @@ For example:
 
 ```markdown
 See the [Project Structure](project-structure.md) page.
-See the [lib-coen-rigs](https://coen-lab.github.io/lib-coen-rigs) website.
+See the [lib-coen-rigs](https://github.com/Coen-Lab/lib-coen-rigs) repository.
 ```
 
 ### Alerts

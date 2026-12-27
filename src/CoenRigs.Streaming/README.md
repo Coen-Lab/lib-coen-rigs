@@ -2,7 +2,7 @@
 
 Bonsai operators to stream live experiment telemetry over ZeroMQ, and receive it on a remote machine: `StreamController`, `PackDataMessage`, `PackVideoMessage`, `ReceiveStream`, `SelectStreamPayload`, `ReceiveVideo` and `EncodeJpeg`. How to use them, the wire contract and cross-machine setup are on the package's page:
 
-<https://coen-lab.github.io/lib-coen-rigs/bonsai-operators/CoenRigs.Streaming/streaming.html>
+<https://github.com/Coen-Lab/lib-coen-rigs/blob/main/docs/bonsai-operators/CoenRigs.Streaming/streaming.md>
 
 ## Dependencies
 
