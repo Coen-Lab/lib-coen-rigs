@@ -1,6 +1,7 @@
 """coen_rigs.video.video_frames: each camera video's frames, counted from the file, against its CSV."""
 
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -12,7 +13,35 @@ from coen_rigs.video import video_frames
 from coen_rigs.video.video_frames import avi_frames, check_videos
 
 FFMPEG = shutil.which("ffmpeg")
-needs_ffmpeg = pytest.mark.skipif(FFMPEG is None or shutil.which("ffprobe") is None, reason="ffmpeg and ffprobe are not on PATH")
+REQUIRE_HARDWARE = "COENRIGS_REQUIRE_HARDWARE"  # scripts\release.ps1 sets it to 1, as for CoenRigs.Tests' RequiredHardware
+
+
+def ffmpeg_missing() -> None:
+    """Without ffmpeg and ffprobe on PATH, ends the test: skipped, as in CI, but failed when COENRIGS_REQUIRE_HARDWARE is
+    1, so a release never passes on video tests that did not run."""
+    if shutil.which("ffmpeg") is not None and shutil.which("ffprobe") is not None:
+        return
+    why = "ffmpeg and ffprobe are not on PATH"
+    if os.environ.get(REQUIRE_HARDWARE) == "1":
+        pytest.fail(f"{why} ({REQUIRE_HARDWARE} is 1: a release runs every test, so run it on a PC that has them)")
+    pytest.skip(why)
+
+
+@pytest.fixture
+def ffmpeg_on_path():
+    ffmpeg_missing()
+
+
+needs_ffmpeg = pytest.mark.usefixtures("ffmpeg_on_path")
+
+
+@pytest.mark.parametrize("release", [False, True])
+def test_without_ffmpeg_a_video_test_is_skipped_but_fails_at_a_release(monkeypatch, release):
+    # The release's COENRIGS_REQUIRE_HARDWARE=1 once reached only the C# tests: these were skipped at a release too.
+    monkeypatch.setattr(shutil, "which", lambda name: None if name == "ffprobe" else name)
+    monkeypatch.setenv(REQUIRE_HARDWARE, "1" if release else "0")
+    with pytest.raises(pytest.fail.Exception if release else pytest.skip.Exception, match="ffmpeg and ffprobe are not on PATH"):
+        ffmpeg_missing()
 
 
 def video_problems(folder):
