@@ -4,7 +4,7 @@
 
 Repository for the lab's rigs: shared rig schemas (Python), Bonsai acquisition operators (.NET), and a Copier template used to scaffold new experiment repositories.
 
-Full documentation, including tutorials and API reference, is published at **https://coen-lab.github.io/lib-coen-rigs** (published by hand: `gh workflow run CoenRigs -f publish-documentation=true`).
+Full documentation is in [`docs/`](docs): [articles](docs/articles), [tutorials](docs/tutorials) and [operator pages](docs/bonsai-operators). It is not published as a website; build it locally (below) for the site with the API reference.
 
 ## Prerequisites
 
