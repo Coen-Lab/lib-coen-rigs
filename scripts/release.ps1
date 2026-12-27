@@ -132,7 +132,8 @@ if ($finish) {
     # to the checkout's dist\ and the commit is in the shared object store, so the tree goes before anything is pushed.
     foreach ($cached in Remove-CachedPackages $next) { "Removed NuGet's cached $cached, so the build restores its own packages" }
     # Every test runs: one that needs what a rig has (the Spinnaker SDK, a display with OpenGL 3.3, ffmpeg) fails here
-    # where CI skips it (CoenRigs.Tests' RequiredHardware), so a release never passes on tests that did not run.
+    # where CI skips it (CoenRigs.Tests' RequiredHardware, the Python video tests' ffmpeg_missing), so a release never
+    # passes on tests that did not run.
     $env:COENRIGS_REQUIRE_HARDWARE = '1'
     $tree = New-BuildTree $repo $head -Bonsai
     try {
