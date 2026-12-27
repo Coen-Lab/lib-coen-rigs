@@ -81,7 +81,9 @@ def trigger_timing(harp: Sequence[float], clock: Sequence[float]) -> TriggerTimi
     things:
     - a Harp time stamp glitch: the camera clock steps one period into and out of the frame, and the next frame's
       harpTime is back on the trigger grid (two periods after the frame before), so only this frame's harpTime is wrong.
-      Its trigger time is the midpoint of its neighbours'. Every one found in the filed runs to 23 Dec 2026 is the
+      Its trigger time is the midpoint of its neighbours'. The first or last frame has one neighbour: its glitch is a
+      harpTime step no whole number of periods long, and its trigger time is a period from that neighbour's.
+      Every one found in the filed runs to 23 Dec 2026 is the
       Behavior board's own Camera0Frame event for a trigger 608 us before a whole second, sent with its 32 us tick
       count as 0xFFFF in place of 0x79FF, so 1.0977 s late; the board's once a second clock sync writes 0x79FF into
       that counter at that instant, which can tear the event's two-byte read of it.
@@ -102,6 +104,9 @@ def trigger_timing(harp: Sequence[float], clock: Sequence[float]) -> TriggerTimi
     def one_period(k: int) -> bool:  # the camera clock steps one period into frame k
         return k <= len(dc) and abs(dc[k - 1] - period) <= period / 4
 
+    def off_grid(k: int) -> bool:  # harpTime steps no whole number of periods into frame k
+        return abs(dh[k - 1] - round(dh[k - 1] / period) * period) > TRIGGER_JITTER_S
+
     after = 0  # the frame after the last glitch, whose step in is the glitch's own
     for k in (np.flatnonzero(np.abs(dc - dh) > period / 2) + 1).tolist():
         if k == after:
@@ -109,6 +114,8 @@ def trigger_timing(harp: Sequence[float], clock: Sequence[float]) -> TriggerTimi
         if one_period(k) and one_period(k + 1) and abs(dh[k - 1] + dh[k] - 2 * period) <= TRIGGER_JITTER_S:
             timing.glitches.append((k, float(harp[k - 1] + harp[k + 1]) / 2))
             after = k + 1
+        elif k in (1, len(dc)) and one_period(k) and off_grid(k):  # the first or last frame's own stamp
+            timing.glitches.append((0, float(harp[1]) - period) if k == 1 else (k, float(harp[k - 1]) + period))
         elif dh[k - 1] > dc[k - 1]:  # harpTime stepped further than the camera: a trigger event lost, later frames late
             timing.lost.append(k)
         else:
@@ -242,7 +249,7 @@ def _note_glitches(glitches: List[_Glitch], triggered: set) -> None:
         whom = (f"on every triggered camera at once ({', '.join(cameras)})" if set(cameras) >= triggered and len(cameras) > 1
                 else f"on {', '.join(cameras)} only of {len(triggered)} triggered camera{'' if len(triggered) == 1 else 's'}")
         g.check.notes.append(f"{g.where}: harpTime {g.harp:.6f} is {g.harp - g.trigger:+.4f} s off the trigger grid on this one frame,"
-                             f" the next back on it, {whom}: a Harp time stamp glitch on one frame, not a missed trigger;"
+                             f" its neighbours on it, {whom}: a Harp time stamp glitch on one frame, not a missed trigger;"
                              f" its trigger time is {g.trigger:.6f}")
 
 

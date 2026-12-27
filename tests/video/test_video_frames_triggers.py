@@ -1,5 +1,7 @@
 """coen_rigs.video.video_frames' missed triggers: the edges a mutation run found untested."""
 
+import pytest
+
 from coen_rigs.video.video_frames import check_videos, trigger_timing
 from test_video_frames import _clocked  # pyright: ignore[reportPrivateUsage]
 
@@ -37,6 +39,26 @@ def test_trigger_timing_tells_a_lost_trigger_event_from_a_camera_miss():
     lost = trigger_timing(skipped, triggers[:10000])
     missed = trigger_timing(triggers[:10000], skipped)
     assert (lost.lost, lost.missed) == ([5000], []) and (missed.missed, missed.lost) == ([5000], [])
+
+
+@pytest.mark.parametrize("frame", [0, 1, 1000, 1998, 1999])
+def test_a_one_frame_glitch_is_a_glitch_wherever_it_lands(frame):
+    # The first and last frames have a neighbour on one side only: their step is no whole number of trigger periods.
+    clock = [i * 0.02 for i in range(2000)]
+    harp = [1000 + t for t in clock]
+    harp[frame] += 1.0977
+    timing = trigger_timing(harp, clock)
+    assert timing.missed == timing.lost == []
+    assert [k for k, _ in timing.glitches] == [frame] and timing.glitches[0][1] == pytest.approx(1000 + clock[frame], abs=1e-6)
+
+
+@pytest.mark.parametrize("frame", [1, 1999])
+def test_a_trigger_lost_or_missed_at_either_end_is_no_glitch(frame):
+    triggers = [i * 0.02 for i in range(2001)]
+    skipped = triggers[:frame] + triggers[frame + 1:]
+    lost, missed = trigger_timing(skipped, triggers[:2000]), trigger_timing(triggers[:2000], skipped)
+    assert (lost.lost, lost.missed, lost.glitches) == ([frame], [], [])
+    assert (missed.missed, missed.lost, missed.glitches) == ([frame], [], [])
 
 
 def test_a_csv_whose_clock_cannot_be_read_breaks_the_chain_of_steps(tmp_path):
