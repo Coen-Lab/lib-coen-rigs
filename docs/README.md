@@ -1,6 +1,6 @@
 # coen-rigs docs
 
-DocFX site sources for the [coen-rigs documentation](https://coen-lab.github.io/lib-coen-rigs/).
+DocFX site sources for the [lib-coen-rigs](https://github.com/Coen-Lab/lib-coen-rigs) documentation. The site is not published; build it locally.
 
 ## Building locally
 
