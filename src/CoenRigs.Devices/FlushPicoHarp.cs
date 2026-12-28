@@ -78,6 +78,10 @@ namespace CoenRigs.Devices
                 {
                     Thread.Sleep(RetryMs); // a port closed a moment ago is released a moment later
                 }
+                catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is TimeoutException)
+                {
+                    throw new InvalidOperationException(name + ": " + error.Message, error); // the port's own error names no device
+                }
             }
         }
 

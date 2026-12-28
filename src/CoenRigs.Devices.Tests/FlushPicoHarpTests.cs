@@ -168,8 +168,8 @@ namespace CoenRigs.Devices.Tests
         [TestMethod]
         public void AMissingPortStopsTheWorkflowAsTheDeviceWould()
         {
-            var error = Assert.ThrowsException<IOException>(() => FlushPicoHarp.Flush("LicketySplit-Left", "COM97"));
-            StringAssert.Contains(error.Message, "COM97");
+            var error = Assert.ThrowsException<InvalidOperationException>(() => FlushPicoHarp.Flush("LicketySplit-Left", "COM97"));
+            StringAssert.StartsWith(error.Message, "LicketySplit-Left: The port 'COM97' does not exist");
         }
     }
 }

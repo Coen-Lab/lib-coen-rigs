@@ -6,6 +6,8 @@ nothing until the audit of 23 Dec 2026 found them."""
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+from coen_rigs.rigs import workflow_lint as lint
+
 ROOT = Path(__file__).resolve().parents[1]
 W = "{https://bonsai-rx.org/2018/workflow}"
 XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
@@ -99,3 +101,20 @@ def test_a_property_the_include_does_not_expose_is_named(tmp_path: Path):
         "stale.bonsai: includes CoenRigs.Logging:Gone.bonsai, which no package ships",
         "stale.bonsai: maps Suffix onto CoenRigs.Logging:LogDataSchema.bonsai, which exposes ['Name']",
     ]
+
+
+def test_every_harp_device_s_error_names_it():
+    # The serial port's own error names no board, so each piece's Device feeds HarpDeviceErrors and nothing else.
+    checked = []
+    for path in sorted((ROOT / "src" / "CoenRigs.Devices").glob("*.bonsai")):
+        if path.stem == "Hobgoblin":  # the reaction-time tutorial's one board
+            continue
+        workflow = ET.parse(path).getroot().find(f"{W}Workflow")
+        assert workflow is not None
+        nodes, edges = lint.nodes_and_edges(workflow)
+        kinds = [(node.find(f"{W}Combinator") if node.find(f"{W}Combinator") is not None else node).get(XSI_TYPE, "") for node in nodes]
+        for i, kind in enumerate(kinds):
+            if kind.endswith(":Device"):
+                checked.append(path.stem)
+                assert [kinds[b] for a, b, _ in edges if a == i] == ["dev:HarpDeviceErrors"], f"{path.name} node {i}"
+    assert sorted(checked) == ["BehaviorBoard", "ClockFromTimestampGenerator", "LickSpoutStage", "LickSpoutStage", "LicketySplit"]
