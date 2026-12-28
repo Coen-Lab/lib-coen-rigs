@@ -329,7 +329,7 @@ def _grid(frames, glitch=None):
 
 def _glitch_note(device, name, line, cameras):
     return (f"{device}/{device}_{name}.avi: {device}_{name}.csv line {line}: harpTime 3880181366.097120 is +1.0977 s off the "
-            f"trigger grid on this one frame, its neighbours on it, {cameras}: a Harp time stamp glitch on one frame, not a "
+            f"trigger grid on this one frame, its neighbour(s) on it, {cameras}: a Harp time stamp glitch on one frame, not a "
             "missed trigger; its trigger time is 3880181364.999392")
 
 
@@ -363,7 +363,7 @@ def test_a_glitch_on_a_camera_s_last_frame_is_a_glitch_note_not_a_lost_trigger_e
     _clocked(tmp_path, "2026-11-14T10-00-00", list(range(200)), harp=[t - 3 for t in _grid(200)[:199]] + [_grid(200)[199] - 3 + 1.0977])
     (check,) = check_videos(tmp_path)
     assert check.problems == [] and len(check.notes) == 1
-    assert "csv line 201: " in check.notes[0] and "is +1.0977 s off the trigger grid on this one frame, its neighbours on it" in check.notes[0]
+    assert "csv line 201: " in check.notes[0] and "is +1.0977 s off the trigger grid on this one frame, its neighbour(s) on it" in check.notes[0]
 
 
 def test_a_glitch_on_one_camera_of_three_says_so(tmp_path):
