@@ -24,11 +24,11 @@ Artefacts belong to the machine they were measured on. They sit under the machin
     Projector-Mesh.csv, Projector-Gamma.bmp   projector's meshPath and gammaPath
     Speaker-Left.json           a speaker's filter
     _backups\
-      RewardValve-Left_2026-10-05T14-30-12_calibrated.json
+      RewardValve-Left_2026-10-05T14-30-12_superseded.json   the curve before this one
     runs\<kind>\<run>\          one run's raw files (weights, pulses), as the run left them
 ```
 
-Each calibration replaces the file the rig reads and keeps a copy in `_backups\`, named `<stem>_<YYYY-MM-DDTHH-MM-SS>_<why><ext>` in UTC; the raw files a run measured stay in its own folder under `runs\`. `rig.yml` names every file relative to its own folder, as `calibration/RewardValve-Left.json`: the valves' artefacts, the projector's files, the speakers' filters and the background noise alike. A full path is refused, by the rig model (`ArtefactPath`) and at Start (`ResolveRigFile`, `LoadRewardLine`, `LoadSpeakers`). See the rig configuration page for `ResolveRigConfigDirectory` and `ResolveRigFile`.
+Each calibration replaces the file the rig reads and keeps the one it replaced in `_backups\`, named `<stem>_<YYYY-MM-DDTHH-MM-SS>_<why><ext>` in UTC; the raw files a run measured stay in its own folder under `runs\`. `rig.yml` names every file relative to its own folder, as `calibration/RewardValve-Left.json`: the valves' artefacts, the projector's files, the speakers' filters and the background noise alike. A full path is refused, by the rig model (`ArtefactPath`) and at Start (`ResolveRigFile`, `LoadRewardLine`, `LoadSpeakers`). See the rig configuration page for `ResolveRigConfigDirectory` and `ResolveRigFile`.
 
 ## Running a dispense calibration
 
@@ -52,7 +52,7 @@ behaviorBoard:
 
 `LoadRewardLine` reads both once at start, untyped, so it works with any rig model: the side's `RewardValve` line, its `CalibratedPulse` entry and that file's `linearFit`. It refuses, naming the line and the reason, when the file is unreadable, has no `linearFit`, was measured on another machine, or the line is not a `CalibratedPulse`, and when the file is missing: every reward is planned on the valve's calibration, with no uncalibrated fallback. How old a calibration may be is not the rig's to decide.
 
-`PlanReward` turns each requested volume into pulses and never refuses: the fewest equal pulses inside the fit's range, each `round((ul per pulse - intercept) / slope)` ms, raised to `minX` and flagged `Clamped` when the volume per pulse is below the range. The delivered volume is reported from the rounded width. `FirePulses` then fires them at the file's `pulseGapMs`, the gap the calibration was measured at.
+`PlanReward` turns each requested volume into pulses. It stops the workflow, without opening the valve, for a volume that is not a number, one above the valve's `MaxRewardUl` (20 ul by default) and one that needs more than 65535 pulses. Otherwise it plans the fewest equal pulses inside the fit's range, each `round((ul per pulse - intercept) / slope)` ms, raised to `minX` and flagged `Clamped` when the volume per pulse is below the range. The delivered volume is reported from the rounded width. `FirePulses` then fires them at the file's `pulseGapMs`, the gap the calibration was measured at.
 
 ## Other calibrations
 

@@ -1452,7 +1452,7 @@ def central_version_problems(wf: Workflow, props: Path | None = None) -> list[st
             want = versions.get(package.lower())
             if want and have != want:
                 problems.append(f"{PureWindowsPath(relative)} pins {package} {have}, and the library pins {want} (src\\Directory.Packages.props): "
-                                "drop the reference if an CoenRigs package brings it, else let the workflow update set it to that version")
+                                "drop the reference if a CoenRigs package brings it, else let the workflow update set it to that version")
     return problems
 
 

@@ -28,6 +28,18 @@ namespace CoenRigs.Devices.Tests
         [TestMethod]
         public void BehaviorBoardWithItsLines() { Check(Run("BehaviorBoard.bonsai")); }
 
+        // The serial port's error names no device: each piece's own HarpDeviceErrors puts its Name first.
+        [DataTestMethod]
+        [DataRow("BehaviorBoard.bonsai", "BehaviorBoard-Main")]
+        [DataRow("LicketySplit.bonsai", "LicketySplit-Left")]
+        [DataRow("ClockFromTimestampGenerator.bonsai", "TimestampGeneratorGen3-Main")]
+        [DataRow("LickSpoutStage.bonsai", "StepperDriver-[AB]")]
+        public void AHarpDevicesErrorNamesTheDevice(string file, string device)
+        {
+            var errors = string.Join(" || ", Run(file));
+            StringAssert.Matches(errors, new Regex("InvalidOperationException: " + device + ": .*COM97"));
+        }
+
         // Rewards and both RewardValve pieces with no board: each loads its line and calibration and runs; a reward
         // asked of a valve fires its calibrated pulse into its board's TriggerCalibratedPulse (2 ul is 38 ms on the
         // fixture's curve); one asked of a valve no piece fires, or a valve with no calibration, stops the workflow.

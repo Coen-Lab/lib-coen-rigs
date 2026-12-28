@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from coen_rigs.video.video_frames import avi_frames, check_videos
+from coen_rigs.video.video_frames import avi_frames, check_videos, main
 from test_video_frames import _avi, _camera, _chunk, _frames, _list  # pyright: ignore[reportPrivateUsage]
 
 
@@ -15,7 +15,7 @@ def test_a_run_the_manifest_says_was_killed_by_its_outcome_alone(tmp_path, run):
     _camera(tmp_path, "2026-11-14T10-00-00", _avi(101), rows=100)
     (check,) = check_videos(tmp_path)
     assert check.problems == [] and check.notes == [
-        "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: killed run: 1 frames at the end have no CSV row"]
+        "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: killed run: 1 frame at the end has no CSV row"]
 
 
 def test_an_empty_frame_chunk_at_the_very_end_is_a_frame(tmp_path):
@@ -96,3 +96,12 @@ def test_each_camera_s_frame_ids_are_its_own(tmp_path):
     (eye / "Camera-Eye_2026-11-14T10-00-00.avi").write_bytes(_avi(3))
     (eye / "Camera-Eye_2026-11-14T10-00-00.csv").write_text("frameId\n0\n1\n2\n")
     assert [p for c in check_videos(tmp_path) for p in c.problems] == []
+
+
+def test_a_mistyped_folder_is_a_problem_and_the_next_is_still_checked(tmp_path, monkeypatch, capsys):
+    (tmp_path / "ses").mkdir()
+    monkeypatch.setattr("sys.argv", ["check-videos", str(tmp_path / "no"), str(tmp_path / "ses")])
+    with pytest.raises(SystemExit) as stopped:
+        main()
+    assert stopped.value.code == 1
+    assert capsys.readouterr().out == f"  PROBLEM {tmp_path / 'no'} is not a folder\nses: 0 videos\n"

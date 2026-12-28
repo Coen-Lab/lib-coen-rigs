@@ -2,7 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reactive;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
+using System.Reactive.Subjects;
 using System.Reflection;
 using Bonsai;
 using Bonsai.Harp;
@@ -29,6 +32,26 @@ namespace CoenRigs.Opto.Tests
         public LaserTiming Laser { get; set; }
     }
 
+    /// <summary>The fixtures' one clock: the rules at 0.1 s, then trial 1's events in order on one thread, counted from when the
+    /// piece has taken the rules. On timers of their own, an event could come before a piece slow to subscribe on a busy computer.</summary>
+    static class PieceClock
+    {
+        const double RulesAt = 0.1;
+        static readonly Subject<Unit> Taken = new Subject<Unit>();
+        static readonly EventLoopScheduler Events = new EventLoopScheduler();
+
+        public static IObservable<T> Rules<T>(T rules)
+        {
+            return Observable.Timer(TimeSpan.FromSeconds(RulesAt)).Select(_ => rules)
+                .Concat(Observable.Defer(() => { Taken.OnNext(Unit.Default); return Observable.Empty<T>(); }));
+        }
+
+        public static IObservable<long> At(double seconds)
+        {
+            return Taken.Take(1).SelectMany(_ => Observable.Timer(TimeSpan.FromSeconds(seconds - RulesAt), Events));
+        }
+    }
+
     /// <summary>
     /// The rules at 0.1 s, then trial 1's Arm (0.3 s), Trigger (0.4 s), Outcome (OutcomeAt s, none when 0) and TriggerOff
     /// (0.9 s), as TrialEvents. Stop: Duration (LaserTiming.ForDuration, 0.5 s), UntilOutcome or UntilStimulusOff (LaserCapSeconds cap), or None.
@@ -47,7 +70,7 @@ namespace CoenRigs.Opto.Tests
                 var laser = Stop == "Duration" ? LaserTiming.ForDuration(0.5)
                     : Stop == "UntilOutcome" ? LaserTiming.UntilOutcome(0, LaserCapSeconds)
                     : Stop == "UntilStimulusOff" ? LaserTiming.UntilStimulusOff(0, LaserCapSeconds) : null;
-                return Observable.Timer(TimeSpan.FromSeconds(0.1)).Select(_ => new PieceRules { Laser = laser });
+                return PieceClock.Rules(new PieceRules { Laser = laser });
             });
         }
     }
@@ -95,7 +118,7 @@ namespace CoenRigs.Opto.Tests
                 if (LaserCapAt > 0) events.Add(Tuple.Create(LaserCapAt, TrialEventKind.LaserCap));
                 if (StoppingAt > 0) events.Add(Tuple.Create(StoppingAt, TrialEventKind.Stopping));
                 return events.OrderBy(e => e.Item1).GroupBy(e => e.Item1).ToObservable()
-                    .SelectMany(g => Observable.Timer(TimeSpan.FromSeconds(g.Key)).SelectMany(_ => g.Select(e => Event(e.Item2, e.Item1, trial, outcome))))
+                    .SelectMany(g => PieceClock.At(g.Key).SelectMany(_ => g.Select(e => Event(e.Item2, e.Item1, trial, outcome))))
                     .Concat(Observable.Never<TrialEvent<PieceTrial, string, PieceOutcome>>());   // open as the loop's: ending would end the piece
             });
         }

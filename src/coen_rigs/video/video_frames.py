@@ -62,6 +62,8 @@ KILL_TOLERANCE_FRAMES = 1
 # median. A camera whose steps are not (a free-running one timed on arrival, such as the Zapit camera) has no trigger to miss.
 TRIGGER_JITTER_S = 0.001
 TRIGGER_REGULAR_SHARE = 0.99
+# One glitch makes two bad steps, over 1% of a short recording: this many are allowed in one of at least ten times as many.
+TRIGGER_GLITCH_STEPS = 2
 
 
 @dataclass
@@ -69,7 +71,7 @@ class TriggerTiming:
     """What a camera's harpTime and camera clock say about its triggers (trigger_timing), by frame (0-based, over the
     camera's frames in order). period: the median harpTime step, NaN with under two frames."""
     period: float
-    regular: bool  # TRIGGER_REGULAR_SHARE of the harpTime steps within TRIGGER_JITTER_S of the period: a trigger's
+    regular: bool  # TRIGGER_REGULAR_SHARE of the harpTime steps (or, over ten steps to each, all but TRIGGER_GLITCH_STEPS) within TRIGGER_JITTER_S of the period: a trigger's
     missed: List[int] = field(default_factory=list)  # frames after a trigger the camera missed
     lost: List[int] = field(default_factory=list)  # frames after a trigger event the board's log lacks (harpTime a period late)
     glitches: List[Tuple[int, float]] = field(default_factory=list)  # (frame, the trigger time its neighbours put it at)
@@ -97,7 +99,8 @@ def trigger_timing(harp: Sequence[float], clock: Sequence[float]) -> TriggerTimi
         return TriggerTiming(float("nan"), True)
     dh, dc = np.diff(np.asarray(harp, dtype=float)), np.diff(np.asarray(clock, dtype=float))  # step k - 1 is into frame k
     period = float(np.median(dh))
-    timing = TriggerTiming(period, bool(np.count_nonzero(np.abs(dh - period) <= TRIGGER_JITTER_S) >= TRIGGER_REGULAR_SHARE * len(dh)))
+    off = int(np.count_nonzero(np.abs(dh - period) > TRIGGER_JITTER_S))
+    timing = TriggerTiming(period, off <= max((1 - TRIGGER_REGULAR_SHARE) * len(dh), min(TRIGGER_GLITCH_STEPS, len(dh) // 10)))
     if not timing.regular:
         return timing
 
@@ -334,7 +337,7 @@ def check_videos(folder: Path, ffprobe: Optional[str] = None, killed: Optional[b
                 # A killed run leaves the last video, and the one before it when the kill came during an hour split's
                 # handover, ahead of its CSV.
                 if killed and video in videos[-2:] and 0 < extra <= KILL_TOLERANCE_FRAMES:
-                    check.notes.append(f"{name}: killed run: {extra} frames at the end have no CSV row")
+                    check.notes.append(f"{name}: killed run: {extra} frame at the end has no CSV row")
                     unlisted = extra
                 else:
                     check.problems.append(f"{name}: holds {check.frames} frames, but {table.name} lists {check.rows}"
@@ -373,6 +376,10 @@ def main() -> None:
     args = parser.parse_args()
     failed = False
     for folder in args.folders:
+        if not folder.is_dir():
+            print(f"  PROBLEM {folder} is not a folder")
+            failed = True
+            continue
         checks = check_videos(folder)
         print(f"{folder.name}: {len(checks)} videos")
         for note in skipped(folder):

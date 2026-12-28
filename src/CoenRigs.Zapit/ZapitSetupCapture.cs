@@ -44,10 +44,10 @@ namespace CoenRigs.Zapit
     /// on, skips skipFrames camera frames and saves the next as <c>point_NNNN.png</c>, then with the laser off saves
     /// backgrounds frames as <c>background_K.png</c> (lossless PNG, as coen_rigs.zapit's fit reads them), zeroes the lines and
     /// reports FramesSaved. A run with no Pointed within 2 s of its start, or no camera frame within 2 s of Pointed (or of its
-    /// last frame), is refused and zeroed, and so is one in progress at Laser Off. A still saves the next frame, laser off, as the PNG named. No maths: the volts are the agent's.
+    /// last frame), is refused and zeroed, and so is one in progress at Laser Off. A still zeroes the lines, waits for Zeroed, skips as many frames as a grid point's default (3) and saves the next as the PNG named. No maths: the volts are the agent's.
     /// </summary>
     [Combinator]
-    [Description("Zapit's setup phase: each grid run (a pending folder holding grid.json) points the galvos at each grid point, saving one frame per point and laser-off backgrounds as PNGs; each still saves the next frame as the PNG named; each bank .json in pending is loaded (LoadBank); each aim (xVolts,yVolts,laserVolts) points the beam there. Inputs: grid run folders, still paths, bank paths, ZapitDaq's events, the camera's images, aims, Laser Off (ends a grid run or still). Output: ZapitDaq commands and the stages to report as Zapit-Main.Setup.")]
+    [Description("Zapit's setup phase: each grid run (a pending folder holding grid.json) points the galvos at each grid point, saving one frame per point and laser-off backgrounds as PNGs; each still is saved, laser off, as the PNG named; each bank .json in pending is loaded (LoadBank); each aim (xVolts,yVolts,laserVolts) points the beam there. Inputs: grid run folders, still paths, bank paths, ZapitDaq's events, the camera's images, aims, Laser Off (ends a grid run or still). Output: ZapitDaq commands and the stages to report as Zapit-Main.Setup.")]
     [WorkflowElementCategory(ElementCategory.Combinator)]
     public class ZapitSetupCapture
     {
@@ -103,6 +103,7 @@ namespace CoenRigs.Zapit
 
         /// <summary>The most frames a grid.json may skip per point, and the most backgrounds it may save.</summary>
         internal const int MostFrames = 100;
+        const int DefaultSkipFrames = 3;   // the camera's lag behind the beam
 
         /// <summary>grid.json's whole-number <paramref name="field"/> from <paramref name="least"/> to <paramref name="most"/>,
         /// or <paramref name="fallback"/> when it is absent; anything else is refused naming the field.</summary>
@@ -136,6 +137,7 @@ namespace CoenRigs.Zapit
             var gate = new object();
             Run? run = null;
             string? still = null;
+            var stillSkip = -1;   // frames to skip before the still's; -1 while waiting for Zeroed
             var aiming = false;
             var loading = false;   // a LoadBank awaits ZapitDaq's BankLoaded or Refused
             var aimSent = false;   // an aim's Point awaits ZapitDaq's Pointed or Refused
@@ -182,7 +184,9 @@ namespace CoenRigs.Zapit
                 {
                     var png = still;
                     still = null;
-                    Refuse($"no camera frame came within {FrameTimeout.TotalSeconds} s, so the still is refused: {png}");
+                    Refuse(stillSkip < 0
+                        ? $"ZapitDaq did not zero the lines (Zeroed) within {FrameTimeout.TotalSeconds} s, so the still is refused: {png}"
+                        : $"no camera frame came within {FrameTimeout.TotalSeconds} s, so the still is refused: {png}");
                     return;
                 }
                 if (run == null) return;
@@ -228,7 +232,7 @@ namespace CoenRigs.Zapit
                         Folder = folder!,
                         Volts = json["volts"]!.Select(p => p.Select(v => (double)v).ToArray()).ToArray(),
                         LaserVolts = (double)json["laserVolts"]!,
-                        SkipFrames = Count(json, "skipFrames", 3, 0, MostFrames),
+                        SkipFrames = Count(json, "skipFrames", DefaultSkipFrames, 0, MostFrames),
                         Backgrounds = Count(json, "backgrounds", 4, 1, MostFrames),
                     };
                     if (json["camera"] is JObject camera)
@@ -263,6 +267,7 @@ namespace CoenRigs.Zapit
                     return;
                 }
                 still = path;
+                stillSkip = -1;
                 StopAiming();
                 Watch();
                 Emit(new ZapitSetupStep { Stage = "Pointing", Detail = still, Command = new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Zero } });
@@ -367,6 +372,11 @@ namespace CoenRigs.Zapit
                     }
                     return;
                 }
+                if (still != null && e.Kind == ZapitDaqEventKind.Zeroed && stillSkip < 0)
+                {
+                    stillSkip = DefaultSkipFrames;   // the next frames may have been exposed under a beam still aimed
+                    Watch();
+                }
                 if (run != null && e.Kind == ZapitDaqEventKind.Pointed && run.Skip < 0)
                 {
                     run.Skip = run.SkipFrames;
@@ -378,6 +388,9 @@ namespace CoenRigs.Zapit
             {
                 if (still != null)
                 {
+                    if (stillSkip < 0) return;
+                    Watch();
+                    if (stillSkip-- > 0) return;
                     CV.SaveImage(still, image);
                     watchdog.Disposable = Disposable.Empty;
                     var saved = still;

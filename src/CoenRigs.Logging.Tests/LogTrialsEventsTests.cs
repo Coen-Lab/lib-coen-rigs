@@ -272,6 +272,21 @@ namespace CoenRigs.Logging.Tests
             lock (writingThreads) CollectionAssert.AreEqual(Enumerable.Repeat(Environment.CurrentManagedThreadId, 3).ToList(), writingThreads);
         }
 
+        // The file was ASCII, so "Stopping Zoë" was "Stopping Zo?" on disk while the live view had the name whole.
+        [DoNotParallelize]
+        [TestMethod]
+        public void AnyCharacterIsOnDiskAsItWasPublished_AsUtf8WithoutAByteOrderMark()
+        {
+            var path = LogFile("WorkflowData_Events", "2026-11-05T08-00-00");
+            var writer = new CsvWriter { FileName = path, IncludeHeader = true, AutoFlush = true, PublishRows = true };
+            var rows = Expression.Constant(Observable.Return(new EventRow("Stopping", "Zoë 5 µl \u2013", 1)), typeof(IObservable<EventRow>));
+            var written = (IObservable<EventRow>)Expression.Lambda(writer.Build(new Expression[] { rows })).Compile().DynamicInvoke();
+            var published = new List<string>();
+            using (new LoggedRows().Generate().Subscribe(row => published.Add(row.Line))) written.ToList().Wait();
+            CollectionAssert.AreEqual(new[] { "Stopping,Zoë 5 µl \u2013,1" }, published);
+            CollectionAssert.AreEqual(new System.Text.UTF8Encoding(false).GetBytes("Event,Detail,Value" + Environment.NewLine + published[0] + Environment.NewLine), File.ReadAllBytes(path));
+        }
+
         // PublishRows works without AutoFlush: each row the Bonsai writer writes is published.
         [DoNotParallelize]
         [TestMethod]
@@ -342,6 +357,16 @@ namespace CoenRigs.Logging.Tests
             CollectionAssert.AreEqual(new long[] { 0, 1, 0, 2 }, rows.Select(r => r.Row).ToArray());
             Assert.AreEqual("3,noResponse", rows[3].Line);
             Assert.AreEqual("harpTime,Event,Detail,Value", rows[2].Header);
+        }
+
+        [TestMethod]
+        public void ADateLikeTextInASettingsFileIsWrittenAsGiven()
+        {
+            var path = Path.Combine(experiment, "Settings.json");
+            new JsonWriter { FileName = path }.Process(Observable.Return("{\"at\":\"2026-12-28T10:00:00+05:00\"}")).ToList().Wait();
+            // The sink writes on a thread of its own.
+            for (var i = 0; i < 500 && (!File.Exists(path) || ReadShared(path).Length == 0); i++) System.Threading.Thread.Sleep(10);
+            StringAssert.Contains(ReadShared(path), "\"at\": \"2026-12-28T10:00:00+05:00\"");
         }
 
         [TestMethod]

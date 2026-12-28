@@ -52,6 +52,24 @@ namespace CoenRigs.Devices.Tests
             new[] { Now + 3, Now + 13.6 }, new[] { Now + 4, Now + 14.7 }, new[] { Now + 5, Now + 15.8 }, new[] { Now + 6, Now + 16.9 },
             new[] { Now + 7, Now + 7 }, new[] { Now + 8, Now + 8 }, new[] { Now + 9, Now + 9 } };
 
+        // A cable pulled mid-run: Bonsai.Harp's transport ends the messages with the port's own error, which names no board.
+        [TestMethod]
+        public void ABoardLostMidRunIsNamedInTheErrorThatStopsTheRun()
+        {
+            var board = new Subject<HarpMessage>();
+            var passed = 0;
+            Exception error = null;
+            var pulled = new System.IO.IOException("A device attached to the system is not functioning.");
+            using (new HarpDeviceErrors { Name = "BehaviorBoard-Main" }.Process(board).Subscribe(_ => passed++, e => error = e))
+            {
+                board.OnNext(Beat(Now));
+                board.OnError(pulled);
+            }
+            Assert.AreEqual(1, passed);
+            Assert.AreEqual("BehaviorBoard-Main was lost while the workflow ran (check its USB cable and power, then start again): A device attached to the system is not functioning.", error.Message);
+            Assert.AreSame(pulled, error.InnerException);
+        }
+
         [TestMethod]
         public void Agreeing_PassesFromTheThirdBeat()
         {

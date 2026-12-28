@@ -30,7 +30,18 @@ TIMESTAMP = "tag:yaml.org,2002:timestamp"
 
 
 class WorkflowLoader(yaml.SafeLoader):
-    """YAML as the workflow's YamlDotNet reads it: `1e-3` a number (YAML 1.1 wants a dot), a date-like value text."""
+    """YAML as the workflow's YamlDotNet reads it: `1e-3` a number (YAML 1.1 wants a dot), a date-like value text. A key
+    written twice in one mapping is refused, naming it: YAML readers here take the last and say nothing."""
+
+    def construct_mapping(self, node, deep=False):
+        seen = set()
+        for key, _ in node.value:
+            if not isinstance(key, yaml.ScalarNode) or key.tag == "tag:yaml.org,2002:merge":
+                continue
+            if key.value in seen:
+                raise ValueError(f"{key.value} is written twice, the second on line {key.start_mark.line + 1}")
+            seen.add(key.value)
+        return super().construct_mapping(node, deep)
 
 
 WorkflowLoader.yaml_implicit_resolvers = {

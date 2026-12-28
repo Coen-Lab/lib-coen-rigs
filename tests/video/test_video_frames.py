@@ -191,9 +191,9 @@ def test_a_killed_run_s_last_unlisted_frame_is_a_note(tmp_path, monkeypatch, cap
     _camera(tmp_path, "2026-11-14T10-00-00", _avi(101), rows=100)
     (check,) = check_videos(tmp_path)
     assert check.problems == []
-    assert check.notes == ["Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: killed run: 1 frames at the end have no CSV row"]
+    assert check.notes == ["Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: killed run: 1 frame at the end has no CSV row"]
     assert _exit_code(tmp_path, monkeypatch) == 0
-    assert "NOTE Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: killed run: 1 frames" in capsys.readouterr().out
+    assert "NOTE Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: killed run: 1 frame at the end" in capsys.readouterr().out
 
 
 def test_a_killed_run_with_two_unlisted_frames_is_a_problem(tmp_path, monkeypatch):
@@ -239,7 +239,7 @@ def test_a_killed_run_s_video_before_the_last_with_unlisted_frames_is_a_note(tmp
     _camera(tmp_path, "2026-11-14T11-00-00", _avi(10), rows=10, first_id=101)
     first, last = check_videos(tmp_path)
     assert first.problems == [] and first.notes == [
-        "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: killed run: 1 frames at the end have no CSV row"]
+        "Camera-Pupil/Camera-Pupil_2026-11-14T10-00-00.avi: killed run: 1 frame at the end has no CSV row"]
     assert last.notes == [] and last.problems == []
 
 

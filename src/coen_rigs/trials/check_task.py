@@ -103,8 +103,8 @@ def _inner(message: str) -> str:
 def main() -> None:
     try:
         found = model()
-    except (LookupError, ImportError) as error:
-        print(json.dumps({"error": str(error)}), flush=True)
+    except Exception as error:  # the task's own module runs as it is imported, so anything: said, as the app discards stderr
+        print(json.dumps({"error": f"{type(error).__name__}: {error}"}), flush=True)
         sys.exit(2)
     if len(sys.argv) > 1:
         said = problems(found, yaml.safe_load(Path(sys.argv[1]).read_text(encoding="utf-8"))["taskParameters"])

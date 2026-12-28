@@ -97,6 +97,46 @@ namespace CoenRigs.Devices.Tests
         }
 
         // A buffer cut short holds the samples added since the last full one, and the next sample starts a new buffer.
+        // Console.Error is the process's, so this runs alone. The cable pulled is a device that sends no more blocks.
+        [DoNotParallelize]
+        [TestMethod]
+        public void AMicrophoneThatGoesSilentMidRunIsSaidOnceEachTimeAndTheRunGoesOn()
+        {
+            const string line = "MicrophoneCapture: 'UltraMic' has sent nothing for 0.2 s (unplugged?). The run goes on without it.";
+            var sent = new List<MicrophoneBuffer>();
+            Exception error = null;
+            var written = new StringWriter();
+            var console = Console.Error;
+            Console.SetError(TextWriter.Synchronized(written));
+            var sender = new MicrophoneSender("UltraMic", 40, 4, System.Reactive.Observer.Create<MicrophoneBuffer>(b => { lock (sent) sent.Add(b); }, e => error = e), () => { }) { SilentWarningSeconds = 0.2 };
+            try
+            {
+                sender.Start();
+                for (var silence = 1; silence <= 2; silence++)
+                {
+                    sender.Add(new short[] { 1, 2, 3, 4 }, false);
+                    Thread.Sleep(1800);   // three of the sender's 0.5 s looks: one line all the same
+                    lock (sent) Assert.AreEqual(silence, sent.Count, "a block after a silence is still sent");
+                    Assert.AreEqual(silence, written.ToString().Split(new[] { line }, StringSplitOptions.None).Length - 1, written.ToString());
+                }
+            }
+            finally
+            {
+                sender.Cancel();
+                Console.SetError(console);
+            }
+            Assert.IsNull(error);
+        }
+
+        [TestMethod]
+        public void AMicrophoneAnotherProgramHasIsRefusedNamingItAndWhatToDo()
+        {
+            StringAssert.StartsWith(MicrophoneCapture.OpenRefusal("UltraMic", true, 192000, 0x8889000A, "x").Message, "The microphone 'UltraMic' is in use: another program has it open");
+            Assert.AreEqual("The microphone 'UltraMic' would not open in WASAPI exclusive mode at 192000 Hz, 1 channel, 16 bit: Invalid sample rate. Another program may have it open (a recorder, a call, another Bonsai): close it and Start again.",
+                MicrophoneCapture.OpenRefusal("UltraMic", true, 192000, 0, "Invalid sample rate").Message);
+            StringAssert.EndsWith(MicrophoneCapture.OpenRefusal("UltraMic", false, 192000, 0x8889000A, "x").Message, "Windows' Default Format for it must be 192000 Hz.");
+        }
+
         [TestMethod]
         public void FlushCutsThePartFilledBufferAndStartsAfresh()
         {

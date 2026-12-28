@@ -111,7 +111,7 @@ namespace CoenRigs.Devices
     // (the workflow ending) it sends nothing more: Rx has already let go of the buffers' subscribers by then.
     sealed class MicrophoneSender
     {
-        const double SilentWarningSeconds = 2;
+        internal double SilentWarningSeconds = 2;
         readonly BlockingCollection<Block> blocks = new BlockingCollection<Block>();
         readonly CancellationTokenSource cancel = new CancellationTokenSource();
         readonly CancellationTokenSource finish = new CancellationTokenSource();
@@ -351,10 +351,29 @@ namespace CoenRigs.Devices
             return text;
         }
 
+        const uint DeviceInUse = 0x8889000A;  // AUDCLNT_E_DEVICE_IN_USE: another program has the device in exclusive mode
+
+        static string ModeName(bool exclusive) => exclusive ? "WASAPI exclusive mode" : "WASAPI shared raw mode";
+
+        // Why the device would not open, from WASAPI's own error code (0 for none) and PortAudio's words.
+        internal static InvalidOperationException OpenRefusal(string device, bool exclusive, int sampleRate, uint wasapiCode, string said)
+        {
+            if (exclusive && wasapiCode == DeviceInUse)
+            {
+                return new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
+                    "The microphone '{0}' is in use: another program has it open (a recorder, a call, another Bonsai, a preflight), and in WASAPI exclusive mode only one program can. Close it and Start again.",
+                    device));
+            }
+            return new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
+                "The microphone '{0}' would not open in {1} at {2} Hz, 1 channel, 16 bit: {3}. {4}",
+                device, ModeName(exclusive), sampleRate, said,
+                exclusive ? "Another program may have it open (a recorder, a call, another Bonsai): close it and Start again."
+                          : "Windows' Default Format for it must be " + sampleRate + " Hz."));
+        }
+
         // One open stream: PortAudio's callback copies each block of samples into the sender's queue (MicrophoneSender).
         sealed unsafe class CaptureStream : IDisposable
         {
-            const uint DeviceInUse = 0x8889000A;  // AUDCLNT_E_DEVICE_IN_USE: another program has the device in exclusive mode
             readonly string deviceName;
             readonly int sampleRate;
             readonly int frames;
@@ -393,7 +412,7 @@ namespace CoenRigs.Devices
             {
                 var devices = ListWasapiCaptureDevices();
                 var device = devices[FindDevice(devices.Select(d => d.Value).ToList(), deviceName)];
-                var mode = exclusive ? "WASAPI exclusive mode" : "WASAPI shared raw mode";
+                var mode = ModeName(exclusive);
                 var wasapi = new PaWasapiStreamInfo
                 {
                     size = (uint)sizeof(PaWasapiStreamInfo),
@@ -417,17 +436,7 @@ namespace CoenRigs.Devices
                 if (error < PaError.NoError)
                 {
                     var host = error == PaError.UnanticipatedHostError ? PortAudio.GetLastHostErrorInfo() : null;
-                    if (exclusive && host != null && (uint)host->errorCode == DeviceInUse)
-                    {
-                        throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
-                            "The microphone '{0}' is in use: another program has it open (a recorder, a call, another Bonsai, a preflight), and in WASAPI exclusive mode only one program can. Close it and Start again.",
-                            device.Value));
-                    }
-                    throw new InvalidOperationException(string.Format(CultureInfo.InvariantCulture,
-                        "The microphone '{0}' would not open in {1} at {2} Hz, 1 channel, 16 bit: {3}. {4}",
-                        device.Value, mode, sampleRate, Describe(error),
-                        exclusive ? "Another program may have it open (a recorder, a call, another Bonsai): close it and Start again."
-                                  : "Windows' Default Format for it must be " + sampleRate + " Hz."));
+                    throw OpenRefusal(device.Value, exclusive, sampleRate, host == null ? 0 : (uint)host->errorCode, Describe(error));
                 }
                 stream = opened;
 
