@@ -13,6 +13,7 @@ using System.Threading;
 using Bonsai;
 using NetMQ;
 using NetMQ.Sockets;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 
 namespace CoenRigs.Control
@@ -943,8 +944,9 @@ namespace CoenRigs.Control
             emit = null;
             stop = null;
             JObject request;
-            try { request = JObject.Parse(text); }
-            catch (Exception) { return Refuse("not a JSON object: " + text); }
+            try { request = JsonConvert.DeserializeObject<JObject>(text, new JsonSerializerSettings { DateParseHandling = DateParseHandling.None }); }  // a date-like value stays the text sent
+            catch (Exception) { request = null; }
+            if (request == null) return Refuse("not a JSON object: " + text);
             var cmd = (string)request["cmd"] ?? "";
             switch (cmd)
             {

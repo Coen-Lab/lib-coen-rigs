@@ -204,7 +204,7 @@ namespace CoenRigs.Control.Tests
                     reported.Set();
                 });
             var state = ControlState.Current;
-            state.SetPhase(ExperimentPhase.Ready);
+            state?.SetPhase(ExperimentPhase.Ready);   // null once "device-throws" has ended, on a busy computer before this line
             if (fault == "stderr-blocks") Console.SetError(new BlockingErrors(Console.Error));
             // The zeroing before a watchdog's exit never returns, as an NI call on a hung USB card.
             if (fault.EndsWith("exit-zero-hangs"))

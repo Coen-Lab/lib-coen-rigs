@@ -279,8 +279,8 @@ namespace CoenRigs.Control.Tests
                     working.Wait(10000);
                     var status = Ask(socket, new { cmd = "status" });
                     Check("status is answered while Go's work runs, not after it", working.IsSet && Ok(status), (working.IsSet ? "" : "Go's work never began; ") + status);
-                    Check("... and so is the stop", Ok(Ask(socket, new { cmd = "stop", why = "first", by = "Jo Bloggs" })), "refused");
-                    Check("... and a second stop, which changes nothing", Ok(Ask(socket, new { cmd = "stop", why = "second", by = "Ann Other" })) && state.StopReason == "first" && state.StoppedBy?.Name == "Jo Bloggs", state.StopReason + " / " + state.StoppedBy);
+                    Check("... and so is the stop", Ok(Ask(socket, new { cmd = "stop", why = "2026-12-28T10:00:00+05:00", by = "Jo Bloggs" })), "refused");
+                    Check("... and a second stop, which changes nothing, the first's date-like reason as sent", Ok(Ask(socket, new { cmd = "stop", why = "second", by = "Ann Other" })) && state.StopReason == "2026-12-28T10:00:00+05:00" && state.StoppedBy?.Name == "Jo Bloggs", state.StopReason + " / " + state.StoppedBy);
                     var stopping = Ask(socket, new { cmd = "status" });
                     Check("status says Stopping while the workflow ends", (string)stopping["phase"] == "Stopping", stopping.ToString());
                     Check("the stop comes after Go's work, in order", busyEnded == null, "ended while Go's work ran");

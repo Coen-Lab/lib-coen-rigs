@@ -120,7 +120,8 @@ namespace CoenRigs.Logging
         }
 
         // The Bonsai writer's Process, with each row written on the source's thread rather than queued
-        // to a background one: the file, its checks and its header are as Bonsai makes them.
+        // to a background one: the file, its checks and its header are as Bonsai makes them, but UTF-8
+        // (no byte-order mark), as every reader takes it: in Bonsai's ASCII a name such as Zoë was written Zo?.
         IObservable<TSource> WriteNow<TSource>(IObservable<TSource> source, string header, Action<TSource, StreamWriter> writeAction)
         {
             return Observable.Create<TSource>(observer =>
@@ -132,7 +133,7 @@ namespace CoenRigs.Logging
                 if (File.Exists(fileName) && !Overwrite && !Append) throw new IOException(string.Format("The file '{0}' already exists.", fileName));
 
                 var gate = new object();
-                var writer = new StreamWriter(fileName, Append, Encoding.ASCII);
+                var writer = new StreamWriter(fileName, Append, new UTF8Encoding(false));
                 if (!string.IsNullOrEmpty(header)) writer.WriteLine(header);
                 writer.Flush();
                 var closed = false;
