@@ -17,7 +17,7 @@ camera whose CSVs carry harpTime and cameraClockNs is checked frame by frame acr
 things the frameId cannot show, each a note, not a problem, until it is decided whether they stop filing: a trigger the
 camera missed (every later frame's harpTime a period early; the camera clock steps two periods where harpTime steps
 one), a trigger event the board's log lacks (every later frame's harpTime a period late; harpTime steps two periods
-where the camera clock steps one), and a Harp time stamp glitch (one frame's harpTime off the trigger grid, the next frame back on it, the camera
+where the camera clock steps one), and a Harp time stamp glitch (one frame's harpTime off the trigger grid, its neighbour(s) on it, the camera
 clock regular throughout), which names the triggered cameras that have it at the same trigger time and the trigger time
 its neighbours put it at. Only
 videos named <Device>_<time><suffix> are read (coen_rigs.chunks); any other video file is a note, not checked. `check-videos <experiment folder> ...` prints
@@ -249,7 +249,7 @@ def _note_glitches(glitches: List[_Glitch], triggered: set) -> None:
         whom = (f"on every triggered camera at once ({', '.join(cameras)})" if set(cameras) >= triggered and len(cameras) > 1
                 else f"on {', '.join(cameras)} only of {len(triggered)} triggered camera{'' if len(triggered) == 1 else 's'}")
         g.check.notes.append(f"{g.where}: harpTime {g.harp:.6f} is {g.harp - g.trigger:+.4f} s off the trigger grid on this one frame,"
-                             f" its neighbours on it, {whom}: a Harp time stamp glitch on one frame, not a missed trigger;"
+                             f" its neighbour(s) on it, {whom}: a Harp time stamp glitch on one frame, not a missed trigger;"
                              f" its trigger time is {g.trigger:.6f}")
 
 
