@@ -34,3 +34,9 @@ def test_a_nan_or_infinite_value_fails_naming_its_path(tmp_path, capsys):
     assert check.main(workflow(tmp_path, "rate: .nan\n")) == 1
     assert "task.yml against x_task.json: rate is NaN: a value must be a finite number" in capsys.readouterr().out
     assert check.not_finite({"a": [1.0, float("inf")], "b": {"c": float("-inf")}}) == ["a.1 is Infinity", "b.c is -Infinity"]
+
+
+def test_a_key_written_twice_fails_naming_it(tmp_path, capsys):
+    # Every reader takes the last one, so the person editing the first saw no effect and no word.
+    assert check.main(workflow(tmp_path, "rate: 1.5\nlabel: a\nrate: 2.5\n")) == 1
+    assert "could not be read: rate is written twice, the second on line 3" in capsys.readouterr().out

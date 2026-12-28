@@ -95,3 +95,18 @@ def test_pattern_generator():
     assert len(cross) == 5 and all(c.n_points == 2 for c in cross)
     with pytest.raises(ValueError):
         pattern_conditions([0, 0], "blob")
+
+
+@pytest.mark.parametrize("old, new, said", [
+    ("ML: 2.0", "ML: .nan", "Condition 1: ML is not a finite number"),
+    ("AP: -1.0", "AP: .inf", "Condition 1: AP is not a finite number"),
+    ("laserPowerInMW: 2.0", "laserPowerInMW: .nan", "Condition 1: laserPowerInMW is not a finite number"),
+    ("laserPowerInMW: 2.0", "laserPowerInMW: -2", "Condition 1: laserPowerInMW is -2, below 0"),
+    ("offRampDownDuration_ms: 250.0", "offRampDownDuration_ms: .nan", "Condition 1: offRampDownDuration_ms is not a finite number"),
+    ("offRampDownDuration_ms: 250.0", "offRampDownDuration_ms: -5", "Condition 1: offRampDownDuration_ms is -5, below 0"),
+    ("stimModulationFreqHz: 40.0", "stimModulationFreqHz: .inf", "stimModulationFreqHz must be positive and finite")])
+def test_a_value_no_beam_can_take_is_refused_naming_it(tmp_path, old, new, said):
+    path = _one_condition(tmp_path, "")
+    path.write_text(path.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    with pytest.raises(StimConfigError, match=said):
+        StimConfig.load(path)

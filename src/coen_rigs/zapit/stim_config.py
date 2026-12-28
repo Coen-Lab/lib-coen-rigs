@@ -80,6 +80,12 @@ class Condition:
             raise StimConfigError(f"Condition {index} is malformed: {e}") from e
         if ml.shape != ap.shape:
             raise StimConfigError(f"Condition {index}: ML and AP have different lengths")
+        for name, value in (("ML", ml), ("AP", ap), ("laserPowerInMW", power), ("offRampDownDuration_ms", ramp)):
+            if not np.isfinite(value).all():
+                raise StimConfigError(f"Condition {index}: {name} is not a finite number")
+        for name, value in (("laserPowerInMW", power), ("offRampDownDuration_ms", ramp)):
+            if value < 0:
+                raise StimConfigError(f"Condition {index}: {name} is {value:g}, below 0")
         return cls(ml, ap, power, ramp, str(d.get("Type", "unilateral_point")),
                    str(d.get("Class", "stimulate")), bool(attrs.get("ephysWaveform", False)), _control(d, attrs, index))
 
@@ -152,8 +158,8 @@ class StimConfig:
             hz = float(data["stimModulationFreqHz"])
         except (TypeError, ValueError) as e:
             raise StimConfigError(f"{path.name}: stimModulationFreqHz is not a number") from e
-        if not hz > 0:
-            raise StimConfigError(f"{path.name}: stimModulationFreqHz must be positive")
+        if not 0 < hz < float("inf"):
+            raise StimConfigError(f"{path.name}: stimModulationFreqHz must be positive and finite")
         return cls(conditions, hz, path)
 
     def save(self, path: str | Path) -> Path:
