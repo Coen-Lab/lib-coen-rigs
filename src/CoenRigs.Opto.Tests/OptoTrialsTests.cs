@@ -27,7 +27,7 @@ namespace CoenRigs.Opto.Tests
 
         public IObservable<OptoTrialsRules> Process()
         {
-            return Observable.Defer(() => Observable.Timer(TimeSpan.FromSeconds(0.1)).Select(_ => new OptoTrialsRules
+            return Observable.Defer(() => PieceClock.Rules(new OptoTrialsRules
             {
                 Laser = LaserTiming.ForDuration(0.5), OptoDevice = Device, TriggerPulseWidthMs = TriggerPulseWidthMs
             }));

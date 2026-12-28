@@ -10,7 +10,7 @@ Changed:
 - `summarise-experiment` and `trial_log.read` say a trial row that does not fit its header, and a half-written last row (L4-M1).
 - A Zapit still waits for `Zeroed` and skips 3 frames, so a beam still aimed is never in it (L2-L1).
 - release.ps1's last line says "nothing was pushed" only when a workflow branch was held (L3-M1).
-- A short recording's Harp glitch is found (L4-L1); Zapit conditions, twice-written config keys, a task model that fails to load and a mistyped `check-videos` folder are said (L3-L2, L4-L2 to L4-L4).
+- A Harp glitch in a recording of 20 to 199 frame steps is found, not only in a longer one (L4-L1); Zapit conditions, twice-written config keys, a task model that fails to load and a mistyped `check-videos` folder are said (L3-L2, L4-L2 to L4-L4).
 - Tests for a microphone that goes silent mid-run or is in use at Start (L4-M2).
 - The Control harness's "device-throws" case no longer fails now and then with exit code -1073741819: its workflow could end before the harness read `ControlState.Current`.
 

@@ -73,13 +73,20 @@ def test_a_csv_whose_clock_cannot_be_read_breaks_the_chain_of_steps(tmp_path):
     assert third.notes == [] and len(second.notes) == 1 and "not a number" in second.notes[0]
 
 
-@pytest.mark.parametrize("frames", [50, 100, 199])
+@pytest.mark.parametrize("frames", [21, 50, 100, 199])
 def test_a_glitch_in_a_short_recording_is_still_found(frames):
     # Its two bad steps were over 1% of the steps, so the camera read as not triggered and nothing was checked.
     clock = [i * 0.01 for i in range(frames)]
     harp = [1000 + t for t in clock]
-    harp[20] += 0.02
-    assert [k for k, _ in trigger_timing(harp, clock).glitches] == [20]
+    harp[10] += 0.02
+    assert [k for k, _ in trigger_timing(harp, clock).glitches] == [10]
+
+
+def test_under_20_steps_two_bad_ones_are_too_many_to_call_it_triggered():
+    clock = [i * 0.01 for i in range(20)]  # 19 steps
+    harp = [1000 + t for t in clock]
+    harp[10] += 0.02
+    assert not trigger_timing(harp, clock).regular
 
 
 def test_a_free_running_camera_s_short_recording_is_not_a_trigger_s():
