@@ -112,7 +112,8 @@ def test_every_harp_device_s_error_names_it():
         workflow = ET.parse(path).getroot().find(f"{W}Workflow")
         assert workflow is not None
         nodes, edges = lint.nodes_and_edges(workflow)
-        kinds = [(node.find(f"{W}Combinator") if node.find(f"{W}Combinator") is not None else node).get(XSI_TYPE, "") for node in nodes]
+        inner = [node.find(f"{W}Combinator") for node in nodes]
+        kinds = [(node if held is None else held).get(XSI_TYPE, "") for node, held in zip(nodes, inner, strict=True)]
         for i, kind in enumerate(kinds):
             if kind.endswith(":Device"):
                 checked.append(path.stem)
