@@ -2,6 +2,27 @@
 
 Changes considered and not made, with the reason, so they are not proposed again without a new one.
 
+## Audit 2026-12-28 (/audit-rigs, full)
+
+Changed:
+- WorkflowData_Trials and WorkflowData_Events are UTF-8 (no byte-order mark), not ASCII; a date-like text in a settings file or a controller request stays as given (L1-M1, L1-I1).
+- A Harp device's error names the device (`HarpDeviceErrors` in each piece), and says so when it was lost mid-run (L2-F2).
+- `summarise-experiment` and `trial_log.read` say a trial row that does not fit its header, and a half-written last row (L4-M1).
+- A Zapit still waits for `Zeroed` and skips 3 frames, so a beam still aimed is never in it (L2-L1).
+- release.ps1's last line says "nothing was pushed" only when a workflow branch was held (L3-M1).
+- A short recording's Harp glitch is found (L4-L1); Zapit conditions, twice-written config keys, a task model that fails to load and a mistyped `check-videos` folder are said (L3-L2, L4-L2 to L4-L4).
+- Tests for a microphone that goes silent mid-run or is in use at Start (L4-M2).
+- The Control harness's "device-throws" case no longer fails now and then with exit code -1073741819: its workflow could end before the harness read `ControlState.Current`.
+
+Open questions for Pip: a Harp board that hangs with no serial error is in no log or record (L2-M1); frames a triggered camera loses before its first delivered one shift every later harpTime (L2-L2, needs a first FrameID read on a rig); cut `patches\README.md` to the rows that change upstream code (L3-L3).
+
+Not changed, do not raise again without new information:
+- "neighbour(s)" in the Harp glitch note (L4-L5): chosen in #109, as an end frame has one neighbour and any other two.
+- The manifest's `IsClosed` opening a file with `FileShare.None` (L1-I2): held for a moment, and no lost write is known.
+- Main ahead of the last tag refusing update-workflows (L3-I1): by design.
+- A malformed `syncChannel`, `penaltySoundChannel` or `syncGain` read as absent (L4-I1): the rig model types all three.
+- A reward answered after the next trial's outcome (L4-I2): outcomes are seconds apart and answers take milliseconds.
+
 ## Audit 2026-12-17 (/audit-rigs, full)
 
 Not changed, do not raise again without new information:
