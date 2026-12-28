@@ -29,7 +29,7 @@ namespace CoenRigs.Zapit.Tests
 
             // pointed: ZapitDaq answers each Point with Pointed; false as while a play is armed (Refused, which a run does not read).
             // timers: the timeouts' clock, a virtual one for a test that must not depend on the machine's speed.
-            public Rig(TimeSpan? frameTimeout = null, double ceilingMw = 10, double laserCeilingVolts = 5, bool pointed = true, TimeSpan? aimTimeout = null, double laserOffVolts = 0, IScheduler timers = null)
+            public Rig(TimeSpan? frameTimeout = null, double ceilingMw = 10, double laserCeilingVolts = 5, bool pointed = true, TimeSpan? aimTimeout = null, double laserOffVolts = 0, IScheduler timers = null, bool zeroed = true)
             {
                 Directory.CreateDirectory(Pending);
                 subscription = new ZapitSetupCapture { PendingFolder = Pending, FrameTimeout = frameTimeout ?? TimeSpan.FromSeconds(2), AimTimeout = aimTimeout ?? TimeSpan.FromSeconds(10), CeilingMw = ceilingMw, LaserMaxVolts = 5, LaserOffVolts = laserOffVolts, LaserCeilingVolts = laserCeilingVolts, Timers = timers ?? Scheduler.Default }
@@ -39,6 +39,8 @@ namespace CoenRigs.Zapit.Tests
                         lock (steps) steps.Add(step);
                         if (step.Command?.Kind == ZapitDaqCommandKind.Point)
                             Events.OnNext(new ZapitDaqEvent { Kind = pointed ? ZapitDaqEventKind.Pointed : ZapitDaqEventKind.Refused, Detail = "ZapitDaq cannot Point while Play Condition is armed" });
+                        if (zeroed && step.Command?.Kind == ZapitDaqCommandKind.Zero)
+                            Events.OnNext(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Zeroed });
                     }, e => Error = e);
             }
 
@@ -344,15 +346,34 @@ namespace CoenRigs.Zapit.Tests
         }
 
         [TestMethod]
-        public void AStillSavesTheNextFrameLaserOff()
+        public void AStillSavesAFrameExposedWithTheLaserOff()
         {
-            using var rig = new Rig();
+            // The frame straight after the request may have been exposed under a beam still aimed: none counts before
+            // ZapitDaq's Zeroed, and the 3 after it are skipped, as a grid's.
+            using var rig = new Rig(zeroed: false);
+            rig.Aims.OnNext("1,1,0.4");
+            var aimed = rig.Steps.Count;
             var still = Path.Combine(rig.Pending, "still_T.png");
             rig.Stills.OnNext(still);
-            Assert.AreEqual(ZapitDaqCommandKind.Zero, rig.Steps.Single().Command.Kind);
+            Assert.AreEqual(ZapitDaqCommandKind.Zero, rig.Steps.Skip(aimed).Single().Command.Kind);
+            for (var i = 0; i < 5; i++) rig.Frame();
+            rig.Events.OnNext(new ZapitDaqEvent { Kind = ZapitDaqEventKind.Zeroed });
+            for (var i = 0; i < 3; i++) rig.Frame();
+            Assert.IsFalse(File.Exists(still));
             rig.Frame();
-            Assert.IsTrue(File.Exists(still));
+            Assert.AreEqual(9, (int)CV.LoadImage(still, LoadImageFlags.Grayscale)[0, 0].Val0);
             Assert.AreEqual("StillSaved " + still, rig.Steps.Last().ToString());
+        }
+
+        [TestMethod]
+        public void AStillWhoseLinesAreNeverZeroedIsRefusedSayingSo()
+        {
+            var clock = new HistoricalScheduler();
+            using var rig = new Rig(TimeSpan.FromMilliseconds(100), timers: clock, zeroed: false);
+            rig.Stills.OnNext(Path.Combine(rig.Pending, "still.png"));
+            rig.Frame();
+            clock.AdvanceBy(TimeSpan.FromMilliseconds(150));
+            StringAssert.StartsWith(rig.Steps.Last().ToString(), "Refused ZapitDaq did not zero the lines (Zeroed) within 0.1 s");
         }
 
         [TestMethod]
