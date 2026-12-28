@@ -14,7 +14,7 @@ Changed:
 - Tests for a microphone that goes silent mid-run or is in use at Start (L4-M2).
 - The Control harness's "device-throws" case no longer fails now and then with exit code -1073741819: its workflow could end before the harness read `ControlState.Current`.
 
-Open questions for Pip: a Harp board that hangs with no serial error is in no log or record (L2-M1); frames a triggered camera loses before its first delivered one shift every later harpTime (L2-L2, needs a first FrameID read on a rig); cut `patches\README.md` to the rows that change upstream code (L3-L3).
+Open questions: a Harp board that hangs with no serial error is in no log or record (L2-M1); frames a triggered camera loses before its first delivered one shift every later harpTime (L2-L2, needs a first FrameID read on a rig); cut `patches\README.md` to the rows that change upstream code (L3-L3).
 
 Not changed, do not raise again without new information:
 - "neighbour(s)" in the Harp glitch note (L4-L5): chosen in #109, as an end frame has one neighbour and any other two.
