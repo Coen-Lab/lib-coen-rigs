@@ -44,9 +44,9 @@ A file without a column the checks read (harpTime, outcomeTime and the rest of t
 not checked further; without a Settings_Task file the checks that need the task are one problem. A trial row with an
 empty cell, text, an infinity or NaN in a number column is a problem and its trial is not checked, except a NaN stimulusOnsetTime
 (the stimulus never commanded), which is a NOTE, the trial left out of the response and interval times, and a NaN
-laserTriggerTime (no trigger), which is not checked. An empty rewarded or penalised cell is a NOTE and read as False. A killed run can leave the last WorkflowData_Events or
-WorkflowData_StimulusState file's last line half-written, without a line end: a NOTE, that row not read; any other row
-of theirs with more or fewer cells than its header is a problem, not read. `summarise-experiment <experiment folder> ...` prints each summary,
+laserTriggerTime (no trigger), which is not checked. An empty rewarded or penalised cell is a NOTE and read as False. A killed run can leave the last line of WorkflowData_Trials, or of the
+last WorkflowData_Events or WorkflowData_StimulusState file, half-written, without a line end: a NOTE, that row not read; any other row
+with more or fewer cells than its header is a problem, not read. `summarise-experiment <experiment folder> ...` prints each summary,
 note and failed check, exiting 1 when a check fails.
 
 With videos (`summarise-experiment --videos`), each camera video is also checked against its CSV, its frames counted
@@ -621,9 +621,10 @@ def summarise(folder: Path, videos: bool = False) -> Summary:
 
 
 def _summarise(folder: Path) -> Summary:
-    trials = trial_log.text_rows(folder)
     read_problems: List[str] = []
     read_notes: List[str] = []
+    rows = trial_log.text_rows(folder, read_problems, read_notes)  # None: a row that could not be read, so each keeps its place
+    trials = [row for row in rows if row is not None]
     events = _rows(folder, EVENTS_FILES, read_problems, read_notes)
     try:
         run = json.loads((folder / "manifest.json").read_text(encoding="utf-8-sig"))["run"]
@@ -660,7 +661,10 @@ def _summarise(folder: Path) -> Summary:
             requested = None
         reward_times.append((at, requested))
     last: Optional[Dict[str, str]] = None  # the row before, when its numbers could be read
-    for n, row in enumerate(trials):
+    for n, row in enumerate(rows):
+        if row is None:
+            last = None
+            continue
         bad = _not_numbers(row)
         if bad:
             s.problems.append(f"row {n + 1}: {', '.join(bad)} not a number, so the trial is not checked")
@@ -744,7 +748,8 @@ def _summarise(folder: Path) -> Summary:
                                   f"requested {', '.join(f'{r:g}' for r in at_outcome)} ul")
         elif at_outcome:
             s.problems.append(f"trial {number}: a RewardDelivered at its outcome, but rewarded is False")
-    _unfinished(s, folder, trials, last)
+    if not rows or rows[-1] is not None:  # the last row not read: which trial it was, so which was cut, is unknown
+        _unfinished(s, folder, trials, last)
     return s
 
 
@@ -805,7 +810,7 @@ def describe(s: Summary) -> str:
              f"  performance {percent(s.performance)} (correct / (correct + incorrect), two-spout and go/no-go trials),"
              f" responded {percent(s.responded)}",
              f"  response (outcome less stimulus onset): {spread(s.response_seconds)}",
-             f"  trial end to next stimulus:{spread(s.interval_seconds)}",
+             f"  trial end to next stimulus: {spread(s.interval_seconds)}",
              f"  water: {s.requested_ul:g} ul asked by the task, {s.delivered_ul:g} ul delivered (RewardDelivered)"]
     lines += [f"  video {v}" for v in s.videos]
     lines += [f"  NOTE {n}" for n in s.notes]

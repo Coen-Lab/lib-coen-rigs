@@ -314,3 +314,45 @@ def test_a_run_stopped_in_its_first_trial_reports_it_unfinished(tmp_path):
     s = summarise(folder)
     assert (s.trials, s.unfinished, s.problems, s.interval_seconds) == (0, 1, [], [])
     assert trials_module.describe(s).splitlines()[0].endswith("stopped, 0 trials, 0 correct, and trial 1 unfinished at the stop")
+
+
+def _trials_file(folder):
+    return folder / "WorkflowData" / "WorkflowData_Trials_2026-11-14T01-00-00.csv"
+
+
+@pytest.mark.parametrize("damage, cells", [
+    (lambda line: line.split(",")[0], 1),
+    (lambda line: ",".join(line.split(",")[:9]), 9),
+    (lambda line: line + ",7,8", len(COLUMNS) + 2)])
+def test_a_trial_row_that_does_not_fit_its_header_is_one_problem_and_the_rest_are_checked(tmp_path, damage, cells):
+    # A short row crashed the summary (KeyError), and a long one was cut to the header without a word.
+    trials = _chain(3)
+    folder = _experiment(tmp_path, trials, [(t["outcomeTime"], 2.0) for t in trials if t["outcome"] == "correct"])
+    log = _trials_file(folder)
+    lines = log.read_text().splitlines()
+    lines[2] = damage(lines[2])
+    log.write_text("\n".join(lines) + "\n")
+    s = summarise(folder)
+    assert s.problems == [f"{log.name} line 3: {cells} cells, its header has {len(COLUMNS)}: not read"]
+    assert s.trials == 2
+
+
+def test_a_last_trial_row_that_does_not_fit_leaves_no_unfinished_trial_to_name(tmp_path):
+    trials = _chain(2)
+    folder = _experiment(tmp_path, trials, [(trials[0]["outcomeTime"], 2.0)])
+    log = _trials_file(folder)
+    log.write_text("\n".join([*log.read_text().splitlines()[:2], "1,2"]) + "\n")
+    _stimulus_state(folder, [(1001, 2, 0, -40, 0)])
+    s = summarise(folder)
+    assert s.unfinished is None and s.problems == [f"{log.name} line 3: 2 cells, its header has {len(COLUMNS)}: not read"]
+
+
+def test_a_half_written_last_trial_row_is_a_note_not_read(tmp_path):
+    trials = _chain(2)
+    folder = _experiment(tmp_path, trials, [(trials[0]["outcomeTime"], 2.0)])
+    log = _trials_file(folder)
+    with open(log, "ab") as f:
+        f.write(b"3,corr")
+    s = summarise(folder)
+    assert (s.trials, s.problems) == (2, [])
+    assert s.notes == [f"{log.name}: its last line has no line end, a row a killed run left half-written: not read"]

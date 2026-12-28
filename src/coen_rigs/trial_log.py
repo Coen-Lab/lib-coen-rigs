@@ -21,6 +21,7 @@ experiment has no manifest or the file did not exist at that commit.
 """
 
 import csv
+import io
 import json
 import math
 import subprocess
@@ -99,23 +100,39 @@ def _value(text: str, column: Optional[Dict[str, Any]], decode: bool) -> Any:
     return text
 
 
-def _text_rows(experiment: Union[str, Path]) -> Iterator[Tuple[Path, int, Dict[str, str]]]:
+def _text_rows(experiment: Union[str, Path], notes: Optional[List[str]] = None) -> Iterator[Tuple[Path, int, List[str], List[str]]]:
     """Each row of the experiment's WorkflowData/WorkflowData_Trials_<start>.csv (several in time order), as written: its
-    file, line number and cells by column name. A file's last line without a newline (still being written) is left out.
-    Only chunk names are read (coen_rigs.chunks); any other file is skipped."""
+    file, line number, header and cells. A file's last line without a newline (still being written, or cut by a kill) is
+    left out, said in `notes`. Only chunk names are read (coen_rigs.chunks); any other file is skipped."""
     for path in chunks.files(Path(experiment) / LOG.split("_", 1)[0], LOG, ".csv")[0]:
         data = path.read_bytes()
         if not data.endswith(b"\n"):
+            if data and notes is not None:
+                notes.append(f"{path.name}: its last line has no line end, a row a killed run left half-written: not read")
             data = data[: data.rfind(b"\n") + 1]  # cut before decoding: the cut can fall inside a character
-        lines = [r for r in csv.reader(data.decode("utf-8-sig").splitlines()) if r]
-        for number, cells in enumerate(lines[1:], 2):
-            yield path, number, dict(zip(lines[0], cells))
+        reader = csv.reader(io.StringIO(data.decode("utf-8-sig"), newline=""))
+        rows = ((reader.line_num, r) for r in reader if r)
+        header = next(rows, (0, []))[1]
+        for number, cells in rows:
+            yield path, number, header, cells
 
 
-def text_rows(experiment: Union[str, Path]) -> List[Dict[str, str]]:
+def _misfit(path: Path, number: int, header: List[str], cells: List[str]) -> str:
+    """What is wrong with a row whose cells do not match its header, or empty text."""
+    return "" if len(cells) == len(header) else f"{path.name} line {number}: {len(cells)} cells, its header has {len(header)}"
+
+
+def text_rows(experiment: Union[str, Path], problems: List[str], notes: List[str]) -> List[Optional[Dict[str, str]]]:
     """Every row of the experiment's WorkflowData_Trials as written, in file order, each cell its text: what `read` types,
-    for a reader that checks the cells itself (coen_rigs.trials.trials' summarise)."""
-    return [row for _, _, row in _text_rows(experiment)]
+    for a reader that checks the cells itself (coen_rigs.trials.trials' summarise). A row whose cells do not match its
+    header is None, and named in `problems`; a half-written last line is left out, and named in `notes`."""
+    found: List[Optional[Dict[str, str]]] = []
+    for path, number, header, cells in _text_rows(experiment, notes):
+        misfit = _misfit(path, number, header, cells)
+        if misfit:
+            problems.append(f"{misfit}: not read")
+        found.append(None if misfit else dict(zip(header, cells)))
+    return found
 
 
 def _one(experiment: Path, name: Tuple[str, str, str]) -> Path:
@@ -218,9 +235,12 @@ def _typed(experiment: Path, repo: Union[str, Path, None], decode: bool) -> List
         return []
     table = columns(experiment, repo)
     rows: List[Dict[str, Any]] = []
-    for path, number, cells in found:
+    for path, number, header, cells in found:
+        misfit = _misfit(path, number, header, cells)
+        if misfit:
+            raise ValueError(misfit)
         row = {}
-        for name, cell in cells.items():
+        for name, cell in zip(header, cells):
             try:
                 row[name] = _value(cell, table.get(name), decode)
             except ValueError as error:
@@ -244,7 +264,8 @@ def check(experiment: Union[str, Path]) -> None:
 def read(experiment: Union[str, Path], repo: Union[str, Path, None] = None, decode: bool = True) -> List[Dict[str, Any]]:
     """Every row of the experiment's WorkflowData_Trials, in file order, as a dict by column name.
     A file's last line without a newline (still being written) is left out. Raises ValueError naming
-    the file, row and column of a cell that is not its column's type. An experiment with no trial log
+    the file, row and column of a cell that is not its column's type, or the file and row of one with more or fewer cells
+    than its header. An experiment with no trial log
     is no rows, without looking for its columns.
 
     A log with trialCombinationId also gets its combination's values from the combinations table

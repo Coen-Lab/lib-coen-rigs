@@ -105,3 +105,19 @@ def test_a_path_some_combinations_lack_is_refused_when_read(tmp_path):
     manifest(run, trial_columns={"columns": {k: {"type": v["type"]} for k, v in TABLE_COLUMNS.items()}})
     with pytest.raises(ValueError, match="Settings_Combinations row 1 has no reward.sizeUl, which other rows have"):
         trial_log.read(run)
+
+
+@pytest.mark.parametrize("row, cells", [("2", 1), ("2,correct,9", 3)])
+def test_a_row_that_does_not_fit_its_header_is_refused_naming_its_line(tmp_path, row, cells):
+    # Paired cell by cell, a short row lost its last columns and a long one its last cells, both without a word.
+    manifest(tmp_path, trial_columns={"columns": COLUMNS})
+    write(tmp_path / "WorkflowData", "WorkflowData_Trials_2026-11-05T10-00-00.csv", f"trialNumber,outcome\n1,correct\n\n{row}\n")
+    with pytest.raises(ValueError, match=rf"WorkflowData_Trials_2026-11-05T10-00-00\.csv line 4: {cells} cells, its header has 2$"):
+        trial_log.read(tmp_path)
+
+
+def test_a_cell_is_read_whatever_character_it_holds(tmp_path):
+    # The log is UTF-8, where str.splitlines also breaks a line at U+0085 and U+2028.
+    manifest(tmp_path, trial_columns={"columns": COLUMNS})
+    write(tmp_path / "WorkflowData", "WorkflowData_Trials_2026-11-05T10-00-00.csv", "trialNumber,outcome\n1,Zoë 5 µl\u2028x\n")
+    assert trial_log.read(tmp_path) == [{"trialNumber": 1, "outcome": "Zoë 5 µl\u2028x"}]
