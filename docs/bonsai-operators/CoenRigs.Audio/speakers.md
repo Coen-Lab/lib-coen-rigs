@@ -37,7 +37,7 @@ speakerArray:
 
 ## Levels
 
-Every sound plays at a level, never a gain: `levelDbfs`, in dBFS RMS, the RMS of the sound over its whole length as the task gives it (one row, before equalisation) against full scale 1, so a full-scale square wave is 0 dBFS and a full-scale sine -3 dBFS (`SoundLevel.RmsDbfs`). The level sets the sound's gain (`SoundLevel.Gain`); equalisation then shapes it for each speaker. Every buffer's peak, on every channel, must stay under -1 dBFS after equalisation (`SoundLevel.CheckPeak`): a louder one stops the workflow, naming the sound, its peak and channel, and how far to lower its level. The lab's defaults (`SoundLevel`, and `coen_rigs.core.task` for the task file) are stimuli -30, penalty sound -35, reward tone -35, and each task file states its own; the background noise's level is rig.yml's `speakerArray.backgroundNoiseLevelDbfs`. They become dB SPL once each speaker is calibrated for loudness.
+Every sound plays at a level, never a gain: `levelDbfs`, in dBFS RMS, the RMS of the sound over its samples outside silent stretches (runs of exactly-zero samples at least 1 ms long, such as a pulse train's gaps; lone zeros count), as the task gives it (one row, before equalisation), against full scale 1, so a full-scale square wave is 0 dBFS and a full-scale sine -3 dBFS (`SoundLevel.RmsDbfs`). The level sets the sound's gain (`SoundLevel.Gain`); equalisation then shapes it for each speaker. Every buffer's peak, on every channel, must stay under -1 dBFS after equalisation (`SoundLevel.CheckPeak`): a louder one stops the workflow, naming the sound, its peak and channel, and how far to lower its level. The lab's defaults (`coen_rigs.core.task` for the task file; the first two also in `SoundLevel`) are stimuli -30, penalty sound -35, reward tone `mute` (no sound), and each task file states its own; the background noise's level is rig.yml's `speakerArray.backgroundNoiseLevelDbfs`. They become dB SPL once each speaker is calibrated for loudness.
 
 ---
 
@@ -59,13 +59,15 @@ It needs `ReadLabRig` (`RigFile`, `RigConfigs`), `ReadyGate` (`ReadyStages`) and
 |---|---|---|---|
 | `LoadSpeakers` | the path of this machine's `rig.yml` (ReadLabRig's `RigFile` subject) | `SpeakerSet` | Loads every speaker, its channel and its filter, once. Stops the workflow, naming every problem, on a speaker without a filter, or a filter missing, without taps, not symmetric, for another rate or measured on another machine (`MachineName`, empty for this one); and on a speaker or `syncChannel` outside the device's channels, two speakers on one channel, or a `penaltySoundChannel` with no speaker on it. `SpeakerMixer` runs it into `Speakers`. |
 | `SpeakerBuffer` | `(SpeakerSet, Mat)` or `(SpeakerSet, IList<Mat>)` | `Mat` or `IList<Mat>` | The mixer's buffer for a sound of one row at `LevelDbfs`: on each of `Channels` (empty: every speaker in `rig.yml`), equalised for that speaker (`Equalise`, true for a stimulus); every other channel silent. `SyncCopy` (a stimulus) adds the sound's sync copy: `syncGain` on `syncChannel` for the sound's whole length, so acquisition sees exactly when it plays; it stops the workflow on a `rig.yml` with no `syncChannel`. A list gives one buffer per sound, each at the level, such as a table of tones. Map `LevelDbfs` from the task file. |
-| `PenaltySoundBuffer` | `SpeakerSet` | `Mat` | The lab's penalty sound, `rig.yml`'s `speakerArray.penaltySound` (relative to `rig.yml`'s folder), on `rig.yml`'s `penaltySoundChannel` alone, equalised for that speaker, at `LevelDbfs`. Map it from the rules' highest penalty level (`penalty.incorrect.sound.levelDbfs`, `penalty.noResponse.sound.levelDbfs`), and make the buffer once the task file is read, not at each penalty. |
+| `PenaltySoundBuffer` | `SpeakerSet` | `Mat` | The lab's penalty sound, `rig.yml`'s `speakerArray.penaltySound` (relative to `rig.yml`'s folder), on `rig.yml`'s `penaltySoundChannel` alone, equalised for that speaker, at `LevelDbfs`. Map it from the rules' `MaxPenaltyLevelDbfs`, the highest penalty level any trial draws (`penalty.incorrect.sound.levelDbfs`, `penalty.noResponse.sound.levelDbfs`; NaN, every trial mute, gives an empty buffer), and make the buffer once at Go, not at each penalty: `SoundAtLevel` plays each trial's level. |
+| `PenaltySoundSeconds` | `SpeakerSet` | `double` | The penalty sound's length in seconds, read from its file (NaN when `rig.yml` names none): how long `PlayPenaltyFlash` flashes. |
+| `SoundAtLevel` | `(the trial's level, a buffer)` | `Mat` | A copy of a buffer laid out at `BufferLevelDbfs`, the highest level any trial draws, scaled to the trial's level. A NaN level (mute) plays nothing; a level above `BufferLevelDbfs` stops the workflow, as its peak was never checked. |
 | `ReadBackgroundNoise` | `SpeakerSet` | `Mat` | The lab's background noise, `rig.yml`'s `speakerArray.backgroundNoise` (relative to `rig.yml`'s folder), one row as stored. Stops the workflow, naming the file, when `rig.yml` names none, the file is missing, or it is not at the device's rate. `BackgroundNoise.bonsai` runs it; no task keeps a noise file. |
 | `BackgroundNoiseBuffer` | `(SpeakerSet, Mat)` | `Mat` | The mixer's buffer for the background noise at `LevelDbfs`: on every speaker, equalised for it, speaker k of n starting k/n of the way through the loop. The speakers play unrelated noise, so at the mouse their powers add rather than interfering into peaks and notches that move with the head. `BackgroundNoise.bonsai` runs it, `LevelDbfs` mapped from `BackgroundNoiseLevelDbfs`; NaN gives an empty buffer. |
 | `CheckMixerStarted` | `(sounds, the mixer)` | the sounds | Passes on each sound once the mixer has started, and stops the workflow, naming `Sound` and the mixer's boot delay, on a sound sent before. `SpeakerMixer` runs `StimulusSounds` and `PenaltySounds` through it. |
 | `CheckWaveRate` | the mixer's sample rate | the rate | Stops the workflow if a WAV file the mixer plays (`FileName`, relative to `src`) is at another rate: nothing converts it, so it would play at the wrong pitch and speed. |
 
-`SpeakerSet` (C#) has the speakers (`Speakers`, each with `Name`, `Channel`, `AzimuthDeg`, `ElevationDeg`), `SpeakerChannels`, `SampleRate`, `ChannelCount`, `SyncChannel`, `SyncGain`, `PenaltySoundChannel`, `Equalise(sound, channel)`, `Buffer(sound, channels, levelDbfs, equalise, syncCopy, what)` (at a level, peaks checked), `Layout(sound, channels, gain, equalise, syncCopy)` (a linear gain, for a sound equalised once at load whose gain comes from its unequalised self, peaks checked by the caller) and `AddSyncCopy(buffer)`, for a task's own C# such as a stimulus set equalised once at load. `Wave.Read(path, sampleRate)` reads a mono 16-bit PCM WAV as a float row, refusing another rate.
+`SpeakerSet` (C#) has the speakers (`Speakers`, each with `Name`, `Channel`, `AzimuthDeg`, `ElevationDeg`), `SpeakerChannels`, `SampleRate`, `ChannelCount`, `SyncChannel`, `SyncGain`, `PenaltySoundChannel`, `Equalise(sound, channel)`, `Buffer(sound, channels, levelDbfs, equalise, syncCopy, what)` (at a level, peaks checked), `Layout(sound, channels, gain, equalise, syncCopy)` (a linear gain, for a sound equalised once at load whose gain comes from its unequalised self, peaks checked by the caller) and `AddSyncCopy(buffer)`, for a task's own C# such as a stimulus set equalised once at load. `Wave.Read(path, sampleRate)` reads a mono WAV, 16-bit PCM or 32-bit float, as a float row, refusing another rate.
 
 ---
 
@@ -80,12 +82,12 @@ SubscribeSubject Speakers ─┐                                       │
   -> InputMapping (LevelDbfs from Item1, input Item2) -> SpeakerBuffer -> MulticastSubject StimulusSounds
 ```
 
-The penalty sound waits for the task file's level the same way:
+The penalty sound is `CoenRigs.Blocks:PlayPenaltySound.bonsai` in every task; it lays the buffer out once the trials' rules are made at Go, the same way:
 
 ```
-SubscribeSubject TaskConfig -> TaskParameters.Penalty.Sound.LevelDbfs ─┐
-SubscribeSubject Speakers                                               ──┴─ Zip
-  -> InputMapping (LevelDbfs from Item1, input Item2) -> PenaltySoundBuffer -> Take 1 -> AsyncSubject
+SubscribeSubject TrialRules -> MaxPenaltyLevelDbfs ─┐
+SubscribeSubject Speakers                          ─┴─ Zip
+  -> InputMapping (LevelDbfs from Item1, input Item2) -> PenaltySoundBuffer -> Take 1 -> AsyncSubject PenaltySoundBuffer
 ```
 
 A buffer has `rig.yml`'s `channelCount` rows, so a long sound is large (60 s on 32 channels at 48 kHz is about 370 MB as float32).
