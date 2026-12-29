@@ -23,8 +23,9 @@ class EqualisedSpeakerArray(SpeakerArray):
         default=None,
         le=-1,
         examples=[-50],
-        description="The background noise's level in dBFS RMS: the RMS of the file over its whole length, before each speaker's "
-        "equalisation (CoenRigs.Audio SoundLevel). Required with backgroundNoise; every task plays the noise at this level.",
+        description="The background noise's level in dBFS RMS: the RMS of the file over its samples outside silent "
+        "stretches (runs of exactly-zero samples at least 1 ms long), before each speaker's equalisation "
+        "(CoenRigs.Audio SoundLevel). Required with backgroundNoise; every task plays the noise at this level.",
     )
 
     @model_validator(mode="after")
