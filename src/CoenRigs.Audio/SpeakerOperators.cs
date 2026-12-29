@@ -36,7 +36,7 @@ namespace CoenRigs.Audio
         public int[] Channels { get; set; }
 
         /// <summary>The sound's level in dBFS RMS (SoundLevel): map it from the task file.</summary>
-        [Description("The sound's level in dBFS RMS, the RMS of the sound over its whole length as given (before equalisation): map it from the task file's levelDbfs. The lab's stimulus default, -30, until mapped.")]
+        [Description("The sound's level in dBFS RMS, the RMS of the sound over its samples outside silent stretches (runs of exactly-zero samples at least 1 ms long), as given (before equalisation): map it from the task file's levelDbfs. The lab's stimulus default, -30, until mapped.")]
         public double LevelDbfs { get; set; } = SoundLevel.StimulusDbfs;
 
         /// <summary>Whether each channel's copy is equalised for its speaker.</summary>

@@ -1987,13 +1987,11 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The background noise's level in dBFS RMS: the RMS of the file over its whole length, before each speaker's equalisation (CoenRigs.Audio SoundLevel). Required with backgroundNoise; every task plays the noise at this level.
+        /// The background noise's level in dBFS RMS: the RMS of the file over its samples outside silent stretches (runs of exactly-zero samples at least 1 ms long), before each speaker's equalisation (CoenRigs.Audio SoundLevel). Required with backgroundNoise; every task plays the noise at this level.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("backgroundNoiseLevelDbfs")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="backgroundNoiseLevelDbfs")]
-        [System.ComponentModel.DescriptionAttribute("The background noise\'s level in dBFS RMS: the RMS of the file over its whole leng" +
-            "th, before each speaker\'s equalisation (CoenRigs.Audio SoundLevel). Required wit" +
-            "h backgroundNoise; every task plays the noise at this level.")]
+        [System.ComponentModel.DescriptionAttribute(@"The background noise's level in dBFS RMS: the RMS of the file over its samples outside silent stretches (runs of exactly-zero samples at least 1 ms long), before each speaker's equalisation (CoenRigs.Audio SoundLevel). Required with backgroundNoise; every task plays the noise at this level.")]
         public double? BackgroundNoiseLevelDbfs
         {
             get
