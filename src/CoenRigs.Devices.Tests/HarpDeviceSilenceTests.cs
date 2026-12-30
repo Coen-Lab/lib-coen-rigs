@@ -76,6 +76,25 @@ namespace CoenRigs.Devices.Tests
             StringAssert.StartsWith(run.Item2.Message, "LicketySplit-Left has sent no heartbeat for 0.5 s");
         }
 
+        // A board that beats is never silent, however long it runs; its other events do not stand in for its heartbeats.
+        [TestMethod]
+        public void HeartbeatsKeepItAlive_ItsOtherEventsDoNot()
+        {
+            var beating = Run((device, go) =>
+            {
+                for (var i = 0; i < 12; i++) { device.OnNext(Beat()); Thread.Sleep(TimeSpan.FromSeconds(Gap / 4)); }
+                device.OnCompleted();
+            });
+            Assert.IsNull(beating.Item2, "stopped: " + beating.Item2);
+            var others = Run((device, go) =>
+            {
+                device.OnNext(Beat());
+                for (var i = 0; i < 8; i++) { device.OnNext(HarpMessage.FromUInt32(44, 1, MessageType.Event, 1u)); Thread.Sleep(TimeSpan.FromSeconds(Gap / 4)); }
+                device.OnCompleted();
+            });
+            Assert.IsInstanceOfType(others.Item2, typeof(TimeoutException), "its other events hid its silence");
+        }
+
         // Its other messages are no heartbeat; one that has sent none yet is ReadyGate's to name, and one whose messages end is not silent.
         [TestMethod]
         public void NoHeartbeatYetOrAnEndedDevice_IsNotSilent()

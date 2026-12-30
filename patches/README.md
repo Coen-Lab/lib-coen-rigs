@@ -7,9 +7,12 @@ Upstream column: an issue where reported, else "Not reported".
 | Package | Change | Upstream |
 |---|---|---|
 | Core | `ResolveRigFile` refuses a full path, naming its `Setting` | Not reported |
+| Core | Upstream's calibration operators (`BuildCalibrationCurve`, `FitCalibrationCurve`, `LookupCalibration`, `PulseBurst`) replaced by `CalibrationCurve`, with `pulseGapMs` and `linearFit` (fits in Python), and `FirePulses` | Not reported |
+| Devices | `PollBalance`: the prints' schedule starts once the tare is sent, not on a second timer; `RunningWheel`: the encoder in position mode, enabled then zeroed; `LicketySplit`, `LickSpoutStage`, `BehaviorBoard` and `SerialBalance` rewritten as device pieces on rig.yml's entries | Not reported |
 | Core, Logging | `GroupByTime`'s `ChunkSize` 0, one chunk for the whole run, the default of every logger (`LogHarp`, `LogHarpDemux`, `LogData`, `LogVideoFfmpeg`), so a device writes one file a run, except `LogAudio`, 3 h a WAV (the most a 192 kHz WAV can hold under its 4 GB limit; rig.yml caps the microphone at 192 kHz), still one file for any real session; upstream's spec forbids turning chunking off | Not reported |
 | Logging | Experiment folder `ses-<Session>_<DateTime>` (no `date-`; local time and UTC offset) in `LogController` | ucl-open/roadmap#37 |
 | Logging | `CsvWriter`'s `AutoFlush`, `PublishRows`, `LoggedRows`, `ColumnNames`, and a `harpTime` first column for a Harp-timestamped record | Not reported |
+| Logging | `JsonWriter`: a date-like text is written as it is, and the file is flushed at once | Not reported |
 | Logging | `BinaryLogWriter` for `LogHarp` and `LogHarpDemux` in place of `MatrixWriter`, on a foreground thread so headless Bonsai stays open until each file is closed | Not reported |
 | Streaming | Stream controllers on the task pool, so Stop cannot hang; `EncodeJpeg` (a JPEG at a set quality, as Bonsai.Vision's `EncodeImage` can run at quality 0), used by `PackVideoMessage` and the live view's templates; otherwise upstream's at the base commit | Not reported |
 | Video | `TriggeredSpinnaker`: the region reset to full frame after binning; the chunk fields copied inside the camera callback; a new `ExposureTime` or `Gain` sent to the open camera, both per frame in `VideoChunkData`; `Name`, `CamerasOpen` once streaming, frame gaps filled | ucl-open/ucl-open#66, #67 |
