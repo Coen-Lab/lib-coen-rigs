@@ -1231,6 +1231,34 @@ namespace CoenRigs.Zapit.Tests
             }
         }
 
+        // A Point's LedVolts, 0 (the default) to 5 V, is the masking LED line's volts (a meter held on it outside a trial);
+        // any other value is refused with nothing written, and Zero puts the LED back at 0 V.
+        [TestMethod]
+        public void APointHoldsTheMaskingLedAtItsVoltsAndAZeroEndsIt()
+        {
+            using (var h = new Harness())
+            {
+                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LedVolts = 2.5 });
+                h.Next(ZapitDaqEventKind.Pointed);
+                CollectionAssert.AreEqual(new[] { 0, 0, 0, 2.5 }, h.Device.OnDemandWrites.Last(), "the LED at the volts asked");
+                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LedVolts = ZapitDaq.LedMaxVolts });
+                h.Next(ZapitDaqEventKind.Pointed);
+                Assert.AreEqual(5, h.Device.OnDemandWrites.Last()[3], "a trial's level is allowed");
+                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Zero });
+                h.Next(ZapitDaqEventKind.Zeroed);
+                AssertZeros(h.Device.OnDemandWrites.Last());
+                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LaserVolts = 0 });
+                h.Next(ZapitDaqEventKind.Pointed);
+                Assert.AreEqual(0, h.Device.OnDemandWrites.Last()[3], "a Point that says nothing of the LED leaves it at 0 V");
+            }
+            foreach (var bad in new[] { -0.01, 5.01, 12, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
+                using (var h = new Harness())
+                {
+                    StringAssert.Contains(h.ErrorMessage(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LedVolts = bad }), "outside 0 to 5 V", $"LedVolts {bad}");
+                    Assert.IsFalse(h.Device.OnDemandWrites.Any(w => w[3] != 0) || h.Device.Outputs[3] != 0, $"LedVolts {bad} wrote nothing on the LED");
+                }
+        }
+
         // The contract bank as coen_rigs.zapit builds it on a line whose 0 mW is at offVolts: every laser sample put on the
         // off level (a laser-off sample, at 0 V in the fixture, there), laser_off_volts set, the hash made again.
         static string OffBank(double offVolts)
