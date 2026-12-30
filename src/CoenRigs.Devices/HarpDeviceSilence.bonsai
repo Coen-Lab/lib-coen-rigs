@@ -3,7 +3,7 @@
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
                  xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>One Harp device's heartbeats watched (HarpDeviceSilence), its messages the input: the part HarpClockAgrees and the two clocks (ClockFromTimestampGenerator, ClockFromBoard) share, so every Harp device is watched once; a workflow never includes it itself. No heartbeat for 5 s stops the workflow before Go (ExperimentGo), naming the device; after it a warning names the device and one HarpDeviceSilent row goes into Events (Detail the device, Value the seconds without a heartbeat), once each time it falls silent. The row's harpTime is the rig's clock (Timestamp) then: when the clock is the silent device, its last time.</Description>
+  <Description>One Harp device's heartbeats watched (HarpDeviceSilence), its messages the input: the part HarpClockAgrees and the two clocks (ClockFromTimestampGenerator, ClockFromBoard) share, so every Harp device is watched once; a workflow never includes it itself. No heartbeat for GapSeconds (5 s; 3 s for a clock) stops the workflow before Go (ExperimentGo), naming the device; after it a warning names the device and one HarpDeviceSilent row goes into Events (Detail the device, Value the seconds without a heartbeat), once each time it falls silent. A clock sets StopAfterGo: the workflow then stops too, after the row, as the trials run on it. The row's harpTime is the rig's clock (Timestamp) then: when the clock is the silent device, its last time.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="WorkflowInput">
@@ -11,6 +11,8 @@
       </Expression>
       <Expression xsi:type="ExternalizedMapping">
         <Property Name="Name" Description="The device's name in the data, such as BehaviorBoard-Main." />
+        <Property Name="GapSeconds" Description="The longest gap allowed between heartbeats (one a second), in seconds." />
+        <Property Name="StopAfterGo" Description="Whether a silence after Go stops the workflow too, after its warning and row: true for the rig's clock." />
       </Expression>
       <Expression xsi:type="SubscribeSubject">
         <Name>ExperimentGo</Name>
@@ -19,6 +21,7 @@
         <Combinator xsi:type="dev:HarpDeviceSilence">
           <dev:Name />
           <dev:GapSeconds>5</dev:GapSeconds>
+          <dev:StopAfterGo>false</dev:StopAfterGo>
         </Combinator>
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="Bonsai.Harp:WithLatestTimestamp.bonsai">

@@ -2,7 +2,6 @@ using Bonsai;
 using Bonsai.Harp;
 using System;
 using System.ComponentModel;
-using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 
 namespace CoenRigs.Devices
@@ -13,12 +12,12 @@ namespace CoenRigs.Devices
     /// within <see cref="ToleranceSeconds"/>: a write can be lost (about one start in four on a
     /// behaviour box). Stops the workflow, naming the device, if the clock is not set within
     /// <see cref="TimeoutSeconds"/> of its first heartbeat, or if it sends none within
-    /// <see cref="FirstHeartbeatSeconds"/>. Heartbeats that stop mid-run are <see cref="HarpDeviceSilence"/>'s.
+    /// <see cref="FirstHeartbeatSeconds"/>. Heartbeats that stop after that are <see cref="HarpDeviceSilence"/>'s.
     /// With <see cref="SetClock"/> false, a workflow that records nothing, it never writes, so nothing waits for the
-    /// clock to agree with UTC, and heartbeats that stop for <see cref="GapSeconds"/> stop the workflow, after Go too.
+    /// clock to agree with UTC.
     /// </summary>
     [Combinator]
-    [Description("Writes UTC to the clock device (the input is its messages, the output its commands) at start and at each heartbeat until a heartbeat agrees with UTC. Stops the workflow, naming the device, if that takes longer than TimeoutSeconds from its first heartbeat, or it sends none within FirstHeartbeatSeconds. With SetClock false (a workflow that records nothing) it writes nothing, and also stops the workflow if the heartbeats stop for GapSeconds.")]
+    [Description("Writes UTC to the clock device (the input is its messages, the output its commands) at start and at each heartbeat until a heartbeat agrees with UTC. Stops the workflow, naming the device, if that takes longer than TimeoutSeconds from its first heartbeat, or it sends none within FirstHeartbeatSeconds. With SetClock false (a workflow that records nothing) it writes nothing and only waits for the first heartbeat.")]
     [WorkflowElementCategory(ElementCategory.Combinator)]
     public class SetHarpClock
     {
@@ -26,8 +25,8 @@ namespace CoenRigs.Devices
         [Description("The clock device's name in the data, such as TimestampGeneratorGen3-Main.")]
         public string Name { get; set; }
 
-        /// <summary>Gets or sets whether to set the clock to UTC; false only watches its heartbeats.</summary>
-        [Description("Whether to set the device's clock to the PC's UTC time. False never writes it (its time is read as it runs) and keeps only the heartbeat watchdogs.")]
+        /// <summary>Gets or sets whether to set the clock to UTC; false only waits for its first heartbeat.</summary>
+        [Description("Whether to set the device's clock to the PC's UTC time. False never writes it (its time is read as it runs) and only waits for its first heartbeat.")]
         public bool SetClock { get; set; } = true;
 
         /// <summary>Gets or sets how far a heartbeat may be from UTC for the clock to count as set, in seconds.</summary>
@@ -41,10 +40,6 @@ namespace CoenRigs.Devices
         /// <summary>Gets or sets how long the device's first heartbeat may take, in seconds.</summary>
         [Description("How long the device's first heartbeat may take, from subscription, in seconds: its port opens only after every device subscribed before it.")]
         public double FirstHeartbeatSeconds { get; set; } = 30;
-
-        /// <summary>Gets or sets the longest gap allowed between heartbeats with <see cref="SetClock"/> false, in seconds.</summary>
-        [Description("The longest gap allowed between the device's heartbeats (one a second) with SetClock false, in seconds.")]
-        public double GapSeconds { get; set; } = 3;
 
         /// <summary>The clock writes for the device, from its messages.</summary>
         public IObservable<HarpMessage> Process(IObservable<HarpMessage> source)
@@ -74,18 +69,7 @@ namespace CoenRigs.Devices
                     .SelectMany(_ => Observable.Throw<HarpMessage>(new TimeoutException(string.Format(
                         "{0} sent no heartbeat within {1} s of the start, so its Harp clock cannot be read. Check its USB cable and power.", name, firstHeartbeat.TotalSeconds))))
                     .TakeUntil(heartbeats);
-                // From the first heartbeat on (the port may take a while to open), on a thread of its own:
-                // a busy thread pool can hold a deadline past it.
-                var gap = TimeSpan.FromSeconds(GapSeconds);
-                var stopped = Observable.Using(
-                    () => new EventLoopScheduler(),
-                    scheduler => heartbeats.Timeout(
-                        Observable.Never<long>(),
-                        _ => Observable.Timer(gap, scheduler),
-                        Observable.Defer(() => Observable.Throw<HarpMessage>(new TimeoutException(string.Format(
-                            "{0}'s Harp clock stopped: no heartbeat for {1} s. Check its USB cable and power.", name, gap.TotalSeconds)))))
-                        .IgnoreElements());
-                return setClock ? writes.Merge(notSet).Merge(silent) : silent.Merge(stopped);
+                return setClock ? writes.Merge(notSet).Merge(silent) : silent;
             });
         }
 

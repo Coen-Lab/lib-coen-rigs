@@ -13,7 +13,7 @@ Changed:
 - A Harp glitch in a recording of 20 to 199 frame steps is found, not only in a longer one (L4-L1); Zapit conditions, twice-written config keys, a task model that fails to load and a mistyped `check-videos` folder are said (L3-L2, L4-L2 to L4-L4).
 - Tests for a microphone that goes silent mid-run or is in use at Start (L4-M2).
 - The Control harness's "device-throws" case no longer fails now and then with exit code -1073741819: its workflow could end before the harness read `ControlState.Current`.
-- A Harp board that hangs with no serial error stops the workflow before Go and after it is a warning and one `HarpDeviceSilent` row, naming the board that hung (`HarpDeviceSilence`); a clock that hangs no longer stops the run after Go (L2-M1).
+- A Harp board that hangs with no serial error stops the workflow before Go and after it is a warning and one `HarpDeviceSilent` row, naming the board that hung (`HarpDeviceSilence`); the rig's clock, which the trials run on, stops the run after Go too, its warning and row first (L2-M1).
 - A triggered camera's frames are counted from `FrameID` 0, so those lost before the first delivered one no longer shift the later harpTimes (L2-L2). Still to read on a rig: that the first `FrameID` is 0.
 - `patches\README.md` lists only what changes upstream code (L3-L3).
 
