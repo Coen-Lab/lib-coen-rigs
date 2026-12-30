@@ -14,18 +14,19 @@ namespace CoenRigs.Devices.Tests
     /// HarpClockAgrees.bonsai as a rig builds it (Pieces\HarpClockAgrees.bonsai), in this process: the rig's clock and a board's
     /// heartbeats agree, Go comes, then the board's clock drifts and comes back. Its ReadyStages announcement and its HarpClockOff
     /// and HarpClockBack Events rows, which HarpClockAgreesTests' operator test does not reach, are what the include's wiring makes of them.
+    /// The board then sends nothing more, as one that hung: its HarpDeviceSilent row is HarpDeviceSilence.bonsai's.
     /// </summary>
     [TestClass]
     public class HarpClockAgreesWiringTests
     {
         [TestMethod]
-        public void DriftAfterGoIsOneHarpClockOffRowInEventsItsReturnOneHarpClockBackRowAndTheDeviceIsAnnouncedOnce()
+        public void DriftAfterGoItsReturnAndTheBoardsSilenceAreOneRowEachInEventsAndTheDeviceIsAnnouncedOnce()
         {
             var xml = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(HarpClockAgreesWiringTests).Assembly.Location), "Pieces", "HarpClockAgrees.bonsai"));
             HarpClockScript.Reset();
-            var run = InProcessWorkflow.Run(xml, 4);   // the script plays at 1 s: the rest shows nothing more comes
+            var run = InProcessWorkflow.Run(xml, 13);   // the script plays at 1 s, its last heartbeat then: silent at 6 s, and only once
             Assert.IsNull(run.Item2, InProcessWorkflow.Innermost(run.Item2));
-            CollectionAssert.AreEqual(new[] { "ReadyStages BehaviorBoard-Main", "Events HarpClockOff,BehaviorBoard-Main,10.8", "Events HarpClockBack,BehaviorBoard-Main,0" }, run.Item1, string.Join(" | ", run.Item1));
+            CollectionAssert.AreEqual(new[] { "ReadyStages BehaviorBoard-Main", "Events HarpClockOff,BehaviorBoard-Main,10.8", "Events HarpClockBack,BehaviorBoard-Main,0", "Events HarpDeviceSilent,BehaviorBoard-Main,5" }, run.Item1, string.Join(" | ", run.Item1));
         }
     }
 

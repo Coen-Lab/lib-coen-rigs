@@ -5,6 +5,7 @@
                  xmlns:sys="clr-namespace:System;assembly=mscorlib"
                  xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
                  xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
+                 xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>The Behavior board with every line piece and its clock. PiecesSubscribeTests sets ConfigRoot; PathPrefix never comes, so nothing is logged.</Description>
   <Workflow>
@@ -42,6 +43,12 @@
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:ZapitTriggerLine.bonsai">
         <Board>BehaviorBoard-Main</Board>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="sys:Object">
+        <rx:Name>ExperimentGo</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:ReplaySubject" TypeArguments="harp:Timestamped(orl:EventRow)">
+        <rx:Name>Events</rx:Name>
       </Expression>
     </Nodes>
     <Edges>

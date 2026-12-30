@@ -9,7 +9,8 @@ namespace CoenRigs.Devices.Tests
 {
     /// <summary>
     /// SetHarpClock writes UTC to the clock device until one of its heartbeats agrees, and stops the
-    /// workflow, naming the device, if that never happens or the heartbeats stop mid-run.
+    /// workflow, naming the device, if that never happens. Heartbeats that stop mid-run stop it only with SetClock false,
+    /// a workflow that records nothing; else they are HarpDeviceSilence's.
     /// </summary>
     [TestClass]
     public class SetHarpClockTests
@@ -94,19 +95,16 @@ namespace CoenRigs.Devices.Tests
         }
 
         [TestMethod]
-        public void StopsNamingTheDevice_WhenHeartbeatsStopMidRun()
+        public void LeavesHeartbeatsThatStopMidRunToHarpDeviceSilence()
         {
             var device = new Subject<HarpMessage>();
-            var failed = new ManualResetEventSlim();
             Exception error = null;
-            using (Clock(gap: 0.3).Process(device).Subscribe(_ => { }, e => { error = e; failed.Set(); }))
+            using (Clock(gap: 0.3).Process(device).Subscribe(_ => { }, e => error = e))
             {
-                Thread.Sleep(500);
-                Assert.IsFalse(failed.IsSet, "the gap counts only from the first heartbeat");
                 device.OnNext(Heartbeat(0));
-                Assert.IsTrue(failed.Wait(TimeSpan.FromSeconds(5)), "no error");
+                Thread.Sleep(800);
             }
-            StringAssert.Contains(error.Message, "TimestampGeneratorGen3-Main's Harp clock stopped: no heartbeat for 0.3 s");
+            Assert.IsNull(error, "stopped: " + error);
         }
 
         // A valve calibration on any rig: the board's time is read, never set.
@@ -156,6 +154,8 @@ namespace CoenRigs.Devices.Tests
             clock.SetClock = false;
             using (clock.Process(device).Subscribe(_ => { }, e => { error = e; failed.Set(); }))
             {
+                Thread.Sleep(500);
+                Assert.IsFalse(failed.IsSet, "the gap counts only from the first heartbeat");
                 device.OnNext(Heartbeat(-3600));
                 Assert.IsTrue(failed.Wait(TimeSpan.FromSeconds(5)), "no error");
             }

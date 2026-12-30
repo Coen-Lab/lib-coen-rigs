@@ -4,6 +4,8 @@
                  xmlns:rx="clr-namespace:Bonsai.Reactive;assembly=Bonsai.Core"
                  xmlns:sys="clr-namespace:System;assembly=mscorlib"
                  xmlns:ctl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
+                 xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
+                 xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
                  xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>The behaviour boxes' rig list, whole. BlocksPiecesTests sets ConfigRoot; PathPrefix never comes, so nothing is logged.</Description>
@@ -16,6 +18,12 @@
         <rx:Name>PathPrefix</rx:Name>
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Blocks:BBoxHardware.bonsai" />
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="ctl:ControlEvent">
+        <rx:Name>ExperimentGo</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:ReplaySubject" TypeArguments="harp:Timestamped(orl:EventRow)">
+        <rx:Name>Events</rx:Name>
+      </Expression>
     </Nodes>
     <Edges>
     </Edges>

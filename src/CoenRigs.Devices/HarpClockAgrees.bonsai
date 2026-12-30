@@ -6,7 +6,7 @@
                  xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
                  xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>One Harp device's clock held to the rig's, on a rig whose clock is a device of its own (ClockFromTimestampGenerator), included once per Harp device after that device's piece: Device (such as BehaviorBoard-Main, LicketySplit-Left, StepperDriver-A), whose heartbeats on Device.Data (DeviceDataSubjectName) are compared with Timestamp (HarpClockAgrees). Announces Device into ReadyStages once three heartbeats agree within 10 s (a heartbeat can arrive over a second late as the rig starts; a device off its cable is out by hours); three that disagree stop the workflow before Go (ExperimentGo) and after it write a warning, naming the device and its clock-sync cable, and a HarpClockOff row into Events (Detail the device, Value the seconds it is from the rig's clock), once each time the device falls out, as an experiment already recording is worth more than its clock; once three agree again, a line and a HarpClockBack row (Detail the device, Value the seconds it is then from the rig's clock), once each time it comes back. A device off that cable counts from its own power-on, and its data would be logged on that time with nothing said.</Description>
+  <Description>One Harp device's clock held to the rig's, on a rig whose clock is a device of its own (ClockFromTimestampGenerator), included once per Harp device after that device's piece: Device (such as BehaviorBoard-Main, LicketySplit-Left, StepperDriver-A), whose heartbeats on Device.Data (DeviceDataSubjectName) are compared with Timestamp (HarpClockAgrees). Announces Device into ReadyStages once three heartbeats agree within 10 s (a heartbeat can arrive over a second late as the rig starts; a device off its cable is out by hours); three that disagree stop the workflow before Go (ExperimentGo) and after it write a warning, naming the device and its clock-sync cable, and a HarpClockOff row into Events (Detail the device, Value the seconds it is from the rig's clock), once each time the device falls out, as an experiment already recording is worth more than its clock; once three agree again, a line and a HarpClockBack row (Detail the device, Value the seconds it is then from the rig's clock), once each time it comes back. A device off that cable counts from its own power-on, and its data would be logged on that time with nothing said. A clock that has not moved since the last heartbeat judges none. The heartbeats are watched too (HarpDeviceSilence): none for 5 s stops the workflow before Go, naming the device, and after it writes a warning and a HarpDeviceSilent row into Events.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
@@ -62,6 +62,9 @@
       <Expression xsi:type="MulticastSubject">
         <Name>Events</Name>
       </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Devices:HarpDeviceSilence.bonsai">
+        <Name />
+      </Expression>
     </Nodes>
     <Edges>
       <Edge From="1" To="2" Label="Source1" />
@@ -79,6 +82,8 @@
       <Edge From="11" To="12" Label="Source1" />
       <Edge From="12" To="13" Label="Source1" />
       <Edge From="13" To="14" Label="Source1" />
+      <Edge From="2" To="15" Label="Source1" />
+      <Edge From="0" To="15" Label="Source2" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>

@@ -155,6 +155,23 @@ namespace CoenRigs.Devices.Tests
             Assert.AreEqual("", run.Item3);
         }
 
+        // L2-M1 (audit 28 Dec 2026): a clock that hangs falls ever further behind every healthy device; none is blamed. It goes
+        // on once the clock does.
+        [TestMethod]
+        public void AClockThatHangsBlamesNoDevice()
+        {
+            var hung = Enumerable.Range(3, 30).Select(i => new[] { Now + 2, Now + i }).ToArray();
+            var start = new[] { new[] { Now, Now }, new[] { Now + 1, Now + 1 }, new[] { Now + 2, Now + 2 } };
+            foreach (var goAt in new[] { -1, 1 })
+            {
+                var run = Run(goAt, start.Concat(hung).Concat(new[] { new[] { Now + 33, Now + 33 } }).ToArray());
+                Assert.IsNull(run.Item2);
+                Assert.AreEqual(0, run.Item4.Count, string.Join(" | ", run.Item4));
+                Assert.AreEqual("", run.Item3);
+                CollectionAssert.AreEqual(new[] { Now + 2, Now + 33 }, run.Item1);
+            }
+        }
+
         [TestMethod]
         public void BeatsBeforeTheClock_AreNotJudged()
         {

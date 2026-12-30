@@ -105,7 +105,25 @@ namespace CoenRigs.Devices.Tests
             builder.Workflow.Build();
             var clock = Included(builder.Workflow, path).Workflow.Select(node => ExpressionBuilder.GetWorkflowElement(node.Value)).OfType<SetHarpClock>().Single();
             Assert.IsFalse(clock.SetClock);
+            Assert.AreEqual("BehaviorBoard-Main", clock.Name);
             Check(Run("BehaviorBoard.bonsai", edit: unset));
+        }
+
+        // A clock that hangs is named as itself: its Name reaches the watch of its own heartbeats.
+        [DataTestMethod]
+        [DataRow("BehaviorBoard.bonsai", "CoenRigs.Devices:ClockFromBoard.bonsai", "BehaviorBoard-Main")]
+        [DataRow("ClockFromTimestampGenerator.bonsai", "CoenRigs.Devices:ClockFromTimestampGenerator.bonsai", "TimestampGeneratorGen3-Main")]
+        public void AClocksOwnSilenceNamesTheClock(string file, string clock, string name)
+        {
+            WorkflowBuilder builder;
+            using (var reader = XmlReader.Create(Path.Combine(Folder, file)))
+            {
+                builder = (WorkflowBuilder)WorkflowBuilder.Serializer.Deserialize(reader);
+            }
+            builder.Workflow.Build();
+            var watch = Included(Included(builder.Workflow, clock).Workflow, "CoenRigs.Devices:HarpDeviceSilence.bonsai").Workflow
+                .Select(node => ExpressionBuilder.GetWorkflowElement(node.Value)).OfType<HarpDeviceSilence>().Single();
+            Assert.AreEqual(name, watch.Name);
         }
 
         [TestMethod]

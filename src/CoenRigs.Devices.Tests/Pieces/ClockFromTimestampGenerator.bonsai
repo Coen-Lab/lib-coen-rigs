@@ -5,6 +5,7 @@
                  xmlns:sys="clr-namespace:System;assembly=mscorlib"
                  xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
                  xmlns:harp="clr-namespace:Bonsai.Harp;assembly=Bonsai.Harp"
+                 xmlns:orl="clr-namespace:CoenRigs.Logging;assembly=CoenRigs.Logging"
                  xmlns="https://bonsai-rx.org/2018/workflow">
   <Description>The timestamp generator clock. PiecesSubscribeTests sets ConfigRoot; PathPrefix never comes, so nothing is logged.</Description>
   <Workflow>
@@ -22,6 +23,12 @@
         <Name>TimestampGeneratorGen3-Main</Name>
         <CommandsSubjectName>TimestampGeneratorGen3-Main.Commands</CommandsSubjectName>
         <DataSubjectName>TimestampGeneratorGen3-Main.Data</DataSubjectName>
+      </Expression>
+      <Expression xsi:type="rx:AsyncSubject" TypeArguments="sys:Object">
+        <rx:Name>ExperimentGo</rx:Name>
+      </Expression>
+      <Expression xsi:type="rx:ReplaySubject" TypeArguments="harp:Timestamped(orl:EventRow)">
+        <rx:Name>Events</rx:Name>
       </Expression>
     </Nodes>
     <Edges>

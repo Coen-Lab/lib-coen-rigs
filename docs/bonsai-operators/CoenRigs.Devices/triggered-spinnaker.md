@@ -6,7 +6,7 @@ The Triggered Spinnaker is a Bonsai wrapper around a FLIR/Spinnaker SDK camera o
 
 ## .NET type
 
-`TriggeredSpinnaker` is a C# Bonsai operator, covered by the API reference: see [CoenRigs.Video.TriggeredSpinnaker](xref:CoenRigs.Video.TriggeredSpinnaker). Its `Name` identifies the camera: once the camera is streaming it announces `Name` to `CamerasOpen`, and `CameraLiveSetting` finds a running camera by it. A blank `PixelFormat` keeps the format stored on the camera, so a rig states it. Its triggered output pairs each frame with its trigger pulse's Harp time in order and leaves a dropped frame as a gap in `frameId`, the later times kept.
+`TriggeredSpinnaker` is a C# Bonsai operator, covered by the API reference: see [CoenRigs.Video.TriggeredSpinnaker](xref:CoenRigs.Video.TriggeredSpinnaker). Its `Name` identifies the camera: once the camera is streaming it announces `Name` to `CamerasOpen`, and `CameraLiveSetting` finds a running camera by it. A blank `PixelFormat` keeps the format stored on the camera, so a rig states it. Its triggered output pairs each frame with its trigger pulse's Harp time in order and leaves a dropped frame as a gap in `frameId`, the later times kept. The camera counts its frames from 0 at each acquisition, so frames lost before the first one delivered are gaps too, and a warning on stderr counts them.
 
 ---
 

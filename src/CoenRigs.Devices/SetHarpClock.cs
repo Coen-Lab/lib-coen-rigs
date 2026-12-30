@@ -12,13 +12,13 @@ namespace CoenRigs.Devices
     /// time to the device at start and again at each of its heartbeats until one of them agrees with UTC
     /// within <see cref="ToleranceSeconds"/>: a write can be lost (about one start in four on a
     /// behaviour box). Stops the workflow, naming the device, if the clock is not set within
-    /// <see cref="TimeoutSeconds"/> of its first heartbeat, if it sends none within
-    /// <see cref="FirstHeartbeatSeconds"/>, or if its heartbeats stop for <see cref="GapSeconds"/> mid-run.
-    /// With <see cref="SetClock"/> false it only watches: it never writes, so nothing waits for the clock to
-    /// agree with UTC, and the two heartbeat watchdogs still run.
+    /// <see cref="TimeoutSeconds"/> of its first heartbeat, or if it sends none within
+    /// <see cref="FirstHeartbeatSeconds"/>. Heartbeats that stop mid-run are <see cref="HarpDeviceSilence"/>'s.
+    /// With <see cref="SetClock"/> false, a workflow that records nothing, it never writes, so nothing waits for the
+    /// clock to agree with UTC, and heartbeats that stop for <see cref="GapSeconds"/> stop the workflow, after Go too.
     /// </summary>
     [Combinator]
-    [Description("Writes UTC to the clock device (the input is its messages, the output its commands) at start and at each heartbeat until a heartbeat agrees with UTC. Stops the workflow, naming the device, if that takes longer than TimeoutSeconds from its first heartbeat, it sends none within FirstHeartbeatSeconds, or its heartbeats stop for GapSeconds. With SetClock false it writes nothing and only watches the heartbeats.")]
+    [Description("Writes UTC to the clock device (the input is its messages, the output its commands) at start and at each heartbeat until a heartbeat agrees with UTC. Stops the workflow, naming the device, if that takes longer than TimeoutSeconds from its first heartbeat, or it sends none within FirstHeartbeatSeconds. With SetClock false (a workflow that records nothing) it writes nothing, and also stops the workflow if the heartbeats stop for GapSeconds.")]
     [WorkflowElementCategory(ElementCategory.Combinator)]
     public class SetHarpClock
     {
@@ -42,8 +42,8 @@ namespace CoenRigs.Devices
         [Description("How long the device's first heartbeat may take, from subscription, in seconds: its port opens only after every device subscribed before it.")]
         public double FirstHeartbeatSeconds { get; set; } = 30;
 
-        /// <summary>Gets or sets the longest gap allowed between heartbeats, in seconds.</summary>
-        [Description("The longest gap allowed between the device's heartbeats (one a second), in seconds.")]
+        /// <summary>Gets or sets the longest gap allowed between heartbeats with <see cref="SetClock"/> false, in seconds.</summary>
+        [Description("The longest gap allowed between the device's heartbeats (one a second) with SetClock false, in seconds.")]
         public double GapSeconds { get; set; } = 3;
 
         /// <summary>The clock writes for the device, from its messages.</summary>
@@ -85,8 +85,7 @@ namespace CoenRigs.Devices
                         Observable.Defer(() => Observable.Throw<HarpMessage>(new TimeoutException(string.Format(
                             "{0}'s Harp clock stopped: no heartbeat for {1} s. Check its USB cable and power.", name, gap.TotalSeconds)))))
                         .IgnoreElements());
-                var watched = silent.Merge(stopped);
-                return setClock ? writes.Merge(notSet).Merge(watched) : watched;
+                return setClock ? writes.Merge(notSet).Merge(silent) : silent.Merge(stopped);
             });
         }
 
