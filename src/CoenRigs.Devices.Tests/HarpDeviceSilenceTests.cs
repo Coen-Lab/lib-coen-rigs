@@ -20,7 +20,7 @@ namespace CoenRigs.Devices.Tests
         static HarpMessage Beat() => HarpMessage.FromUInt32(TimestampSeconds.Address, 1, MessageType.Event, 1u);
 
         // What the script does to the device and Go, then a wait longer than the gap; the rows, the error and what was written.
-        static Tuple<string[], Exception, string> Run(Action<Subject<HarpMessage>, Subject<Unit>> script, bool stopAfterGo = false)
+        static Tuple<string[], Exception, string> Run(Action<Subject<HarpMessage>, Subject<Unit>> script, bool stopAfterGo = false, IObservable<double> clock = null)
         {
             var device = new Subject<HarpMessage>();
             var go = new Subject<Unit>();
@@ -31,7 +31,7 @@ namespace CoenRigs.Devices.Tests
             Console.SetError(TextWriter.Synchronized(written));
             try
             {
-                using (new HarpDeviceSilence { Name = "LicketySplit-Left", GapSeconds = Gap, StopAfterGo = stopAfterGo }.Process(device, go)
+                using (new HarpDeviceSilence { Name = "LicketySplit-Left", GapSeconds = Gap, StopAfterGo = stopAfterGo }.Process(device, go, clock ?? new Subject<double>())
                     .Subscribe(row => { lock (rows) rows.Add(row); }, e => error = e))
                 {
                     script(device, go);
@@ -74,6 +74,41 @@ namespace CoenRigs.Devices.Tests
             StringAssert.StartsWith(run.Item3, "HarpDeviceSilence: warning: LicketySplit-Left has sent no heartbeat for 0.5 s");
             Assert.IsInstanceOfType(run.Item2, typeof(TimeoutException));
             StringAssert.StartsWith(run.Item2.Message, "LicketySplit-Left has sent no heartbeat for 0.5 s");
+        }
+
+        // The rig's clock frozen while its heartbeats go on: one warning and one row each time, before Go or after, and no stop.
+        // A clock that moves gives none, nor one that has not started; nor does a device that is not the clock, or each would give a row.
+        [DataTestMethod]
+        [DataRow(false)]
+        [DataRow(true)]
+        public void AFrozenClock_IsOneRowAndOneWarningEachTimeAndNeverStops(bool afterGo)
+        {
+            Func<bool, double[], Tuple<string[], Exception, string>> played = (isClock, times) =>
+            {
+                var clock = new Subject<double>();
+                return Run((device, go) =>
+                {
+                    if (afterGo) go.OnNext(Unit.Default);
+                    foreach (var time in times)
+                    {
+                        if (time > 0) clock.OnNext(time);
+                        device.OnNext(Beat());
+                    }
+                    device.OnCompleted();
+                }, isClock, clock);
+            };
+            Action<int, bool, double[]> gives = (freezes, isClock, times) =>
+            {
+                var run = played(isClock, times);
+                Assert.IsNull(run.Item2, "stopped: " + run.Item2);
+                CollectionAssert.AreEqual(Enumerable.Repeat("HarpClockFrozen,LicketySplit-Left,3", freezes).ToArray(), run.Item1);
+                Assert.AreEqual(freezes, run.Item3.Split('\n').Count(line => line.StartsWith("HarpDeviceSilence: warning: the rig's clock (Timestamp) has not moved for 3 heartbeats of LicketySplit-Left")), run.Item3);
+            };
+            gives(1, true, new double[] { 1, 2, 2, 2, 2, 2, 2, 2 });
+            gives(2, true, new double[] { 1, 0, 0, 0, 0, 5, 6, 0, 0, 0, 0 });
+            gives(0, true, new double[] { 1, 2, 0, 3, 4, 4, 5, 6 });
+            gives(0, true, new double[] { 0, 0, 0, 0, 0 });
+            gives(0, false, new double[] { 1, 0, 0, 0, 0 });
         }
 
         // A board that beats is never silent, however long it runs; its other events do not stand in for its heartbeats.

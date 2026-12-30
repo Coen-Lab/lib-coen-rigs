@@ -29,18 +29,19 @@ namespace CoenRigs.Devices.Tests
             CollectionAssert.AreEqual(new[] { "ReadyStages BehaviorBoard-Main", "Events HarpClockOff,BehaviorBoard-Main,10.8", "Events HarpClockBack,BehaviorBoard-Main,0", "Events HarpDeviceSilent,BehaviorBoard-Main,5" }, run.Item1, string.Join(" | ", run.Item1));
         }
 
-        // HarpDeviceSilence.bonsai as both clocks include it: the clock's silence after Go is its row in Events, then the stop, naming it.
+        // HarpDeviceSilence.bonsai as both clocks include it: the clock frozen while its heartbeats go on is its
+        // row in Events and no stop; its silence after Go is its row, then the stop, naming it.
         [TestMethod]
-        public void TheClocksSilenceAfterGoIsItsRowInEventsThenTheStop()
+        public void TheFrozenClockIsItsRowInEventsAndItsSilenceItsRowThenTheStop()
         {
             var xml = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(HarpClockAgreesWiringTests).Assembly.Location), "Pieces", "HarpClockAgrees.bonsai"));
             var given = System.Text.RegularExpressions.Regex.Replace(xml, "HarpClockAgrees.bonsai\">.*?</Expression>",
                     "HarpDeviceSilence.bonsai\"><Name>BehaviorBoard-Main</Name><GapSeconds>3</GapSeconds><StopAfterGo>true</StopAfterGo></Expression>", System.Text.RegularExpressions.RegexOptions.Singleline)
                 .Replace("</Nodes>", "<Expression xsi:type=\"SubscribeSubject\"><Name>BehaviorBoard-Main.Data</Name></Expression></Nodes>")
                 .Replace("<Edges>", "<Edges><Edge From=\"17\" To=\"10\" Label=\"Source1\" />");
-            HarpClockScript.Reset();
+            HarpClockScript.Reset(frozenBeats: 5);
             var run = InProcessWorkflow.Run(given, 13);
-            CollectionAssert.AreEqual(new[] { "Events HarpDeviceSilent,BehaviorBoard-Main,3" }, run.Item1, string.Join(" | ", run.Item1));
+            CollectionAssert.AreEqual(new[] { "Events HarpClockFrozen,BehaviorBoard-Main,3", "Events HarpDeviceSilent,BehaviorBoard-Main,3" }, run.Item1, string.Join(" | ", run.Item1));
             StringAssert.StartsWith(InProcessWorkflow.Innermost(run.Item2), "BehaviorBoard-Main has sent no heartbeat for 3 s");
         }
     }
@@ -67,14 +68,15 @@ namespace CoenRigs.Devices.Tests
         internal static Subject<double> Clock;
         internal static Subject<HarpMessage> Beats;
         internal static Subject<bool> Go;
-        static int subscribed;
+        static int subscribed, frozen;
 
-        internal static void Reset()
+        internal static void Reset(int frozenBeats = 0)
         {
             Clock = new Subject<double>();
             Beats = new Subject<HarpMessage>();
             Go = new Subject<bool>();
             subscribed = 0;
+            frozen = frozenBeats;
         }
 
         internal static IObservable<T> Played<T>(IObservable<T> source) => Observable.Defer(() =>
@@ -93,6 +95,7 @@ namespace CoenRigs.Devices.Tests
                 Clock.OnNext(Steps[i][0]);
                 Beats.OnNext(HarpMessage.FromUInt32(TimestampSeconds.Address, Steps[i][1], MessageType.Event, (uint)Steps[i][1]));
             }
+            for (var i = 0; i < frozen; i++) Beats.OnNext(HarpMessage.FromUInt32(TimestampSeconds.Address, Now + 10 + i, MessageType.Event, (uint)(Now + 10 + i)));
         }
     }
 
