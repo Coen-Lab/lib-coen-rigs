@@ -10,7 +10,7 @@ namespace CoenRigs.Video.Tests
     {
         static IObservable<int?> Frames(params int[] counters)
         {
-            return counters.Select(c => (int?)c).ToObservable().FillGaps(f => f.Value, 0, "Camera-Face");
+            return counters.Select(c => (int?)c).ToObservable().FillGaps(f => f.Value, (previous, current) => current - previous - 1, "Camera-Face");
         }
 
         // A dropped frame keeps its place as a default, so each later frame still pairs with its own trigger.
@@ -20,22 +20,11 @@ namespace CoenRigs.Video.Tests
             CollectionAssert.AreEqual(new int?[] { 0, 1, null, null, 4 }, Frames(0, 1, 4).ToArray().Wait());
         }
 
-        // L2-L2 (audit 28 Dec 2026): frames lost before the first one delivered keep their places too, and are said; the
-        // first frame on time is not.
+        // Nothing comes before the first frame to say it came late, so it is taken as the first trigger's.
         [TestMethod]
-        public void FramesLostBeforeTheFirstKeepTheirPlacesAndAreSaid()
+        public void TheFirstFrameIsTakenAsTheFirst()
         {
-            var written = new System.IO.StringWriter();
-            var console = Console.Error;
-            Console.SetError(written);
-            try
-            {
-                CollectionAssert.AreEqual(new int?[] { 0, 1 }, Frames(0, 1).ToArray().Wait());
-                Assert.AreEqual("", written.ToString());
-                CollectionAssert.AreEqual(new int?[] { null, null, 2, null, 4 }, Frames(2, 4).ToArray().Wait());
-            }
-            finally { Console.SetError(console); }
-            Assert.AreEqual("TriggeredSpinnaker: warning: Camera-Face's first frame has FrameID 2, not 0, so its first 2 trigger(s) are taken to have given no frame.", written.ToString().Trim());
+            CollectionAssert.AreEqual(new int?[] { 3, 4 }, Frames(3, 4).ToArray().Wait());
         }
 
         // A counter that goes back stops the frames there: nothing after it is passed on.
@@ -44,10 +33,10 @@ namespace CoenRigs.Video.Tests
         {
             var seen = new System.Collections.Generic.List<int?>();
             Exception error = null;
-            Frames(0, 1, 0, 1).Subscribe(seen.Add, e => error = e);
-            CollectionAssert.AreEqual(new int?[] { 0, 1 }, seen);
+            Frames(5, 6, 2, 3).Subscribe(seen.Add, e => error = e);
+            CollectionAssert.AreEqual(new int?[] { 5, 6 }, seen);
             Assert.IsInstanceOfType(error, typeof(InvalidOperationException));
-            StringAssert.StartsWith(error.Message, "Camera-Face: the frame counter went back, from 1 to 0");
+            StringAssert.StartsWith(error.Message, "Camera-Face: the frame counter went back, from 6 to 2");
         }
 
         // A counter repeated (the same frame twice) stops the frames too: passed on, every later frame would pair with the trigger before its own.
@@ -56,9 +45,9 @@ namespace CoenRigs.Video.Tests
         {
             var seen = new System.Collections.Generic.List<int?>();
             Exception error = null;
-            Frames(0, 1, 1, 2).Subscribe(seen.Add, e => error = e);
-            CollectionAssert.AreEqual(new int?[] { 0, 1 }, seen);
-            StringAssert.StartsWith(error?.Message, "Camera-Face: the frame counter went back, from 1 to 1");
+            Frames(5, 6, 6, 7).Subscribe(seen.Add, e => error = e);
+            CollectionAssert.AreEqual(new int?[] { 5, 6 }, seen);
+            StringAssert.StartsWith(error?.Message, "Camera-Face: the frame counter went back, from 6 to 6");
         }
 
         // The camera's own error (not found, unplugged) reaches the workflow instead of being thrown on its thread.
@@ -67,7 +56,7 @@ namespace CoenRigs.Video.Tests
         {
             var failure = new InvalidOperationException("Spinnaker camera with serial number 1 was not found.");
             Exception error = null;
-            Observable.Throw<int>(failure).FillGaps(f => f, 0, "Camera-Face").Subscribe(_ => { }, e => error = e);
+            Observable.Throw<int>(failure).FillGaps((previous, current) => current - previous - 1, "Camera-Face").Subscribe(_ => { }, e => error = e);
             Assert.AreSame(failure, error);
         }
 

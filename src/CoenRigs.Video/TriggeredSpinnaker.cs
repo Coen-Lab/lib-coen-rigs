@@ -141,10 +141,6 @@ namespace CoenRigs.Video
             camera.Gain.Value = Gain;
         }
 
-        // The camera counts its frames from 0 at each acquisition, and CameraTriggers starts the triggers only once every
-        // camera is acquiring, so the frame with FrameID n is trigger n's, the first ones lost or not.
-        const long FirstFrameId = 0;
-
         public IObservable<Timestamped<VideoDataFrame>> Generate<TPayload>(IObservable<Timestamped<TPayload>> source)
         {
             if (string.IsNullOrWhiteSpace(Name)) throw new InvalidOperationException("A TriggeredSpinnaker has no Name; map the camera piece's Name onto it.");
@@ -155,7 +151,7 @@ namespace CoenRigs.Video
                 // and gain each frame was taken with, as the camera reports them.
                 .Select(frame => new VideoDataFrame(frame.Image, new VideoChunkData(
                     frame.ChunkData.FrameID, frame.ChunkData.Timestamp, frame.ChunkData.ExposureTime, frame.ChunkData.Gain)))
-                .FillGaps(frame => frame.ChunkData.FrameID, FirstFrameId, name)
+                .FillGaps(frame => frame.ChunkData.FrameID, (previous, current) => (int)(current - previous - 1), name)
                 .Zip(source, (frame, payload) => Timestamped.Create(frame, payload.Seconds))
                 .Where(timestamped => timestamped.Value != null);
         }

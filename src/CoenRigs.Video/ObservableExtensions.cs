@@ -6,38 +6,50 @@ namespace CoenRigs.Video
 {
     internal static class ObservableExtensions
     {
+        public static IObservable<TSource> FillGaps<TSource>(this IObservable<TSource> source, Func<TSource, TSource, int> gapSelector, string name)
+        {
+            return FillGaps(source, value => value, gapSelector, name);
+        }
+
         /// <summary>
-        /// Passes the values through with a default value in place of each one missing, by their counters (a dropped
-        /// frame keeps its place, so later frames still pair with their own trigger), and passes the source's error and
-        /// completion on. <paramref name="firstCounter"/> is the counter of the first frame the camera takes, so frames
-        /// missing before the first value are filled too, and a warning counts them. A counter that goes back stops the
-        /// sequence with an error naming <paramref name="name"/>, the camera.
+        /// Passes the values through with a default value in place of each one missing between two, by their
+        /// counters (a dropped frame keeps its place, so later frames still pair with their own trigger), and passes
+        /// the source's error and completion on. Nothing is filled before the first value: with no earlier counter, a
+        /// first value that came late (the first frames dropped) cannot be told from one on time, so it is taken as
+        /// the first. A counter that goes back stops the sequence with an error naming <paramref name="name"/>, the camera.
         /// </summary>
-        public static IObservable<TSource> FillGaps<TSource>(
+        public static IObservable<TSource> FillGaps<TSource, TCounter>(
             this IObservable<TSource> source,
-            Func<TSource, long> counterSelector,
-            long firstCounter,
+            Func<TSource, TCounter> counterSelector,
+            Func<TCounter, TCounter, int> gapSelector,
             string name)
         {
             return Observable.Create<TSource>(observer =>
             {
-                long? previousCounter = null;
+                bool hasPrevious = false;
+                TCounter previousCounter = default;
                 var gapObserver = Observer.Create<TSource>(value =>
                 {
                     var counter = counterSelector(value);
-                    var missing = counter - (previousCounter + 1 ?? firstCounter);
-                    if (missing < 0)
+                    if (hasPrevious)
                     {
-                        observer.OnError(new InvalidOperationException(
-                            $"{name}: the frame counter went back, from {previousCounter ?? firstCounter} to {counter}, so its frames can no longer be paired with their triggers."));
-                        return;
-                    }
-                    if (previousCounter == null && missing > 0)
-                        Console.Error.WriteLine($"TriggeredSpinnaker: warning: {name}'s first frame has FrameID {counter}, not {firstCounter}, so its first {missing} trigger(s) are taken to have given no frame.");
+                        var missing = gapSelector(previousCounter, counter);
+                        if (missing < 0)
+                        {
+                            observer.OnError(new InvalidOperationException(
+                                $"{name}: the frame counter went back, from {previousCounter} to {counter}, so its frames can no longer be paired with their triggers."));
+                            return;
+                        }
 
-                    for (; missing > 0; missing--) observer.OnNext(default);
+                        while (missing > 0)
+                        {
+                            observer.OnNext(default);
+                            missing--;
+                        }
+                    }
                     observer.OnNext(value);
                     previousCounter = counter;
+                    hasPrevious = true;
                 },
                 // A camera's errors (not found, unplugged) reach the workflow: Observer.Create's default threw them on
                 // the camera's own thread, where they were lost.

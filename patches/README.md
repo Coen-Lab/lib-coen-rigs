@@ -12,7 +12,7 @@ Upstream column: an issue where reported, else "Not reported".
 | Logging | `CsvWriter`'s `AutoFlush`, `PublishRows`, `LoggedRows`, `ColumnNames`, and a `harpTime` first column for a Harp-timestamped record | Not reported |
 | Logging | `BinaryLogWriter` for `LogHarp` and `LogHarpDemux` in place of `MatrixWriter`, on a foreground thread so headless Bonsai stays open until each file is closed | Not reported |
 | Streaming | Stream controllers on the task pool, so Stop cannot hang; `EncodeJpeg` (a JPEG at a set quality, as Bonsai.Vision's `EncodeImage` can run at quality 0), used by `PackVideoMessage` and the live view's templates; otherwise upstream's at the base commit | Not reported |
-| Video | `TriggeredSpinnaker`: the region reset to full frame after binning; the chunk fields copied inside the camera callback; a new `ExposureTime` or `Gain` sent to the open camera, both per frame in `VideoChunkData`; `Name`, `CamerasOpen` once streaming, frame gaps filled, from the first `FrameID` (0) on | ucl-open/ucl-open#66, #67 |
+| Video | `TriggeredSpinnaker`: the region reset to full frame after binning; the chunk fields copied inside the camera callback; a new `ExposureTime` or `Gain` sent to the open camera, both per frame in `VideoChunkData`; `Name`, `CamerasOpen` once streaming, frame gaps filled | ucl-open/ucl-open#66, #67 |
 
 `CoenRigs.Streaming` declares Bonsai.Dsp and Bonsai.Vision 2.9.0 and Bonsai.Scripting.Expressions 2.10.0; Bonsai restores only what a workflow's `Bonsai.config` lists, so a workflow on 2.8.0 runs it on its 2.8.0 assemblies.
 
