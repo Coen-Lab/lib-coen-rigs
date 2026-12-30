@@ -29,20 +29,22 @@ namespace CoenRigs.Devices.Tests
             CollectionAssert.AreEqual(new[] { "ReadyStages BehaviorBoard-Main", "Events HarpClockOff,BehaviorBoard-Main,10.8", "Events HarpClockBack,BehaviorBoard-Main,0", "Events HarpDeviceSilent,BehaviorBoard-Main,5" }, run.Item1, string.Join(" | ", run.Item1));
         }
 
-        // HarpDeviceSilence.bonsai as both clocks include it: the clock frozen while its heartbeats go on is its
-        // row in Events and no stop; its silence after Go is its row, then the stop, naming it.
-        [TestMethod]
-        public void TheFrozenClockIsItsRowInEventsAndItsSilenceItsRowThenTheStop()
+        // HarpDeviceSilence.bonsai as both clocks include it: the clock's silence after Go, and its time frozen
+        // while its heartbeats go on, is each its row in Events, then the stop, naming it.
+        [DataTestMethod]
+        [DataRow(0, "HarpDeviceSilent", "has sent no heartbeat for 3 s")]
+        [DataRow(5, "HarpClockFrozen", "sends heartbeats but its time (Timestamp) has not moved for 3 of them")]
+        public void TheClocksSilenceOrFreezeAfterGoIsItsRowInEventsThenTheStop(int frozenBeats, string row, string said)
         {
             var xml = System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(typeof(HarpClockAgreesWiringTests).Assembly.Location), "Pieces", "HarpClockAgrees.bonsai"));
             var given = System.Text.RegularExpressions.Regex.Replace(xml, "HarpClockAgrees.bonsai\">.*?</Expression>",
                     "HarpDeviceSilence.bonsai\"><Name>BehaviorBoard-Main</Name><GapSeconds>3</GapSeconds><StopAfterGo>true</StopAfterGo></Expression>", System.Text.RegularExpressions.RegexOptions.Singleline)
                 .Replace("</Nodes>", "<Expression xsi:type=\"SubscribeSubject\"><Name>BehaviorBoard-Main.Data</Name></Expression></Nodes>")
                 .Replace("<Edges>", "<Edges><Edge From=\"17\" To=\"10\" Label=\"Source1\" />");
-            HarpClockScript.Reset(frozenBeats: 5);
+            HarpClockScript.Reset(frozenBeats);
             var run = InProcessWorkflow.Run(given, 13);
-            CollectionAssert.AreEqual(new[] { "Events HarpClockFrozen,BehaviorBoard-Main,3", "Events HarpDeviceSilent,BehaviorBoard-Main,3" }, run.Item1, string.Join(" | ", run.Item1));
-            StringAssert.StartsWith(InProcessWorkflow.Innermost(run.Item2), "BehaviorBoard-Main has sent no heartbeat for 3 s");
+            CollectionAssert.AreEqual(new[] { "Events " + row + ",BehaviorBoard-Main,3" }, run.Item1, string.Join(" | ", run.Item1));
+            StringAssert.StartsWith(InProcessWorkflow.Innermost(run.Item2), "BehaviorBoard-Main " + said);
         }
     }
 

@@ -17,10 +17,11 @@ namespace CoenRigs.Devices
     /// silent, and the experiment goes on. The rig's clock (<see cref="StopAfterGo"/>) stops the workflow then too, after its
     /// warning and row: the trials run on it, so with it hung no trial comes and a stimulus or laser that is on would stay on.
     /// The gap is timed on the computer's clock. The rig's clock can also freeze: its heartbeats go on but Timestamp does not
-    /// move. That is a warning and one <see cref="HarpClockFrozen"/> row each time, before Go and after, and never stops the workflow.
+    /// move. That is a warning and one <see cref="HarpClockFrozen"/> row each time; before Go the workflow
+    /// goes on, after it (or at it, still frozen) it stops as for a silence.
     /// </summary>
     [Combinator]
-    [Description("Watches a Harp device's heartbeats (its messages, first input) from the first. None for GapSeconds, on the computer's clock, stops the workflow before Go (second input), naming the device; after it writes a warning and gives one EventRow HarpDeviceSilent, Detail the device and Value the seconds without a heartbeat, once each time the device falls silent. With StopAfterGo (the rig's clock) it then stops the workflow too, and Timestamp (third input) unmoved for 3 heartbeats in a row, before Go or after, writes a warning and gives one EventRow HarpClockFrozen, Detail the device and Value those seconds, once each time it freezes, and never stops the workflow.")]
+    [Description("Watches a Harp device's heartbeats (its messages, first input) from the first. None for GapSeconds, on the computer's clock, stops the workflow before Go (second input), naming the device; after it writes a warning and gives one EventRow HarpDeviceSilent, Detail the device and Value the seconds without a heartbeat, once each time the device falls silent. With StopAfterGo (the rig's clock) it then stops the workflow too, and Timestamp (third input) unmoved for 3 heartbeats in a row writes a warning and gives one EventRow HarpClockFrozen, Detail the device and Value those seconds, once each time it freezes: before Go the workflow goes on, after it, or at it if still frozen, it stops after the row.")]
     [WorkflowElementCategory(ElementCategory.Combinator)]
     public class HarpDeviceSilence
     {
@@ -44,7 +45,7 @@ namespace CoenRigs.Devices
         [Description("Whether a silence after Go stops the workflow too, after its warning and row: true for the rig's clock, as the trials run on it. Only then is a frozen Timestamp watched for, so it is one row and not one per device.")]
         public bool StopAfterGo { get; set; }
 
-        /// <summary>One <see cref="HarpDeviceSilent"/> row each time <paramref name="device"/> falls silent after <paramref name="go"/>; an error if it does before, or, with <see cref="StopAfterGo"/>, after the row. With <see cref="StopAfterGo"/> also one <see cref="HarpClockFrozen"/> row each time <paramref name="clock"/> (Timestamp) freezes.</summary>
+        /// <summary>One <see cref="HarpDeviceSilent"/> row each time <paramref name="device"/> falls silent after <paramref name="go"/>; an error if it does before, or, with <see cref="StopAfterGo"/>, after the row. With <see cref="StopAfterGo"/> also one <see cref="HarpClockFrozen"/> row each time <paramref name="clock"/> (Timestamp) freezes, and after Go the same error after it.</summary>
         public IObservable<EventRow> Process<TGo>(IObservable<HarpMessage> device, IObservable<TGo> go, IObservable<double> clock)
         {
             return Observable.Defer(() =>
@@ -64,34 +65,40 @@ namespace CoenRigs.Devices
                             .Switch()
                             .TakeUntil(beats.Materialize().Where(beat => beat.Kind != NotificationKind.OnNext))));
                 var rows = goes.Merge(silences.SelectMany(_ => Silent(name, gap.TotalSeconds, started, stopAfterGo)));
-                return stopAfterGo ? rows.Merge(Freezes(name, heartbeats, clock)) : rows;
+                return stopAfterGo ? rows.Merge(Freezes(name, heartbeats, clock, () => started)) : rows;
             });
         }
 
         // Counted in heartbeats: they and Timestamp come from one device in order, so a late or stalled PC is no freeze.
-        static IObservable<EventRow> Freezes(string name, IObservable<HarpMessage> heartbeats, IObservable<double> clock)
+        // A clock frozen before Go and still frozen at it is said again, to stop the workflow.
+        static IObservable<EventRow> Freezes(string name, IObservable<HarpMessage> heartbeats, IObservable<double> clock, Func<bool> afterGo)
         {
             int? unmoved = null;   // null until the clock's first time
             var moves = clock.DistinctUntilChanged().Do(_ => unmoved = 0).IgnoreElements().Select(_ => (EventRow)null);
-            return moves.Merge(heartbeats.Where(_ => ++unmoved == FrozenBeats).Select(_ =>
-            {
-                Console.Error.WriteLine("HarpDeviceSilence: warning: the rig's clock (Timestamp) has not moved for " + FrozenBeats + " heartbeats of " + name
-                    + ", so every time read from it stands still; the workflow goes on: if it does not recover, stop the experiment, unplug " + name + " and plug it in again.");
-                return new EventRow(HarpClockFrozen, name, FrozenBeats);
-            }));
+            return moves.Merge(heartbeats.Where(_ => ++unmoved == FrozenBeats || (unmoved > FrozenBeats && afterGo())).SelectMany(_ => Warned(
+                new EventRow(HarpClockFrozen, name, FrozenBeats),
+                name + " sends heartbeats but its time (Timestamp) has not moved for " + FrozenBeats + " of them",
+                afterGo() ? null : "; the workflow goes on until Go, and stops then if the time is still frozen: unplug it and plug it in again, then start again.")));
         }
 
         static IObservable<EventRow> Silent(string name, double seconds, bool afterGo, bool stopAfterGo)
         {
             var what = string.Format(CultureInfo.InvariantCulture, "{0} has sent no heartbeat for {1} s, so it has hung or lost its power", name, seconds);
-            var stop = Observable.Throw<EventRow>(new TimeoutException(what + ": check its USB cable and power, unplug it and plug it in again, then start again."));
-            if (!afterGo) return stop;
-            Console.Error.WriteLine("HarpDeviceSilence: warning: " + what + (stopAfterGo
-                ? "; it is the rig's clock, so the experiment stops."
-                : "; the experiment goes on without its data: check its USB cable and power."));
-            // Events writes the row to disk on this thread (LogEvents), so it is there before the stop.
-            var row = Observable.Return(new EventRow(HarpDeviceSilent, name, seconds));
-            return stopAfterGo ? row.Concat(stop) : row;
+            if (!afterGo) return Stop(what);
+            return Warned(new EventRow(HarpDeviceSilent, name, seconds), what,
+                stopAfterGo ? null : "; the experiment goes on without its data: check its USB cable and power.");
         }
+
+        // The warning and the row, then the stop unless goesOn says why there is none.
+        static IObservable<EventRow> Warned(EventRow row, string what, string goesOn)
+        {
+            Console.Error.WriteLine("HarpDeviceSilence: warning: " + what + (goesOn ?? "; it is the rig's clock, so the experiment stops."));
+            // Events writes the row to disk on this thread (LogEvents), so it is there before the stop.
+            var rows = Observable.Return(row);
+            return goesOn == null ? rows.Concat(Stop(what)) : rows;
+        }
+
+        static IObservable<EventRow> Stop(string what) => Observable.Throw<EventRow>(
+            new TimeoutException(what + ": check its USB cable and power, unplug it and plug it in again, then start again."));
     }
 }

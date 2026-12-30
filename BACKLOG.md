@@ -14,7 +14,7 @@ Changed:
 - Tests for a microphone that goes silent mid-run or is in use at Start (L4-M2).
 - The Control harness's "device-throws" case no longer fails now and then with exit code -1073741819: its workflow could end before the harness read `ControlState.Current`.
 - A Harp board that hangs with no serial error stops the workflow before Go and after it is a warning and one `HarpDeviceSilent` row, naming the board that hung (`HarpDeviceSilence`); the rig's clock, which the trials run on, stops the run after Go too, its warning and row first (L2-M1).
-- The rig's clock frozen while its device's heartbeats go on is a warning and one `HarpClockFrozen` row each time, and never stops the workflow (decided 30 Dec 2026).
+- The rig's clock frozen while its device's heartbeats go on is a warning and one `HarpClockFrozen` row each time; before Go the workflow goes on, after it the row comes first and then the stop, as for a hung clock (decided 30 Dec 2026).
 - `patches\README.md` lists only what changes upstream code (L3-L3).
 
 Open question: frames a triggered camera loses before its first delivered one shift every later harpTime (L2-L2). Counting from `FrameID` 0 is not the fix: four minutes after launch, a session's three cameras stood at `frameId` 12909117, so the counter does not start at 0 for a run. The fix needs a start value the camera gives, read on a rig first.
