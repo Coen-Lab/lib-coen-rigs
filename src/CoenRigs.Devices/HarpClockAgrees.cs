@@ -69,7 +69,7 @@ namespace CoenRigs.Devices
         {
             lock (gate)
             {
-                if (latest == judged) return null;   // no clock yet, or it has hung (HarpDeviceSilence says so)
+                if (latest == judged) return null;   // no clock yet, or it has hung or frozen (HarpDeviceSilence says so)
                 judged = latest;
                 var apart = beat - latest.Value;
                 if (Math.Abs(apart) <= ToleranceSeconds)
