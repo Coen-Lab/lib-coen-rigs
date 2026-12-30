@@ -15,8 +15,9 @@ namespace CoenRigs.Devices
     /// <see cref="ToleranceSeconds"/> stop the workflow before Go; after Go they write a warning and pass one
     /// <see cref="HarpClockOff"/> beat for the experiment's Events, once each time the device falls out, as an experiment
     /// already recording is worth more than its clock; once <see cref="Beats"/> in a row agree again, they write a line and
-    /// pass one <see cref="HarpClockBack"/> beat in place of that agreeing beat. On a rig whose clock is this device, the two
-    /// always agree.
+    /// pass one <see cref="HarpClockBack"/> beat in place of that agreeing beat. A heartbeat is judged only
+    /// if the clock has moved since the last one: a clock that has hung falls behind every healthy device, which is not the
+    /// device's fault. On a rig whose clock is this device, the two always agree.
     /// </summary>
     [Combinator]
     [Description("Each heartbeat of the device (Name.Data, first input) compared with the rig's clock (Timestamp, second input): passes the device's time once Beats heartbeats in a row agree within ToleranceSeconds (Event empty). Beats in a row that disagree stop the workflow before Go (third input); after it they write a warning, naming the device and its clock-sync cable, and pass one beat with Event HarpClockOff, Detail the device and Value the seconds it is from the rig's clock, for CreateEvent. Once Beats in a row agree again after that, they write a line saying so and pass one beat with Event HarpClockBack, Detail the device and Value the seconds it is from the rig's clock, in place of that agreeing beat.")]
@@ -51,24 +52,25 @@ namespace CoenRigs.Devices
             return Observable.Defer(() =>
             {
                 var gate = new object();
-                double? latest = null;
+                double? latest = null, judged = null;
                 bool started = false, off = false;
                 int agreeing = 0, disagreeing = 0;
                 var clockTimes = clock.Do(seconds => { lock (gate) latest = seconds; }).IgnoreElements().Select(_ => (HarpClockBeat)null);
                 var goes = go.Take(1).Do(_ => { lock (gate) started = true; }).IgnoreElements().Select(_ => (HarpClockBeat)null);
                 var beats = device
                     .Where(message => message.Address == TimestampSeconds.Address && message.MessageType == MessageType.Event && message.IsTimestamped)
-                    .Select(message => Judge(message.GetTimestamp(), gate, ref latest, ref started, ref off, ref agreeing, ref disagreeing))
+                    .Select(message => Judge(message.GetTimestamp(), gate, ref latest, ref judged, ref started, ref off, ref agreeing, ref disagreeing))
                     .Where(beat => beat != null);
                 return clockTimes.Merge(goes).Merge(beats);
             });
         }
 
-        HarpClockBeat Judge(double beat, object gate, ref double? latest, ref bool started, ref bool off, ref int agreeing, ref int disagreeing)
+        HarpClockBeat Judge(double beat, object gate, ref double? latest, ref double? judged, ref bool started, ref bool off, ref int agreeing, ref int disagreeing)
         {
             lock (gate)
             {
-                if (!latest.HasValue) return null;
+                if (latest == judged) return null;   // no clock yet, or it has hung (HarpDeviceSilence says so)
+                judged = latest;
                 var apart = beat - latest.Value;
                 if (Math.Abs(apart) <= ToleranceSeconds)
                 {
