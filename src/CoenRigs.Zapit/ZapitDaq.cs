@@ -179,6 +179,9 @@ namespace CoenRigs.Zapit
         // The bank stores float32 volts from coen_rigs.zapit's float maths: some rows come out a few microvolts below 0 (-2e-6 V
         // in the contract bank), and a maximum such as 4.9 V reads back 1e-7 V above it. The laser limits allow that rounding and no more.
         internal const double FloatSlackVolts = 1e-4;   // ZapitSetupCapture's too
+
+        /// <summary>The most a Point may put on the masking LED line: 5 V, the level a trial's waveforms hold it at while the masking light is on (coen_rigs' <c>zapit/waveforms.py</c> <c>LED_VOLTS</c>).</summary>
+        public const double LedMaxVolts = 5.0;
         const double FloatSlackMw = 1e-3;   // the bank's powers come from the same float maths
 
         /// <summary>Runs each command in order and reports what the DAQ did.</summary>
@@ -670,12 +673,14 @@ namespace CoenRigs.Zapit
                 }
                 if (RefusedWhileArmed(command)) return;
                 RefuseLaser(new[] { command.LaserVolts }, "The aiming point");
+                if (!(command.LedVolts >= 0 && command.LedVolts <= LedMaxVolts))
+                    throw new InvalidOperationException(FormattableString.Invariant($"The aiming point drives the masking LED to {command.LedVolts} V, outside 0 to {LedMaxVolts} V (a trial's level)."));
                 lock (deviceGate)
                 {
                     try
                     {
                         Open();
-                        device.WriteOnDemand(new[] { command.GalvoXVolts, command.GalvoYVolts, command.LaserVolts, 0 });
+                        device.WriteOnDemand(new[] { command.GalvoXVolts, command.GalvoYVolts, command.LaserVolts, command.LedVolts });
                     }
                     finally { ZeroIfExiting(); }
                 }
