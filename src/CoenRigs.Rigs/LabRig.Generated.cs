@@ -5827,11 +5827,14 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The AO line driving the masking LED.
+        /// An AO line ZapitDaq holds at 0 V. The masking light is lit by the Behavior board's ZapitTrigger line in wiring, not by this one: it stays open because the card shares its output buffer among the open lines, and an early stop's timing is set for four.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("ledChannel")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="ledChannel")]
-        [System.ComponentModel.DescriptionAttribute("The AO line driving the masking LED.")]
+        [System.ComponentModel.DescriptionAttribute("An AO line ZapitDaq holds at 0 V. The masking light is lit by the Behavior board\'" +
+            "s ZapitTrigger line in wiring, not by this one: it stays open because the card s" +
+            "hares its output buffer among the open lines, and an early stop\'s timing is set " +
+            "for four.")]
         public string LedChannel
         {
             get

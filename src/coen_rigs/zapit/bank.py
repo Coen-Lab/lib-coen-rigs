@@ -1,12 +1,12 @@
 """The bank: every waveform a task can need, built once, so the Bonsai node only selects and concatenates.
 
 ``build_bank`` writes ``Settings_ZapitBank_<DateTime>.json`` (the index) and ``.bin`` (float32 little-endian): a scan
-section (galvo X, galvo Y, LED, three columns interleaved) then a laser section (control volts, one column). The scan
+section (galvo X, galvo Y, two columns interleaved) then a laser section (control volts, one column). The scan
 cycle is stored once per condition, the laser cycle and ramp tail per condition x power (laser on) with identical
 blocks stored once, so the bank stays small (a ramp tail is one column, shared by conditions alike in points, ramp
 and ephys). The laser is off at the index's ``laser_off_volts`` (``safety.laser_off_volts``: its 0 mW volts, never above
-0 V; one rig's -0.04 V) between pulses, in laser-off trials and at the end; a laser block all off is stored as null. The LED
-ends at 0 V, the galvos hold their last position. ``assemble`` is the reference for the node.
+0 V; one rig's -0.04 V) between pulses, in laser-off trials and at the end; a laser block all off is stored as null. The
+galvos hold their last position. ``assemble`` is the reference for the node.
 
 No maths of its own: the cycle is ``waveforms.one_cycle``, the ramp is ``waveforms.finite_trial``, and the laser line
 is scaled as ``Zapit.trial_waveforms`` scales it. ``ceiling_mw`` additionally caps every power; at or above the
@@ -29,7 +29,8 @@ from coen_rigs.zapit.safety import laser_disabled, laser_off_volts, max_control_
 from coen_rigs.zapit.stim_config import StimConfig
 from coen_rigs.zapit.transforms import Polynomial, ScannerMapping, rotate_and_scale
 
-SCAN_CHANNELS = 3   # galvo X, galvo Y, LED
+VERSION = 3         # the index's, as CoenRigs.Zapit ZapitBank.IndexVersion
+SCAN_CHANNELS = 2   # galvo X, galvo Y
 DTYPE = "<f4"
 
 
@@ -135,7 +136,7 @@ def build_arrays(config: StimConfig, mapping: ScannerMapping, laser: LaserCalibr
     """The index (without file names or the conditions hash) and the bin's bytes.
 
     ``powers_mw``: the powers the task can draw; None or empty takes each condition's own power from the file.
-    The scan columns (galvo X, galvo Y, LED) are stored once per condition; only the laser column differs by
+    The scan columns (galvo X, galvo Y) are stored once per condition; only the laser column differs by
     power, and identical laser blocks (laser off; conditions alike in points, ramp and ephys) are stored once.
     """
     rate = float(sample_rate)
@@ -146,7 +147,7 @@ def build_arrays(config: StimConfig, mapping: ScannerMapping, laser: LaserCalibr
         sample_mm = rotate_and_scale(cond.points, ref_stereotaxic, ref_sample)
         volts = mapping.mm_to_volts(sample_mm)
         cycle = wf.one_cycle(volts, rate, config.modulation_hz, blanking, cond.ephys)
-        scan_cycle = cycle[:, [0, 1, 3]]
+        scan_cycle = cycle[:, :2]
         wanted = sorted({float(p) for p in powers_mw}) if powers_mw else [float(cond.laser_power_mw)]
         variants = []
         for laser_on, powers in ((True, wanted), (False, [0.0])):
@@ -158,18 +159,16 @@ def build_arrays(config: StimConfig, mapping: ScannerMapping, laser: LaserCalibr
                                  "power_capped": capped, "laser_cycle": lasers.add(lc) if np.any(lc != off) else None,
                                  "laser_tail": lasers.add(lt) if np.any(lt != off) else None, "tail_cycles": tail_cycles,
                                  "tail_replaces": replaces})
-        # The trial's last row: the last cycle row's galvos with the LED at 0 (every laser tail ends off).
-        end = [[scan_cycle[-1, 0], scan_cycle[-1, 1], 0.0]]
         conditions.append({"condition": i + 1, "points_mm": sample_mm.tolist(),
                            "stereotaxic_mm": cond.points.tolist(), "n_points": cond.n_points,
-                           "scan_cycle": scan.add(scan_cycle), "scan_end": scan.add(end), "variants": variants})
+                           "scan_cycle": scan.add(scan_cycle), "variants": variants})
     data = scan.tobytes() + lasers.tobytes()
-    index = {"version": 2, "lib_zapit": source(), "sample_rate": rate, "modulation_hz": float(config.modulation_hz),
+    index = {"version": VERSION, "lib_zapit": source(), "sample_rate": rate, "modulation_hz": float(config.modulation_hz),
              "ceiling_mw": float(ceiling_mw), "laser_off_volts": float(off),
              "blanking_times_ms": [blanking.blanking_time_ms, blanking.onset_shift_ms, blanking.offset_shift_ms],
-             "scan_channels": ["galvo_x", "galvo_y", "led"],
+             "scan_channels": ["galvo_x", "galvo_y"],
              "dtype": "float32 little-endian",
-             "layout": "scan section (scan_rows x 3, interleaved) then laser section (laser_rows x 1)",
+             "layout": "scan section (scan_rows x 2, interleaved) then laser section (laser_rows x 1)",
              "scan_rows": scan.rows, "laser_rows": lasers.rows,
              "hashes": {"scanner_fit": scanner_fit_hash(mapping), "laser_curve": laser_fit_hash(laser),
                         "sample": sample_hash(ref_stereotaxic, ref_sample),
@@ -203,7 +202,7 @@ def build_bank(conditions_path, out_dir, mapping: ScannerMapping, laser: LaserCa
 
 
 class BankData(NamedTuple):
-    scan: np.ndarray    # (scan_rows, 3) galvo X, galvo Y, LED
+    scan: np.ndarray    # (scan_rows, 2) galvo X, galvo Y
     laser: np.ndarray   # (laser_rows,) control volts
 
 
@@ -219,6 +218,8 @@ def read_bank(json_path) -> tuple[dict, BankData]:
     """The index and the bin's two sections, the bin checked against its hash."""
     json_path = Path(json_path)
     index = json.loads(json_path.read_text(encoding="utf-8"))
+    if index.get("version") != VERSION:
+        raise ValueError(f"{json_path.name} is a version {index.get('version')} Zapit bank; version {VERSION} is read")
     raw = json_path.with_name(index["bin"]).read_bytes()
     if hashlib.sha256(raw).hexdigest() != index["hashes"]["bin"]:
         raise ValueError(f"{index['bin']} does not match the hash in {json_path.name}")
@@ -233,20 +234,19 @@ def find_variant(index: dict, condition: int, laser_on: bool, power_mw: float = 
 
 
 def assemble(index: dict, data: BankData, condition: int, laser_on: bool, power_mw: float, n_cycles: int):
-    """A finite trial, (rows, 4) galvo X, galvo Y, laser, LED, from the bank: the scan cycle (n_cycles + tail_cycles)
+    """A finite trial, (rows, 3) galvo X, galvo Y, laser, from the bank: the scan cycle (n_cycles + tail_cycles)
     times and the laser cycle n_cycles times, each cut to the body's length (n_cycles x cycle - tail_replaces),
-    then the laser tail; the final row's scan is ``scan_end``. Only selects and concatenates, as the node does."""
+    then the laser tail. Only selects and concatenates, as the node does."""
     cond = index["conditions"][condition - 1]
     v = find_variant(index, condition, laser_on, power_mw)
-    sc, lc, lt, e = cond["scan_cycle"], v["laser_cycle"], v["laser_tail"], cond["scan_end"]
+    sc, lc, lt = cond["scan_cycle"], v["laser_cycle"], v["laser_tail"]
     n_body = n_cycles * sc["length"] - v["tail_replaces"]
     tail_rows = v["tail_cycles"] * sc["length"] or 1
     scan = np.tile(data.scan[sc["offset"]:sc["offset"] + sc["length"]], (n_cycles + v["tail_cycles"], 1))
-    scan = scan[:n_body + tail_rows].copy()
-    scan[-1] = data.scan[e["offset"]]
+    scan = scan[:n_body + tail_rows]
     laser = np.full(n_body + tail_rows, index.get("laser_off_volts", 0.0), dtype=DTYPE)   # a null laser block is off
     if lc:
         laser[:n_body] = np.tile(data.laser[lc["offset"]:lc["offset"] + lc["length"]], n_cycles)[:n_body]
     if lt:
         laser[n_body:] = data.laser[lt["offset"]:lt["offset"] + lt["length"]]
-    return np.c_[scan[:, 0], scan[:, 1], laser, scan[:, 2]]
+    return np.c_[scan, laser]

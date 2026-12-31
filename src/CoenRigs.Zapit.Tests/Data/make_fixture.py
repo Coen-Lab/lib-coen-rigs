@@ -38,6 +38,6 @@ with np.load(DATA / "contract_expected.npz") as z:
         blocks.append(want.tobytes())
 with gzip.open(HERE / "contract_expected.bin.gz", "wb", compresslevel=9) as f:
     f.write(b"".join(blocks))
-(HERE / "contract_expected.json").write_text(json.dumps({"columns": ["galvo_x", "galvo_y", "laser", "led"],
+(HERE / "contract_expected.json").write_text(json.dumps({"columns": ["galvo_x", "galvo_y", "laser"],
                                                          "cases": cases}, indent=1), encoding="utf-8")
 print(json_path.name, [c["rows"] for c in cases])

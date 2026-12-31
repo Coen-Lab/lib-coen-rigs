@@ -24,7 +24,7 @@ from typing import Callable
 SETUP_TRIAL = 0  # lib-coen-rigs ZapitPlay.SetupTrial: a task's trials count from 1
 PLAY_DEFAULT_SECONDS = 1.0  # a play when the task gives no laser duration: long enough to see, short of any trial buffer
 ARM_TIMEOUT_SECONDS = 3.0  # ZapitDaq arms a trial in well under this (ZapitDaqTrial.ArmSeconds); none by then is a refusal
-END_MARGIN_SECONDS = 0.1  # the line is cleared this long after the trial's own end (the DAQ ends it, laser and LED at 0 V)
+END_MARGIN_SECONDS = 0.1  # the line is cleared this long after the trial's own end (the DAQ ends it, the laser at 0 V)
 POWER_MATCH = 1e-4  # relative: a power asked matches a bank variant's within this (never the ceiling: that is exact)
 
 

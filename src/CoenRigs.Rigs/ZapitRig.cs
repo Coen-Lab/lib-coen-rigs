@@ -19,7 +19,7 @@ namespace CoenRigs.Rigs
         [JsonIgnore, YamlIgnore]
         public string LaserChannelPath { get { return Path(LaserChannel); } }
 
-        /// <summary>Gets the masking LED's AO channel as ZapitDaq takes it.</summary>
+        /// <summary>Gets the AO channel ZapitDaq holds at 0 V, as it takes it.</summary>
         [JsonIgnore, YamlIgnore]
         public string LedChannelPath { get { return Path(LedChannel); } }
 

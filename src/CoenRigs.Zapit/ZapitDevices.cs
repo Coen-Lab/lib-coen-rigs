@@ -8,11 +8,16 @@ using NiTask = NationalInstruments.DAQmx.Task;
 
 namespace CoenRigs.Zapit
 {
-    /// <summary>The AO lines (galvo X, galvo Y, laser, LED), photodiode AI line and optional laser-enable DO line of a Zapit DAQ, as NI physical channels.</summary>
+    /// <summary>The AO lines (galvo X, galvo Y, laser), photodiode AI line and optional laser-enable DO line of a Zapit DAQ, as NI physical channels.</summary>
     public sealed class ZapitWiring
     {
-        /// <summary>The four AO channels in sample-row order: galvo X, galvo Y, laser, LED.</summary>
-        public string[] AnalogOutputs { get; set; } = new string[4];
+        /// <summary>The three AO channels in sample-row order: galvo X, galvo Y, laser.</summary>
+        public string[] AnalogOutputs { get; set; } = new string[3];
+
+        /// <summary>A fourth AO channel, open in every task and always written 0 V. The card shares its output buffer among
+        /// the channels in use: a USB-6453's 16383 samples are 4095 each with four and 5461 with three, more than a streamed
+        /// trial's lead (<see cref="ZapitDaq.EarlyStopLeadSeconds"/>) covers.</summary>
+        public string HeldOutput { get; set; } = "";
 
         /// <summary>The photodiode's AI channel.</summary>
         public string Photodiode { get; set; } = "";
@@ -98,14 +103,25 @@ namespace CoenRigs.Zapit
     {
         public static void Range(double[] volts)
         {
-            if (volts.Length != 4) throw new InvalidOperationException("A Zapit on-demand write needs 4 values: galvo X, galvo Y, laser, LED.");
+            if (volts.Length != 3) throw new InvalidOperationException("A Zapit on-demand write needs 3 values: galvo X, galvo Y, laser.");
             if (volts.Any(v => !(Math.Abs(v) <= ZapitBank.RangeVolts))) throw new InvalidOperationException($"A Zapit write exceeds +/-{ZapitBank.RangeVolts} V.");
         }
 
         public static void Range(double[,] samples)
         {
-            if (samples.GetLength(0) != 4 || samples.GetLength(1) < 1) throw new InvalidOperationException("Zapit clocked samples need 4 rows (galvo X, galvo Y, laser, LED) and at least one column.");
+            if (samples.GetLength(0) != 3 || samples.GetLength(1) < 1) throw new InvalidOperationException("Zapit clocked samples need 3 rows (galvo X, galvo Y, laser) and at least one column.");
             foreach (var v in samples) if (!(Math.Abs(v) <= ZapitBank.RangeVolts)) throw new InvalidOperationException($"Zapit clocked samples exceed +/-{ZapitBank.RangeVolts} V.");
+        }
+
+        /// <summary>The values as the four AO channels take them: <see cref="ZapitWiring.HeldOutput"/> last, at 0 V.</summary>
+        public static double[] WithHeld(double[] volts) => new[] { volts[0], volts[1], volts[2], 0 };
+
+        /// <summary>The samples as the four AO channels take them: <see cref="ZapitWiring.HeldOutput"/>'s row last, at 0 V.</summary>
+        public static double[,] WithHeld(double[,] samples)
+        {
+            var all = new double[4, samples.GetLength(1)];
+            Array.Copy(samples, all, samples.Length);   // row by row, so the last row stays 0
+            return all;
         }
 
         /// <summary>The laser-enable line for each column of <paramref name="samples"/>: high where its laser volts are above <paramref name="aboveVolts"/>.</summary>
@@ -171,7 +187,7 @@ namespace CoenRigs.Zapit
         NiTask AnalogOutputTask(string name)
         {
             var task = new NiTask(name);
-            foreach (var channel in wiring.AnalogOutputs)
+            foreach (var channel in wiring.AnalogOutputs.Append(wiring.HeldOutput))
                 task.AOChannels.CreateVoltageChannel(channel, "", -ZapitBank.RangeVolts, ZapitBank.RangeVolts, AOVoltageUnits.Volts);
             return task;
         }
@@ -191,7 +207,7 @@ namespace CoenRigs.Zapit
                 finally
                 {
                     using var task = AnalogOutputTask("ZapitOnDemand");
-                    new AnalogMultiChannelWriter(task.Stream).WriteSingleSample(true, volts);
+                    new AnalogMultiChannelWriter(task.Stream).WriteSingleSample(true, ZapitDeviceChecks.WithHeld(volts));
                 }
                 if (enable) WriteEnable(true);
             }
@@ -219,7 +235,7 @@ namespace CoenRigs.Zapit
                     new DigitalSingleChannelWriter(enable.Stream).WriteMultiSamplePort(false, ZapitDeviceChecks.LaserEnablePort(samples, LaserEnableAboveVolts));
                     enable.Start();
                 }
-                new AnalogMultiChannelWriter(task.Stream).WriteMultiSample(false, samples);
+                new AnalogMultiChannelWriter(task.Stream).WriteMultiSample(false, ZapitDeviceChecks.WithHeld(samples));
                 task.Start();
                 clocked = task;
                 enableClocked = enable;
@@ -268,7 +284,7 @@ namespace CoenRigs.Zapit
             if (clocked == null || writer == null) throw new InvalidOperationException("No streamed Zapit task to write to.");
             // The enable line's samples first: it generates only on the AO's clock, so it never runs out before the AO's.
             enableWriter?.WriteMultiSamplePort(false, ZapitDeviceChecks.LaserEnablePort(samples, LaserEnableAboveVolts));
-            writer.WriteMultiSample(false, samples);
+            writer.WriteMultiSample(false, ZapitDeviceChecks.WithHeld(samples));
         }
 
         public void StartClocked()
@@ -358,7 +374,7 @@ namespace CoenRigs.Zapit
             input.AIChannels.CreateVoltageChannel(wiring.Photodiode, "", terminal, -ZapitBank.RangeVolts, ZapitBank.RangeVolts, AIVoltageUnits.Volts);
             input.Timing.ConfigureSampleClock(wiring.AnalogOutputClock, sampleRate, SampleClockActiveEdge.Rising, SampleQuantityMode.FiniteSamples, count);
             output.Timing.ConfigureSampleClock("", sampleRate, SampleClockActiveEdge.Rising, SampleQuantityMode.FiniteSamples, count);
-            new AnalogMultiChannelWriter(output.Stream).WriteMultiSample(false, samples);
+            new AnalogMultiChannelWriter(output.Stream).WriteMultiSample(false, ZapitDeviceChecks.WithHeld(samples));
             input.Stream.Timeout = (int)(count / sampleRate * 1000) + 10000;
             if (enable != null)
             {
@@ -395,7 +411,7 @@ namespace CoenRigs.Zapit
         double lastWrite;   // host ms
         const double QuietMs = 30;
         long? underflowAt;
-        double[] held = new double[4];   // the lines when no clocked task generates
+        double[] held = new double[3];   // the lines when no clocked task generates
         bool heldEnable;   // the laser-enable line when no clocked task generates
 
         /// <summary>The simulated time, in seconds; the host's stopwatch unless a test sets it.</summary>
@@ -480,7 +496,7 @@ namespace CoenRigs.Zapit
         /// or the stop reported the end.</summary>
         public long UnderflowCountShortSamples { get; set; }
 
-        /// <summary>What the four lines hold now: the clocked task's last sample generated, held once it stops, or the last on-demand write.</summary>
+        /// <summary>What the three lines hold now: the clocked task's last sample generated, held once it stops, or the last on-demand write.</summary>
         public double[] Outputs
         {
             get
@@ -576,7 +592,7 @@ namespace CoenRigs.Zapit
             {
                 if (samples < 1) throw new InvalidOperationException("A Zapit clocked task needs at least one sample.");
                 Create(samples, sampleRate, triggerTerminal);
-                LastBuffer = new double[4, samples];
+                LastBuffer = new double[3, samples];
                 LastEnableBuffer = LaserEnableWired ? new bool[samples] : null;
                 streamed = true;
             }
@@ -615,7 +631,7 @@ namespace CoenRigs.Zapit
                 if (started) LargestStartedWrite = Math.Max(LargestStartedWrite, count);
                 MaxLaserAtWriteEnd = Math.Max(MaxLaserAtWriteEnd, samples[2, count - 1]);
                 var buffer = LastBuffer!;
-                for (int channel = 0; channel < 4; channel++)
+                for (int channel = 0; channel < 3; channel++)
                     for (int i = 0; i < count; i++) buffer[channel, written + i] = samples[channel, i];
                 if (LastEnableBuffer != null) ZapitDeviceChecks.LaserEnabled(samples, LaserEnableAboveVolts).CopyTo(LastEnableBuffer, written);
                 written += count;
@@ -643,7 +659,7 @@ namespace CoenRigs.Zapit
             var generated = Math.Min(total, (long)Math.Floor((Clock() - triggeredAt.Value) * rate + 1e-9));
             if (generated <= written) return generated;
             underflowAt = written;
-            HeldAtUnderflow = written > 0 ? Column(written - 1) : new double[4];
+            HeldAtUnderflow = written > 0 ? Column(written - 1) : new double[3];
             Underflows++;
             return written;
         }
@@ -654,7 +670,7 @@ namespace CoenRigs.Zapit
             return new InvalidOperationException($"The twin's generation caught up with the {underflowAt} samples written of {total} and stopped, the lines holding the last sample (NI: the generation has stopped to prevent the regeneration of old samples).");
         }
 
-        double[] Column(long i) => Enumerable.Range(0, 4).Select(c => LastBuffer![c, i]).ToArray();
+        double[] Column(long i) => Enumerable.Range(0, 3).Select(c => LastBuffer![c, i]).ToArray();
 
         /// <inheritdoc/>
         public long SamplesGenerated { get { lock (sync) return Generated(); } }

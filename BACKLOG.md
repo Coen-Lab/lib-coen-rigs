@@ -97,7 +97,7 @@ Not changed, do not raise again without new information:
 - Rewording the crop and play grammar (`Ended 3 Ended`, the twice-echoed number in a malformed crop) or renaming the `Full Frame` stage: not done, as the agent parses it and two docs and the tests pin it.
 - Dropping the Thread.Sleep(500) before the negative assert in ZapitSetupTests: left, as it can only false-pass.
 - Another mW clamp, or a C# `CappedPowerMw` check, in ZapitPlay: not done, as ZapitDaq's per-sample volts check, LoadBank and Arm already bound the laser.
-- Per-channel galvo or LED limits beyond NI's range: not done, as nothing needs them.
+- Per-channel galvo limits beyond NI's range: not done, as nothing needs them.
 - Making ZapitPlay refusals errors: not done, as steps keep the setup experiment alive, which is right.
 - Zeroing from inside ConditionPlay on a killed workflow: not done, as the app's backstop already zeroes the lines.
 - A TakeUntil on LaserOff's Zero: not done, as it must stay open after Go.

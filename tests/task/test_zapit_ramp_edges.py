@@ -32,6 +32,6 @@ def test_a_condition_without_a_ramp_down_is_refused_not_skipped(tmp_path):
 def test_a_bank_of_another_version_is_refused(tmp_path):
     bank = tmp_path / "Settings_ZapitBank_x.json"
     conditions = [{"scan_cycle": {"offset": 0, "length": 4000}, "variants": [{"laser_on": True, "tail_cycles": 5}]}]
-    bank.write_text(json.dumps({"version": 3, "sample_rate": 100000, "conditions": conditions}), encoding="utf-8")
-    with pytest.raises(ValueError, match="version 3 Zapit bank"):
+    bank.write_text(json.dumps({"version": 2, "sample_rate": 100000, "conditions": conditions}), encoding="utf-8")
+    with pytest.raises(ValueError, match="version 2 Zapit bank"):
         bank_ramp_down_seconds(bank)

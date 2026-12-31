@@ -2,8 +2,7 @@
  "columns": [
   "galvo_x",
   "galvo_y",
-  "laser",
-  "led"
+  "laser"
  ],
  "cases": [
   {

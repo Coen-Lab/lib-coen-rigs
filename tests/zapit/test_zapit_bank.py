@@ -52,7 +52,7 @@ def built(inputs, data_dir, tmp_path):
 def test_files_and_layout(built, data_dir):
     index, data, folder = built
     assert sorted(p.name for p in folder.iterdir()) == ["Settings_ZapitBank_T.bin", "Settings_ZapitBank_T.json"]
-    assert data.scan.dtype == np.dtype("<f4") and data.scan.shape == (index["scan_rows"], 3)
+    assert data.scan.dtype == np.dtype("<f4") and data.scan.shape == (index["scan_rows"], 2)
     assert data.laser.shape == (index["laser_rows"],)
     assert index["conditions_name"] == "contract_conditions.yml" and len(index["conditions_sha256"]) == 64
     assert set(index["hashes"]) == {"scanner_fit", "laser_curve", "sample", "bin"}
@@ -79,10 +79,10 @@ def test_trials_reproduce_the_apps_trial_waveforms(built, inputs):
             np.testing.assert_allclose(got, want, atol=1e-5, rtol=1e-6, err_msg=str((c, on, p, n)))
 
 
-def test_trials_end_with_laser_and_led_at_zero(built, inputs):
+def test_trials_end_with_the_laser_at_zero(built, inputs):
     index, data, _ = built
     for c, on, p, n in inputs["cases"]:
-        assert not bank.assemble(index, data, c, on, p, n)[-1, 2:].any()
+        assert not bank.assemble(index, data, c, on, p, n)[-1, 2]
 
 
 def test_capped_power_is_reported(built):
@@ -109,7 +109,7 @@ def test_a_zero_ceiling_disables_the_laser(inputs, data_dir):
     r = rig(inputs, ceiling_mw=0.0)
     r["laser"] = LaserCalibration([0.5, 5.0], [0.0, 75.0])   # a nonzero minimum volts must not leak through
     index, data = bank.build_arrays(config, **r)
-    assert not np.frombuffer(data, dtype="<f4")[index["scan_rows"] * 3:].any()
+    assert not np.frombuffer(data, dtype="<f4")[index["scan_rows"] * 2:].any()
     for c in index["conditions"]:
         for v in c["variants"]:
             assert v["laser_cycle"] is None and v["laser_tail"] is None and v["capped_power_mw"] == 0
@@ -167,6 +167,13 @@ def test_read_bank_refuses_a_changed_bin(built):
     p.write_bytes(p.read_bytes()[:-4] + bytes(4) if p.read_bytes()[-4:] != bytes(4) else bytes(4) + p.read_bytes()[4:])
     with pytest.raises(ValueError, match="hash"):
         bank.read_bank(folder / "Settings_ZapitBank_T.json")
+
+
+def test_read_bank_refuses_another_version(built):
+    path = built[2] / "Settings_ZapitBank_T.json"
+    path.write_text(json.dumps({**built[0], "version": 2}), encoding="utf-8")
+    with pytest.raises(ValueError, match="is a version 2 Zapit bank; version 3 is read"):
+        bank.read_bank(path)
 
 
 def real_conditions(n=8):

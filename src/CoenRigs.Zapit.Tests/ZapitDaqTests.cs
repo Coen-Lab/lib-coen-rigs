@@ -134,9 +134,9 @@ namespace CoenRigs.Zapit.Tests
             public void Dispose() => subscription.Dispose();
         }
 
-        static void AssertZeros(double[] volts) => CollectionAssert.AreEqual(new double[4], volts);
+        static void AssertZeros(double[] volts) => CollectionAssert.AreEqual(new double[3], volts);
 
-        static double[] Column(double[,] samples, int i) => Enumerable.Range(0, 4).Select(c => samples[c, i]).ToArray();
+        static double[] Column(double[,] samples, int i) => Enumerable.Range(0, 3).Select(c => samples[c, i]).ToArray();
 
         [TestMethod]
         public void TrialsMatchTheAppsWaveforms()
@@ -151,9 +151,9 @@ namespace CoenRigs.Zapit.Tests
                 var got = bank.Assemble(condition, bank.Variant(condition, (bool)c["laser_on"], (double)c["power_mw"]), cycles);
                 Assert.AreEqual(rows, got.GetLength(1), c.ToString());
                 for (int row = 0; row < rows; row++)
-                    for (int channel = 0; channel < 4; channel++)
-                        Assert.AreEqual(BitConverter.ToSingle(floats, (at + row * 4 + channel) * 4), got[channel, row], 1e-5, $"{c} row {row} channel {channel}");
-                at += rows * 4;
+                    for (int channel = 0; channel < 3; channel++)
+                        Assert.AreEqual(BitConverter.ToSingle(floats, (at + row * 3 + channel) * 4), got[channel, row], 1e-5, $"{c} row {row} channel {channel}");
+                at += rows * 3;
             }
             Assert.AreEqual(floats.Length, at * 4);
         }
@@ -188,7 +188,7 @@ namespace CoenRigs.Zapit.Tests
             Assert.AreEqual(30000, ended.SamplesGenerated);
             Assert.IsFalse(h.Device.HasClockedTask);
             AssertZeros(h.Device.OnDemandWrites.Last());
-            AssertZeros(new[] { 0, 0, buffer[2, 29999], buffer[3, 29999] });
+            AssertZeros(new[] { 0, 0, buffer[2, 29999] });
             Assert.IsNull(h.Error);
         }
 
@@ -235,7 +235,7 @@ namespace CoenRigs.Zapit.Tests
         }
 
         [TestMethod]
-        public void AnEarlyStopRampsThenEndsAtZeroOnLaserAndLed()
+        public void AnEarlyStopRampsThenEndsWithTheLaserAtZero()
         {
             using var h = new Harness();
             h.Send(Load(Unpack()));
@@ -272,7 +272,7 @@ namespace CoenRigs.Zapit.Tests
             var buffer = h.Device.LastBuffer;
             for (int i = 0; i < from; i++) CollectionAssert.AreEqual(Column(whole, i), Column(buffer, i), $"sample {i}");
             for (long i = from; i < cut.GetLength(1); i++) CollectionAssert.AreEqual(Column(cut, (int)i), Column(buffer, (int)i), $"sample {i}");
-            for (long i = from + 24999; i < h.Device.LastSamplesGenerated; i++) Assert.IsTrue(buffer[2, i] == 0 && buffer[3, i] == 0, $"Sample {i} is not dark.");
+            for (long i = from + 24999; i < h.Device.LastSamplesGenerated; i++) Assert.IsTrue(buffer[2, i] == 0, $"Sample {i} is not dark.");
             Assert.IsTrue(Enumerable.Range((int)from, 1000).Any(i => buffer[2, i] > 0), "The ramp has no light.");
             Assert.IsTrue(h.Device.LargestStartedWrite <= 1247, $"a write of {h.Device.LargestStartedWrite} samples");
             Assert.IsTrue(h.Device.MaxLaserAtWriteEnd <= 1e-4, $"a write ended with the laser at {h.Device.MaxLaserAtWriteEnd} V");
@@ -535,7 +535,7 @@ namespace CoenRigs.Zapit.Tests
             var raw = File.ReadAllBytes(bin);
             for (int i = 0; i < length; i++)
             {
-                int at = (scanRows * 3 + offset + i) * 4;
+                int at = (scanRows * 2 + offset + i) * 4;
                 if (BitConverter.ToSingle(raw, at) <= 1e-4) BitConverter.GetBytes(0.01f).CopyTo(raw, at);
             }
             File.WriteAllBytes(bin, raw);
@@ -555,7 +555,7 @@ namespace CoenRigs.Zapit.Tests
             }
         }
 
-        // An underflow once the ramp has played (only laser and LED at 0 V were left to write) is a clean Stopped.
+        // An underflow once the ramp has played (only the laser at 0 V was left to write) is a clean Stopped.
         [TestMethod]
         public void AnUnderflowAfterTheRampsEndIsAStop()
         {
@@ -1105,7 +1105,7 @@ namespace CoenRigs.Zapit.Tests
             int scanRows = (int)index["scan_rows"], offset = (int)cycle["offset"];
             var bin = Path.ChangeExtension(path, ".bin");
             var raw = File.ReadAllBytes(bin);
-            BitConverter.GetBytes(-0.04f).CopyTo(raw, (scanRows * 3 + offset) * 4);
+            BitConverter.GetBytes(-0.04f).CopyTo(raw, (scanRows * 2 + offset) * 4);
             File.WriteAllBytes(bin, raw);
             using (var sha = System.Security.Cryptography.SHA256.Create())
                 index["hashes"]["bin"] = string.Concat(sha.ComputeHash(raw).Select(b => b.ToString("x2")));
@@ -1231,34 +1231,6 @@ namespace CoenRigs.Zapit.Tests
             }
         }
 
-        // A Point's LedVolts, 0 (the default) to 5 V, is the masking LED line's volts (a meter held on it outside a trial);
-        // any other value is refused with nothing written, and Zero puts the LED back at 0 V.
-        [TestMethod]
-        public void APointHoldsTheMaskingLedAtItsVoltsAndAZeroEndsIt()
-        {
-            using (var h = new Harness())
-            {
-                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LedVolts = 2.5 });
-                h.Next(ZapitDaqEventKind.Pointed);
-                CollectionAssert.AreEqual(new[] { 0, 0, 0, 2.5 }, h.Device.OnDemandWrites.Last(), "the LED at the volts asked");
-                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LedVolts = ZapitDaq.LedMaxVolts });
-                h.Next(ZapitDaqEventKind.Pointed);
-                Assert.AreEqual(5, h.Device.OnDemandWrites.Last()[3], "a trial's level is allowed");
-                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Zero });
-                h.Next(ZapitDaqEventKind.Zeroed);
-                AssertZeros(h.Device.OnDemandWrites.Last());
-                h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LaserVolts = 0 });
-                h.Next(ZapitDaqEventKind.Pointed);
-                Assert.AreEqual(0, h.Device.OnDemandWrites.Last()[3], "a Point that says nothing of the LED leaves it at 0 V");
-            }
-            foreach (var bad in new[] { -0.01, 5.01, 12, double.NaN, double.PositiveInfinity, double.NegativeInfinity })
-                using (var h = new Harness())
-                {
-                    StringAssert.Contains(h.ErrorMessage(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, LedVolts = bad }), "outside 0 to 5 V", $"LedVolts {bad}");
-                    Assert.IsFalse(h.Device.OnDemandWrites.Any(w => w[3] != 0) || h.Device.Outputs[3] != 0, $"LedVolts {bad} wrote nothing on the LED");
-                }
-        }
-
         // The contract bank as coen_rigs.zapit builds it on a line whose 0 mW is at offVolts: every laser sample put on the
         // off level (a laser-off sample, at 0 V in the fixture, there), laser_off_volts set, the hash made again.
         static string OffBank(double offVolts)
@@ -1270,7 +1242,7 @@ namespace CoenRigs.Zapit.Tests
             var raw = File.ReadAllBytes(bin);
             for (int i = 0; i < laserRows; i++)
             {
-                var at = (scanRows * 3 + i) * 4;
+                var at = (scanRows * 2 + i) * 4;
                 BitConverter.GetBytes((float)(BitConverter.ToSingle(raw, at) + offVolts)).CopyTo(raw, at);
             }
             File.WriteAllBytes(bin, raw);
@@ -1292,12 +1264,12 @@ namespace CoenRigs.Zapit.Tests
             double offInBank = (float)off;
             using (var h = new Harness(laserOffVolts: off))
             {
-                CollectionAssert.AreEqual(new[] { 0, 0, off, 0 }, h.Device.OnDemandWrites.Last(), "on subscribe");
+                CollectionAssert.AreEqual(new[] { 0, 0, off }, h.Device.OnDemandWrites.Last(), "on subscribe");
                 h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1, LaserVolts = off });
                 h.Next(ZapitDaqEventKind.Pointed);
                 h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Zero });
                 h.Next(ZapitDaqEventKind.Zeroed);
-                CollectionAssert.AreEqual(new[] { 0, 0, off, 0 }, h.Device.OnDemandWrites.Last(), "Zero");
+                CollectionAssert.AreEqual(new[] { 0, 0, off }, h.Device.OnDemandWrites.Last(), "Zero");
 
                 h.Send(Load(OffBank(off)));
                 var bank = h.Next(ZapitDaqEventKind.BankLoaded).Bank;
@@ -1306,7 +1278,7 @@ namespace CoenRigs.Zapit.Tests
                 h.Next(ZapitDaqEventKind.Armed);
                 var buffer = h.Device.LastBuffer;
                 Assert.IsTrue(Enumerable.Range(0, buffer.GetLength(1)).All(i => buffer[2, i] == offInBank), "a laser-off trial");
-                CollectionAssert.AreEqual(new[] { 0, 0, offInBank, 0 }, h.Device.OnDemandWrites.Last(), "at Arm, the bank's off level");
+                CollectionAssert.AreEqual(new[] { 0, 0, offInBank }, h.Device.OnDemandWrites.Last(), "at Arm, the bank's off level");
                 h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Zero });
                 h.Next(ZapitDaqEventKind.Zeroed);
 
@@ -1317,7 +1289,7 @@ namespace CoenRigs.Zapit.Tests
                 h.Next(ZapitDaqEventKind.Started);
                 h.Now = 1;
                 h.Next(ZapitDaqEventKind.Ended);
-                CollectionAssert.AreEqual(new[] { 0, 0, offInBank, 0 }, h.Device.OnDemandWrites.Last(), "after a trial");
+                CollectionAssert.AreEqual(new[] { 0, 0, offInBank }, h.Device.OnDemandWrites.Last(), "after a trial");
                 Assert.AreEqual(offInBank, h.Device.Outputs[2], "the lines held");
                 Assert.IsNull(h.Error, h.Error?.Message);
             }
@@ -1357,7 +1329,7 @@ namespace CoenRigs.Zapit.Tests
             using var h = new Harness();
             h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Point, GalvoXVolts = 1.5, GalvoYVolts = -2, LaserVolts = 0.3 });
             h.Next(ZapitDaqEventKind.Pointed);
-            CollectionAssert.AreEqual(new[] { 1.5, -2, 0.3, 0 }, h.Device.OnDemandWrites.Last());
+            CollectionAssert.AreEqual(new[] { 1.5, -2, 0.3 }, h.Device.OnDemandWrites.Last());
 
             h.Send(new ZapitDaqCommand { Kind = ZapitDaqCommandKind.Staircase, LaserLevelsVolts = new[] { 0.0, 1, 2 }, SamplesPerLevel = 10 });
             var read = h.Next(ZapitDaqEventKind.StaircaseRead);
@@ -1487,6 +1459,7 @@ namespace CoenRigs.Zapit.Tests
         [DataTestMethod]
         [DataRow(8191L, false, "plus a 2000-sample margin (10191 samples)", "at least 0.13938 s")]
         [DataRow(7500L, true, "plus a 2000-sample margin (9500 samples)", "at least 0.13247 s")]
+        [DataRow(5461L, false, "plus a 2000-sample margin (7461 samples)", "at least 0.11208 s")]   // a USB-6453 with three channels open: why a fourth is held (ZapitWiring.HeldOutput)
         [DataRow(4254L, false, "plus a 2000-sample margin (6254 samples)", "at least 0.10001 s")]
         public void AnOnboardBufferTooBigForTheLeadIsRefusedAtTheFirstStreamedArm(long onboard, bool untilStopped, string minimum, string raise)
         {
@@ -1574,7 +1547,7 @@ namespace CoenRigs.Zapit.Tests
             var device = new SimulatedZapitDevice { AutoTrigger = false, Clock = () => now, WriteAheadLimitSamples = 300 };
             device.CreateFinite(1000, 1000, Trigger);
             StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.StartClocked()).Message, "no samples written");
-            var ones = new double[4, 400];
+            var ones = new double[3, 400];
             for (int i = 0; i < 400; i++) ones[2, i] = 1;
             device.Write(ones);   // before the start: no limit
             device.StartClocked();
@@ -1582,39 +1555,39 @@ namespace CoenRigs.Zapit.Tests
             device.Trigger();
             now = 0.2;
             Assert.AreEqual(200, device.SamplesGenerated);
-            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[4, 101])).Message, "NI's write would block");
-            device.Write(new double[4, 100]);
-            CollectionAssert.AreEqual(new double[] { 0, 0, 1, 0 }, device.Outputs);
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[3, 101])).Message, "NI's write would block");
+            device.Write(new double[3, 100]);
+            CollectionAssert.AreEqual(new double[] { 0, 0, 1 }, device.Outputs);
             now = 0.6;   // generation passes the 500 written: it stops there, holding the last sample
             Assert.AreEqual(500, device.SamplesGenerated);
             Assert.AreEqual(1, device.Underflows);
             StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.IsDone).Message, "prevent the regeneration of old samples");
-            Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[4, 10]));
+            Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[3, 10]));
             device.StopClocked();   // reported already
-            CollectionAssert.AreEqual(new double[4], device.Outputs, "the last sample written was 0 V");
+            CollectionAssert.AreEqual(new double[3], device.Outputs, "the last sample written was 0 V");
 
             device.CreateFinite(10, 1000, Trigger);
-            device.Write(new double[4, 5]);
+            device.Write(new double[3, 5]);
             device.StartClocked();
             device.Trigger();
             now = 0.65;   // runs out unseen: NI's Stop reports it, and an on-demand write zeroes the lines all the same
-            Assert.ThrowsException<InvalidOperationException>(() => device.WriteOnDemand(new double[4]));
+            Assert.ThrowsException<InvalidOperationException>(() => device.WriteOnDemand(new double[3]));
             Assert.IsFalse(device.HasClockedTask);
             AssertZeros(device.OnDemandWrites.Last());
-            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[4, 1])).Message, "No streamed Zapit task");
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[3, 1])).Message, "No streamed Zapit task");
         }
 
         [TestMethod]
         public void TheTwinRefusesWhatNiRefuses()
         {
             var device = new SimulatedZapitDevice { AutoTrigger = false };
-            var samples = new double[4, 10];
+            var samples = new double[3, 10];
             device.ArmFinite(samples, 1000, Trigger);
             StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.ArmFinite(samples, 1000, Trigger)).Message, "reserved by a clocked task");
             StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.CreateFinite(10, 1000, Trigger)).Message, "reserved by a clocked task");
             Assert.ThrowsException<InvalidOperationException>(() => device.Staircase(samples, 1000));
             Assert.ThrowsException<InvalidOperationException>(() => device.Write(samples));   // not a streamed task
-            device.WriteOnDemand(new double[4]);   // the on-demand task takes the lines: the clocked task is deleted
+            device.WriteOnDemand(new double[3]);   // the on-demand task takes the lines: the clocked task is deleted
             Assert.AreEqual(1, device.ClockedTasksDeleted);
             Assert.IsFalse(device.HasClockedTask);
 
@@ -1624,13 +1597,23 @@ namespace CoenRigs.Zapit.Tests
             device.Trigger();
             now = 0.005;
             Assert.AreEqual(5, device.SamplesGenerated);
-            Assert.ThrowsException<InvalidOperationException>(() => device.WriteOnDemand(new[] { 0, 0, 10.5, 0 }));
+            Assert.ThrowsException<InvalidOperationException>(() => device.WriteOnDemand(new[] { 0, 0, 10.5 }));
             now = 1;
             Assert.IsTrue(device.IsDone);
             device.StopClocked();
             device.CreateFinite(10, 1000, Trigger);
-            Assert.ThrowsException<InvalidOperationException>(() => device.Write(new[,] { { 0.0 }, { 0 }, { 10.5 }, { 0 } }));
-            Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[4, 11]));   // past the task's end
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.Write(new[,] { { 0.0 }, { 0 }, { 10.5 } })).Message, "10 V");
+            Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[3, 11]));   // past the task's end
+        }
+
+        // NI's tasks have a fourth channel, held at 0 V: the galvos and the laser keep their rows and values.
+        [TestMethod]
+        public void TheHeldChannelIsWrittenZeroAfterTheThreeLines()
+        {
+            var all = ZapitDeviceChecks.WithHeld(new[,] { { 1.0, 2 }, { 3, 4 }, { 5, 6 } });
+            CollectionAssert.AreEqual(new[,] { { 1.0, 2 }, { 3, 4 }, { 5, 6 }, { 0, 0 } }, all);
+            Assert.AreEqual(4, all.GetLength(0));
+            CollectionAssert.AreEqual(new[] { 1.0, 2, 3, 0 }, ZapitDeviceChecks.WithHeld(new[] { 1.0, 2, 3 }));
         }
 
         // Play Condition (ZapitPlay, before Go): trial 0 plays as a task's trial, leaves Point open after it, and a Point,
@@ -1976,7 +1959,7 @@ namespace CoenRigs.Zapit.Tests
                 var values = new float[raw.Length / sizeof(float)];
                 Buffer.BlockCopy(raw, 0, values, 0, raw.Length);
                 var list = values.ToList();
-                samples((int)json["scan_rows"] * 3, list);
+                samples((int)json["scan_rows"] * 2, list);
                 raw = new byte[list.Count * sizeof(float)];
                 Buffer.BlockCopy(list.ToArray(), 0, raw, 0, raw.Length);
                 File.WriteAllBytes(bin, raw);
@@ -1990,18 +1973,17 @@ namespace CoenRigs.Zapit.Tests
         static string Refused(Action<JObject> index, Action<int, List<float>> samples = null) =>
             Assert.ThrowsException<InvalidOperationException>(() => ZapitBank.Load(Edited(index, samples))).Message;
 
-        // The bank is checked whole: its version, its samples' range and count, each condition's number and scan end, and
+        // The bank is checked whole: its version, its samples' range and count, each condition's number, and
         // each variant's blocks, tail and off level. Condition 1's first variant: laser cycle at 0 (2500 rows), tail at 2500
-        // (25000 rows, 10 cycles); its scan end is scan row 2500.
+        // (25000 rows, 10 cycles).
         [TestMethod]
         public void ABankOutOfShapeIsRefusedNamingWhat()
         {
             JToken First(JObject i) => i["conditions"][0]["variants"][0];
-            StringAssert.Contains(Refused(i => i["version"] = 1), "is a version 1 Zapit bank");
+            StringAssert.Contains(Refused(i => i["version"] = 2), "is a version 2 Zapit bank");
             StringAssert.Contains(Refused(null, (laser, s) => s[laser + 10] = -10.5f), "holds a value outside +/-10 V");
             StringAssert.Contains(Refused(null, (laser, s) => s.Add(0)), "does not match Settings_ZapitBank_T.json's scan_rows and laser_rows");
             StringAssert.Contains(Refused(i => i["conditions"][1]["condition"] = 5), "condition 2 is numbered 5");
-            StringAssert.Contains(Refused(null, (laser, s) => s[2500 * 3 + 2] = 1), "condition 1 does not end with the LED at 0 V");
             StringAssert.Contains(Refused(i => First(i)["tail_replaces"] = 1), "condition 1 has tail_cycles 10 with tail_replaces 1");
             StringAssert.Contains(Refused(i => First(i)["laser_tail"]["offset"] = (int)i["laser_rows"] - 100), "condition 1 has a block outside its section");
             StringAssert.Contains(Refused(i => First(i)["laser_cycle"]["length"] = 2499), "condition 1 has a laser cycle unlike its scan cycle in length");

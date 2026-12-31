@@ -448,7 +448,7 @@ namespace CoenRigs.Opto.Tests
                 Assert.AreEqual(triggered, zeroed.SamplesGenerated > 0, "samples generated only for the triggered trial: " + zeroed.SamplesGenerated);
                 if (!triggered) Assert.IsFalse(seenZapit.Any(z => z.Kind == ZapitDaqEventKind.Started));
                 Assert.IsFalse(seenZapit.Any(z => z.Kind == ZapitDaqEventKind.Ended), "cut before its end");
-                CollectionAssert.AreEqual(new double[4], device.OnDemandWrites.Last(), "the lines at 0 V");
+                CollectionAssert.AreEqual(new double[3], device.OnDemandWrites.Last(), "the lines at 0 V");
             }
         }
 
