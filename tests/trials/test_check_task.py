@@ -74,7 +74,7 @@ def test_a_zapit_daq_bank_s_longest_ramp_down_is_the_context_when_given(tmp_path
     variant = {"laser_on": True, "tail_cycles": 5}
     conditions = [{"scan_cycle": {"offset": 0, "length": 4000}, "variants": [variant, {"laser_on": False, "tail_cycles": 50}]},
                   {"scan_cycle": {"offset": 0, "length": 4000}, "variants": [{**variant, "tail_cycles": 10}]}]
-    bank.write_text(json.dumps({"version": 2, "sample_rate": 100000, "conditions": conditions}), encoding="utf-8")
+    bank.write_text(json.dumps({"version": 3, "sample_rate": 100000, "conditions": conditions}), encoding="utf-8")
     on = {"optogenetics": {"device": "zapitBonsai", "zapitConditionsPath": str(tmp_path / "none.yml")}}
     assert check_task.context(on, str(bank)) == {"zapit_ramp_down_seconds": 0.4}
     assert check_task.context({"optogenetics": {**on["optogenetics"], "device": "none"}}, str(bank)) == {}

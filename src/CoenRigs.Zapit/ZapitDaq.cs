@@ -17,8 +17,8 @@ namespace CoenRigs.Zapit
 {
     /// <summary>
     /// Runs Zapit on the rig's NI DAQ (or its simulated twin). Trials: a loaded bank's cycles and ramp tail concatenated
-    /// into one finite AO task, armed on the trigger line, at most <see cref="ZapitBank.LongestTrialSeconds"/> long and ending with laser
-    /// and LED at 0 V. A trial whose end is fixed at Arm (a duration, not UntilStopped) is written whole before its trigger.
+    /// into one finite AO task, armed on the trigger line, at most <see cref="ZapitBank.LongestTrialSeconds"/> long and ending with the
+    /// laser at 0 V. A trial whose end is fixed at Arm (a duration, not UntilStopped) is written whole before its trigger.
     /// A trial an EarlyStop may end (an Arm with UntilStopped) is streamed: its task does not regenerate,
     /// the first samples are written before the start and a feeder thread (priority Highest, the Windows timer at 1 ms, the
     /// only thread that calls the DAQ while the trial streams) keeps the lead less its longest write and the bank's longest
@@ -26,7 +26,7 @@ namespace CoenRigs.Zapit
     /// blanking), so a DAQ that runs out of samples holds the laser off; a bank with a laser cycle without one cannot stream.
     /// An EarlyStop writes nothing: the feeder streams the ramp from the first scan-cycle boundary at or after the samples
     /// written, so it starts within <see cref="EarlyStopLeadSeconds"/> of the EarlyStop, in phase with the scan, and writes
-    /// nothing after the ramp's last sample (laser and LED at 0 V), where the DAQ runs out and stops itself (about 10 ms; NI's
+    /// nothing after the ramp's last sample (the laser at 0 V), where the DAQ runs out and stops itself (about 10 ms; NI's
     /// Stop of a running task takes about 110 ms on a USB-6453). A streamed trial whose DAQ runs out of samples (or fails)
     /// before its ramp's end has every line zeroed at once and is logged as Underflowed. An underflow leaves the experiment
     /// running, up to the <see cref="UnderflowLimit"/>th, which is an error; any other DAQ failure is an error at once. An
@@ -76,10 +76,6 @@ namespace CoenRigs.Zapit
         /// at its off level (an Obis in mixed digital and analog modulation).</summary>
         [Description("The laser's digital enable DO line, such as Dev1/port0/line0 (rig.yml's zapit.laserEnableChannel); empty for none. High exactly while the laser is above its off level, on the AO sample clock; low at every zero.")]
         public string LaserEnableChannel { get; set; } = "";
-
-        /// <summary>The masking LED's AO channel.</summary>
-        [Description("The masking LED's AO channel.")]
-        public string LedChannel { get; set; } = "";
 
         /// <summary>The photodiode's AI channel, read by the laser staircase.</summary>
         [Description("The photodiode's AI channel, read by the laser staircase.")]
@@ -179,9 +175,6 @@ namespace CoenRigs.Zapit
         // The bank stores float32 volts from coen_rigs.zapit's float maths: some rows come out a few microvolts below 0 (-2e-6 V
         // in the contract bank), and a maximum such as 4.9 V reads back 1e-7 V above it. The laser limits allow that rounding and no more.
         internal const double FloatSlackVolts = 1e-4;   // ZapitSetupCapture's too
-
-        /// <summary>The most a Point may put on the masking LED line: 5 V, the level a trial's waveforms hold it at while the masking light is on (coen_rigs' <c>zapit/waveforms.py</c> <c>LED_VOLTS</c>).</summary>
-        public const double LedMaxVolts = 5.0;
         const double FloatSlackMw = 1e-3;   // the bank's powers come from the same float maths
 
         /// <summary>Runs each command in order and reports what the DAQ did.</summary>
@@ -193,13 +186,13 @@ namespace CoenRigs.Zapit
                 throw new InvalidOperationException($"ZapitDaq's LaserOffVolts is {LaserOffVolts} V: the laser's off level is 0 V or below (rig.yml's zapit laserMinMaxMw and laserMinMaxControlVolts).");
             var wiring = new ZapitWiring
             {
-                AnalogOutputs = new[] { GalvoXChannel, GalvoYChannel, LaserChannel, LedChannel },
+                AnalogOutputs = new[] { GalvoXChannel, GalvoYChannel, LaserChannel },
                 Photodiode = PhotodiodeChannel,
                 PhotodiodeTerminalConfiguration = PhotodiodeTerminalConfiguration,
                 LaserEnable = LaserEnableChannel ?? "",
             };
             if (DeviceFactory == null && !Simulated && (wiring.AnalogOutputs.Any(string.IsNullOrEmpty) || string.IsNullOrEmpty(PhotodiodeChannel)))
-                throw new InvalidOperationException("ZapitDaq needs its four AO channels and the photodiode channel (rig.yml's zapit block).");
+                throw new InvalidOperationException("ZapitDaq needs its three AO channels and the photodiode channel (rig.yml's zapit block).");
             // The twin starts on the Trigger command the workflow sends with the line, so a desk run triggers as late as a rig.
             var device = DeviceFactory?.Invoke() ?? (Simulated ? new SimulatedZapitDevice { AutoTrigger = false, LaserEnableWired = wiring.LaserEnable.Length > 0 } : CreateNi(wiring));
             Experiment experiment;
@@ -286,7 +279,7 @@ namespace CoenRigs.Zapit
         }
 
         // A streamed trial's samples, under the device gate: the trial as armed (its cycles, then its ramp tail), or, cut by
-        // an early stop at RampFrom, its cycles to there and the same ramp tail, which ends with laser and LED at 0 V. The
+        // an early stop at RampFrom, its cycles to there and the same ramp tail, which ends with the laser at 0 V. The
         // feeder writes nothing past End: a trial cut short runs out of samples there and its DAQ stops itself, holding that
         // last sample, in about 10 ms; NI's Stop of a task still running takes about 110 ms on a USB-6453. Every write
         // ends on a laser sample at 0 V, which a DAQ that runs out of samples holds.
@@ -321,11 +314,11 @@ namespace CoenRigs.Zapit
                 long last = limit - 1;
                 while (last >= Written && !Dark(Samples[2, Row(last)], Bank)) last--;
                 if (last < Written) return null;
-                var next = new double[4, last - Written + 1];
+                var next = new double[3, last - Written + 1];
                 for (int i = 0; i < next.GetLength(1); i++)
                 {
                     var row = Row(Written + i);
-                    for (int channel = 0; channel < 4; channel++) next[channel, i] = Samples[channel, row];
+                    for (int channel = 0; channel < 3; channel++) next[channel, i] = Samples[channel, row];
                 }
                 return next;
             }
@@ -363,10 +356,10 @@ namespace CoenRigs.Zapit
             bool fineTimer;   // timeBeginPeriod(1) held while a streamed trial is armed
             int underflows;   // the experiment's so far: UnderflowLimit stops it
 
-            // The lines zeroed: galvos and LED at 0 V and the laser at its off level, the loaded bank's (its laser curve's
+            // The lines zeroed: galvos at 0 V and the laser at its off level, the loaded bank's (its laser curve's
             // 0 mW volts) or, before one, LaserOffVolts (rig.yml's linear line). Every zero writes it, the exit's and the
             // dispose's too; only the agent's zero after Bonsai has exited writes 0 V.
-            double[] Zeros => new[] { 0, 0, bank?.LaserOffVolts ?? node.LaserOffVolts, 0 };
+            double[] Zeros => new[] { 0, 0, bank?.LaserOffVolts ?? node.LaserOffVolts };
 
             // The laser-enable line is high above the off level the zeros write, as Dark has it: set before the first write
             // and again as a bank (with its own off level) is loaded.
@@ -673,14 +666,12 @@ namespace CoenRigs.Zapit
                 }
                 if (RefusedWhileArmed(command)) return;
                 RefuseLaser(new[] { command.LaserVolts }, "The aiming point");
-                if (!(command.LedVolts >= 0 && command.LedVolts <= LedMaxVolts))
-                    throw new InvalidOperationException(FormattableString.Invariant($"The aiming point drives the masking LED to {command.LedVolts} V, outside 0 to {LedMaxVolts} V (a trial's level)."));
                 lock (deviceGate)
                 {
                     try
                     {
                         Open();
-                        device.WriteOnDemand(new[] { command.GalvoXVolts, command.GalvoYVolts, command.LaserVolts, command.LedVolts });
+                        device.WriteOnDemand(new[] { command.GalvoXVolts, command.GalvoYVolts, command.LaserVolts });
                     }
                     finally { ZeroIfExiting(); }
                 }
@@ -702,7 +693,7 @@ namespace CoenRigs.Zapit
                 // The staircase measures the laser curve LaserCeilingVolts comes from, so it covers the laser's range: every
                 // other limit holds (ceilingMw 0 disables it, and 0 to LaserMaxVolts).
                 RefuseLaser(levels, "The staircase", ceilingVolts: false);
-                var samples = new double[4, levels.Length * command.SamplesPerLevel + 1];   // the last sample: laser off
+                var samples = new double[3, levels.Length * command.SamplesPerLevel + 1];   // the last sample: laser off
                 for (int i = 0; i < samples.GetLength(1); i++)
                 {
                     samples[0, i] = command.GalvoXVolts;
@@ -786,7 +777,7 @@ namespace CoenRigs.Zapit
                 var ended = trial;
                 var generated = Stop(out var stopError);
                 // A streamed trial past its ramp's end is over whatever the DAQ reports (one cut short has run out of samples
-                // there, as meant): it held its last sample, laser and LED at 0 V.
+                // there, as meant): it held its last sample, the laser at 0 V.
                 if (stopError != null && !(ended?.Feed != null && generated >= ended.StopAt)) throw stopError;
                 Emit(ended == null ? new ZapitDaqEvent { Kind = kind } : TrialEvent(ended, kind, generated, 0));
             }

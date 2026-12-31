@@ -132,9 +132,9 @@ namespace CoenRigs.Opto
         }
     }
 
-    /// <summary>An early stop of the trial ZapitDaq plays: its ramp, then laser at its off level (0 mW) and LED at 0 V.</summary>
+    /// <summary>An early stop of the trial ZapitDaq plays: its ramp, then laser at its off level (0 mW).</summary>
     [Combinator]
-    [Description("An EarlyStop of the input trial for ZapitDaq: its ramp, then laser at its off level (0 mW) and LED at 0 V; nothing if the trial is over.")]
+    [Description("An EarlyStop of the input trial for ZapitDaq: its ramp, then laser at its off level (0 mW); nothing if the trial is over.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class ZapitEarlyStop
     {

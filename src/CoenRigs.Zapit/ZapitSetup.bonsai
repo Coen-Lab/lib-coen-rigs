@@ -178,7 +178,7 @@
             </orcl:Command>
             <orcl:Command>
               <orcl:Name>LaserOff</orcl:Name>
-              <orcl:Description>Stop any Zapit output at once: galvos and LED at 0 V, the laser at its off level (0 mW), ending a grid run or still in progress.</orcl:Description>
+              <orcl:Description>Stop any Zapit output at once: galvos at 0 V, the laser at its off level (0 mW), ending a grid run or still in progress.</orcl:Description>
             </orcl:Command>
             <orcl:Command>
               <orcl:Name>Aim</orcl:Name>

@@ -5827,11 +5827,12 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The AO line driving the masking LED.
+        /// No longer used and drives nothing. The masking light is lit by the Behavior board's ZapitTrigger line in wiring. Still read so that a rig.yml that has it loads.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("ledChannel")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="ledChannel")]
-        [System.ComponentModel.DescriptionAttribute("The AO line driving the masking LED.")]
+        [System.ComponentModel.DescriptionAttribute("No longer used and drives nothing. The masking light is lit by the Behavior board" +
+            "\'s ZapitTrigger line in wiring. Still read so that a rig.yml that has it loads.")]
         public string LedChannel
         {
             get

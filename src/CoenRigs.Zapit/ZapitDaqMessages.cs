@@ -9,11 +9,11 @@ namespace CoenRigs.Zapit
         LoadBank,
         /// <summary>Arm a trial as finite AO waiting on the trigger line.</summary>
         Arm,
-        /// <summary>End the armed trial early: its ramp, then laser and LED at 0 V.</summary>
+        /// <summary>End the armed trial early: its ramp, then the laser at 0 V.</summary>
         EarlyStop,
         /// <summary>Stop at once and write 0 V on every line.</summary>
         Zero,
-        /// <summary>Calibration: write galvo X, galvo Y and laser volts and the masking LED's volts on demand (the LED 0 V unless <see cref="ZapitDaqCommand.LedVolts"/> says).</summary>
+        /// <summary>Calibration: write galvo X, galvo Y and laser volts on demand.</summary>
         Point,
         /// <summary>Calibration: play laser levels on the AO clock and read the photodiode on the same clock.</summary>
         Staircase,
@@ -71,9 +71,6 @@ namespace CoenRigs.Zapit
         /// <summary>Point: the laser's control volts.</summary>
         public double LaserVolts { get; set; }
 
-        /// <summary>Point: the masking LED's volts, 0 (the default) to 5 V (a trial's level).</summary>
-        public double LedVolts { get; set; }
-
         /// <summary>Staircase: the laser's control volts at each step.</summary>
         public double[]? LaserLevelsVolts { get; set; }
 
@@ -86,7 +83,7 @@ namespace CoenRigs.Zapit
             ZapitDaqCommandKind.LoadBank => $"LoadBank({Path})",
             ZapitDaqCommandKind.Arm => $"Arm(trial={Trial}, condition={Condition}, laserOn={LaserOn}, power={PowerMw}, duration={DurationSeconds}, untilStopped={UntilStopped})",
             ZapitDaqCommandKind.EarlyStop => $"EarlyStop(trial={Trial})",
-            ZapitDaqCommandKind.Point => $"Point({GalvoXVolts}, {GalvoYVolts}, laser={LaserVolts}{(LedVolts != 0 ? $", led={LedVolts}" : "")})",
+            ZapitDaqCommandKind.Point => $"Point({GalvoXVolts}, {GalvoYVolts}, laser={LaserVolts})",
             ZapitDaqCommandKind.Staircase => $"Staircase({LaserLevelsVolts?.Length} levels x {SamplesPerLevel})",
             _ => Kind.ToString(),
         };

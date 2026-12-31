@@ -10,20 +10,20 @@ namespace CoenRigs.Zapit
 {
     /// <summary>
     /// A bank coen_rigs.zapit built for one experiment (<c>Settings_ZapitBank_&lt;DateTime&gt;.json</c> and its <c>.bin</c>, index
-    /// version 2): every scan and laser cycle and ramp tail a task can draw, so a trial is only selected and concatenated
+    /// version 3): every scan and laser cycle and ramp tail a task can draw, so a trial is only selected and concatenated
     /// here, as coen_rigs.zapit's <c>bank.assemble</c> does it. Everything is read through the index's offsets and lengths; a
     /// .bin that does not match the index's hash, or a trial that would not end with the laser at its off level
-    /// (<see cref="LaserOffVolts"/>) and the LED at 0 V, is refused.
+    /// (<see cref="LaserOffVolts"/>), is refused.
     /// </summary>
     public sealed class ZapitBank
     {
         /// <summary>The index version this reader takes.</summary>
-        public const int IndexVersion = 2;
+        public const int IndexVersion = 3;
 
         /// <summary>The NI AO range every sample must stay inside, in volts.</summary>
         public const double RangeVolts = 10;
 
-        static readonly string[] ScanChannels = { "galvo_x", "galvo_y", "led" };
+        static readonly string[] ScanChannels = { "galvo_x", "galvo_y" };
         readonly float[] scan;
         readonly float[] laser;
 
@@ -113,9 +113,6 @@ namespace CoenRigs.Zapit
                 var c = Conditions[i];
                 if (c.Condition != i + 1) throw new InvalidOperationException($"{name}'s condition {i + 1} is numbered {c.Condition}.");
                 Within(c.ScanCycle, scanRows, name, c.Condition);
-                Within(c.ScanEnd, scanRows, name, c.Condition);
-                if (c.ScanEnd.Length != 1 || scan[c.ScanEnd.Offset * 3 + 2] != 0)
-                    throw new InvalidOperationException($"{name}'s condition {c.Condition} does not end with the LED at 0 V.");
                 foreach (var v in c.Variants)
                 {
                     if (v.TailCycles < 0 || v.TailReplaces != (v.TailCycles == 0 ? 1 : 0))
@@ -204,21 +201,20 @@ namespace CoenRigs.Zapit
         }
 
         /// <summary>The trial's samples from <paramref name="firstRow"/> to its end, one row per channel (galvo X, galvo Y,
-        /// laser, LED) as NI's writer takes them: the scan cycle repeated with its last row the condition's scan end, the
-        /// laser cycle repeated over the body, then the laser tail.</summary>
+        /// laser) as NI's writer takes them: the scan cycle repeated, the laser cycle repeated over the body, then the
+        /// laser tail.</summary>
         public double[,] Assemble(int condition, ZapitBankVariant variant, int cycles, int firstRow = 0)
         {
             var c = Conditions[condition - 1];
             int body = BodyRows(condition, variant, cycles), total = body + variant.TailRows;
             if (firstRow < 0 || firstRow >= total) throw new ArgumentOutOfRangeException(nameof(firstRow));
-            var samples = new double[4, total - firstRow];
+            var samples = new double[3, total - firstRow];
             for (int row = firstRow; row < total; row++)
             {
-                var s = (row == total - 1 ? c.ScanEnd.Offset : c.ScanCycle.Offset + row % c.ScanCycle.Length) * 3;
+                var s = (c.ScanCycle.Offset + row % c.ScanCycle.Length) * ScanChannels.Length;
                 int i = row - firstRow;
                 samples[0, i] = scan[s];
                 samples[1, i] = scan[s + 1];
-                samples[3, i] = scan[s + 2];
                 var block = row < body ? variant.LaserCycle : variant.LaserTail;   // a null block is the off level
                 samples[2, i] = block is ZapitBankBlock b ? laser[b.Offset + (row < body ? row % c.ScanCycle.Length : row - body)] : (float)LaserOffVolts;
             }
@@ -239,7 +235,6 @@ namespace CoenRigs.Zapit
             LaserPointsMm = string.Join(";", StereotaxicMm.Select(p => p[1].ToString(CultureInfo.InvariantCulture) + " " + p[0].ToString(CultureInfo.InvariantCulture)));
             PointCount = (int)c["n_points"]!;
             ScanCycle = new ZapitBankBlock(c["scan_cycle"]!);
-            ScanEnd = new ZapitBankBlock(c["scan_end"]!);
             Variants = c["variants"]!.Select(v => new ZapitBankVariant(v)).ToList();
         }
 
@@ -258,11 +253,8 @@ namespace CoenRigs.Zapit
         /// <summary>The number of points the beam visits.</summary>
         public int PointCount { get; }
 
-        /// <summary>One cycle of galvo X, galvo Y and LED.</summary>
+        /// <summary>One cycle of galvo X and galvo Y.</summary>
         public ZapitBankBlock ScanCycle { get; }
-
-        /// <summary>The trial's last scan row: the galvos held, the LED at 0 V.</summary>
-        public ZapitBankBlock ScanEnd { get; }
 
         /// <summary>Laser on at each power the task can draw, and laser off.</summary>
         public IReadOnlyList<ZapitBankVariant> Variants { get; }

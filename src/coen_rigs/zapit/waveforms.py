@@ -1,10 +1,10 @@
-"""Stimulus waveform generation for the four analog output lines.
+"""Stimulus waveform generation for the three analog output lines.
 
 Channel order on the DAQ (one column each): 0 galvo X, 1 galvo Y, 2 laser
-control, 3 masking LED (5 V TTL). One modulation cycle is ``round(rate / freq)``
+control. One modulation cycle is ``round(rate / freq)``
 samples. Within a cycle the beam visits each point of the condition in turn; the
-scanner command is boxcar-smoothed over the blanking window and the laser and
-LED are gated off while the mirrors move.
+scanner command is boxcar-smoothed over the blanking window and the laser is
+gated off while the mirrors move.
 
 The output is locked sample for sample to tests/data/chan_samples_reference.npz
 (tests/test_waveforms.py); changing it is a deliberate behaviour change.
@@ -18,7 +18,6 @@ from dataclasses import dataclass
 
 import numpy as np
 
-LED_VOLTS = 5.0
 MIN_ON_SAMPLES = 2   # laser-on samples a point must keep after blanking
 
 
@@ -77,8 +76,8 @@ def one_cycle(points_volts: np.ndarray, rate: float, modulation_hz: float,
     """Waveforms for one modulation cycle of one condition.
 
     points_volts: (P, 2) scanner volts for the P points of this condition.
-    Returns (n_samples, 4). Column 2 (laser) is a 0/1 gate to be multiplied by
-    the control voltage; column 3 is the 5 V LED signal.
+    Returns (n_samples, 3). Column 2 (laser) is a 0/1 gate to be multiplied by
+    the control voltage.
     """
     pts = np.atleast_2d(np.asarray(points_volts, dtype=float))
     single_point = pts.shape[0] == 1
@@ -92,11 +91,10 @@ def one_cycle(points_volts: np.ndarray, rate: float, modulation_hz: float,
     x = np.repeat(pts[:, 0], reps)   # hold each point for `reps` samples, point by point
     y = np.repeat(pts[:, 1], reps)
 
-    w = np.zeros((n, 4))
+    w = np.zeros((n, 3))
     w[:, 0] = _smooth_scanner(x, n, blank)
     w[:, 1] = _smooth_scanner(y, n, blank)
     w[:, 2] = 1.0
-    w[:, 3] = LED_VOLTS
 
     edges = np.ceil(np.linspace(1, n, p + 1)).astype(int) - 1   # 0-based slot starts
     mask = np.ones(n)
@@ -104,7 +102,7 @@ def one_cycle(points_volts: np.ndarray, rate: float, modulation_hz: float,
     for k in range(total):
         idx = edges[:-1] + k
         mask[idx[idx < n]] = 0
-    w[:, 2:4] *= mask[:, None]
+    w[:, 2] *= mask
 
     if single_point:
         # The second half of the cycle revisits the same point: laser off there.
@@ -117,7 +115,7 @@ def one_cycle(points_volts: np.ndarray, rate: float, modulation_hz: float,
     if ephys:
         w[:, 2] = ephys_waveform(w[:, 2])
 
-    w[:, 2:4] = np.roll(w[:, 2:4], -onset, axis=0)
+    w[:, 2] = np.roll(w[:, 2], -onset)
     return w
 
 
@@ -148,17 +146,16 @@ def finite_trial(cycle: np.ndarray, rate: float, duration_s: float, rampdown_ms:
     n_cycles = max(int(round(duration_s / period)), 1)
     out = np.tile(cycle, (n_cycles, 1))
     if rampdown_ms < 1:
-        out[-1, 2:4] = 0
+        out[-1, 2] = 0
     else:
         n_ramp = int(np.ceil(rampdown_ms * 1e-3 / period))
         ramp = np.tile(cycle, (n_ramp, 1))
         ramp[:, 2] *= np.linspace(1, 0, ramp.shape[0])
-        ramp[-1, 3] = 0
         out = np.vstack([out, ramp])
     if start_delay_s > 0:
         n_delay = int(round(rate * start_delay_s))
         lead = np.tile(out[:1], (n_delay, 1))
-        lead[:, 2:4] = 0
+        lead[:, 2] = 0
         out = np.vstack([lead, out])
     return out
 
@@ -172,11 +169,9 @@ def rampdown_buffers(last: np.ndarray, rate: float, rampdown_ms: float) -> list[
     out = []
     if rampdown_ms > 0 and n > 1:
         amps = np.linspace(1, 0, n + 1)[1:-1]
-        for i, a in enumerate(amps):
+        for a in amps:
             buf = last.copy()
             buf[:, 2] *= a
-            if i == len(amps) - 1:
-                buf[:, 3] = 0
             out.append(buf)
     out.append(np.zeros_like(last))
     return out
@@ -185,19 +180,19 @@ def rampdown_buffers(last: np.ndarray, rate: float, rampdown_ms: float) -> list[
 def point_tour(points_volts: np.ndarray, laser_control: float, steps_between: int = 10) -> np.ndarray:
     """Beam hops between points with the laser on at each point and off during the ramps.
 
-    Used by the GUI's "zap all coords" check. (N, 4) output.
+    Used by the GUI's "zap all coords" check. (N, 3) output.
     """
     pts = np.atleast_2d(np.asarray(points_volts, dtype=float))
     if len(pts) == 1:
-        w = np.zeros((steps_between, 4))
+        w = np.zeros((steps_between, 3))
         w[:, :2] = pts[0]
         w[0, 2] = laser_control
         return w
     rows = []
     for i in range(len(pts)):
         nxt = pts[(i + 1) % len(pts)]
-        rows.append([pts[i, 0], pts[i, 1], laser_control, 0.0])
-        ramp = np.zeros((steps_between, 4))
+        rows.append([pts[i, 0], pts[i, 1], laser_control])
+        ramp = np.zeros((steps_between, 3))
         ramp[:, 0] = np.linspace(pts[i, 0], nxt[0], steps_between)
         ramp[:, 1] = np.linspace(pts[i, 1], nxt[1], steps_between)
         rows.extend(ramp.tolist())
@@ -210,11 +205,11 @@ def outline_tour(outlines_volts: list[np.ndarray], laser_control: float, steps_b
     segs = []
     for i, o in enumerate(outlines_volts):
         o = np.atleast_2d(np.asarray(o, dtype=float))[::decimate]
-        seg = np.zeros((len(o), 4))
+        seg = np.zeros((len(o), 3))
         seg[:, :2] = o
         seg[:, 2] = laser_control
         nxt = np.atleast_2d(outlines_volts[(i + 1) % len(outlines_volts)])[0]
-        ramp = np.zeros((steps_between, 4))
+        ramp = np.zeros((steps_between, 3))
         ramp[:, 0] = np.linspace(o[-1, 0], nxt[0], steps_between)
         ramp[:, 1] = np.linspace(o[-1, 1], nxt[1], steps_between)
         segs.extend([seg, ramp])
