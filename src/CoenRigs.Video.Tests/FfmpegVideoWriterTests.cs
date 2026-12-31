@@ -389,9 +389,9 @@ namespace CoenRigs.Video.Tests
                 FileName = Video,
                 ConfigRoot = ConfigRoot("videoEncoder:", "  ffmpegPath: " + ping),
                 QueueCapacity = 2,
-                StopTimeout = TimeSpan.FromSeconds(1),
             };
-            // PING.EXE given ffmpeg's arguments refuses them and exits at once, non-zero: the error names it.
+            // PING.EXE given ffmpeg's arguments refuses them and exits at once, non-zero: the error names it. The product's
+            // deadline, as a 1 s one ran out on a loaded runner before PING.EXE had exited.
             var error = Assert.ThrowsException<InvalidOperationException>(() => writer.Process(Frames(30).ToObservable()).Wait());
             StringAssert.Contains(error.Message, "ffmpeg stopped (exit code 1)");
         }

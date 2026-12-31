@@ -9,7 +9,7 @@
                  xmlns:tests="clr-namespace:CoenRigs.Tests;assembly=CoenRigs.Tests"
                  xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>TrialOutcomeEffects: the task file (penalty level -30) and the speakers of RIG_FILE at Start, then three outcomes 0.5 s apart (PieceOutcomes: rewarded, penalty sound, neither). A valve (PieceValve, VALVE_PRESENT) answers each reward request into RewardDelivered ANSWER_MS later, as a board answers, or never, as at a stop. The output describes the include's output, TrialRow, RewardRequests and PenaltySounds.</Description>
+  <Description>TrialOutcomeEffects: the task file (penalty level -30) and the speakers of RIG_FILE at Start, then three outcomes 0.5 s apart, the second after the first's row when AFTER_ROW (PieceOutcomes: rewarded, penalty sound, neither). A valve (PieceValve, VALVE_PRESENT) answers each reward request into RewardDelivered ANSWER_MS later, as a board answers, or never, as at a stop. The output describes the include's output, TrialRow, RewardRequests and PenaltySounds.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="Combinator">
@@ -53,6 +53,7 @@
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="test:PieceOutcomes">
           <test:GapSeconds>0.5</test:GapSeconds>
+          <test:AfterRow>AFTER_ROW</test:AfterRow>
         </Combinator>
       </Expression>
       <Expression xsi:type="IncludeWorkflow" Path="CoenRigs.Blocks:TrialOutcomeEffects.bonsai" />
@@ -81,8 +82,12 @@
         <Combinator xsi:type="rx:Merge" />
       </Expression>
       <Expression xsi:type="WorkflowOutput" />
+      <Expression xsi:type="SubscribeSubject">
+        <Name>TrialRow</Name>
+      </Expression>
     </Nodes>
     <Edges>
+      <Edge From="22" To="11" Label="Source1" />
       <Edge From="0" To="1" Label="Source1" />
       <Edge From="2" To="3" Label="Source1" />
       <Edge From="8" To="9" Label="Source1" />

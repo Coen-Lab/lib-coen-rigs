@@ -80,14 +80,22 @@ namespace CoenRigs.Blocks.Tests
         }
     }
 
-    /// <summary>Three outcomes GapSeconds apart from 0.5 s: trial 1 rewarded, 2 penalised at -36 dBFS, 3 penalised with the sound mute.</summary>
+    /// <summary>Three outcomes GapSeconds apart from 0.5 s: trial 1 rewarded, 2 penalised at -36 dBFS, 3 penalised with the sound mute.
+    /// Given the rows, trial 2's waits for trial 1's when AfterRow, however slow the computer.</summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Source)]
     public class PieceOutcomes
     {
         public double GapSeconds { get; set; } = 0.2;
 
+        public bool AfterRow { get; set; }
+
         public IObservable<PieceOutcome> Process()
+        {
+            return Process(Observable.Empty<Timestamped<PieceRow>>());
+        }
+
+        public IObservable<PieceOutcome> Process(IObservable<Timestamped<PieceRow>> trialRows)
         {
             var rows = new[]
             {
@@ -96,7 +104,10 @@ namespace CoenRigs.Blocks.Tests
                 new PieceRow { trialNumber = 3, outcome = TrialOutcomes.NoResponse, penalised = true },
             };
             var levels = new[] { -36, -36, double.NaN };
-            return Observable.Timer(TimeSpan.FromSeconds(0.5), TimeSpan.FromSeconds(GapSeconds)).Take(rows.Length)
+            var firstRow = AfterRow ? trialRows.Take(1).IgnoreElements().Select(_ => 0L) : Observable.Empty<long>();
+            var gap = TimeSpan.FromSeconds(GapSeconds);
+            return Observable.Timer(TimeSpan.FromSeconds(0.5)).Concat(firstRow)
+                .Concat(Observable.Timer(gap, gap).Take(rows.Length - 1).Select(i => i + 1))
                 .Select(i => new PieceOutcome(rows[i], levels[i]));
         }
     }
@@ -163,18 +174,22 @@ namespace CoenRigs.Blocks.Tests
             return result.Item1;
         }
 
-        static List<string> RunEffects(bool valve, int answerAfterMs = 10)
+        // The board's answer comes after the 0.5 s between outcomes, as on a loaded computer, or never within a test.
+        const int LateMs = 600, NeverMs = 60000;
+
+        static List<string> RunEffects(bool valve, int answerAfterMs = LateMs)
         {
             var rig = Rig();
             var outputs = Run("TrialOutcomeEffects.bonsai", CeilingSeconds, xml => xml.Replace("RIG_FILE", SecurityElement.Escape(rig)).Replace("VALVE_PRESENT", valve ? "true" : "false")
+                .Replace("AFTER_ROW", valve && answerAfterMs != NeverMs ? "true" : "false")
                 .Replace("ANSWER_MS", answerAfterMs.ToString(System.Globalization.CultureInfo.InvariantCulture)), 8);
             Directory.Delete(Path.GetDirectoryName(rig), true);
             return outputs;
         }
 
         // Trial 1's reward goes into RewardRequests before its row goes into TrialRow; the row waits for the valve's
-        // RewardDelivered, the board's answer 10 ms later (well before trial 2's outcome 0.5 s on: 0.2 s was too short
-        // for a loaded CI runner, which answered after it and logged the row not rewarded), and is rewarded; trial 2's penalty sound into PenaltySounds (the
+        // RewardDelivered, the board's answer, and is rewarded (trial 2's outcome waits for that row: on a timer, it came
+        // first on a loaded CI runner, and the row was logged not rewarded); trial 2's penalty sound into PenaltySounds (the
         // mixer's four channels); every outcome is passed on.
         [TestMethod]
         public void TrialOutcomeEffectsSendsTheRewardThenTheRowAndThePenaltySoundAndPassesTheOutcomeOn()
@@ -199,14 +214,15 @@ namespace CoenRigs.Blocks.Tests
         [TestMethod]
         public void TrialOutcomeEffectsLogsARewardTheBoardNeverAnsweredAsNotRewarded()
         {
-            var outputs = RunEffects(true, 60000);
+            var outputs = RunEffects(true, NeverMs);
             CollectionAssert.AreEquivalent(new[] { "reward Left 2.5", "row 1", "out 1", "row 2", "penalty 4", "out 2", "row 3", "out 3" }, outputs, string.Join(", ", outputs));
             Assert.IsTrue(outputs.IndexOf("row 1") < outputs.IndexOf("row 2"), "The rows went out of order: " + string.Join(", ", outputs));
         }
 
-        static List<string> RunRewards(bool valve, int answerAfterMs = 10)
+        static List<string> RunRewards(bool valve, int answerAfterMs = LateMs)
         {
             return Run("TrialOutcomeRewards.bonsai", CeilingSeconds, xml => xml.Replace("VALVE_PRESENT", valve ? "true" : "false")
+                .Replace("AFTER_ROW", valve && answerAfterMs != NeverMs ? "true" : "false")
                 .Replace("ANSWER_MS", answerAfterMs.ToString(System.Globalization.CultureInfo.InvariantCulture)), 7);
         }
 
