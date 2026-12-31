@@ -235,7 +235,7 @@ namespace CoenRigs.Zapit.Tests
         }
 
         [TestMethod]
-        public void AnEarlyStopRampsThenEndsAtZeroOnLaserAndLed()
+        public void AnEarlyStopRampsThenEndsWithTheLaserAtZero()
         {
             using var h = new Harness();
             h.Send(Load(Unpack()));
@@ -1602,7 +1602,7 @@ namespace CoenRigs.Zapit.Tests
             Assert.IsTrue(device.IsDone);
             device.StopClocked();
             device.CreateFinite(10, 1000, Trigger);
-            Assert.ThrowsException<InvalidOperationException>(() => device.Write(new[,] { { 0.0 }, { 0 }, { 10.5 }, { 0 } }));
+            StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.Write(new[,] { { 0.0 }, { 0 }, { 10.5 } })).Message, "10 V");
             Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[3, 11]));   // past the task's end
         }
 
