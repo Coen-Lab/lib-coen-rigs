@@ -2,24 +2,30 @@
  "conditions_name": "contract_conditions.yml",
  "conditions_sha256": "e3620c4896e08ec68b71ec96fe3d10243659ce5552f8dd0e29aef6c244a47bc0",
  "bin": "Settings_ZapitBank_T.bin",
- "version": 2,
+ "version": 3,
+ "lib_zapit": "2.7.0+g8749772816d2",
  "sample_rate": 100000.0,
  "modulation_hz": 40.0,
  "ceiling_mw": 1000000000.0,
+ "laser_off_volts": 0.0,
+ "blanking_times_ms": [
+  0.3,
+  -0.12,
+  0.25
+ ],
  "scan_channels": [
   "galvo_x",
-  "galvo_y",
-  "led"
+  "galvo_y"
  ],
  "dtype": "float32 little-endian",
- "layout": "scan section (scan_rows x 3, interleaved) then laser section (laser_rows x 1)",
- "scan_rows": 7503,
+ "layout": "scan section (scan_rows x 2, interleaved) then laser section (laser_rows x 1)",
+ "scan_rows": 7500,
  "laser_rows": 127500,
  "hashes": {
   "scanner_fit": "2866c4cef7cffe413cf16547be6dcaa079c5a40c6a8e02416db24dba4c3f2144",
-  "laser_curve": "d0b2001d690bb10ece35a7bdf742c7a2ff2726cddf71339eeb23d78a46bbe23c",
+  "laser_curve": "2064f3366a08b5532597c97f8c36ded17fa9089fc771ad230ee876c8899a5441",
   "sample": "7d4f9f72ca9511d4710379c042856cdff89a54e90d229157cd7a6e3ea386971a",
-  "bin": "b71e4dac04b180fe634dd6ab172c575d373b3da515825b0a88b08307eecd7928"
+  "bin": "6c7fa73ca6050e906d07d2802c6a49f33e6e012d2f47630862182a339a616f7c"
  },
  "conditions": [
   {
@@ -48,10 +54,6 @@
    "scan_cycle": {
     "offset": 0,
     "length": 2500
-   },
-   "scan_end": {
-    "offset": 2500,
-    "length": 1
    },
    "variants": [
     {
@@ -130,12 +132,8 @@
    ],
    "n_points": 1,
    "scan_cycle": {
-    "offset": 2501,
+    "offset": 2500,
     "length": 2500
-   },
-   "scan_end": {
-    "offset": 5001,
-    "length": 1
    },
    "variants": [
     {
@@ -213,12 +211,8 @@
    ],
    "n_points": 2,
    "scan_cycle": {
-    "offset": 5002,
+    "offset": 5000,
     "length": 2500
-   },
-   "scan_end": {
-    "offset": 7502,
-    "length": 1
    },
    "variants": [
     {
