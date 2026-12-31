@@ -1031,9 +1031,15 @@ namespace CoenRigs.Zapit.Tests
                 cancellation.WaitHandle.WaitOne();
                 close.Wait();
             }, cancellation, System.Threading.Tasks.TaskCreationOptions.LongRunning, System.Threading.Tasks.TaskScheduler.Default));
-            var rigYml = System.Reactive.Linq.Observable.Start(() => 0, System.Reactive.Concurrency.Scheduler.Default);
+            // Return schedules its value on the pool at the subscribe (Start could run before it, its value then replayed on this
+            // thread). It completes once SelectMany's OnNext has returned, so holds the camera's subscription: a Dispose before
+            // that leaves the close to the pool thread, and returns with CloseWait not yet set.
+            var subscribed = new System.Threading.ManualResetEventSlim();
+            var rigYml = System.Reactive.Linq.Observable.Do(
+                System.Reactive.Linq.Observable.Return(0, System.Reactive.Concurrency.Scheduler.Default), _ => { }, subscribed.Set);
             var subscription = System.Reactive.Linq.Observable.SelectMany(rigYml, _ => opening.Open(() => grab)).Subscribe(_ => { }, e => said = e);
             Assert.IsTrue(configured.Wait(TimeSpan.FromSeconds(10)), "Configure did not run: " + said?.Message);
+            Assert.IsTrue(subscribed.Wait(TimeSpan.FromSeconds(10)), "the camera's subscribe never returned");
             subscription.Dispose();
             Assert.IsNull(said, said?.Message);
             var wait = opening.CloseWait;
