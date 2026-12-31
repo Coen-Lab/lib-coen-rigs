@@ -66,6 +66,7 @@ namespace CoenRigs.Devices.Tests
             Assert.AreEqual("Dev1/ao0", zapit.GalvoXChannelPath);
             Assert.AreEqual("Dev1/ao1", zapit.GalvoYChannelPath);
             Assert.AreEqual("Dev1/ao2", zapit.LaserChannelPath);
+            Assert.AreEqual("Dev1/ao3", zapit.LedChannelPath);
             Assert.AreEqual("Dev1/ai0", zapit.PhotodiodeChannelPath);
             CollectionAssert.AreEqual(new[] { 0.3, -0.12, 0.25 }, zapit.BlankingTimesMs.ToArray());
             Assert.AreEqual("/Dev1/PFI0", zapit.TriggerTerminal);
@@ -77,15 +78,6 @@ namespace CoenRigs.Devices.Tests
             Assert.AreEqual("", zapit.LaserEnableChannelPath, "no laserEnableChannel: no line");
             zapit.LaserEnableChannel = "port0/line0";
             Assert.AreEqual("Dev1/port0/line0", zapit.LaserEnableChannelPath);
-        }
-
-        // zapit.ledChannel is no longer used: a rig.yml that still has it (both blue rigs' copies) loads as one without it does.
-        [TestMethod]
-        public void ARigYmlLoadsWithAndWithoutTheUnusedLedChannel()
-        {
-            Assert.AreEqual("ao3", Fixture("B1").Zapit.LedChannel);
-            Assert.AreEqual("ao3", Fixture("B2").Zapit.LedChannel);
-            Assert.IsNull(Fixture("B2-both").Zapit.LedChannel);
         }
 
         // A lost ceilingMw or laserMinMaxControlVolts fails safe: the laser disabled, no laser volts allowed.

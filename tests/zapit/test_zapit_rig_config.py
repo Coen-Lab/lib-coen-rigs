@@ -12,7 +12,7 @@ from coen_rigs.components.zapit import M1, M2, M3, M4, M5, M6, M7
 from coen_rigs.rigs.lab_rig import LabRig
 from coen_rigs.zapit.rig_config import ZapitConfigError, ZapitRigConfig, read_rig_zapit
 
-BLOCK = {"device": "Dev1", "galvoXChannel": "ao0", "galvoYChannel": "ao1", "laserChannel": "ao2",
+BLOCK = {"device": "Dev1", "galvoXChannel": "ao0", "galvoYChannel": "ao1", "laserChannel": "ao2", "ledChannel": "ao3",
          "photodiodeChannel": "ai0", "triggerChannel": "PFI0", "sampleRate": 100000,
          "laserMinMaxMw": [0.0, 75.0], "laserMinMaxControlVolts": [0.0, 5.0], "ceilingMw": 20.0,
          "micronsPerPixel": 11.7, "voltsPerPixel": 0.0015,
@@ -178,15 +178,6 @@ def test_the_laser_enable_channel_is_an_optional_do_line():
     for bad in ("Dev1/port0/line0", "ao4", "", 0):
         with pytest.raises(ZapitConfigError, match="laserEnableChannel"):
             ZapitRigConfig.from_rig(rig({"laserEnableChannel": bad}))
-
-
-def test_a_leftover_led_channel_changes_nothing():
-    """zapit.ledChannel is no longer used: a rig.yml that still has it reads as one without it, by both validators."""
-    assert "ledChannel" not in B2_BOTH["zapit"]
-    leftover = copy.deepcopy(B2_BOTH)
-    leftover["zapit"]["ledChannel"] = "ao3"
-    LabRig.model_validate(leftover)
-    assert ZapitRigConfig.from_rig(leftover) == ZapitRigConfig.from_rig(B2_BOTH)
 
 
 def test_a_zero_ceiling_means_laser_disabled_and_reads():

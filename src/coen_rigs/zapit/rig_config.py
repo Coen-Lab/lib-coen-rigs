@@ -24,12 +24,11 @@ from coen_rigs.components.video import PYLON_CAMERA, SERIAL_IS_A_NUMBER, ZAPIT_C
 from coen_rigs.components.zapit import M1, M2, M3, M4, M5, M6, M7
 from coen_rigs.zapit.laser import LaserCalibration
 
-_DAQ = ("device", "galvoXChannel", "galvoYChannel", "laserChannel", "photodiodeChannel",
+_DAQ = ("device", "galvoXChannel", "galvoYChannel", "laserChannel", "ledChannel", "photodiodeChannel",
         "triggerChannel", "sampleRate", "laserMinMaxMw", "laserMinMaxControlVolts", "ceilingMw",
         "micronsPerPixel", "voltsPerPixel")
 _OPTIONAL = ("invertXScanner", "invertYScanner", "blankingTimesMs", "laserEnableChannel", "camera", "calibrationPfsPath",
-             "viewWhiteMargin",
-             "ledChannel")   # no longer used, read by nothing: taken so that a rig.yml that still has it loads
+             "viewWhiteMargin")
 _PYLON = ("discriminatorType", "serialNumber", "pfsPath", "recordingWhiteCounts")
 MATLAB_BLANKING_MS = (0.3, -0.12, 0.25)
 
@@ -53,6 +52,7 @@ class ZapitRigConfig:
     galvo_x_channel: str | None = None       # AO lines, e.g. "ao0"
     galvo_y_channel: str | None = None
     laser_channel: str | None = None
+    led_channel: str | None = None
     photodiode_channel: str | None = None    # AI line, e.g. "ai0"
     trigger_channel: str | None = None       # PFI line the Harp trigger arrives on, e.g. "PFI0"
     sample_rate: float | None = None         # Hz
@@ -187,7 +187,7 @@ class ZapitRigConfig:
         if not given:
             return rig
         return replace(rig, device=text("device"), galvo_x_channel=text("galvoXChannel"), galvo_y_channel=text("galvoYChannel"),
-                       laser_channel=text("laserChannel"),
+                       laser_channel=text("laserChannel"), led_channel=text("ledChannel"),
                        photodiode_channel=text("photodiodeChannel"), trigger_channel=text("triggerChannel"),
                        sample_rate=num("sampleRate"), laser_min_max_mw=pair("laserMinMaxMw"),
                        laser_min_max_control_volts=pair("laserMinMaxControlVolts"), ceiling_mw=num("ceilingMw", positive=False),

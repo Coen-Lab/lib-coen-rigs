@@ -149,6 +149,7 @@ zapit:
   galvoXChannel: ao0
   galvoYChannel: ao1
   laserChannel: ao2
+  ledChannel: ao3
   photodiodeChannel: ai0
   triggerChannel: PFI0
   sampleRate: 100000

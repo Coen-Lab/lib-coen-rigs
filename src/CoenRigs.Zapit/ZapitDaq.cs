@@ -77,6 +77,10 @@ namespace CoenRigs.Zapit
         [Description("The laser's digital enable DO line, such as Dev1/port0/line0 (rig.yml's zapit.laserEnableChannel); empty for none. High exactly while the laser is above its off level, on the AO sample clock; low at every zero.")]
         public string LaserEnableChannel { get; set; } = "";
 
+        /// <summary>The AO channel held at 0 V (<see cref="ZapitWiring.HeldOutput"/> says why it is open).</summary>
+        [Description("The AO channel held at 0 V (rig.yml's zapit.ledChannel). The masking light is not on it: the Behavior board's ZapitTrigger line lights that.")]
+        public string LedChannel { get; set; } = "";
+
         /// <summary>The photodiode's AI channel, read by the laser staircase.</summary>
         [Description("The photodiode's AI channel, read by the laser staircase.")]
         public string PhotodiodeChannel { get; set; } = "";
@@ -187,12 +191,13 @@ namespace CoenRigs.Zapit
             var wiring = new ZapitWiring
             {
                 AnalogOutputs = new[] { GalvoXChannel, GalvoYChannel, LaserChannel },
+                HeldOutput = LedChannel,
                 Photodiode = PhotodiodeChannel,
                 PhotodiodeTerminalConfiguration = PhotodiodeTerminalConfiguration,
                 LaserEnable = LaserEnableChannel ?? "",
             };
-            if (DeviceFactory == null && !Simulated && (wiring.AnalogOutputs.Any(string.IsNullOrEmpty) || string.IsNullOrEmpty(PhotodiodeChannel)))
-                throw new InvalidOperationException("ZapitDaq needs its three AO channels and the photodiode channel (rig.yml's zapit block).");
+            if (DeviceFactory == null && !Simulated && (wiring.AnalogOutputs.Any(string.IsNullOrEmpty) || string.IsNullOrEmpty(LedChannel) || string.IsNullOrEmpty(PhotodiodeChannel)))
+                throw new InvalidOperationException("ZapitDaq needs its four AO channels and the photodiode channel (rig.yml's zapit block).");
             // The twin starts on the Trigger command the workflow sends with the line, so a desk run triggers as late as a rig.
             var device = DeviceFactory?.Invoke() ?? (Simulated ? new SimulatedZapitDevice { AutoTrigger = false, LaserEnableWired = wiring.LaserEnable.Length > 0 } : CreateNi(wiring));
             Experiment experiment;

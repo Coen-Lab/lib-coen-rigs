@@ -2250,13 +2250,21 @@
           "title": "LaserChannel"
         },
         "ledChannel": {
+          "anyOf": [
+            {
+              "pattern": "^ao\\d+$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
           "default": null,
-          "description": "No longer used and drives nothing. The masking light is lit by the Behavior board's ZapitTrigger line in wiring. Still read so that a rig.yml that has it loads.",
-          "title": "LedChannel",
-          "type": [
-            "string",
-            "null"
-          ]
+          "description": "An AO line ZapitDaq holds at 0 V. The masking light is lit by the Behavior board's ZapitTrigger line in wiring, not by this one: it stays open because the card shares its output buffer among the open lines, and an early stop's timing is set for four.",
+          "examples": [
+            "ao3"
+          ],
+          "title": "LedChannel"
         },
         "photodiodeChannel": {
           "anyOf": [

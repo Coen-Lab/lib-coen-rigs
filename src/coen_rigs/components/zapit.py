@@ -77,7 +77,7 @@ def bank_ramp_down_seconds(bank: str | Path) -> float:
 
 
 # The Zapit-Bonsai fields a block naming its NI device (zapit.device) must all give.
-ZAPIT_DAQ_REQUIRED = ("device", "galvo_x_channel", "galvo_y_channel", "laser_channel", "photodiode_channel",
+ZAPIT_DAQ_REQUIRED = ("device", "galvo_x_channel", "galvo_y_channel", "laser_channel", "led_channel", "photodiode_channel",
                       "trigger_channel", "sample_rate", "laser_min_max_mw", "laser_min_max_control_volts", "ceiling_mw",
                       "microns_per_pixel", "volts_per_pixel")
 
@@ -106,7 +106,7 @@ class ZapitRig(BaseSchema):
     galvo_x_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao0"], description="The AO line driving the X galvo.")
     galvo_y_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao1"], description="The AO line driving the Y galvo.")
     laser_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao2"], description="The AO line setting the laser's power (its control volts).")
-    led_channel: Optional[str] = Field(default=None, description="No longer used and drives nothing. The masking light is lit by the Behavior board's ZapitTrigger line in wiring. Still read so that a rig.yml that has it loads.")
+    led_channel: Optional[str] = Field(default=None, pattern=r"^ao\d+$", examples=["ao3"], description="An AO line ZapitDaq holds at 0 V. The masking light is lit by the Behavior board's ZapitTrigger line in wiring, not by this one: it stays open because the card shares its output buffer among the open lines, and an early stop's timing is set for four.")
     photodiode_channel: Optional[str] = Field(default=None, pattern=r"^ai\d+$", examples=["ai0"], description="The AI line reading the photodiode, for the laser curve.")
     laser_enable_channel: Optional[str] = Field(default=None, pattern=r"^port\d+/line\d+$", examples=["port0/line0"], description="The DO line driving the laser's digital enable (a 5 V TTL input, such as an Obis in mixed digital and analog modulation), on a port the card clocks: ZapitDaq holds it high exactly while the laser is above its off level, on the AO sample clock, and low otherwise. Absent, the default, no line is driven. Optional, and not part of the Zapit-Bonsai fields a block gives together.")
     blanking_times_ms: Optional[List[Annotated[float, Field(allow_inf_nan=False)]]] = Field(default=None, min_length=3, max_length=3, description="The laser blanking time, onset shift and offset shift, in ms, as coen_rigs.zapit reads them. Absent, coen_rigs.zapit uses 0.3, -0.12, 0.25. Optional, and not part of the Zapit-Bonsai fields a block gives together.")

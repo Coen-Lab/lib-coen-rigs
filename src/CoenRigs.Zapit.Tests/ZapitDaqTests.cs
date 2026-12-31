@@ -1459,7 +1459,7 @@ namespace CoenRigs.Zapit.Tests
         [DataTestMethod]
         [DataRow(8191L, false, "plus a 2000-sample margin (10191 samples)", "at least 0.13938 s")]
         [DataRow(7500L, true, "plus a 2000-sample margin (9500 samples)", "at least 0.13247 s")]
-        [DataRow(5461L, false, "plus a 2000-sample margin (7461 samples)", "at least 0.11208 s")]   // 16383 samples shared by three channels
+        [DataRow(5461L, false, "plus a 2000-sample margin (7461 samples)", "at least 0.11208 s")]   // a USB-6453 with three channels open: why a fourth is held (ZapitWiring.HeldOutput)
         [DataRow(4254L, false, "plus a 2000-sample margin (6254 samples)", "at least 0.10001 s")]
         public void AnOnboardBufferTooBigForTheLeadIsRefusedAtTheFirstStreamedArm(long onboard, bool untilStopped, string minimum, string raise)
         {
@@ -1604,6 +1604,16 @@ namespace CoenRigs.Zapit.Tests
             device.CreateFinite(10, 1000, Trigger);
             StringAssert.Contains(Assert.ThrowsException<InvalidOperationException>(() => device.Write(new[,] { { 0.0 }, { 0 }, { 10.5 } })).Message, "10 V");
             Assert.ThrowsException<InvalidOperationException>(() => device.Write(new double[3, 11]));   // past the task's end
+        }
+
+        // NI's tasks have a fourth channel, held at 0 V: the galvos and the laser keep their rows and values.
+        [TestMethod]
+        public void TheHeldChannelIsWrittenZeroAfterTheThreeLines()
+        {
+            var all = ZapitDeviceChecks.WithHeld(new[,] { { 1.0, 2 }, { 3, 4 }, { 5, 6 } });
+            CollectionAssert.AreEqual(new[,] { { 1.0, 2 }, { 3, 4 }, { 5, 6 }, { 0, 0 } }, all);
+            Assert.AreEqual(4, all.GetLength(0));
+            CollectionAssert.AreEqual(new[] { 1.0, 2, 3, 0 }, ZapitDeviceChecks.WithHeld(new[] { 1.0, 2, 3 }));
         }
 
         // Play Condition (ZapitPlay, before Go): trial 0 plays as a task's trial, leaves Point open after it, and a Point,
