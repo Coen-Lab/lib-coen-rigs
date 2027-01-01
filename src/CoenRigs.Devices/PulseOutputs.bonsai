@@ -6,7 +6,7 @@
                  xmlns:core="clr-namespace:CoenRigs.Core;assembly=CoenRigs.Core"
                  xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>A Behavior board's pulsed output lines (Board), for a rig with reward valves on it: closes the lines rig.yml's pulseController.outputPulseEnable names, sets the ZapitTrigger line's width to the longest Zapit trial and 1 s until Go (its TaskPulse) and pulse-enables the lines (PulseSetupWrites), 0.5 s after the board's first message, then announces PulsesEnabled into ReadyStages, so Ready (ReadyGate PieceStages) waits for it and no pulse can go to a line not yet in pulse mode. Declares the board's Board.TriggerCalibratedPulse (BoardTriggerCalibratedPulseSubjectName), a BehaviorSubject of (line, width in ms) such as (DO1, 38), and fires each on the board: the line's width, then the line set (CalibratedPulseWrites), on any line the board can pulse, DO0 to DO3 or DOPort0 to DOPort2. Stops the workflow at start if a line wiring gives a RewardValve is not pulse-enabled, as a reward would then open the valve and leave it open, or the ZapitTrigger's line is not pulse-enabled or has no FixedPulse width above 0 ms, as a workflow that died with it high would then leave it on.</Description>
+  <Description>A Behavior board's pulsed output lines (Board), for a rig with reward valves on it: closes the lines rig.yml's pulseController.outputPulseEnable names, sets the ZapitTrigger line's width to the longest Zapit trial and 1 s until Go (its TaskPulse) and pulse-enables the lines (PulseSetupWrites), from 0.5 s after the board's first message, each write sent again until the board's reply echoes it, then announces PulsesEnabled into ReadyStages, so Ready (ReadyGate PieceStages) waits for it and no pulse can go to a line not yet in pulse mode. Declares the board's Board.TriggerCalibratedPulse (BoardTriggerCalibratedPulseSubjectName), a BehaviorSubject of (line, width in ms) such as (DO1, 38), and fires each on the board: the line's width, then the line set (CalibratedPulseWrites), on any line the board can pulse, DO0 to DO3 or DOPort0 to DOPort2. Stops the workflow, naming the board and the register, if the board does not confirm a write within 2 s, and at start if a line wiring gives a RewardValve is not pulse-enabled, as a reward would then open the valve and leave it open, or the ZapitTrigger's line is not pulse-enabled or has no FixedPulse width above 0 ms, as a workflow that died with it high would then leave it on.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
@@ -46,6 +46,9 @@
         <Name>UNMAPPED</Name>
       </Expression>
       <Expression xsi:type="Combinator">
+        <Combinator xsi:type="rx:Last" />
+      </Expression>
+      <Expression xsi:type="Combinator">
         <Combinator xsi:type="core:AnnounceStage">
           <core:Stage>PulsesEnabled</core:Stage>
         </Combinator>
@@ -73,6 +76,7 @@
       <Edge From="0" To="2" Label="Source2" />
       <Edge From="1" To="2" Label="Source1" />
       <Edge From="3" To="4" Label="Source1" />
+      <Edge From="4" To="2" Label="Source3" />
       <Edge From="4" To="5" Label="Source1" />
       <Edge From="5" To="6" Label="Source1" />
       <Edge From="2" To="7" Label="Source1" />
@@ -81,11 +85,12 @@
       <Edge From="8" To="9" Label="Source2" />
       <Edge From="9" To="10" Label="Source1" />
       <Edge From="10" To="11" Label="Source1" />
-      <Edge From="12" To="13" Label="Source1" />
-      <Edge From="12" To="14" Label="Source1" />
-      <Edge From="14" To="15" Label="Source1" />
+      <Edge From="11" To="12" Label="Source1" />
+      <Edge From="13" To="14" Label="Source1" />
+      <Edge From="13" To="15" Label="Source1" />
       <Edge From="15" To="16" Label="Source1" />
-      <Edge From="8" To="16" Label="Source2" />
+      <Edge From="16" To="17" Label="Source1" />
+      <Edge From="8" To="17" Label="Source2" />
     </Edges>
   </Workflow>
 </WorkflowBuilder>

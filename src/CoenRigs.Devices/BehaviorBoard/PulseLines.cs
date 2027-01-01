@@ -5,6 +5,8 @@ using CoenRigs.Rigs;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 
 namespace CoenRigs.Devices
@@ -57,10 +59,12 @@ namespace CoenRigs.Devices
     /// A Behavior board's pulsed lines put in pulse mode, for each rig: the writes that close DO1 to DO3 and the pulsed
     /// lines (PulseEnabledLines; a line left high by a run that died), set the ZapitTrigger line's PulseDO width to its
     /// FixedPulse in rig.yml, and then pulse-enable the lines, so a line in pulse mode ends each pulse itself: the
-    /// ZapitTrigger's after its width, unless the workflow clears it first.
+    /// ZapitTrigger's after its width, unless the workflow clears it first. Each write is sent again until the board's reply
+    /// echoes it (<see cref="ConfirmedCommand"/>), then the next: with the pulse-enable lost, the first reward would open
+    /// its valve and nothing close it.
     /// </summary>
     [Combinator]
-    [Description("The board's pulsed lines (rig.yml's pulseController.outputPulseEnable, from the lab rig model, RigConfigs) as writes for its Commands subject: DO1 to DO3 and the lines closed (OutputClear), the ZapitTrigger line's width before Go (its TaskPulse: ZapitSetupPulseWidthMs, the task writing its own at Go), then the lines pulse-enabled (OutputPulseEnable). Stops the workflow if a RewardValve or ZapitTrigger line is not pulse-enabled or the ZapitTrigger line has no width.")]
+    [Description("The board's pulsed lines (rig.yml's pulseController.outputPulseEnable, from the lab rig model, RigConfigs) as writes for its Commands subject: DO1 to DO3 and the lines closed (OutputClear), the ZapitTrigger line's width before Go (its TaskPulse: ZapitSetupPulseWidthMs, the task writing its own at Go), then the lines pulse-enabled (OutputPulseEnable). The second input is the board's messages: each write is sent again until the board's reply echoes it, then the next, and the output completes once all are confirmed. Stops the workflow if the board does not confirm a write within 2 s, if a RewardValve or ZapitTrigger line is not pulse-enabled or the ZapitTrigger line has no width.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class PulseSetupWrites
     {
@@ -68,11 +72,20 @@ namespace CoenRigs.Devices
         [Description("The board's name, such as BehaviorBoard-Main.")]
         public string Board { get; set; }
 
-        /// <summary>The writes for each rig.</summary>
-        public IObservable<HarpMessage> Process(IObservable<LabRig> source)
+        /// <summary>The rig's writes, each until <paramref name="events"/>, the board's messages, confirm it.</summary>
+        public IObservable<HarpMessage> Process(IObservable<LabRig> source, IObservable<HarpMessage> events)
         {
             var board = Board;
-            return source.SelectMany(rig => Writes(rig, board));
+            return source.Take(1).SelectMany(rig => Confirmed(Writes(rig, board), board, events, DefaultScheduler.Instance));
+        }
+
+        /// <summary>Each of <paramref name="writes"/> in turn, sent until <paramref name="board"/>'s reply echoes it, or a TimeoutException naming the board and the register.</summary>
+        public static IObservable<HarpMessage> Confirmed(HarpMessage[] writes, string board, IObservable<HarpMessage> events, IScheduler scheduler)
+        {
+            return writes.Select(write => ConfirmedCommand.SendUntilAnswered(
+                write, events.Where(reply => ConfirmedCommand.Echoes(reply, write)), scheduler, () => new TimeoutException(string.Format(
+                    "{0} did not confirm {1} within {2} s, so its lines may not be in pulse mode, where a reward would open a valve and nothing close it: the workflow stops before any. Check its USB cable and power.",
+                    board, Harp.Behavior.Device.RegisterMap[write.Address].Name, ConfirmedCommand.ConfirmLimit.TotalSeconds)))).Concat();
         }
 
         /// <summary>The writes that put <paramref name="board"/>'s pulsed lines in pulse mode, or an exception naming why not.</summary>

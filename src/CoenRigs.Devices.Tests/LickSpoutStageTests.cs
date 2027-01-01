@@ -397,6 +397,80 @@ namespace CoenRigs.Devices.Tests
             return DigitalInputState.FromPayload(MessageType.Event, (DigitalInputStates)away.Sum(m => 1 << m));
         }
 
+        // What a homing sends from the home switch on, each command answered as the driver does (a reply carries its
+        // register's content) unless answer gives null, a command lost.
+        sealed class Homer
+        {
+            public readonly HistoricalScheduler Scheduler = new HistoricalScheduler();
+            public readonly List<HarpMessage> Sent = new List<HarpMessage>();
+            public bool Completed;
+            public Exception Error;
+
+            public Homer(int? maxSteps, Func<HarpMessage, HarpMessage> answer)
+            {
+                var events = new Subject<HarpMessage>();
+                HomeLickSpoutDriver.Home(events, LickSpoutDriver.A, 1, maxSteps, TimeSpan.FromSeconds(60), Scheduler).Subscribe(Sent.Add, e => Error = e, () => Completed = true);
+                events.OnNext(Switches(1));
+                Scheduler.AdvanceBy(TimeSpan.FromSeconds(1));
+                Sent.Clear();
+                events.OnNext(Switches());
+                for (var i = 0; i < 1000 && !Completed && Error == null; i++)
+                {
+                    var sent = Sent.Count;
+                    var reply = answer(Sent[sent - 1]);
+                    if (reply != null) events.OnNext(reply);
+                    if (Sent.Count == sent && !Completed && Error == null) Scheduler.AdvanceBy(ConfirmedCommand.ConfirmInterval);
+                }
+            }
+
+            public int[] Addresses { get { return Sent.Select(m => m.Address).ToArray(); } }
+        }
+
+        [TestMethod]
+        public void HomingSendsEachConfirmedCommandOnceAndReadsTheZeroBackBeforeUnpowering()
+        {
+            var homer = new Homer(9000, command => command);
+            CollectionAssert.AreEqual(new[] { Motor1AccumulatedSteps.Address, Motor1MaxPosition.Address, Motor1AccumulatedSteps.Address, DisableDriver.Address }, homer.Addresses);
+            CollectionAssert.AreEqual(new[] { MessageType.Write, MessageType.Write, MessageType.Read, MessageType.Write }, homer.Sent.Select(m => m.MessageType).ToArray());
+            Assert.AreEqual(9000, Motor1MaxPosition.GetPayload(homer.Sent[1]));
+            Assert.IsTrue(homer.Completed);
+        }
+
+        [DataTestMethod]
+        [DataRow("Motor1AccumulatedSteps", MessageType.Write)]
+        [DataRow("Motor1MaxPosition", MessageType.Write)]
+        [DataRow("Motor1AccumulatedSteps", MessageType.Read)]
+        public void AHomingCommandLostOnceIsSentAgainAndLostEveryTimeStops(string register, MessageType type)
+        {
+            Func<HarpMessage, bool> isIt = m => Harp.StepperDriver.Device.RegisterMap[m.Address].Name == register && m.MessageType == type;
+            var lost = false;
+            var once = new Homer(9000, command => { if (isIt(command) && !lost) { lost = true; return null; } return command; });
+            Assert.AreEqual(2, once.Sent.Count(isIt), "sent again");
+            Assert.AreEqual(5, once.Sent.Count, "and nothing else is");
+            Assert.IsTrue(once.Completed);
+
+            var never = new Homer(9000, command => isIt(command) ? null : command);
+            Assert.IsInstanceOfType(never.Error, typeof(TimeoutException));
+            StringAssert.Contains(never.Error.Message, "StepperDriver-A did not confirm " + register + " (" + type + ") within 2 s");
+            Assert.IsTrue(isIt(never.Sent.Last()), "nothing follows it");
+            Assert.IsFalse(never.Completed);
+        }
+
+        [TestMethod]
+        public void AReplyWithAnotherLimitIsNoConfirmation()
+        {
+            var homer = new Homer(9000, command => command.Address == Motor1MaxPosition.Address ? Motor1MaxPosition.FromPayload(MessageType.Write, 0) : command);
+            StringAssert.Contains(homer.Error.Message, "did not confirm Motor1MaxPosition");
+        }
+
+        [TestMethod]
+        public void ACountThatDoesNotReadZeroStops()
+        {
+            var homer = new Homer(null, command => command.MessageType == MessageType.Read ? Motor1AccumulatedSteps.FromPayload(MessageType.Read, -412) : command);
+            StringAssert.Contains(homer.Error.Message, "StepperDriver-A Motor1 reads -412 steps, not 0");
+            Assert.IsFalse(homer.Completed);
+        }
+
         [TestMethod]
         public void HomingStepsOffTheSwitchThenDrivesBackAndZeroes()
         {
@@ -417,7 +491,11 @@ namespace CoenRigs.Devices.Tests
             Assert.IsFalse(completed);
             events.OnNext(Switches(0, 1));                   // another motor's switch: not ours
             events.OnNext(Switches(0));                      // the driver stopped it on its switch
-            Assert.AreEqual(0, Motor1AccumulatedSteps.GetPayload(sent[sent.Count - 2]));
+            Assert.AreEqual(0, Motor1AccumulatedSteps.GetPayload(sent.Last()));
+            Assert.IsFalse(completed, "not homed until the driver confirms the zero");
+            events.OnNext(sent.Last());
+            Assert.AreEqual(MessageType.Read, sent.Last().MessageType, "no limit to set, so the count is read back");
+            events.OnNext(sent.Last());
             Assert.AreEqual(StepperMotors.Motor1, DisableDriver.GetPayload(sent.Last()), "a homed motor is unpowered");
             Assert.IsTrue(completed);
         }
@@ -447,9 +525,11 @@ namespace CoenRigs.Devices.Tests
             scheduler.AdvanceBy(TimeSpan.FromSeconds(1));
             Assert.IsFalse(sent.Any(m => m.Address == Motor1MaxPosition.Address), "no limit while it drives home");
             events.OnNext(Switches());
-            CollectionAssert.AreEqual(new[] { Motor1AccumulatedSteps.Address, Motor1MaxPosition.Address, DisableDriver.Address }, sent.Skip(sent.Count - 3).Select(m => m.Address).ToArray());
-            Assert.AreEqual(9000, Motor1MaxPosition.GetPayload(sent[sent.Count - 2]));
-            Assert.IsTrue(completed);
+            Assert.AreEqual(Motor1AccumulatedSteps.Address, sent.Last().Address);
+            Assert.IsFalse(sent.Any(m => m.Address == Motor1MaxPosition.Address), "no limit until the driver confirms the zero");
+            events.OnNext(sent.Last());
+            Assert.AreEqual(9000, Motor1MaxPosition.GetPayload(sent.Last()));
+            Assert.IsFalse(completed);
         }
 
         static HarpMessage Stopped(StepperMotors state)
@@ -548,11 +628,11 @@ namespace CoenRigs.Devices.Tests
         {
             var mover = new Mover(LickSpoutDriver.A, RigFile(TempFolder()));
             mover.Targets.OnNext(Target(1, 0));
-            mover.Scheduler.AdvanceBy(TimeSpan.FromTicks(LickSpoutDrivers.ConfirmInterval.Ticks * 5 / 2));   // the driver neither answers nor powers the motors
+            mover.Scheduler.AdvanceBy(TimeSpan.FromTicks(ConfirmedCommand.ConfirmInterval.Ticks * 5 / 2));   // the driver neither answers nor powers the motors
             Assert.AreEqual(3, mover.Count(EnableDriver.Address, MessageType.Write), "sent again every ConfirmInterval");
             Assert.AreEqual(3, mover.Sent.Count, "no move goes to an unpowered driver");
             mover.Events.OnNext(Powered(DriverA));
-            mover.Scheduler.AdvanceBy(TimeSpan.FromTicks(LickSpoutDrivers.ConfirmInterval.Ticks * 5 / 2));   // the driver drops Motor0's move
+            mover.Scheduler.AdvanceBy(TimeSpan.FromTicks(ConfirmedCommand.ConfirmInterval.Ticks * 5 / 2));   // the driver drops Motor0's move
             Assert.AreEqual(3, mover.Count(EnableDriver.Address, MessageType.Write), "not sent again once answered");
             Assert.AreEqual(3, mover.Count(Motor0MoveAbsolute.Address, MessageType.Write), "a move is sent again every ConfirmInterval");
             Assert.AreEqual(0, mover.Count(Motor1MoveAbsolute.Address, MessageType.Write) + mover.Count(MotorStopped.Address, MessageType.Read), "no other move or read until it is answered");
@@ -564,7 +644,7 @@ namespace CoenRigs.Devices.Tests
             mover.Events.OnNext(Unpowered(DriverA));
 
             mover.Targets.OnNext(Target(2, 0));
-            mover.Scheduler.AdvanceBy(LickSpoutDrivers.ConfirmLimit);   // a driver that never answers
+            mover.Scheduler.AdvanceBy(ConfirmedCommand.ConfirmLimit);   // a driver that never answers
             Assert.AreEqual("StepperDriver-A did not confirm EnableDriver within 2 s, so the workflow stops without drawing the spouts back: they may be within the mouse's reach and the motors powered. Take the mouse out, then power-cycle StepperDriver-A (a driver can stop answering while its events keep coming) and check its USB cable.",
                 mover.Error.Message, "the state it leaves and the step that failed");
             Assert.AreEqual(3, mover.Count(Motor0MoveAbsolute.Address, MessageType.Write), "the unconfirmed target never moved");
@@ -572,7 +652,7 @@ namespace CoenRigs.Devices.Tests
             var dropped = new Mover(LickSpoutDriver.A, RigFile(TempFolder()));
             dropped.Targets.OnNext(Target(1, 0));
             dropped.Events.OnNext(Powered(DriverA));
-            dropped.Scheduler.AdvanceBy(LickSpoutDrivers.ConfirmLimit);  // Motor0's move never answered
+            dropped.Scheduler.AdvanceBy(ConfirmedCommand.ConfirmLimit);  // Motor0's move never answered
             StringAssert.Contains(dropped.Error.Message, "StepperDriver-A did not confirm Motor0MoveAbsolute within 2 s");
         }
 
@@ -585,10 +665,10 @@ namespace CoenRigs.Devices.Tests
             mover.AnswerMoves();
             mover.Scheduler.AdvanceBy(TimeSpan.FromMilliseconds(60));
             mover.Events.OnNext(Stopped(DriverA));
-            mover.Scheduler.AdvanceBy(TimeSpan.FromTicks(LickSpoutDrivers.ConfirmInterval.Ticks * 5 / 2));
+            mover.Scheduler.AdvanceBy(TimeSpan.FromTicks(ConfirmedCommand.ConfirmInterval.Ticks * 5 / 2));
             Assert.AreEqual(3, mover.Count(DisableDriver.Address, MessageType.Write), "sent again every ConfirmInterval");
             Assert.AreEqual(0, mover.Rows.Count, "nothing said while it is still sent");
-            mover.Scheduler.AdvanceBy(LickSpoutDrivers.ConfirmLimit);
+            mover.Scheduler.AdvanceBy(ConfirmedCommand.ConfirmLimit);
             var given = mover.Count(DisableDriver.Address, MessageType.Write);
             mover.Scheduler.AdvanceBy(TimeSpan.FromSeconds(5));
             Assert.AreEqual(given, mover.Count(DisableDriver.Address, MessageType.Write), "given up after the limit");
@@ -730,7 +810,7 @@ namespace CoenRigs.Devices.Tests
             Assert.AreEqual(1, mover.Count(DisableDriver.Address, MessageType.Write));
             CollectionAssert.AreEqual(new[] { "SpoutMoveNotStopped,StepperDriver-A baseTransverse=2 radialLeft=2 radialRight=2" }, mover.Rows, "an Events row names the move that did not stop");
             mover.Events.OnNext(Unpowered(DriverA));
-            mover.Scheduler.AdvanceBy(LickSpoutDrivers.ConfirmLimit);
+            mover.Scheduler.AdvanceBy(ConfirmedCommand.ConfirmLimit);
             Assert.AreEqual(1, mover.Rows.Count, "its DisableDriver answered");
         }
 
