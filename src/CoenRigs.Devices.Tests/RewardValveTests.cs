@@ -72,7 +72,7 @@ namespace CoenRigs.Devices.Tests
             var left = Line("Left");
             var requests = new[] { Tuple.Create("left", 2.0), Tuple.Create("right", 3.0), Tuple.Create("Left", 4.0) };
             var taken = new RewardForValve().Process(requests.Select(r => Tuple.Create(r, left)).ToObservable()).ToArray().Wait();
-            CollectionAssert.AreEqual(new[] { 2.0, 4.0 }, taken.Select(t => t.Item1).ToArray());
+            CollectionAssert.AreEqual(new[] { 2.0, 4.0 }, taken.Select(t => t.Item1.Item2).ToArray());
             Assert.IsTrue(taken.All(t => t.Item2 == left));
         }
 

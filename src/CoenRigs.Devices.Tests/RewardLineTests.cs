@@ -371,14 +371,16 @@ namespace CoenRigs.Devices.Tests
             StringAssert.Contains(ex.Message, "more than the 5 ul one reward may give");
         }
 
-        // A valve's Reward command plans manual drops, each plan saying so; a trial's rewards are not.
+        // A valve's Reward command plans manual drops, each plan saying so; a trial's rewards are not. Each keeps its request.
         [TestMethod]
         public void EachPlanSaysWhetherItIsAManualDrop()
         {
+            var request = Tuple.Create("left", 2.0);
             foreach (var manual in new[] { true, false })
             {
-                var plan = System.Reactive.Linq.Observable.Wait(new PlanReward { Manual = manual }.Process(System.Reactive.Linq.Observable.Return(Tuple.Create(2.0, Calibrated()))));
+                var plan = System.Reactive.Linq.Observable.Wait(new PlanReward { Manual = manual }.Process(System.Reactive.Linq.Observable.Return(Tuple.Create(request, Calibrated()))));
                 Assert.AreEqual(manual, plan.Manual);
+                Assert.AreSame(request, plan.Request, "the plan keeps the request itself: RewardedAsDelivered finds its trial by it");
                 Assert.AreEqual(38, plan.PulseWidthMs);
             }
         }

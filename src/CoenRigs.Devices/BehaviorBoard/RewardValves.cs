@@ -11,16 +11,14 @@ namespace CoenRigs.Devices
 {
     /// <summary>The rewards for one valve, each with the valve's line, for PlanReward.</summary>
     [Combinator]
-    [Description("Each (valve name, microlitres) reward, with its valve's RewardLine, passed on as (microlitres, line) when the name is the line's own (rig.yml's wiring name, such as left, ignoring case); a reward for another valve is dropped.")]
+    [Description("Each (valve name, microlitres) reward, with its valve's RewardLine, passed on when the name is the line's own (rig.yml's wiring name, such as left, ignoring case); a reward for another valve is dropped.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class RewardForValve
     {
         /// <summary>Passes on the rewards for the line's valve.</summary>
-        public IObservable<Tuple<double, RewardLine>> Process(IObservable<Tuple<Tuple<string, double>, RewardLine>> source)
+        public IObservable<Tuple<Tuple<string, double>, RewardLine>> Process(IObservable<Tuple<Tuple<string, double>, RewardLine>> source)
         {
-            return source
-                .Where(value => string.Equals(value.Item1.Item1, value.Item2.Instance, StringComparison.OrdinalIgnoreCase))
-                .Select(value => Tuple.Create(value.Item1.Item2, value.Item2));
+            return source.Where(value => string.Equals(value.Item1.Item1, value.Item2.Instance, StringComparison.OrdinalIgnoreCase));
         }
     }
 
