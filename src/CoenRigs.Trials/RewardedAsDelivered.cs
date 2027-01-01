@@ -5,22 +5,24 @@ using CoenRigs.Devices;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
+using System.Linq;
 using System.Reactive.Linq;
 using System.Reflection;
 
 namespace CoenRigs.Trials
 {
     /// <summary>
-    /// Each outcome's row, in order, with rewarded true only when its valve's RewardDelivered (same valve, same microlitres)
-    /// came for it. RewardDelivered is the board's answer to the write that opened the valve (RewardValve's RewardsFired), a
+    /// Each outcome's row, in order, with rewarded true only when its own request's RewardDelivered
+    /// (RewardPlan.Request is the outcome's Reward, the same object) came for it. RewardDelivered is the board's answer to the write that opened the valve (RewardValve's RewardsFired), a
     /// few ms after the outcome, so a rewarded outcome's row waits for it: it goes out rewarded when it comes, rewarded
     /// false when the next outcome or the end of the outcomes comes first, and not at all when a stop tears the workflow
     /// down first (F12: a row written in the teardown cannot know whether the valve opened). A RewardDelivered that came
-    /// since the previous outcome, before this one, also counts; a manual drop (RewardPlan.Manual) never does. The outcome's own Rewarded (reward tone, spouts) is untouched.
+    /// since the previous outcome, before this one, also counts; one that comes after the next outcome is dropped, never
+    /// counted for a later trial (its RewardDelivered event still says the water was given); a manual drop (RewardPlan.Manual) never does. The outcome's own Rewarded (reward tone, spouts) is untouched.
     /// </summary>
     [Combinator]
     [WorkflowElementCategory(ElementCategory.Combinator)]
-    [Description("Each outcome's row, in order, rewarded only when its valve's RewardDelivered (the board's answer) came for it: a rewarded row waits for it, and goes out not rewarded if the next outcome comes first.")]
+    [Description("Each outcome's row, in order, rewarded only when its own request's RewardDelivered (the board's answer) came: a rewarded row waits for it, and goes out not rewarded if the next outcome comes first.")]
     public class RewardedAsDelivered
     {
         class Pending<TRow> where TRow : class
@@ -36,7 +38,7 @@ namespace CoenRigs.Trials
             {
                 var gate = new object();
                 var rows = new Queue<Pending<TRow>>();
-                RewardPlan early = null;  // a delivery since the previous outcome, before this one's
+                var early = new List<RewardPlan>();  // deliveries since the previous outcome, before this one's
                 var done = false;
                 Action flush = () =>
                 {
@@ -57,7 +59,7 @@ namespace CoenRigs.Trials
                         {
                             if (row.Waiting && Matches(plan, row.Outcome.Reward)) { row.Waiting = false; flush(); return; }
                         }
-                        early = plan;
+                        early.Add(plan);
                     }
                 }, error => { lock (gate) observer.OnError(error); });
                 var outcomes = source.Subscribe(outcome =>
@@ -65,8 +67,8 @@ namespace CoenRigs.Trials
                     lock (gate)
                     {
                         giveUp(false);
-                        var row = new Pending<TRow> { Outcome = outcome, Waiting = outcome.Rewarded && !Matches(early, outcome.Reward) };
-                        early = null;
+                        var row = new Pending<TRow> { Outcome = outcome, Waiting = outcome.Rewarded && !early.Any(plan => Matches(plan, outcome.Reward)) };
+                        early.Clear();
                         rows.Enqueue(row);
                         flush();
                     }
@@ -77,9 +79,7 @@ namespace CoenRigs.Trials
 
         static bool Matches(RewardPlan plan, Tuple<string, double> reward)
         {
-            return plan != null && plan.RewardLine != null && reward != null
-                && string.Equals(plan.RewardLine.Instance, reward.Item1, StringComparison.OrdinalIgnoreCase)
-                && plan.RequestedUl == reward.Item2;
+            return reward != null && ReferenceEquals(plan.Request, reward);
         }
 
         static void SetRewarded(object row, bool value)
