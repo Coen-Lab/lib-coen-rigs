@@ -35,11 +35,15 @@ def pattern(name: str, suffix: str) -> "re.Pattern[str]":
 
 def files(folder: Path, name: str, suffix: str) -> Tuple[List[Path], List[Path]]:
     """The folder's chunks of `name` (`<name>_<time><suffix>`) in time order; and the other files named
-    `<name>_...<suffix>`, which a reader skips. Both empty for a folder that is not there."""
+    `<name>_...<suffix>`, which a reader skips. Both empty for a folder that is not there in an experiment that is: a
+    device or log never written. Any other error is raised, and so is a missing folder whose parent cannot be seen
+    either (Windows calls a share or drive it cannot reach "not found"), so neither reads as an empty run."""
     chunk = pattern(name, suffix)
     try:
         found = sorted(p for p in Path(folder).iterdir() if p.is_file())
-    except OSError:
+    except FileNotFoundError:
+        if not Path(folder).parent.is_dir():
+            raise
         return [], []
     near = [p for p in found if p.name.startswith(f"{name}_") and p.name.endswith(suffix)]
     matched = [(m, p) for p in near if (m := chunk.fullmatch(p.name))]

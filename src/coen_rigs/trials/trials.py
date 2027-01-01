@@ -25,6 +25,10 @@ RewardDelivered row, Value the microlitres delivered and Detail the microlitres 
 - each penalised trial (penalised) had its kind's timeout as its penaltyTimeoutSeconds (penalty.incorrect.timeoutSeconds, or on a miss
   penalty.noResponse.timeoutSeconds), an unpenalised one 0, and, in a log with penaltyFlashBrightness, its kind's
   flash.brightness as that (0 unpenalised);
+- each trial with the laser on (laserOn) that was triggered has ZapitDaq's Armed, Started and one end (Ended, Stopped,
+  Zeroed or Underflowed) in WorkflowData_Events' Zapit rows, played to that end, and its laserPowerMw is what they say was
+  delivered (_laser_delivery); no other trial has Zapit rows with the laser on. A laser-off trial is not checked;
+- a run its manifest says completed has trials;
 - each rewarded trial (rewarded) has a RewardDelivered row at its outcome (from 2 ms before it to REWARD_ANSWER_S after:
   the row is the board's answer to the valve's write) requesting its rewardOfferedUl, and no RewardDelivered comes at the
   outcome of a trial not rewarded.
@@ -72,6 +76,7 @@ import yaml
 
 from coen_rigs import chunks, trial_log
 from coen_rigs.core.task import PENALTY_TIMEOUT_SECONDS
+from coen_rigs.opto import ZAPIT_MATLAB_RECORD
 from coen_rigs.video import video_frames
 
 # (name, type, unit or None, description or None: None where each task describes it)
@@ -518,6 +523,96 @@ def _requested(detail: str) -> Optional[float]:
     return None
 
 
+LASER_NEEDS = ("laserOn", "laserTriggerTime", "laserPowerMw")  # the trial columns _laser_delivery reads
+LASER_ENDS = ("Ended", "Stopped", "Zeroed", "Underflowed")  # the ZapitDaq events that end a trial, one each
+PLAY_CONDITION_TRIAL = 0  # CoenRigs.Zapit ZapitPlay.SetupTrial: Play Condition's, before Go, no trial of the run
+
+
+@dataclass
+class _ZapitEvent:
+    """A Zapit row of WorkflowData_Events (CoenRigs.Opto ZapitEventRow)."""
+    kind: str
+    trial: int
+    laser_on: bool
+    power_mw: float  # cappedPowerMw
+    generated: int  # samples generated when the event was seen, of the trial's samples
+    samples: int
+
+
+def _zapit_event(detail: str) -> _ZapitEvent:
+    """A Zapit row's Detail: its kind, then `name value` pairs up to `detail`, free text. Raises KeyError or ValueError
+    for one not written so."""
+    kind, *words = detail.split(" detail", 1)[0].split()
+    said = dict(zip(words[::2], words[1::2]))
+    generated, samples = said["samples"].split("/")
+    return _ZapitEvent(kind, int(said["trial"]), _true(said["laserOn"]), float(said["cappedPowerMw"]), int(generated), int(samples))
+
+
+def _laser_delivery(s: Summary, rows: List[Optional[Dict[str, str]]], events: List[Dict[str, str]], task: Optional[_Task]) -> None:
+    """Each laser trial's row against its ZapitDaq events, by trial number. ZapitDaq logs a trial's end before it arms the
+    next, so only the last trial's may be missing or Zeroed (the run stopped with its laser still playing): a NOTE. The
+    trial after the last row is the one the run stopped in. A record of MATLAB Zapit has no such events: a NOTE."""
+    if task is not None and _at(task.params, "optogenetics.device") == ZAPIT_MATLAB_RECORD:
+        s.notes.append("optogenetics.device zapitMatlab: MATLAB Zapit logged no start or end, so the laser's delivery is not checked")
+        return
+    zapit: Dict[int, List[_ZapitEvent]] = {}
+    for e in events:
+        if e["Event"] != "Zapit":
+            continue
+        try:
+            event = _zapit_event(e.get("Detail", ""))
+        except (KeyError, ValueError):
+            s.problems.append(f"WorkflowData_Events: the Zapit row at {TIME_COLUMN} {e[TIME_COLUMN]} cannot be read: {e.get('Detail', '')!r}")
+            continue
+        if event.trial != PLAY_CONDITION_TRIAL:
+            zapit.setdefault(event.trial, []).append(event)
+    lasers = {number for number, mine in zapit.items() if any(e.laser_on for e in mine)}
+    columns = next((row for row in rows if row is not None), None)
+    missing = [c for c in LASER_NEEDS if columns is not None and c not in columns]
+    if missing:
+        if lasers or "laserOn" not in missing:
+            s.problems.append(f"WorkflowData_Trials has no {', '.join(missing)} column: the laser's delivery not checked")
+        return
+    last = max(zapit, default=0)
+    numbers = set()
+    for n, row in enumerate(rows):
+        if row is None or _not_numbers(row):  # a problem already; its place is its number
+            numbers.add(n + 1)
+            continue
+        number = int(_f(row, "trialNumber"))
+        numbers.add(number)
+        mine = zapit.get(number, [])
+        kinds = [e.kind for e in mine]
+        said = ", ".join(kinds) or "none"
+        if not _true(row["laserOn"]):
+            if number in lasers:
+                s.problems.append(f"trial {number}: laserOn is {row['laserOn']}, but its Zapit rows ({said}) have the laser on")
+            continue
+        delivered = mine[kinds.index("Started")].power_mw if "Started" in kinds else 0.0
+        if "Started" not in kinds:
+            if not math.isnan(_f(row, "laserTriggerTime")):  # NaN: answered before its trigger
+                s.problems.append(f"trial {number}: its laser was triggered but never started (its Zapit rows: {said})")
+        elif kinds[:2] != ["Armed", "Started"] or len(kinds) > 3 or any(k not in LASER_ENDS for k in kinds[2:]):
+            s.problems.append(f"trial {number}: its Zapit rows are {said}, not one Armed, one Started and one end")
+        elif kinds[-1] in ("Started", "Zeroed"):
+            if number == last:
+                s.notes.append(f"trial {number}: the run stopped with its laser still playing (its Zapit rows: {said})")
+            else:
+                s.problems.append(f"trial {number}: its laser started but "
+                                  + ("was zeroed mid-run" if kinds[-1] == "Zeroed" else "its end was never logged"))
+        elif kinds[-1] == "Underflowed" or kinds[-1] == "Ended" and mine[-1].generated < mine[-1].samples:
+            s.problems.append(f"trial {number}: its laser was cut short ({kinds[-1]} at sample {mine[-1].generated} of {mine[-1].samples})")
+        try:
+            logged = float(row["laserPowerMw"])
+        except ValueError:  # no number agrees with nothing
+            logged = float("nan")
+        if not math.isclose(logged, delivered, rel_tol=1e-6, abs_tol=1e-9):
+            s.problems.append(f"trial {number}: laserPowerMw {row['laserPowerMw']}, but its Zapit rows ({said}) say {delivered:g} mW was delivered")
+    for number in sorted(lasers - numbers - {max(numbers, default=0) + 1}):
+        s.problems.append(f"WorkflowData_Events: Zapit rows with the laser on for trial {number} "
+                          f"({', '.join(e.kind for e in zapit[number])}), which has no row in WorkflowData_Trials")
+
+
 INCORRECT_TIMEOUT_PATH = "penalty.incorrect.timeoutSeconds"  # a penalised choice's timeout
 MISS_TIMEOUT_PATH = "penalty.noResponse.timeoutSeconds"  # a penalised miss's; penalty.noResponse null: misses never penalised
 _MISSING = object()
@@ -607,10 +702,9 @@ def _task(folder: Path) -> Optional[_Task]:
 def summarise(folder: Path, videos: bool = False) -> Summary:
     """One experiment's summary and failed checks, from its files alone; with videos, each camera video against its CSV."""
     folder = Path(folder)
+    if not folder.is_dir():  # mistyped, or on a share that cannot be reached
+        return Summary(folder.name, "unknown", 0, 0, float("nan"), problems=[f"{folder} is not a folder"])
     s = _summarise(folder)
-    if not folder.is_dir():  # a mistyped folder reads as an empty run: said, so main exits 1
-        s.problems.append(f"{folder} is not a folder")
-        return s
     s.notes += skipped(folder)
     if videos:
         checks = video_frames.check_videos(folder)
@@ -629,8 +723,11 @@ def _summarise(folder: Path) -> Summary:
     try:
         run = json.loads((folder / "manifest.json").read_text(encoding="utf-8-sig"))["run"]
         run_outcome = (run["outcome"] or "unknown") + (" (not final: the workflow never finished closing)" if run.get("final") is False else "")
-    except (OSError, ValueError, KeyError, TypeError):
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
         run_outcome = "unknown"
+    if not rows and run_outcome.startswith("completed"):
+        read_problems.append("the run completed, but " + ("WorkflowData_Trials has no rows" if _chunks(folder, TRIALS_FILES)
+                                                          else "there is no WorkflowData/WorkflowData_Trials_<time>.csv"))
     missing = [f"WorkflowData_Trials has no {c} column" for c in TRIAL_NEEDS if trials and c not in trials[0]]
     missing += [f"WorkflowData_Events has no {c} column" for c in EVENT_NEEDS if events and c not in events[0]]
     if missing:
@@ -639,6 +736,7 @@ def _summarise(folder: Path) -> Summary:
     # It reads no lick data (licks are in the lick detectors' logs), so an auto trial's licks are unknown: left out.
     s = Summary(folder.name, run_outcome, len(trials), correct, *performance(trials), problems=read_problems, notes=read_notes)
     task = _task(folder)
+    _laser_delivery(s, rows, events, task)
     if trials and task is None:
         s.problems.append("no readable Settings/Settings_Task_*.json: Go, the laser trigger and the timeout not checked")
     rewards = [e for e in events if e["Event"] == "RewardDelivered"]

@@ -68,3 +68,20 @@ def test_a_run_in_one_file_is_one_chunk_at_the_experiments_start(tmp_path):
     read, skipped = chunks.files(device, "Behavior_32", ".bin")
     assert [p.name for p in read] == [f"Behavior_32_{start}.bin"] and skipped == []
     assert chunks.time_of(read[0]) == chunks.parse_time(start)
+
+
+@pytest.mark.parametrize("error", [PermissionError(13, "Access is denied"), OSError(22, "An unexpected network error occurred")])
+def test_a_folder_that_cannot_be_read_is_an_error_not_an_empty_one(tmp_path, monkeypatch, error):
+    def refuse(self):
+        raise error
+
+    monkeypatch.setattr(Path, "iterdir", refuse)
+    with pytest.raises(OSError) as raised:
+        chunks.files(tmp_path, "Behavior_32", ".bin")
+    assert raised.value is error
+
+
+def test_a_folder_not_found_in_an_experiment_not_found_is_an_error(tmp_path):
+    # Windows calls a share or drive it cannot reach "not found" too, so the experiment's own folder must be there.
+    with pytest.raises(FileNotFoundError):
+        chunks.files(tmp_path / "ses-NOPE" / "WorkflowData", "WorkflowData_Trials", ".csv")
