@@ -5,12 +5,13 @@ from coen_rigs.core.artefacts import ArtefactPath
 
 
 class ProjectorLiveView(BaseSchema):
-    """A small copy of what the projector shows, after mesh mapping and gamma correction, for a controller's live view
-    (CoenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video); view only, never recorded."""
+    """Two small copies for a controller's live view: what the projector shows, after mesh mapping and gamma correction
+    (CoenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video), and the scene before them
+    (CopyScene, Projector-Scene.video); view only, never recorded."""
 
-    enabled: bool = Field(default=True, description="False: no copy is taken and the display is not streamed.")
-    rate: float = Field(default=10, gt=0, le=60, description="Copies per second, at most 60.")
-    width: int = Field(default=480, ge=1, le=4096, description="Width of the copy, in pixels, shrunk to the display's if wider (never enlarged); its height keeps the display's shape.")
+    enabled: bool = Field(default=True, description="False: no copy is taken and neither is streamed.")
+    rate: float = Field(default=10, gt=0, le=60, description="Copies of each per second, at most 60.")
+    width: int = Field(default=480, ge=1, le=4096, description="Width of each copy, in pixels, shrunk to the display's if wider (never enlarged); the display's height keeps its shape, and the scene's is the one its 270 by 105 degrees give (187 for 480).")
 
 
 class ProjectorSyncSquare(BaseSchema):
@@ -37,5 +38,5 @@ class Projector(BaseSchema):
     sync_square: ProjectorSyncSquare = Field(description="The sync square the photodiode reads, placed on this rig's sensor.")
     live_view: ProjectorLiveView = Field(
         default=ProjectorLiveView(),
-        description="The copy of the display a controller's window shows; left out, on at 10 a second and 480 pixels wide.",
+        description="The copies of the display and the scene a controller's window shows; left out, on at 10 a second and 480 pixels wide.",
     )

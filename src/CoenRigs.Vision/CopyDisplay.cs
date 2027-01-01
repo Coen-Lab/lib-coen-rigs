@@ -43,32 +43,14 @@ namespace CoenRigs.Vision
         /// <returns>The copies, each collected on a frame after it was taken.</returns>
         public IObservable<IplImage> Process<TSource>(IObservable<TSource> source)
         {
-            return Observable.Defer(() =>
-            {
-                // Still subscribed when off: the frames it is fed from are the window's corrections.
-                if (!Enabled) return source.IgnoreElements().Select(_ => default(IplImage));
-                // Made on the first frame, not here: rig.yml's Rate and Width are mapped in after the workflow subscribes,
-                // so at subscription they are still the include's own values (4 Dec 2026: every start stopped on Rate 0).
-                DisplayCopies copies = null;
-                var off = false;
-                return source.CombineLatest(ShaderManager.ReserveShader(ShaderName), (_, shader) =>
-                    {
-                        if (copies == null && !off)
-                        {
-                            if (Enabled) copies = new DisplayCopies(Rate, Width);
-                            else off = true;
-                        }
-                        return copies == null ? null : copies.Next(shader);
-                    })
-                    .Where(image => image != null)
-                    .Finally(() => { if (copies != null) copies.Dispose(); })
-                    .ObserveOn(Scheduler.Default);
-            });
+            return DisplayCopies.Of(
+                source.CombineLatest(ShaderManager.ReserveShader(ShaderName), (_, shader) => shader), () => Enabled,
+                () => new DisplayCopies("CopyDisplay", "display", Rate, Width), (copies, shader) => copies.Next(shader));
         }
     }
 
     /// <summary>
-    /// The OpenGL side of CopyDisplay, all on the render thread: the framebuffers of each halving down to the copy's
+    /// The OpenGL side of CopyDisplay and CopyScene, all on the render thread: the framebuffers of each halving down to the copy's
     /// size (a linear blit at exactly half averages each 2 by 2, so fine stripes become grey, not aliased), the pixel
     /// buffer it is read into and the fence that says when the read has landed. A failure ends the copies, never the
     /// display: it is written once on stderr and the objects are freed (Stop).
@@ -77,25 +59,62 @@ namespace CoenRigs.Vision
     {
         public const double MaxRate = 60;
         public const int MaxWidth = 4096;
-        readonly TimeSpan interval;
+        // One clock for every copy, so the offset between two of them holds however late each is made.
+        static readonly Stopwatch Clock = Stopwatch.StartNew();
+        readonly string name, pictured;
+        readonly TimeSpan interval, offset;
         readonly int width;
-        readonly Stopwatch clock = Stopwatch.StartNew();
+        readonly double shape;
         TimeSpan due;
         bool queued, disposed;
         Thread renderThread;
         Size[] sizes;
         int[] framebuffers, renderbuffers;
         int pixels, bytes;
+        int scene, sceneWidth, sceneHeight;
         IntPtr fence;
 
-        public DisplayCopies(double rate, int width)
+        // name: the operator, and pictured: what it copies, as its errors say them. shape: the copy's width over its height,
+        // 0 for the source's own. offset: how far into each interval the copies fall due, as a fraction of it.
+        public DisplayCopies(string name, string pictured, double rate, int width, double shape = 0, double offset = 0)
         {
             if (!(rate > 0 && rate <= MaxRate))
-                throw new ArgumentOutOfRangeException("rate", rate, "CopyDisplay's Rate (rig.yml's projector.liveView.rate) must be above 0 and at most 60 copies per second.");
+                throw new ArgumentOutOfRangeException("rate", rate, name + "'s Rate (rig.yml's projector.liveView.rate) must be above 0 and at most 60 copies per second.");
             if (width < 1 || width > MaxWidth)
-                throw new ArgumentOutOfRangeException("width", width, "CopyDisplay's Width (rig.yml's projector.liveView.width) must be from 1 to 4096 pixels.");
+                throw new ArgumentOutOfRangeException("width", width, name + "'s Width (rig.yml's projector.liveView.width) must be from 1 to 4096 pixels.");
+            this.name = name;
+            this.pictured = pictured;
             interval = TimeSpan.FromSeconds(1 / rate);
+            this.offset = TimeSpan.FromTicks((long)(interval.Ticks * offset));
             this.width = width;
+            this.shape = shape;
+            due = NextDue(Clock.Elapsed, interval, this.offset);
+        }
+
+        // The copies of each frame, off the render thread; none when not enabled.
+        public static IObservable<IplImage> Of<TFrame>(IObservable<TFrame> frames, Func<bool> enabled, Func<DisplayCopies> create, Func<DisplayCopies, TFrame, IplImage> next)
+        {
+            return Observable.Defer(() =>
+            {
+                // Still subscribed when off: the frames it is fed from are the window's corrections.
+                if (!enabled()) return frames.IgnoreElements().Select(_ => default(IplImage));
+                // Made on the first frame, not here: rig.yml's Rate and Width are mapped in after the workflow subscribes,
+                // so at subscription they are still the include's own values (4 Dec 2026: every start stopped on Rate 0).
+                DisplayCopies copies = null;
+                var off = false;
+                return frames.Select(frame =>
+                    {
+                        if (copies == null && !off)
+                        {
+                            if (enabled()) copies = create();
+                            else off = true;
+                        }
+                        return copies == null ? null : next(copies, frame);
+                    })
+                    .Where(image => image != null)
+                    .Finally(() => { if (copies != null) copies.Dispose(); })
+                    .ObserveOn(Scheduler.Default);
+            });
         }
 
         public Size CopySize { get { return sizes[sizes.Length - 1]; } }
@@ -115,14 +134,62 @@ namespace CoenRigs.Vision
             catch (Exception error) { Stop(error); return null; }
         }
 
-        // Whether a copy is due: none queued or in flight, and Rate's interval since the last.
+        // A frame whose scene is already drawn in the texture, the same one every frame: as above, but the copy is taken at once.
+        public IplImage Next(Texture texture)
+        {
+            try
+            {
+                var image = Collect();
+                if (!disposed && Due())
+                {
+                    if (scene == 0) Wrap(texture.Id);
+                    Take(scene, sceneWidth, sceneHeight);
+                }
+                return image;
+            }
+            catch (Exception error) { Stop(error); return null; }
+        }
+
+        // Whether a copy is due: none queued or in flight, and its time in this interval come.
         internal bool Due()
         {
-            var now = clock.Elapsed;
+            var now = Clock.Elapsed;
             if (queued || fence != IntPtr.Zero || now < due) return false;
-            due = due + interval > now ? due + interval : now;
+            due = NextDue(now, interval, offset);
             queued = true;
             return true;
+        }
+
+        // The first time after now that is offset into an interval. A late copy leaves those after it where they were, so
+        // two copies of one interval and different offsets stay apart after a stall too.
+        internal static TimeSpan NextDue(TimeSpan now, TimeSpan interval, TimeSpan offset)
+        {
+            var intervals = (long)Math.Floor((now - offset).Ticks / (double)interval.Ticks) + 1;
+            return offset + TimeSpan.FromTicks(intervals * interval.Ticks);
+        }
+
+        // A framebuffer on the texture, for Take to read, and the texture's size; the window's bindings are put back.
+        void Wrap(int texture)
+        {
+            renderThread = Thread.CurrentThread;
+            int read = GL.GetInteger(GetPName.ReadFramebufferBinding), bound = GL.GetInteger(GetPName.TextureBinding2D);
+            try
+            {
+                GL.BindTexture(TextureTarget.Texture2D, texture);
+                GL.GetTexLevelParameter(TextureTarget.Texture2D, 0, GetTextureParameter.TextureWidth, out sceneWidth);
+                GL.GetTexLevelParameter(TextureTarget.Texture2D, 0, GetTextureParameter.TextureHeight, out sceneHeight);
+                scene = GL.GenFramebuffer();
+                GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, scene);
+                GL.FramebufferTexture2D(FramebufferTarget.ReadFramebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, texture, 0);
+                var status = GL.CheckFramebufferStatus(FramebufferTarget.ReadFramebuffer);
+                if (status != FramebufferErrorCode.FramebufferComplete)
+                    throw new InvalidOperationException("OpenGL refused a framebuffer on the " + pictured + "'s texture: " + status + ".");
+            }
+            finally
+            {
+                GL.BindFramebuffer(FramebufferTarget.ReadFramebuffer, read);
+                GL.BindTexture(TextureTarget.Texture2D, bound);
+            }
         }
 
         // Shrinks the source framebuffer (0, the window's) to the copy and starts reading it into the pixel buffer; the
@@ -199,23 +266,25 @@ namespace CoenRigs.Vision
         void Stop(Exception error)
         {
             if (disposed) return;
-            Console.Error.WriteLine("CopyDisplay: the live view's copy of the display failed and is off for the rest of the run; the display goes on: " + error.Message);
+            Console.Error.WriteLine(name + ": the live view's copy of the " + pictured + " failed and is off for the rest of the run; the display goes on: " + error.Message);
             Dispose();
         }
 
-        // Each halving of the source while it stays at least the copy's width, then the copy's own size if the last is not it
-        // (or there was none). A width wider than the source is the source's: never enlarged.
-        internal static Size[] Steps(int sourceWidth, int sourceHeight, int width)
+        // Each side halved while it stays at least the copy's, then the copy's own size if the last is not it (or there was
+        // none). shape: the copy's width over its height, 0 for the source's. A side longer than the source's is the source's:
+        // never enlarged.
+        internal static Size[] Steps(int sourceWidth, int sourceHeight, int width, double shape = 0)
         {
             if (sourceWidth < 1 || sourceHeight < 1)  // the halving below never ends on a width of 0
-                throw new ArgumentOutOfRangeException("sourceWidth", sourceWidth + " x " + sourceHeight, "CopyDisplay cannot copy a window with no area.");
+                throw new ArgumentOutOfRangeException("sourceWidth", sourceWidth + " x " + sourceHeight, "The live view cannot copy a picture with no area.");
             width = Math.Min(width, sourceWidth);
-            var target = new Size(width, Math.Max(1, (int)Math.Round((double)width * sourceHeight / sourceWidth)));
+            var height = (int)Math.Round(shape > 0 ? width / shape : (double)width * sourceHeight / sourceWidth);
+            var target = new Size(width, Math.Min(Math.Max(1, height), sourceHeight));
             var steps = new List<Size>();
             var size = new Size(sourceWidth, sourceHeight);
-            while (size.Width / 2 >= target.Width)
+            while (size.Width / 2 >= target.Width || size.Height / 2 >= target.Height)
             {
-                size = new Size(size.Width / 2, Math.Max(1, size.Height / 2));
+                size = new Size(size.Width / 2 >= target.Width ? size.Width / 2 : size.Width, size.Height / 2 >= target.Height ? size.Height / 2 : size.Height);
                 steps.Add(size);
             }
             if (steps.Count == 0 || !size.Equals(target)) steps.Add(target);
@@ -225,7 +294,7 @@ namespace CoenRigs.Vision
         void Create(int sourceWidth, int sourceHeight)
         {
             renderThread = Thread.CurrentThread;
-            sizes = Steps(sourceWidth, sourceHeight, width);
+            sizes = Steps(sourceWidth, sourceHeight, width, shape);
             framebuffers = new int[sizes.Length];
             renderbuffers = new int[sizes.Length];
             GL.GenFramebuffers(sizes.Length, framebuffers);
@@ -260,6 +329,7 @@ namespace CoenRigs.Vision
             if (framebuffers != null) GL.DeleteFramebuffers(framebuffers.Length, framebuffers);
             if (renderbuffers != null) GL.DeleteRenderbuffers(renderbuffers.Length, renderbuffers);
             if (pixels != 0) GL.DeleteBuffer(pixels);
+            if (scene != 0) GL.DeleteFramebuffer(scene);
         }
     }
 }

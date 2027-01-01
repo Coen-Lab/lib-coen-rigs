@@ -9,7 +9,7 @@
                  xmlns:scr="clr-namespace:Bonsai.Scripting.Expressions;assembly=Bonsai.Scripting.Expressions"
                  xmlns:sys="clr-namespace:System;assembly=mscorlib"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>A projector's display: a BonVision window on DisplayDevice (created once the whole workflow has subscribed, as ProjectorWindow's is) with an orthographic view of azimuth -135 to 135 and elevation -22.5 to 82.5 degrees, then mesh mapping and gamma correction from the input (rig.yml's projector: meshPath, gammaPath, each relative to rig.yml's folder, the RigFile subject, as calibration/Projector-Mesh.csv). Stimuli draw on the DrawStimuli subject. Over every stimulus (Layer 450; a task's Layer stays under 450) the sync square is drawn on each frame at rig.yml's projector.syncSquare (azimuth, elevation, size, in the view's degrees) and mirrored, one square at plus and one at minus the azimuth's absolute value, both at the same level and Layer; each is white while the SyncSquare subject's latest value is true, black before any and while false (ReadSyncSquare: a sender's completion is ignored), queued on DrawStimuli's frames before the mesh mapping draws them, so it is mapped and gamma corrected as every stimulus is. Each frame's number and level, stamped with Harp time as it is drawn (CoenRigs.Core HarpNow on the clock's Timestamp subject, which the workflow's clock piece declares), are published on ProjectorFrames, which DomeHardware logs; frames before the clock's first tick are not published, and a clock set at HarpClockSet makes harpTime jump once. A small copy of what the window shows, after both corrections, is published on Projector-Display.Data for the live view (CopyDisplay: rig.yml's projector.liveView, left out on at 10 a second and 480 pixels wide, enabled: false for none; view only, never recorded). Stops the workflow at start, saying so, if the input is null (rig.yml has no projector), its syncSquare is missing, either path is a full path or names no file (ResolveRigFile), or DisplayDevice is not a display on this machine (RequireDisplay). Kept in front of every other window (KeepWindowOnTop), since Windows slows a covered window's frames. Disposed on the render thread (DisposeOnRenderThread), so stopping from another thread cannot crash Bonsai. RawProjectorDisplay is the same window without the two corrections. The window, DrawStimuli and the corrections are one group of two branches, with no output: fed from ProjectorWindow's output across an include, the corrections left the window never created, with no error.</Description>
+  <Description>A projector's display: a BonVision window on DisplayDevice (created once the whole workflow has subscribed, as ProjectorWindow's is) with an orthographic view of azimuth -135 to 135 and elevation -22.5 to 82.5 degrees, then mesh mapping and gamma correction from the input (rig.yml's projector: meshPath, gammaPath, each relative to rig.yml's folder, the RigFile subject, as calibration/Projector-Mesh.csv). Stimuli draw on the DrawStimuli subject. Over every stimulus (Layer 450; a task's Layer stays under 450) the sync square is drawn on each frame at rig.yml's projector.syncSquare (azimuth, elevation, size, in the view's degrees) and mirrored, one square at plus and one at minus the azimuth's absolute value, both at the same level and Layer; each is white while the SyncSquare subject's latest value is true, black before any and while false (ReadSyncSquare: a sender's completion is ignored), queued on DrawStimuli's frames before the mesh mapping draws them, so it is mapped and gamma corrected as every stimulus is. Each frame's number and level, stamped with Harp time as it is drawn (CoenRigs.Core HarpNow on the clock's Timestamp subject, which the workflow's clock piece declares), are published on ProjectorFrames, which DomeHardware logs; frames before the clock's first tick are not published, and a clock set at HarpClockSet makes harpTime jump once. A small copy of what the window shows, after both corrections, is published on Projector-Display.Data for the live view (CopyDisplay: rig.yml's projector.liveView, left out on at 10 a second and 480 pixels wide, enabled: false for none; view only, never recorded). A second copy, of the scene before both corrections, is published on Projector-Scene.Data (CopyScene: the same projector.liveView, 480 x 187 pixels left out, a degree the same size both ways), taken half an interval after the first. Stops the workflow at start, saying so, if the input is null (rig.yml has no projector), its syncSquare is missing, either path is a full path or names no file (ResolveRigFile), or DisplayDevice is not a display on this machine (RequireDisplay). Kept in front of every other window (KeepWindowOnTop), since Windows slows a covered window's frames. Disposed on the render thread (DisposeOnRenderThread), so stopping from another thread cannot crash Bonsai. RawProjectorDisplay is the same window without the two corrections. The window, DrawStimuli and the corrections are one group of two branches, with no output: fed from ProjectorWindow's output across an include, the corrections left the window never created, with no error.</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="rx:BehaviorSubject" TypeArguments="sys:Boolean">
@@ -201,6 +201,18 @@
             <Expression xsi:type="Combinator">
               <Combinator xsi:type="rx:Zip" />
             </Expression>
+            <Expression xsi:type="Combinator">
+              <Combinator xsi:type="vis:CopyScene">
+                <vis:Enabled>true</vis:Enabled>
+                <vis:Rate>0</vis:Rate>
+                <vis:Width>0</vis:Width>
+                <vis:AzimuthSpan>270</vis:AzimuthSpan>
+                <vis:ElevationSpan>105</vis:ElevationSpan>
+              </Combinator>
+            </Expression>
+            <Expression xsi:type="rx:PublishSubject">
+              <Name>Projector-Scene.Data</Name>
+            </Expression>
           </Nodes>
           <Edges>
             <Edge From="0" To="1" Label="Source1" />
@@ -231,6 +243,9 @@
             <Edge From="24" To="28" Label="Source1" />
             <Edge From="27" To="28" Label="Source2" />
             <Edge From="28" To="9" Label="Source1" />
+            <Edge From="9" To="29" Label="Source1" />
+            <Edge From="12" To="29" Label="Source2" />
+            <Edge From="29" To="30" Label="Source1" />
           </Edges>
         </Workflow>
       </Expression>

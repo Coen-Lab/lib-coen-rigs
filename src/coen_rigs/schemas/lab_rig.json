@@ -1432,7 +1432,7 @@
             "rate": 10.0,
             "width": 480
           },
-          "description": "The copy of the display a controller's window shows; left out, on at 10 a second and 480 pixels wide.",
+          "description": "The copies of the display and the scene a controller's window shows; left out, on at 10 a second and 480 pixels wide.",
           "title": "LiveView"
         }
       },
@@ -1445,17 +1445,17 @@
       "type": "object"
     },
     "ProjectorLiveView": {
-      "description": "A small copy of what the projector shows, after mesh mapping and gamma correction, for a controller's live view\n(CoenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video); view only, never recorded.",
+      "description": "Two small copies for a controller's live view: what the projector shows, after mesh mapping and gamma correction\n(CoenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video), and the scene before them\n(CopyScene, Projector-Scene.video); view only, never recorded.",
       "properties": {
         "enabled": {
           "default": true,
-          "description": "False: no copy is taken and the display is not streamed.",
+          "description": "False: no copy is taken and neither is streamed.",
           "title": "Enabled",
           "type": "boolean"
         },
         "rate": {
           "default": 10,
-          "description": "Copies per second, at most 60.",
+          "description": "Copies of each per second, at most 60.",
           "exclusiveMinimum": 0,
           "maximum": 60,
           "title": "Rate",
@@ -1463,7 +1463,7 @@
         },
         "width": {
           "default": 480,
-          "description": "Width of the copy, in pixels, shrunk to the display's if wider (never enlarged); its height keeps the display's shape.",
+          "description": "Width of each copy, in pixels, shrunk to the display's if wider (never enlarged); the display's height keeps its shape, and the scene's is the one its 270 by 105 degrees give (187 for 480).",
           "maximum": 4096,
           "minimum": 1,
           "title": "Width",
