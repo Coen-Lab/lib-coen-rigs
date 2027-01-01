@@ -26,7 +26,7 @@ namespace CoenRigs.Blocks.Tests
 
         public IObservable<CoenRigs.Devices.RewardPlan> Process(IObservable<Tuple<string, double>> source)
         {
-            return source.Where(_ => Present).SelectMany(r => Observable.Return(new CoenRigs.Devices.RewardPlan { RewardLine = new CoenRigs.Devices.RewardLine { Instance = r.Item1 }, RequestedUl = r.Item2 })
+            return source.Where(_ => Present).SelectMany(r => Observable.Return(new CoenRigs.Devices.RewardPlan { Request = r, RewardLine = new CoenRigs.Devices.RewardLine { Instance = r.Item1 }, RequestedUl = r.Item2 })
                 .Delay(TimeSpan.FromMilliseconds(AnswerAfterMs)));
         }
     }

@@ -27,7 +27,9 @@ RewardDelivered row, Value the microlitres delivered and Detail the microlitres 
   flash.brightness as that (0 unpenalised);
 - each rewarded trial (rewarded) has a RewardDelivered row at its outcome (from 2 ms before it to REWARD_ANSWER_S after:
   the row is the board's answer to the valve's write) requesting its rewardOfferedUl, and no RewardDelivered comes at the
-  outcome of a trial not rewarded.
+  outcome of a trial not rewarded;
+- every other RewardDelivered is a manual drop's: within MANUAL_ANSWER_S of its valve's own RewardValve-<Name>.Reward command,
+  one for each. Any left is a problem: a trial's answer that came late, its trial logged not rewarded.
 
 These checks run on finished trials, the rows of WorkflowData_Trials. A run stopped mid-trial has no row for that trial, but
 a task that logs WorkflowData/WorkflowData_StimulusState_*.csv (harpTime, trialNumber, and auditoryLevelDbfs,
@@ -227,6 +229,8 @@ BLOCKS: Dict[str, Tuple[str, List[Column]]] = {
 TIME_COLUMN = "harpTime"
 TOLERANCE_S = 0.002  # Harp-clock waits land within a tick or two of 1 ms
 REWARD_ANSWER_S = 0.1  # a RewardDelivered row is the board's answer to the valve's write: 2 to 26 ms after the outcome on a rig
+MANUAL_ANSWER_S = 5.0  # a manual drop's comes after its command, and after any reward its valve is still firing (seconds of pulses)
+MANUAL_DROP = re.compile(r"Command RewardValve-(\S+)\.Reward\b")  # its Events row's Detail (CoenRigs.Logging LogControlEvents)
 
 
 def shared_columns(blocks: Iterable[str]) -> List[Column]:
@@ -643,6 +647,7 @@ def _summarise(folder: Path) -> Summary:
         s.problems.append("no readable Settings/Settings_Task_*.json: Go, the laser trigger and the timeout not checked")
     rewards = [e for e in events if e["Event"] == "RewardDelivered"]
     reward_times: List[Tuple[float, Optional[float]]] = []  # each RewardDelivered's time and requested microlitres
+    unclaimed: Dict[int, str] = {}  # the reward_times at no outcome yet, each with its valve's name
     for e in rewards:
         try:
             s.delivered_ul += float(e["Value"] or 0)
@@ -659,7 +664,9 @@ def _summarise(folder: Path) -> Summary:
             s.problems.append(f"WorkflowData_Events: the RewardDelivered row at {TIME_COLUMN} {e[TIME_COLUMN]}: {error}, "
                               "so its request is not checked")
             requested = None
+        unclaimed[len(reward_times)] = (str(e.get("Detail") or "").split() or [""])[0].lower()
         reward_times.append((at, requested))
+    unread = None in rows  # an outcome whose time is not known: which RewardDelivered was its, neither
     last: Optional[Dict[str, str]] = None  # the row before, when its numbers could be read
     for n, row in enumerate(rows):
         if row is None:
@@ -668,6 +675,7 @@ def _summarise(folder: Path) -> Summary:
         bad = _not_numbers(row)
         if bad:
             s.problems.append(f"row {n + 1}: {', '.join(bad)} not a number, so the trial is not checked")
+            unread = True
             last = None
             continue
         number = int(_f(row, "trialNumber"))
@@ -735,8 +743,11 @@ def _summarise(folder: Path) -> Summary:
             if shown:
                 s.interval_seconds.append(onset - _end(last))
         last = row
-        at_outcome = [r for t, r in reward_times if end - TOLERANCE_S <= t <= end + REWARD_ANSWER_S]
+        here = [i for i, (t, _) in enumerate(reward_times) if end - TOLERANCE_S <= t <= end + REWARD_ANSWER_S]
+        at_outcome = [reward_times[i][1] for i in here]
         offered = _f(row, "rewardOfferedUl")
+        for i in here[:1] if _rewarded(row) else here:  # a rewarded trial has one; any at another's outcome are named below
+            unclaimed.pop(i, None)
         if _rewarded(row):
             s.requested_ul += offered
             if not at_outcome:
@@ -748,9 +759,29 @@ def _summarise(folder: Path) -> Summary:
                                   f"requested {', '.join(f'{r:g}' for r in at_outcome)} ul")
         elif at_outcome:
             s.problems.append(f"trial {number}: a RewardDelivered at its outcome, but rewarded is False")
+    if not unread:
+        _claim_manual_drops(events, reward_times, unclaimed)
+        s.problems += [f"WorkflowData_Events: the RewardDelivered row at {TIME_COLUMN} {reward_times[i][0]} is at no trial's outcome and is no manual "
+                       "drop's: an answer that came late, or a trial with no row" for i in unclaimed]
     if not rows or rows[-1] is not None:  # the last row not read: which trial it was, so which was cut, is unknown
         _unfinished(s, folder, trials, last)
     return s
+
+
+def _claim_manual_drops(events: List[Dict[str, str]], reward_times: List[Tuple[float, Optional[float]]], unclaimed: Dict[int, str]) -> None:
+    """Takes each manual drop's RewardDelivered out of unclaimed: the first on its valve within MANUAL_ANSWER_S of its command."""
+    for e in events:
+        command = MANUAL_DROP.match(str(e.get("Detail") or ""))
+        if not command:
+            continue
+        try:
+            at = _f(e, TIME_COLUMN)
+        except (TypeError, ValueError):  # a command with no time claims nothing
+            continue
+        for i, valve in unclaimed.items():
+            if valve == command[1].lower() and at - TOLERANCE_S <= reward_times[i][0] <= at + MANUAL_ANSWER_S:
+                del unclaimed[i]
+                break
 
 
 # WorkflowData_StimulusState's stimulus columns (instantaneous values, never renamed: not the trial log's

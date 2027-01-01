@@ -227,6 +227,9 @@ namespace CoenRigs.Devices
     /// <summary>The pulses that deliver one reward on one line, and what they deliver.</summary>
     public class RewardPlan
     {
+        /// <summary>Gets or sets the (valve, microlitres) request the plan answers, the very object sent into RewardRequests: RewardedAsDelivered tells by it which trial asked.</summary>
+        public Tuple<string, double> Request { get; set; }
+
         /// <summary>Gets or sets the line the reward is for.</summary>
         public RewardLine RewardLine { get; set; }
 
@@ -293,7 +296,7 @@ namespace CoenRigs.Devices
     /// take more than 65535 pulses, stops the workflow.
     /// </summary>
     [Combinator]
-    [Description("Plans each reward, a (microlitres, RewardLine) pair: the fewest equal pulses inside the calibrated width range, width = (ul per pulse - intercept) / slope rounded to whole ms, raised to the shortest calibrated width (Clamped) when the volume per pulse is below it. DeliveredUl comes from the rounded width. 0 ul or less plans no pulses; a volume that is not a number or infinite, or more than the line's MaxRewardUl, stops the workflow.")]
+    [Description("Plans each reward, a ((valve, microlitres), RewardLine) pair, and keeps the request on the plan (Request): the fewest equal pulses inside the calibrated width range, width = (ul per pulse - intercept) / slope rounded to whole ms, raised to the shortest calibrated width (Clamped) when the volume per pulse is below it. DeliveredUl comes from the rounded width. 0 ul or less plans no pulses; a volume that is not a number or infinite, or more than the line's MaxRewardUl, stops the workflow.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class PlanReward
     {
@@ -301,12 +304,13 @@ namespace CoenRigs.Devices
         [Description("Whether these are manual drops (the valve's Reward command), not a trial's rewards: each plan says so, and RewardedAsDelivered never counts it for a trial.")]
         public bool Manual { get; set; }
 
-        /// <summary>Plans each (microlitres, line) pair.</summary>
-        public IObservable<RewardPlan> Process(IObservable<Tuple<double, RewardLine>> source)
+        /// <summary>Plans each (request, line) pair.</summary>
+        public IObservable<RewardPlan> Process(IObservable<Tuple<Tuple<string, double>, RewardLine>> source)
         {
             return source.Select(input =>
             {
-                var plan = Plan(input.Item2, input.Item1);
+                var plan = Plan(input.Item2, input.Item1.Item2);
+                plan.Request = input.Item1;
                 plan.Manual = Manual;
                 return plan;
             });

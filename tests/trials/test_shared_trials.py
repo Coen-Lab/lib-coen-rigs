@@ -33,6 +33,8 @@ def _next(t):
     return t["outcomeTime"] + t["penaltyTimeoutSeconds"]
 
 
+UNCLAIMED = ("WorkflowData_Events: the RewardDelivered row at harpTime {} is at no trial's outcome and is no manual drop's: "
+             "an answer that came late, or a trial with no row")
 TASK = {"optogenetics": {"laserToStimulusSeconds": [0.1]}, "penalty": {"incorrect": {"timeoutSeconds": [4.0], "sound": {"levelDbfs": [-45]}}},
         "reward": {"sizeUl": [2.0]}}
 
@@ -402,6 +404,41 @@ def test_a_reward_answered_by_the_board_after_the_outcome_is_at_it(tmp_path):
     assert summarise(_experiment(tmp_path, trials, rewards)).problems == []
     late = [(t + 0.2, *rest) for t, *rest in rewards]
     assert any("no RewardDelivered at its outcome" in p for p in summarise(_experiment(tmp_path / "late", trials, late)).problems)
+
+
+def _command(folder, at, valve="Left"):
+    with open(folder / "WorkflowData" / "WorkflowData_Events_2026-11-14T01-00-00.csv", "a", newline="") as f:
+        f.write(f"{at},RewardValve-{valve}.Reward,Command RewardValve-{valve}.Reward ,\n")
+    return folder
+
+
+def test_a_reward_at_no_outcome_and_of_no_manual_drop_is_a_problem(tmp_path):
+    # The answer to trial 1's reward came 1 s late: trial 1 is logged not rewarded, as its column says.
+    trials = _chain(2)
+    trials[0]["rewarded"] = False
+    at = trials[0]["outcomeTime"] + 1
+    late = [(at, 2.0)]
+    assert summarise(_experiment(tmp_path / "late", trials, late)).problems == [UNCLAIMED.format(at)]
+    assert summarise(_command(_experiment(tmp_path / "manual", trials, late), at - 0.01)).problems == []
+    for name, command, valve in (("old", at - 6, "Left"), ("after", at + 0.1, "Left"), ("other", at - 0.01, "Right")):
+        assert summarise(_command(_experiment(tmp_path / name, trials, late), command, valve)).problems == [UNCLAIMED.format(at)]
+    # one command is one drop
+    two = _command(_experiment(tmp_path / "two", trials, [(at, 2.5), (at + 1, 2.5)]), at - 0.01)
+    assert summarise(two).problems == [UNCLAIMED.format(at + 1)]
+
+
+def test_a_late_reward_at_the_next_rewarded_outcome_is_named(tmp_path):
+    trials = _chain(3)
+    trials[0]["rewarded"] = False
+    at = trials[2]["outcomeTime"]
+    assert summarise(_experiment(tmp_path, trials, [(at, 2.0), (at + 0.01, 2.0)])).problems == [UNCLAIMED.format(at + 0.01)]
+
+
+def test_a_reward_at_no_outcome_is_not_named_when_a_trial_could_not_be_read(tmp_path):
+    trials = _chain(2)
+    at = trials[0]["outcomeTime"]
+    trials[0]["outcomeTime"] = "x"
+    assert not any("no manual drop" in p for p in summarise(_experiment(tmp_path, trials, [(at, 2.0)])).problems)
 
 
 def test_a_reward_is_checked_both_ways_and_by_its_request(tmp_path):
