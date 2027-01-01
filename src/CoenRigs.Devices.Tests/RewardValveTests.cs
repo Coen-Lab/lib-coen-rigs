@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
 using System.Reactive.Subjects;
 using System.Xml;
@@ -12,6 +13,7 @@ using Harp.Behavior;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using CoenRigs.Control;
 using CoenRigs.Core;
+using CoenRigs.Core.Calibration;
 
 namespace CoenRigs.Devices.Tests
 {
@@ -92,6 +94,52 @@ namespace CoenRigs.Devices.Tests
             }
             Assert.AreEqual(1, passed);
             StringAssert.Contains(error.Message, "A reward from the valve 'centre', which no RewardValve piece in this workflow fires; its valves are left, right.");
+        }
+
+        // RewardsFired on a virtual clock: each step at its time (s), a plan of that many 50 ms pulses gapMs apart, or 0 for
+        // the board's answer. What came out, the plans by number, then the error's message.
+        static string Fired(int gapMs, params (double At, int Pulses)[] steps)
+        {
+            var clock = new HistoricalScheduler();
+            var line = new RewardLine { Piece = "RewardValve-Left", Board = "BehaviorBoard-Main", Instance = "left", Line = "DO1", Calibration = new CalibrationCurve { PulseGapMs = gapMs } };
+            var plans = new Subject<RewardPlan>();
+            var board = new Subject<HarpMessage>();
+            var said = new List<string>();
+            var number = 0;
+            using (new RewardsFired { Scheduler = clock }.Process(plans, board).Subscribe(plan => said.Add(plan.RequestedUl.ToString()), error => said.Add(error.Message)))
+            {
+                var start = clock.Now;
+                foreach (var step in steps)
+                {
+                    clock.AdvanceTo(start.AddSeconds(step.At));
+                    if (step.Pulses == 0) board.OnNext(HarpMessage.FromUInt16(PulseLines.OutputSet, MessageType.Write, PulseLines.Mask("DO1")));
+                    else plans.OnNext(new RewardPlan { RewardLine = line, RequestedUl = ++number, Pulses = step.Pulses, PulseWidthMs = 50 });
+                }
+            }
+            return string.Join(" | ", said);
+        }
+
+        // One lost answer left every later answer to the plan before it, so every later trial was logged not rewarded.
+        [TestMethod]
+        public void AnAnswerThatNeverCameStopsAtTheNextReward()
+        {
+            StringAssert.StartsWith(Fired(100, (0, 1), (5, 1), (5.01, 0)),
+                "BehaviorBoard-Main had not answered RewardValve-Left's 1 ul reward (pulse 1 of 1 on DO1) 5.0 s after it was due, when the next reward came, so");
+            StringAssert.StartsWith(Fired(100, (0, 2), (0.01, 0), (5, 1)),
+                "1 | BehaviorBoard-Main had not answered RewardValve-Left's 1 ul reward (pulse 2 of 2 on DO1) 4.8 s after it was due");
+        }
+
+        [TestMethod]
+        public void TwoQuickDropsWithSlowAnswersGoOn()
+        {
+            Assert.AreEqual("1 | 2", Fired(100, (0, 1), (0.9, 1), (0.95, 0), (1.1, 0)));
+        }
+
+        // The valve is still firing the rewards before: an answer is due only a pulse and a gap after the last one.
+        [TestMethod]
+        public void ARewardQueuedBehindALongTrainIsNotLate()
+        {
+            Assert.AreEqual("1 | 2 | 3", Fired(2000, (0, 2), (0.01, 0), (1.9, 1), (2.06, 0), (4, 1), (4.11, 0), (6.16, 0)));
         }
 
         static WorkflowBuilder RewardValveWorkflow()

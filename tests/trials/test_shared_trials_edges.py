@@ -11,7 +11,7 @@ from coen_rigs.core.task import PENALTY_TIMEOUT_SECONDS
 from coen_rigs.trials import trials as trials_module
 from coen_rigs.trials.trials import shared_block_problems, shared_columns, summarise
 from test_shared_trials import COLUMNS, TASK
-from test_shared_trials import _chain, _experiment, _stimulus_state, _trial  # pyright: ignore[reportPrivateUsage]
+from test_shared_trials import UNCLAIMED, _chain, _experiment, _stimulus_state, _trial  # pyright: ignore[reportPrivateUsage]
 
 BOTH = ("optogenetics", "quietWait")
 
@@ -262,9 +262,9 @@ def test_a_trial_end_a_few_ms_before_its_outcome_is_named(tmp_path):
 
 @pytest.mark.parametrize("offset, problems", [
     (-0.001, []),  # a tick before the outcome: the same Harp time, at it
-    (-0.05, ["trial 1: rewarded with rewardOfferedUl 2.0 but no RewardDelivered at its outcome (the nearest -50 ms from it)"]),
+    (-0.05, ["trial 1: rewarded with rewardOfferedUl 2.0 but no RewardDelivered at its outcome (the nearest -50 ms from it)", UNCLAIMED.format(1005.45)]),
     (0.099, []),
-    (0.15, ["trial 1: rewarded with rewardOfferedUl 2.0 but no RewardDelivered at its outcome (the nearest +150 ms from it)"]),
+    (0.15, ["trial 1: rewarded with rewardOfferedUl 2.0 but no RewardDelivered at its outcome (the nearest +150 ms from it)", UNCLAIMED.format(1005.65)]),
 ])
 def test_a_reward_is_at_its_outcome_from_a_tick_before_to_the_board_s_answer(tmp_path, offset, problems):
     trials = _chain(1)
