@@ -1,7 +1,11 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reactive.Concurrency;
 using System.Reactive.Linq;
+using System.Reactive.Subjects;
+using Bonsai.Harp;
 using Harp.Behavior;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
@@ -170,10 +174,85 @@ namespace CoenRigs.Devices.Tests
         [TestMethod]
         public void SetupWritesTheZapitLineWidthBeforeEnablingIt()
         {
-            var all = new PulseSetupWrites { Board = "BehaviorBoard-Main" }.Process(Observable.Return(PulsedRig("DO1, DO2, DO3", ZapitWiring))).ToArray().Wait();
+            var all = PulseSetupWrites.Writes(PulsedRig("DO1, DO2, DO3", ZapitWiring), "BehaviorBoard-Main");
             CollectionAssert.AreEqual(new[] { 35, 59, 45 }, all.Select(w => w.Address).ToArray());
             Assert.AreEqual((ushort)PulseEnabledLines.ZapitSetupPulseWidthMs, all[1].GetPayloadUInt16(), "PulseDO3, the ZapitTrigger's width before Go: the longest Zapit trial and a second");
             Assert.AreEqual((ushort)0x3800, all[2].GetPayloadUInt16(), "DO1 to DO3 pulse-enabled");
+        }
+
+        // What the setup sends, each write answered as the board does (a reply carries its register's content) unless
+        // lost; with what became of it.
+        static Tuple<List<int>, Exception, bool> Confirm(Func<HarpMessage, HarpMessage> answer)
+        {
+            var scheduler = new HistoricalScheduler();
+            var board = new Subject<HarpMessage>();
+            var sent = new List<HarpMessage>();
+            Exception error = null;
+            var completed = false;
+            PulseSetupWrites.Confirmed(PulseSetupWrites.Writes(PulsedRig("DO1, DO2, DO3", ZapitWiring), "BehaviorBoard-Main"), "BehaviorBoard-Main", board, scheduler)
+                .Subscribe(sent.Add, e => error = e, () => completed = true);
+            for (var i = 0; i < 1000 && !completed && error == null; i++)
+            {
+                var before = sent.Count;
+                var reply = answer(sent[before - 1]);
+                if (reply != null) board.OnNext(reply);
+                if (sent.Count == before && !completed && error == null) scheduler.AdvanceBy(ConfirmedCommand.ConfirmInterval);
+            }
+            return Tuple.Create(sent.Select(m => m.Address).ToList(), error, completed);
+        }
+
+        [TestMethod]
+        public void SetupSendsEachConfirmedWriteOnce()
+        {
+            var run = Confirm(write => write);
+            CollectionAssert.AreEqual(new[] { 35, 59, 45 }, run.Item1);
+            Assert.IsTrue(run.Item3);
+        }
+
+        [DataTestMethod]
+        [DataRow(35, "OutputClear")]
+        [DataRow(59, "PulseDO3")]
+        [DataRow(45, "OutputPulseEnable")]
+        public void ASetupWriteLostOnceIsSentAgainAndLostEveryTimeStops(int address, string register)
+        {
+            var lost = false;
+            var once = Confirm(write => { if (write.Address == address && !lost) { lost = true; return null; } return write; });
+            CollectionAssert.AreEqual(new[] { 35, 59, 45 }.SelectMany(a => Enumerable.Repeat(a, a == address ? 2 : 1)).ToArray(), once.Item1);
+            Assert.IsTrue(once.Item3);
+
+            var never = Confirm(write => write.Address == address ? null : write);
+            Assert.IsInstanceOfType(never.Item2, typeof(TimeoutException));
+            StringAssert.Contains(never.Item2.Message, "BehaviorBoard-Main did not confirm " + register + " within 5 s");
+            Assert.AreEqual(address, never.Item1.Last(), "nothing follows it");
+            Assert.IsFalse(never.Item3);
+        }
+
+        [TestMethod]
+        public void AReplyWithOtherPulsedLinesIsNoConfirmation()
+        {
+            var run = Confirm(write => write.Address == 45 ? HarpMessage.FromUInt16(45, MessageType.Write, 0) : write);
+            StringAssert.Contains(run.Item2.Message, "did not confirm OutputPulseEnable");
+        }
+
+        // A board's reply is timestamped; the write it answers is not.
+        [TestMethod]
+        public void ATimestampedReplyConfirmsOnlyItsOwnValue()
+        {
+            var write = HarpMessage.FromUInt16(45, MessageType.Write, 0x3800);
+            Assert.IsTrue(ConfirmedCommand.Echoes(HarpMessage.FromUInt16(45, 12.5, MessageType.Write, 0x3800), write));
+            Assert.IsFalse(ConfirmedCommand.Echoes(HarpMessage.FromUInt16(45, 12.5, MessageType.Write, 0x1800), write));
+            Assert.IsTrue(Confirm(sent => HarpMessage.FromUInt16(sent.Address, 12.5, MessageType.Write, sent.GetPayloadUInt16())).Item3);
+        }
+
+        [TestMethod]
+        public void RepliesThatEndConfirmNothing()
+        {
+            var scheduler = new HistoricalScheduler();
+            Exception error = null;
+            PulseSetupWrites.Confirmed(PulseSetupWrites.Writes(PulsedRig("DO1, DO2, DO3", ZapitWiring), "BehaviorBoard-Main"), "BehaviorBoard-Main", Observable.Empty<HarpMessage>(), scheduler)
+                .Subscribe(_ => { }, e => error = e);
+            scheduler.AdvanceBy(ConfirmedCommand.StartConfirmLimit);
+            StringAssert.Contains(error.Message, "did not confirm OutputClear");
         }
 
         [TestMethod]

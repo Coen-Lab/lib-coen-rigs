@@ -55,7 +55,7 @@ namespace CoenRigs.Devices.Tests
         public void SetupClosesThenPulseEnablesTheLines()
         {
             var rig = LabRigTests.Deserialize("behaviorBoard:\n  main:\n    portName: COM1\n    pulseController:\n      outputPulseEnable: DO1, DOPort1\n    wiring:\n      DO1: { device: RewardValve, name: left }\n");
-            var writes = new PulseSetupWrites { Board = "BehaviorBoard-Main" }.Process(Observable.Return(rig)).ToArray().Wait();
+            var writes = PulseSetupWrites.Writes(rig, "BehaviorBoard-Main");
             CollectionAssert.AreEqual(new[] { 35, 45 }, writes.Select(w => w.Address).ToArray(), "no ZapitTrigger line, so no width");
             Assert.AreEqual((ushort)0x3802, Value(writes[0]), "DO1 to DO3 closed as before, and the port line");
             Assert.AreEqual((ushort)0x802, Value(writes[1]));
