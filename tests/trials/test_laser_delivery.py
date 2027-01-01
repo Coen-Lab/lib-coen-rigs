@@ -80,8 +80,27 @@ def test_a_lost_trigger_is_named_on_every_laser_trial(tmp_path):
         f"trial {n}: its laser was triggered but never started (its Zapit rows: Armed, Stopped)" for n in (1, 3)]
 
 
+@pytest.mark.parametrize("seconds, power, problems, notes", [
+    (0.03, 1.25, [], ["trial 1: answered 0.030 s after its laser's trigger, before the laser started: its laserPowerMw is the power armed, none delivered"]),
+    (0.03, 3, ["trial 1: laserPowerMw 3, but its Zapit rows (Armed, Stopped) say 1.25 mW was armed"], None),
+    (0.06, 0, ["trial 1: its laser was triggered but never started (its Zapit rows: Armed, Stopped)"], [])])
+def test_an_outcome_before_the_laser_could_start_is_one_note(tmp_path, seconds, power, problems, notes):
+    # An outcome within 50 ms of the trigger logs the armed power before Started can come (TrialLoop), and ZapitDaq stops unplayed.
+    trial = _chain(1)[0]
+    trigger = trial["outcomeTime"] - seconds
+    task = {**TASK, "optogenetics": {**TASK["optogenetics"], "laserToStimulusSeconds": trial["stimulusOnsetTime"] - trigger}}
+    change = {1: {"laserTriggerTime": trigger, "laserStarted": False, "laserPowerMw": power, "trialStartTime": trial["stimulusOnsetTime"]}}
+    s = summarise(_run(tmp_path, [_zapit("Armed", 1), _zapit("Stopped", 1)], n=1, change=change, task=task))
+    assert s.problems == problems and notes in (None, s.notes)
+
+
+def test_the_grace_is_zapit_daq_s():
+    source = (Path(__file__).parents[2] / "src/CoenRigs.Opto/ZapitDaqOpto.cs").read_text(encoding="utf-8")
+    grace = re.search(r"StartedGraceSeconds \{ get \{ return ([\d.]+); \} \}", source)
+    assert grace and float(grace.group(1)) == trials_module.STARTED_GRACE_S
+
+
 def test_power_logged_for_a_laser_that_never_started_is_named(tmp_path):
-    # An outcome within 50 ms of the trigger logs the armed power before Started can come (TrialLoop).
     events = [_zapit("Armed", 1), _zapit("Stopped", 1), *_played(2, on=False), *_played(3)]
     assert summarise(_run(tmp_path, events, change={1: {"laserStarted": False}})).problems == [
         "trial 1: its laser was triggered but never started (its Zapit rows: Armed, Stopped)",
@@ -110,6 +129,11 @@ def test_an_end_missing_or_zeroed_mid_run_is_a_problem_and_on_the_last_trial_a_n
     s = summarise(_run(tmp_path / "b", zeroed))
     assert s.problems == ["trial 1: its laser started but was zeroed mid-run"]
     assert s.notes == ["trial 3: the run stopped with its laser still playing (its Zapit rows: Armed, Started, Zeroed)"]
+
+
+def test_an_end_missing_before_trials_with_no_zapit_rows_is_a_problem(tmp_path):
+    s = summarise(_run(tmp_path, _played(1)[:2], off=(2, 3)))
+    assert (s.problems, s.notes) == (["trial 1: its laser started but its end was never logged"], [])
 
 
 def test_a_trial_started_twice_is_named(tmp_path):
@@ -160,6 +184,24 @@ def test_a_completed_run_with_no_trials_is_a_problem_and_a_stopped_one_is_not(tm
         if not file:
             next((folder / "WorkflowData").glob("WorkflowData_Trials_*")).unlink()
         assert summarise(folder).problems == problems
+
+
+def test_a_folder_that_cannot_be_read_is_a_problem_and_the_next_is_still_summarised(tmp_path, monkeypatch, capsys):
+    bad, good = (_experiment(tmp_path / name, [], [], outcome="stopped") for name in ("bad", "good"))
+    real = trials_module.summarise
+
+    def refuse(folder, videos=False):
+        if folder == bad:
+            raise PermissionError(13, "Access is denied", str(folder))
+        return real(folder, videos)
+
+    monkeypatch.setattr(trials_module, "summarise", refuse)
+    monkeypatch.setattr("sys.argv", ["summarise-experiment", str(bad), str(good)])
+    with pytest.raises(SystemExit) as ended:
+        trials_module.main()
+    said = capsys.readouterr().out
+    assert ended.value.code == 1 and said.count("PROBLEM") == 1
+    assert f"PROBLEM {bad} cannot be read: [Errno 13] Access is denied" in said and ": stopped, 0 trials" in said
 
 
 def test_a_manifest_or_folder_that_cannot_be_read_is_an_error_not_an_empty_run(tmp_path, monkeypatch):

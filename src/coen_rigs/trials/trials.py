@@ -27,7 +27,8 @@ RewardDelivered row, Value the microlitres delivered and Detail the microlitres 
   flash.brightness as that (0 unpenalised);
 - each trial with the laser on (laserOn) that was triggered has ZapitDaq's Armed, Started and one end (Ended, Stopped,
   Zeroed or Underflowed) in WorkflowData_Events' Zapit rows, played to that end, and its laserPowerMw is what they say was
-  delivered (_laser_delivery); no other trial has Zapit rows with the laser on. A laser-off trial is not checked;
+  delivered (_laser_delivery; the power armed when its outcome came before the laser could start); no other trial has
+  Zapit rows with the laser on. A laser-off trial is not checked;
 - a run its manifest says completed has trials;
 - each rewarded trial (rewarded) has a RewardDelivered row at its outcome (from 2 ms before it to REWARD_ANSWER_S after:
   the row is the board's answer to the valve's write) requesting its rewardOfferedUl, and no RewardDelivered comes at the
@@ -525,6 +526,7 @@ def _requested(detail: str) -> Optional[float]:
 
 LASER_NEEDS = ("laserOn", "laserTriggerTime", "laserPowerMw")  # the trial columns _laser_delivery reads
 LASER_ENDS = ("Ended", "Stopped", "Zeroed", "Underflowed")  # the ZapitDaq events that end a trial, one each
+STARTED_GRACE_S = 0.05  # ZapitDaqOptoSystem.StartedGraceSeconds: an outcome sooner after the trigger logs the armed power
 PLAY_CONDITION_TRIAL = 0  # CoenRigs.Zapit ZapitPlay.SetupTrial: Play Condition's, before Go, no trial of the run
 
 
@@ -550,8 +552,9 @@ def _zapit_event(detail: str) -> _ZapitEvent:
 
 def _laser_delivery(s: Summary, rows: List[Optional[Dict[str, str]]], events: List[Dict[str, str]], task: Optional[_Task]) -> None:
     """Each laser trial's row against its ZapitDaq events, by trial number. ZapitDaq logs a trial's end before it arms the
-    next, so only the last trial's may be missing or Zeroed (the run stopped with its laser still playing): a NOTE. The
-    trial after the last row is the one the run stopped in. A record of MATLAB Zapit has no such events: a NOTE."""
+    next, so only the run's last trial's may be missing or Zeroed (the run stopped with its laser still playing): a NOTE. The
+    trial after the last row is the one the run stopped in. A trial answered within STARTED_GRACE_S of its trigger and
+    stopped before it started logs the armed power by design: a NOTE. A record of MATLAB Zapit has no such events: a NOTE."""
     if task is not None and _at(task.params, "optogenetics.device") == ZAPIT_MATLAB_RECORD:
         s.notes.append("optogenetics.device zapitMatlab: MATLAB Zapit logged no start or end, so the laser's delivery is not checked")
         return
@@ -573,14 +576,14 @@ def _laser_delivery(s: Summary, rows: List[Optional[Dict[str, str]]], events: Li
         if lasers or "laserOn" not in missing:
             s.problems.append(f"WorkflowData_Trials has no {', '.join(missing)} column: the laser's delivery not checked")
         return
-    last = max(zapit, default=0)
-    numbers = set()
-    for n, row in enumerate(rows):
-        if row is None or _not_numbers(row):  # a problem already; its place is its number
-            numbers.add(n + 1)
+    # A row that cannot be read is a problem already; its place is its number.
+    readable = [None if row is None or _not_numbers(row) else row for row in rows]
+    numbers = {n + 1 if row is None else int(_f(row, "trialNumber")) for n, row in enumerate(readable)}
+    last = max(numbers | set(zapit), default=0)
+    for row in readable:
+        if row is None:
             continue
         number = int(_f(row, "trialNumber"))
-        numbers.add(number)
         mine = zapit.get(number, [])
         kinds = [e.kind for e in mine]
         said = ", ".join(kinds) or "none"
@@ -589,8 +592,14 @@ def _laser_delivery(s: Summary, rows: List[Optional[Dict[str, str]]], events: Li
                 s.problems.append(f"trial {number}: laserOn is {row['laserOn']}, but its Zapit rows ({said}) have the laser on")
             continue
         delivered = mine[kinds.index("Started")].power_mw if "Started" in kinds else 0.0
-        if "Started" not in kinds:
-            if not math.isnan(_f(row, "laserTriggerTime")):  # NaN: answered before its trigger
+        answered = _f(row, "outcomeTime") - _f(row, "laserTriggerTime")  # NaN: answered before its trigger
+        power = "was delivered"
+        if kinds == ["Armed", "Stopped"] and answered < STARTED_GRACE_S:
+            delivered, power = mine[0].power_mw, "was armed"
+            s.notes.append(f"trial {number}: answered {answered:.3f} s after its laser's trigger, before the laser started: "
+                           "its laserPowerMw is the power armed, none delivered")
+        elif "Started" not in kinds:
+            if not math.isnan(answered):
                 s.problems.append(f"trial {number}: its laser was triggered but never started (its Zapit rows: {said})")
         elif kinds[:2] != ["Armed", "Started"] or len(kinds) > 3 or any(k not in LASER_ENDS for k in kinds[2:]):
             s.problems.append(f"trial {number}: its Zapit rows are {said}, not one Armed, one Started and one end")
@@ -607,7 +616,7 @@ def _laser_delivery(s: Summary, rows: List[Optional[Dict[str, str]]], events: Li
         except ValueError:  # no number agrees with nothing
             logged = float("nan")
         if not math.isclose(logged, delivered, rel_tol=1e-6, abs_tol=1e-9):
-            s.problems.append(f"trial {number}: laserPowerMw {row['laserPowerMw']}, but its Zapit rows ({said}) say {delivered:g} mW was delivered")
+            s.problems.append(f"trial {number}: laserPowerMw {row['laserPowerMw']}, but its Zapit rows ({said}) say {delivered:g} mW {power}")
     for number in sorted(lasers - numbers - {max(numbers, default=0) + 1}):
         s.problems.append(f"WorkflowData_Events: Zapit rows with the laser on for trial {number} "
                           f"({', '.join(e.kind for e in zapit[number])}), which has no row in WorkflowData_Trials")
@@ -923,7 +932,10 @@ def main() -> None:
     args = parser.parse_args()
     failed = False
     for folder in args.folders:
-        s = summarise(folder, args.videos)
+        try:
+            s = summarise(folder, args.videos)
+        except OSError as error:  # the other folders are still summarised
+            s = Summary(folder.name, "unknown", 0, 0, float("nan"), problems=[f"{folder} cannot be read: {error}"])
         print(describe(s))
         failed |= bool(s.problems)
     sys.exit(1 if failed else 0)
