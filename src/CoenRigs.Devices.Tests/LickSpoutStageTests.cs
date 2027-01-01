@@ -451,7 +451,8 @@ namespace CoenRigs.Devices.Tests
 
             var never = new Homer(9000, command => isIt(command) ? null : command);
             Assert.IsInstanceOfType(never.Error, typeof(TimeoutException));
-            StringAssert.Contains(never.Error.Message, "StepperDriver-A did not confirm " + register + " (" + type + ") within 2 s");
+            StringAssert.Contains(never.Error.Message, "StepperDriver-A did not confirm " + register + " (" + type + ") within 5 s");
+            StringAssert.Contains(never.Error.Message, "motors may still be powered");
             Assert.IsTrue(isIt(never.Sent.Last()), "nothing follows it");
             Assert.IsFalse(never.Completed);
         }

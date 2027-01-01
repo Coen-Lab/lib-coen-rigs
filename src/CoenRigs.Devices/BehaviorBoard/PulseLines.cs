@@ -64,7 +64,7 @@ namespace CoenRigs.Devices
     /// its valve and nothing close it.
     /// </summary>
     [Combinator]
-    [Description("The board's pulsed lines (rig.yml's pulseController.outputPulseEnable, from the lab rig model, RigConfigs) as writes for its Commands subject: DO1 to DO3 and the lines closed (OutputClear), the ZapitTrigger line's width before Go (its TaskPulse: ZapitSetupPulseWidthMs, the task writing its own at Go), then the lines pulse-enabled (OutputPulseEnable). The second input is the board's messages: each write is sent again until the board's reply echoes it, then the next, and the output completes once all are confirmed. Stops the workflow if the board does not confirm a write within 2 s, if a RewardValve or ZapitTrigger line is not pulse-enabled or the ZapitTrigger line has no width.")]
+    [Description("The board's pulsed lines (rig.yml's pulseController.outputPulseEnable, from the lab rig model, RigConfigs) as writes for its Commands subject: DO1 to DO3 and the lines closed (OutputClear), the ZapitTrigger line's width before Go (its TaskPulse: ZapitSetupPulseWidthMs, the task writing its own at Go), then the lines pulse-enabled (OutputPulseEnable). The second input is the board's messages: each write is sent again until the board's reply echoes it, then the next, and the output completes once all are confirmed. Stops the workflow if the board does not confirm a write within 5 s, if a RewardValve or ZapitTrigger line is not pulse-enabled or the ZapitTrigger line has no width.")]
     [WorkflowElementCategory(ElementCategory.Transform)]
     public class PulseSetupWrites
     {
@@ -83,9 +83,9 @@ namespace CoenRigs.Devices
         public static IObservable<HarpMessage> Confirmed(HarpMessage[] writes, string board, IObservable<HarpMessage> events, IScheduler scheduler)
         {
             return writes.Select(write => ConfirmedCommand.SendUntilAnswered(
-                write, events.Where(reply => ConfirmedCommand.Echoes(reply, write)), scheduler, () => new TimeoutException(string.Format(
+                write, events.Where(reply => ConfirmedCommand.Echoes(reply, write)), ConfirmedCommand.StartConfirmLimit, scheduler, () => new TimeoutException(string.Format(
                     "{0} did not confirm {1} within {2} s, so its lines may not be in pulse mode, where a reward would open a valve and nothing close it: the workflow stops before any. Check its USB cable and power.",
-                    board, Harp.Behavior.Device.RegisterMap[write.Address].Name, ConfirmedCommand.ConfirmLimit.TotalSeconds)))).Concat();
+                    board, Harp.Behavior.Device.RegisterMap[write.Address].Name, ConfirmedCommand.StartConfirmLimit.TotalSeconds)))).Concat();
         }
 
         /// <summary>The writes that put <paramref name="board"/>'s pulsed lines in pulse mode, or an exception naming why not.</summary>

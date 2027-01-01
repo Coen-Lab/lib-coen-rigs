@@ -143,11 +143,11 @@ namespace CoenRigs.Devices
                 var powered = false;
                 var power = Observable.Defer(() => Volatile.Read(ref powered)
                     ? Observable.Empty<HarpMessage>()
-                    : ConfirmedCommand.SendUntilAnswered(enable, replies, scheduler, unanswered("EnableDriver")).Do(_ => { }, () => Volatile.Write(ref powered, true)));
+                    : ConfirmedCommand.SendUntilAnswered(enable, replies, ConfirmedCommand.ConfirmLimit, scheduler, unanswered("EnableDriver")).Do(_ => { }, () => Volatile.Write(ref powered, true)));
                 var unpower = Observable.Defer(() =>
                 {
                     var givenUp = false;
-                    return ConfirmedCommand.SendUntilAnswered(disable, replies, scheduler, () => { givenUp = true; return null; })
+                    return ConfirmedCommand.SendUntilAnswered(disable, replies, ConfirmedCommand.ConfirmLimit, scheduler, () => { givenUp = true; return null; })
                         .Finally(() => Volatile.Write(ref powered, false))
                         .Select(Send)
                         .Concat(Observable.Defer(() => givenUp
@@ -159,7 +159,7 @@ namespace CoenRigs.Devices
                 var moving = targets.DistinctUntilChanged(target => string.Join(",", Steps(driver, wiring, target))).Select(target =>
                     power
                     .Concat(Move(driver, wiring, target).ToObservable(ImmediateScheduler.Instance)
-                        .Select(move => ConfirmedCommand.SendUntilAnswered(move, replies, scheduler, unanswered(string.Format("Motor{0}MoveAbsolute", move.Address - Motor0MoveAbsolute.Address))))
+                        .Select(move => ConfirmedCommand.SendUntilAnswered(move, replies, ConfirmedCommand.ConfirmLimit, scheduler, unanswered(string.Format("Motor{0}MoveAbsolute", move.Address - Motor0MoveAbsolute.Address))))
                         .Concat())
                     .Select(Send)
                     .Concat(keepPowered ? Observable.Empty<LickSpoutDriverOutput>() : reads(target).Concat(unpower)))
@@ -331,7 +331,7 @@ namespace CoenRigs.Devices
     /// <see cref="TimeoutSeconds"/>, its driver does not confirm, or its count does not read 0.
     /// </summary>
     [Combinator]
-    [Description("Homes the driver's axis motors at once: the input is its events, the output the commands to send it. Each steps off its home switch if on it, drives back until the switch stops it, sets its step count to 0 and its limit to its wiring's maxSteps, if any, each sent again until the driver's reply echoes it, reads its count back, and is unpowered. Completes once all are homed; stops the workflow if one takes longer than TimeoutSeconds, its driver does not confirm within 2 s, or its count does not read 0.")]
+    [Description("Homes the driver's axis motors at once: the input is its events, the output the commands to send it. Each steps off its home switch if on it, drives back until the switch stops it, sets its step count to 0 and its limit to its wiring's maxSteps, if any, each sent again until the driver's reply echoes it, reads its count back, and is unpowered. Completes once all are homed; stops the workflow if one takes longer than TimeoutSeconds, its driver does not confirm within 5 s, or its count does not read 0.")]
     [WorkflowElementCategory(ElementCategory.Combinator)]
     public class HomeLickSpoutDriver
     {
@@ -376,11 +376,11 @@ namespace CoenRigs.Devices
                         .TakeUntil(away.Where(isOff => isOff)));
                 var unpower = DisableDriver.FromPayload(MessageType.Write, (StepperMotors)(1 << motor));
                 Func<HarpMessage, IObservable<HarpMessage>> confirmed = command => ConfirmedCommand.SendUntilAnswered(
-                    command, shared.Where(reply => ConfirmedCommand.Echoes(reply, command)), scheduler, () => Unconfirmed(driver, command));
+                    command, shared.Where(reply => ConfirmedCommand.Echoes(reply, command)), ConfirmedCommand.StartConfirmLimit, scheduler, () => Unconfirmed(driver, command));
                 var readSteps = LickSpoutDrivers.ReadSteps(motor);
                 var homed = confirmed(LickSpoutDrivers.SetZero(motor))
                     .Concat(maxSteps.HasValue ? confirmed(LickSpoutDrivers.SetMaxSteps(motor, maxSteps.Value)) : Observable.Empty<HarpMessage>())
-                    .Concat(ConfirmedCommand.SendUntilAnswered(readSteps, shared.Do(reply => RequireZero(reply, readSteps, driver, motor)), scheduler, () => Unconfirmed(driver, readSteps)))
+                    .Concat(ConfirmedCommand.SendUntilAnswered(readSteps, shared.Do(reply => RequireZero(reply, readSteps, driver, motor)), ConfirmedCommand.StartConfirmLimit, scheduler, () => Unconfirmed(driver, readSteps)))
                     .Concat(Observable.Return(unpower));
                 var driveHome = Observable.Merge(
                     Observable.Timer(SettleTime, scheduler).Select(_ => LickSpoutDrivers.MoveRelative(motor, DriveHome)),
@@ -388,14 +388,14 @@ namespace CoenRigs.Devices
                 return Observable.Return(LickSpoutDrivers.ReadSwitches()).Concat(stepOff).Concat(driveHome);
             });
             return homing.Timeout(timeout, Observable.Defer(() => Observable.Throw<HarpMessage>(new TimeoutException(string.Format(
-                "StepperDriver-{0} Motor{1} was not homed within {2} s: check its home switch and cable.", driver, motor, timeout.TotalSeconds)))), scheduler);
+                "StepperDriver-{0} Motor{1} was not homed within {2} s: check its home switch and cable. The motor may still be powered.", driver, motor, timeout.TotalSeconds)))), scheduler);
         }
 
         static Exception Unconfirmed(LickSpoutDriver driver, HarpMessage command)
         {
             return new TimeoutException(string.Format(
-                "StepperDriver-{0} did not confirm {1} ({2}) within {3} s of homing, so its spouts' zero and limit are not known and the workflow stops with them at home. Power-cycle StepperDriver-{0} and check its USB cable.",
-                driver, Harp.StepperDriver.Device.RegisterMap[command.Address].Name, command.MessageType, ConfirmedCommand.ConfirmLimit.TotalSeconds));
+                "StepperDriver-{0} did not confirm {1} ({2}) within {3} s of homing, so its spouts' zero and limit are not known and the workflow stops before they move in. Its motors may still be powered: power-cycle StepperDriver-{0} and check its USB cable.",
+                driver, Harp.StepperDriver.Device.RegisterMap[command.Address].Name, command.MessageType, ConfirmedCommand.StartConfirmLimit.TotalSeconds));
         }
 
         static void RequireZero(HarpMessage reply, HarpMessage readSteps, LickSpoutDriver driver, int motor)
@@ -403,7 +403,7 @@ namespace CoenRigs.Devices
             if (reply.Address != readSteps.Address || reply.MessageType != MessageType.Read || reply.Error) return;
             var steps = reply.GetPayloadInt32();
             if (steps != 0) throw new InvalidOperationException(string.Format(
-                "StepperDriver-{0} Motor{1} reads {2} steps, not 0, once zeroed on its home switch, so its spout would stop in the wrong place and the workflow stops. Check that its home switch stops the motor.", driver, motor, steps));
+                "StepperDriver-{0} Motor{1} reads {2} steps, not 0, once zeroed on its home switch, so its spout would stop in the wrong place and the workflow stops. Check that its home switch stops the motor, which may still be powered.", driver, motor, steps));
         }
     }
 }

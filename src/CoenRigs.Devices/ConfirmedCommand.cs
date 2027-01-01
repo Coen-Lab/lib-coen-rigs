@@ -18,13 +18,16 @@ namespace CoenRigs.Devices
         /// <summary>The longest a command waits for the device's reply: a reply normally takes a few ms.</summary>
         public static readonly TimeSpan ConfirmLimit = TimeSpan.FromSeconds(2);
 
+        /// <summary>The longest a command waits as the rig starts, when heartbeats have come up to 1.3 s late: the gap <see cref="HarpDeviceSilence"/> allows by default.</summary>
+        public static readonly TimeSpan StartConfirmLimit = TimeSpan.FromSeconds(5);
+
         /// <summary>
         /// Sends <paramref name="command"/>, again every <see cref="ConfirmInterval"/>, until a reply to it comes, then
-        /// completes. With no reply within <see cref="ConfirmLimit"/>, replies that end included, it fails with
+        /// completes. With no reply within <paramref name="limit"/>, replies that end included, it fails with
         /// <paramref name="unanswered"/>'s exception, or, if it gives null, completes. The replies are listened to before
         /// the command is sent.
         /// </summary>
-        public static IObservable<HarpMessage> SendUntilAnswered(HarpMessage command, IObservable<HarpMessage> replies, IScheduler scheduler, Func<Exception> unanswered)
+        public static IObservable<HarpMessage> SendUntilAnswered(HarpMessage command, IObservable<HarpMessage> replies, TimeSpan limit, IScheduler scheduler, Func<Exception> unanswered)
         {
             return Observable.Create<HarpMessage>(observer =>
             {
@@ -33,7 +36,7 @@ namespace CoenRigs.Devices
                     .Concat(Observable.Never<HarpMessage>())
                     .Where(message => message.Address == command.Address && message.MessageType == command.MessageType && !message.Error)
                     .Take(1)
-                    .Timeout(ConfirmLimit, Observable.Defer(() =>
+                    .Timeout(limit, Observable.Defer(() =>
                     {
                         var error = unanswered();
                         return error == null ? Observable.Empty<HarpMessage>() : Observable.Throw<HarpMessage>(error);

@@ -89,9 +89,9 @@ namespace CoenRigs.Devices.Tests
         [TestMethod]
         public void PulsesEnabledIsAnnouncedOnlyOnceTheBoardConfirms()
         {
-            Func<string, string> run = echoInto => string.Join(" || ", Run("PulseOutputs.bonsai", edit: xml => xml.Replace("ECHO_INTO", echoInto)));
+            Func<string, string> run = echoInto => string.Join(" || ", Run("PulseOutputs.bonsai", seconds: 15, edit: xml => xml.Replace("ECHO_INTO", echoInto)));
             StringAssert.StartsWith(run("BehaviorBoard-Main.Data"), "InvalidOperationException: announced PulsesEnabled");
-            StringAssert.StartsWith(run("Silent.Data"), "TimeoutException: BehaviorBoard-Main did not confirm OutputClear within 2 s");
+            StringAssert.StartsWith(run("Silent.Data"), "TimeoutException: BehaviorBoard-Main did not confirm OutputClear within 5 s");
         }
 
         // ClockFromBoard reading the board's time unset (the valve calibration): its SetClock reaches SetHarpClock, and

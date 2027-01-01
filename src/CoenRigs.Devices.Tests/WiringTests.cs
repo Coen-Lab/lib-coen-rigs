@@ -222,7 +222,7 @@ namespace CoenRigs.Devices.Tests
 
             var never = Confirm(write => write.Address == address ? null : write);
             Assert.IsInstanceOfType(never.Item2, typeof(TimeoutException));
-            StringAssert.Contains(never.Item2.Message, "BehaviorBoard-Main did not confirm " + register + " within 2 s");
+            StringAssert.Contains(never.Item2.Message, "BehaviorBoard-Main did not confirm " + register + " within 5 s");
             Assert.AreEqual(address, never.Item1.Last(), "nothing follows it");
             Assert.IsFalse(never.Item3);
         }
@@ -234,6 +234,16 @@ namespace CoenRigs.Devices.Tests
             StringAssert.Contains(run.Item2.Message, "did not confirm OutputPulseEnable");
         }
 
+        // A board's reply is timestamped; the write it answers is not.
+        [TestMethod]
+        public void ATimestampedReplyConfirmsOnlyItsOwnValue()
+        {
+            var write = HarpMessage.FromUInt16(45, MessageType.Write, 0x3800);
+            Assert.IsTrue(ConfirmedCommand.Echoes(HarpMessage.FromUInt16(45, 12.5, MessageType.Write, 0x3800), write));
+            Assert.IsFalse(ConfirmedCommand.Echoes(HarpMessage.FromUInt16(45, 12.5, MessageType.Write, 0x1800), write));
+            Assert.IsTrue(Confirm(sent => HarpMessage.FromUInt16(sent.Address, 12.5, MessageType.Write, sent.GetPayloadUInt16())).Item3);
+        }
+
         [TestMethod]
         public void RepliesThatEndConfirmNothing()
         {
@@ -241,7 +251,7 @@ namespace CoenRigs.Devices.Tests
             Exception error = null;
             PulseSetupWrites.Confirmed(PulseSetupWrites.Writes(PulsedRig("DO1, DO2, DO3", ZapitWiring), "BehaviorBoard-Main"), "BehaviorBoard-Main", Observable.Empty<HarpMessage>(), scheduler)
                 .Subscribe(_ => { }, e => error = e);
-            scheduler.AdvanceBy(ConfirmedCommand.ConfirmLimit);
+            scheduler.AdvanceBy(ConfirmedCommand.StartConfirmLimit);
             StringAssert.Contains(error.Message, "did not confirm OutputClear");
         }
 
