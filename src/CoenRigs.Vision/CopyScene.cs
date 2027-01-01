@@ -7,7 +7,7 @@ using System.ComponentModel;
 namespace CoenRigs.Vision
 {
     /// <summary>
-    /// A small copy of the scene as the task draws it, before the dome's mesh mapping and gamma correction, for a
+    /// A small copy of the scene as the task draws it, before the mesh mapping and gamma correction, for a
     /// controller's live view; view only, never recorded. CopyDisplay's copy, taken from the texture BonVision's
     /// MeshMapping has just rendered the scene into and passes on.
     /// </summary>
