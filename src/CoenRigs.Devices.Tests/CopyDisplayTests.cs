@@ -49,7 +49,7 @@ namespace CoenRigs.Devices.Tests
         [DataRow(2.0, 4097, "projector.liveView.width")]
         public void ARateOrWidthOutOfRangeIsRefused_NamingTheKey(double rate, int width, string key)
         {
-            var error = Assert.ThrowsException<ArgumentOutOfRangeException>(() => new DisplayCopies(rate, width));
+            var error = Assert.ThrowsException<ArgumentOutOfRangeException>(() => new DisplayCopies("CopyDisplay", "display", rate, width));
             StringAssert.Contains(error.Message, key);
         }
 
@@ -73,8 +73,9 @@ namespace CoenRigs.Devices.Tests
         [TestMethod]
         public void OneCopyAtATime()
         {
-            var copies = new DisplayCopies(60, 480);
-            Assert.IsTrue(copies.Due(), "the first copy is due at once");
+            var copies = new DisplayCopies("CopyDisplay", "display", 60, 480);
+            Thread.Sleep(50);
+            Assert.IsTrue(copies.Due(), "the first copy is due within an interval");
             Thread.Sleep(50);
             Assert.IsFalse(copies.Due(), "a second copy was due while the first was queued");
         }
@@ -110,7 +111,7 @@ namespace CoenRigs.Devices.Tests
                 GL.FramebufferTexture2D(FramebufferTarget.Framebuffer, FramebufferAttachment.ColorAttachment0, TextureTarget.Texture2D, texture, 0);
                 GL.BindFramebuffer(FramebufferTarget.Framebuffer, 0);
 
-                var copies = new DisplayCopies(2, 480);
+                var copies = new DisplayCopies("CopyDisplay", "display", 2, 480);
                 Assert.IsNull(copies.Collect(), "a copy before any was taken");
                 copies.Take(source, width, height);
                 GL.Finish();
@@ -159,7 +160,7 @@ namespace CoenRigs.Devices.Tests
                 Console.SetError(written);
                 try
                 {
-                    var copies = new DisplayCopies(2, 480);
+                    var copies = new DisplayCopies("CopyDisplay", "display", 2, 480);
                     copies.Take(0, 1 << 20, 1);   // its first halving is 524288 pixels wide
                     while (GL.GetError() != ErrorCode.NoError) { }
                     Assert.IsNull(copies.Collect());
@@ -284,7 +285,7 @@ namespace CoenRigs.Devices.Tests
             else Assert.IsTrue(CopySeen.Size.Width >= side && CopySeen.Size.Width <= 480, "the copy is " + CopySeen.Size.Width + " px wide");
         }
 
-        static GameWindow HiddenWindow()
+        internal static GameWindow HiddenWindow()
         {
             ProjectorDisplayTests.RequireHardwareGL();
             var window = new GameWindow(1, 1);   // never shown: its context only

@@ -215,6 +215,19 @@ namespace CoenRigs.LiveView.Tests
                     notImage.Skipped.Contains("Projector-Display: its data (String) is not an IplImage"), string.Join(" | ", notImage.Skipped));
                 var unpublished = Plan(root, projector, name => null);
                 Check("a projector the workflow shows nothing of is not mentioned", !unpublished.Skipped.Any() && !unpublished.Streamed.Any(), string.Join(" | ", unpublished.Skipped));
+                Func<string, Type> bothPublished = name => name == "Projector-Display.Data" || name == "Projector-Scene.Data" ? typeof(OpenCV.Net.IplImage) : null;
+                var pair = Plan(root, projector, bothPublished);
+                Check("the scene before the mesh mapping streams beside the display as Projector-Scene.video, by the same template",
+                    string.Join(", ", pair.Streamed.Select(d => d.Stream + " " + d.Recipe.Template)) == "Projector-Display.video Display, Projector-Scene.video Display" && pair.Notes.Count == 0,
+                    string.Join(", ", pair.Streamed));
+                Check("each one's summary says what it is a copy of", pair.Streamed.Count == 2 && pair.Streamed[0].Summary.Contains("what the projector shows")
+                    && pair.Streamed[1].Summary.Contains("the scene before the mesh mapping"), string.Join(" | ", pair.Streamed.Select(d => d.Summary)));
+                var pairOff = Plan(root, projector + "  liveView:\n    enabled: false\n", bothPublished);
+                Check("projector.liveView enabled false streams neither, naming both", !pairOff.Streamed.Any()
+                    && string.Join(" | ", pairOff.Skipped) == "Projector-Display: projector.liveView enabled is false in rig.yml | Projector-Scene: projector.liveView enabled is false in rig.yml", string.Join(" | ", pairOff.Skipped));
+                var pairless = Plan(root, "camera:\n  overhead:\n    serialNumber: '1'\n", bothPublished);
+                Check("with no projector block in rig.yml neither streams, naming both", !pairless.Streamed.Any()
+                    && pairless.Skipped.Contains("Projector-Display: rig.yml has no projector block") && pairless.Skipped.Contains("Projector-Scene: rig.yml has no projector block"), string.Join(" | ", pairless.Skipped));
                 Check("the display's projector block is not taken for device entries", !display.Skipped.Any(s => s.StartsWith("Projector-MeshPath")), string.Join(" | ", display.Skipped));
 
                 Console.WriteLine("Experiment key:");

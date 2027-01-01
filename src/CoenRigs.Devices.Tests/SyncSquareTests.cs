@@ -141,6 +141,21 @@ namespace CoenRigs.Devices.Tests
             Assert.IsTrue(middle < 200 && unmapped < 200, "between the squares reads " + middle + ", their unmapped places " + unmapped);
         }
 
+        // The same squares and turned mesh: CopyScene's copy has them high, where the view places them, and nothing low, where the
+        // mesh puts them on the display; it is 32 x 12, the view's 270 by 105 degrees, whatever the window's shape.
+        [TestMethod]
+        public void TheSceneIsCopiedBeforeTheMeshMapping()
+        {
+            var image = Copy("  syncSquare: {azimuth: -100, elevation: 60, size: 30}\n", @"
+      <Expression xsi:type=""SubscribeSubject""><Name>DrawStimuli</Name></Expression>
+      <Expression xsi:type=""scr:ExpressionTransform""><scr:Expression>true</scr:Expression></Expression>
+      <Expression xsi:type=""MulticastSubject""><Name>SyncSquare</Name></Expression>", "8-9,9-10", mirrored: true, subject: "Projector-Scene.Data");
+            Assert.AreEqual(new OpenCV.Net.Size(32, 12), image.Size);
+            int low = (int)(image.Height * 0.78), high = (int)(image.Height * 0.21), left = (int)(image.Width * 0.13), right = (int)(image.Width * 0.87);
+            Assert.IsTrue(image[high, left].Val0 >= 250 && image[high, right].Val0 >= 250, "the two squares read " + image[high, left].Val0 + " and " + image[high, right].Val0);
+            Assert.IsTrue(image[low, left].Val0 < 200 && image[low, right].Val0 < 200, "their places on the display read " + image[low, left].Val0 + " and " + image[low, right].Val0);
+        }
+
         // height makes it taller than wide: 30 wide by 60 tall at elevation 60 spans 30 to 90, so
         // elevation 35 is white, (82.5 - 35) / 105 = 45% from the top, turned to 55%; a 30 square there (45 to 75) is not.
         [TestMethod]
@@ -168,17 +183,17 @@ namespace CoenRigs.Devices.Tests
             StringAssert.Contains(error.Message, "rig.yml's projector has no syncSquare");
         }
 
-        // The display's copy (rig.yml's liveView, 32 px wide) after a few frames with the nodes given, then the workflow stopped.
-        static IplImage Copy(string square, string nodes, string edges, bool mirrored = false)
+        // The display's copy, or the subject's given (rig.yml's liveView, 32 px wide), after a few frames with the nodes given, then the workflow stopped.
+        static IplImage Copy(string square, string nodes, string edges, bool mirrored = false, string subject = "Projector-Display.Data")
         {
             CopiesSeen.Reset();
-            var error = Run(square + "  liveView: {rate: 30, width: 32}\n", root => nodes + @"
-      <Expression xsi:type=""SubscribeSubject""><Name>Projector-Display.Data</Name></Expression>
+            var error = Run(square + "  liveView: {rate: 30, width: 32}\n", root => nodes + $@"
+      <Expression xsi:type=""SubscribeSubject""><Name>{subject}</Name></Expression>
       <Expression xsi:type=""Combinator""><Combinator xsi:type=""t:CopiesSeen"" /></Expression>",
                 edges + (edges.Length > 0 ? "," : "") + Last(nodes), () => CopiesSeen.Seen.Wait(TimeSpan.FromSeconds(20)), out var root2, mirrored);
             Delete(root2);
             Assert.IsNull(error, "the workflow stopped: " + error);
-            Assert.IsTrue(CopiesSeen.Seen.IsSet, "no copy of the display in 20 s");
+            Assert.IsTrue(CopiesSeen.Seen.IsSet, "no copy on " + subject + " in 20 s");
             return CopiesSeen.Image;
         }
 
