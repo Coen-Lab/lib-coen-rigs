@@ -85,6 +85,15 @@ namespace CoenRigs.Devices.Tests
             StringAssert.Contains(string.Join(" || ", errors), "RewardValve-Right (DO2 on BehaviorBoard-Main) has no valve calibration");
         }
 
+        // PulsesEnabled, which Ready and so every reward waits for, comes only once the board answers the setup's writes.
+        [TestMethod]
+        public void PulsesEnabledIsAnnouncedOnlyOnceTheBoardConfirms()
+        {
+            Func<string, string> run = echoInto => string.Join(" || ", Run("PulseOutputs.bonsai", seconds: 15, edit: xml => xml.Replace("ECHO_INTO", echoInto)));
+            StringAssert.StartsWith(run("BehaviorBoard-Main.Data"), "InvalidOperationException: announced PulsesEnabled");
+            StringAssert.StartsWith(run("Silent.Data"), "TimeoutException: BehaviorBoard-Main did not confirm OutputClear within 5 s");
+        }
+
         // ClockFromBoard reading the board's time unset (the valve calibration): its SetClock reaches SetHarpClock, and
         // the piece builds and runs with Ready waiting for HarpClockRead.
         [TestMethod]
