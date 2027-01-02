@@ -37,7 +37,7 @@ RewardDelivered row, Value the microlitres delivered and Detail the microlitres 
   RewardValve-<Name>.Reward command or the end of the rewards it was still firing, one for each. Any left is a problem: a
   trial's answer that came late, its trial logged not rewarded;
 - no RewardAnswerMissing row: a pulse the board had not answered 1 s after it was due (CoenRigs.Devices RewardsFired). One
-  whose RewardDelivered follows is said to be answered late.
+  a RewardDelivered of its valve and volume follows is said so.
 
 These checks run on finished trials, the rows of WorkflowData_Trials. A run stopped mid-trial has no row for that trial, but
 a task that logs WorkflowData/WorkflowData_StimulusState_*.csv (harpTime, trialNumber, and auditoryLevelDbfs,
@@ -857,7 +857,11 @@ def _summarise(folder: Path) -> Summary:
         valve = _valve(row)
         offered = _f(row, "rewardOfferedUl")
         here = [i for v in {d.valve for d in deliveries} if valve is None or v in (valve, "") for i in _fired_from(deliveries, v, end, REWARD_ANSWER_S)]
-        if _rewarded(row):  # its own first: the microlitres it offered, then one no manual drop explains, then the earliest
+        if _rewarded(row):
+            here = [i for i in here if i in unclaimed]  # one answer is one trial's
+            if all(i in drops for i in here):  # only drops: none that had to queue stands for the trial's
+                here = [i for i in here if deliveries[i].at <= end + REWARD_ANSWER_S]
+            # its own first: the microlitres it offered, then one no manual drop explains, then the earliest
             here.sort(key=lambda i: (abs((deliveries[i].requested or offered) - offered) > 1e-6, i in drops, deliveries[i].at))
         else:
             here = [i for i in here if i not in drops and deliveries[i].at <= end + REWARD_ANSWER_S]
@@ -930,8 +934,8 @@ def _fired_from(deliveries: List[_Delivery], valve: str, at: float, limit: float
 
 
 def _missing_answer(event: Dict[str, str], deliveries: List[_Delivery]) -> str:
-    """What became of a RewardAnswerMissing row's reward: RewardsFired gives a late answer to the reward it was missing for,
-    so a first pulse's is the valve's next RewardDelivered."""
+    """What became of a RewardAnswerMissing row's reward: RewardsFired gives the valve's next answer to a reward
+    whose first pulse's was missing, its own come late or, that one lost, a reward's queued behind it."""
     detail = str(event.get("Detail") or "")
     fields = _fields(detail)
     try:
@@ -940,7 +944,7 @@ def _missing_answer(event: Dict[str, str], deliveries: List[_Delivery]) -> str:
         at = requested = float("nan")  # matches none
     after = min((d for d in deliveries if d.valve == detail.split(" ")[0].lower() and d.at >= at), key=lambda d: d.at, default=None)
     if fields.get("pulse") == "1" and after is not None and after.requested == requested:
-        return f"answered late, its RewardDelivered at {TIME_COLUMN} {after.at}"
+        return f"an answer followed, its RewardDelivered at {TIME_COLUMN} {after.at}"
     return "the board's answer was late or lost, so whether that reward was given is not known"
 
 
