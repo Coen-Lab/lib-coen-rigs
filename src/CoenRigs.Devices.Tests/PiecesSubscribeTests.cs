@@ -45,9 +45,9 @@ namespace CoenRigs.Devices.Tests
         // fixture's curve); one asked of a valve no piece fires, or a valve with no calibration, stops the workflow.
         // echo: the board answers the pulse's writes 10 ms later on its Data, as a live board does; without, as at a stop
         // that ended the board's path, nothing answers.
-        static List<string> RunValves(string valve, Func<string, string> editRig = null, bool echo = true)
+        static List<string> RunValves(string valve, Func<string, string> editRig = null, bool echo = true, Func<string, string> edit = null)
         {
-            return Run("RewardValves.bonsai", editRig, edit: xml => xml.Replace("VALVE", valve)
+            return Run("RewardValves.bonsai", editRig, edit: xml => (edit == null ? xml : edit(xml)).Replace("VALVE", valve)
                 .Replace("SEND_AFTER", valve == null ? "PT1H" : "PT0.5S")
                 .Replace("ECHO_INTO", echo ? "BehaviorBoard-Main.Data" : "Silent.Data"));
         }
@@ -70,6 +70,16 @@ namespace CoenRigs.Devices.Tests
         public void ARewardTheBoardNeverAnswersIsNotDelivered()
         {
             StringAssert.StartsWith(string.Join(" || ", RunValves("left", echo: false)), "InvalidOperationException: fired DO1 38");
+        }
+
+        // The only reward, its answer lost: no later reward finds it, so the piece logs it itself, 1 s after it was due.
+        [TestMethod]
+        public void ALostAnswerIsLoggedIntoEvents()
+        {
+            var errors = RunValves("left", echo: false, edit: xml => xml.Replace("PT0.3S", "PT1H")
+                .Replace("<Name>RewardDelivered</Name>", "<Name>Events</Name>")
+                .Replace("\"delivered \" + Line + \" \" + RequestedUl.ToString()", "\"logged \" + Value.ToString()"));
+            StringAssert.StartsWith(string.Join(" || ", errors), "InvalidOperationException: logged RewardAnswerMissing,left DO1 requested=2 pulse=1 pulses=1,");
         }
 
         [TestMethod]

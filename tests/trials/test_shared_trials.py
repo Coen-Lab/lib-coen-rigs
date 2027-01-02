@@ -427,6 +427,114 @@ def test_a_reward_at_no_outcome_and_of_no_manual_drop_is_a_problem(tmp_path):
     assert summarise(two).problems == [UNCLAIMED.format(at + 1)]
 
 
+def test_drops_queued_past_the_limit_are_all_manual_drops(tmp_path):
+    # Ten presses in a second, each drop 7 pulses of 50 ms, 100 ms apart: the last starts 9.5 s after the first press.
+    trials = _chain(1)
+    start = trials[0]["outcomeTime"] + 20
+    detail = "left DO1 requested=20 pulses=7 pulseWidthMs=50 pulseGapMs=100"
+    drops = [(start + 1.05 * i + 0.005, 20.0, detail) for i in range(10)]
+    first = [(trials[0]["outcomeTime"], 2.0)]
+    folder = _experiment(tmp_path / "queued", trials, first + drops)
+    for i in range(10):
+        _command(folder, start + 0.1 * i)
+    assert summarise(folder).problems == []
+    # a reward the valve was not busy before is still not an old command's
+    late = start + 1.05 * 10 + 6
+    folder = _experiment(tmp_path / "idle", trials, first + drops[:1] + [(late, 20.0, detail)])
+    for i in range(2):
+        _command(folder, start + 0.1 * i)
+    assert summarise(folder).problems == [UNCLAIMED.format(late)]
+
+
+@pytest.mark.parametrize("target, choice", [("left", "left"), ("random", "left"), ("go", "go")])
+def test_a_manual_drop_on_the_other_valve_at_an_outcome_is_not_the_trial_s(tmp_path, target, choice):
+    columns = COLUMNS + ["target", "choice"]
+    trials = [{**t, "target": target, "choice": choice} for t in _chain(1)]
+    at = trials[0]["outcomeTime"]
+    drop, own = (at + 0.005, 2.5, "right DO2 requested=2.5"), (at + 0.01, 2.0, "left DO1 requested=2")
+    both = _command(_experiment(tmp_path / "both", trials, [drop, own], columns=columns), at - 0.001, "Right")
+    assert summarise(both).problems == []
+    trials[0]["rewarded"] = False  # the drop alone, at an outcome not rewarded
+    alone = _command(_experiment(tmp_path / "alone", trials, [drop], columns=columns), at - 0.001, "Right")
+    assert summarise(alone).problems == []
+
+
+def test_a_press_just_after_the_outcome_does_not_take_the_trial_s_answer(tmp_path):
+    trials = [{**t, "target": "left", "choice": "left"} for t in _chain(1)]
+    at = trials[0]["outcomeTime"]
+    rewards = [(at + 0.005, 2.0, "left DO1 requested=2 pulses=1 pulseWidthMs=38 pulseGapMs=50"),
+               (at + 0.096, 2.5, "left DO1 requested=2.5 pulses=1 pulseWidthMs=45 pulseGapMs=50")]
+    folder = _experiment(tmp_path, trials, rewards, columns=COLUMNS + ["target", "choice"])
+    assert summarise(_command(folder, at + 0.002)).problems == []
+
+
+def test_a_reward_queued_behind_a_drop_is_at_its_outcome(tmp_path):
+    # A 2-pulse drop pressed 50 ms before the outcome keeps the valve until 205 ms after it.
+    trials = _chain(1)
+    at = trials[0]["outcomeTime"]
+    drop = (at - 0.045, 2.5, "left DO1 requested=2.5 pulses=2 pulseWidthMs=25 pulseGapMs=100")
+    own = "left DO1 requested=2 pulses=1 pulseWidthMs=38 pulseGapMs=100"
+    queued = _command(_experiment(tmp_path / "queued", trials, [drop, (at + 0.205, 2.0, own)]), at - 0.05)
+    assert summarise(queued).problems == []
+    late = _command(_experiment(tmp_path / "late", trials, [drop, (at + 0.4, 2.0, own)]), at - 0.05)  # 0.1 s after the valve was free is late
+    assert summarise(late).problems[-1] == UNCLAIMED.format(at + 0.4)
+
+
+def test_a_queued_drop_never_stands_for_a_trial_s_missing_answer(tmp_path):
+    # Two drops of the trial's own volume pressed before its outcome, the second fired after it; the trial's answer lost.
+    trials = [_trial(1, 1000.0, 2.5, 3.0, reward=2.5)]
+    at = trials[0]["outcomeTime"]
+    detail = "left DO1 requested=2.5 pulses=1 pulseWidthMs=325 pulseGapMs=100"
+    folder = _experiment(tmp_path, trials, [(at - 0.045, 2.5, detail), (at + 0.38, 2.5, detail)])
+    _command(_command(folder, at - 0.05), at - 0.03)
+    problem, = summarise(folder).problems
+    assert problem.startswith("trial 1: rewarded with rewardOfferedUl 2.5 but no RewardDelivered at its outcome")
+
+
+@pytest.mark.parametrize("press", [-0.05, 0.002])
+def test_one_answer_is_never_two_trials(tmp_path, press):
+    # A drop that keeps the valve from trial 1's outcome to trial 2's, then one answer for the two rewards.
+    first = _trial(1, 1000.0, 2.5, 3.0, reward=2.5)
+    trials = [first, _trial(2, _next(first), 2.5, 3.0, reward=2.5)]
+    at, end = first["outcomeTime"] + press, trials[1]["outcomeTime"]
+    width = round((end - at) * 1000)
+    rewards = [(at + 0.005, 2.5, f"left DO1 requested=2.5 pulses=1 pulseWidthMs={width} pulseGapMs=0"),
+               (end + 0.05, 2.5, "left DO1 requested=2.5 pulses=1 pulseWidthMs=45 pulseGapMs=100")]
+    problem, = summarise(_command(_experiment(tmp_path, trials, rewards), at)).problems
+    assert problem.startswith("trial 2: rewarded with rewardOfferedUl 2.5 but no RewardDelivered at its outcome")
+
+
+def test_another_valve_s_answer_never_stands_for_the_trial_s_own(tmp_path):
+    trials = [{**t, "target": "left", "choice": "left"} for t in _chain(1)]
+    at = trials[0]["outcomeTime"]
+    folder = _experiment(tmp_path, trials, [(at + 0.005, 2.0, "right DO2 requested=2")], columns=COLUMNS + ["target", "choice"])
+    assert summarise(folder).problems == ["trial 1: rewarded with rewardOfferedUl 2.0 but no RewardDelivered at its outcome", UNCLAIMED.format(at + 0.005)]
+
+
+def test_an_answer_the_board_never_gave_is_a_problem(tmp_path):
+    trials = _chain(1)
+    trials[0]["rewarded"] = False
+    folder = _experiment(tmp_path, trials, [])
+    with open(folder / "WorkflowData" / "WorkflowData_Events_2026-11-14T01-00-00.csv", "a", newline="") as f:
+        f.write("1006.5,RewardAnswerMissing,left DO1 requested=2 pulse=1 pulses=1,\n")
+    assert summarise(folder).problems == ["WorkflowData_Events: RewardAnswerMissing at harpTime 1006.5 (left DO1 requested=2 pulse=1 pulses=1): "
+                                          "the board's answer was late or lost, so whether that reward was given is not known"]
+
+
+def test_a_missing_answer_an_answer_followed_says_so(tmp_path):
+    # A drop after the last trial, answered 1.2 s late (the PC stalled): the row, then its RewardDelivered.
+    trials = _chain(1)
+    press = trials[0]["outcomeTime"] + 20
+    first, drop = (trials[0]["outcomeTime"], 2.0), (press + 1.2, 2.5, "left DO1 requested=2.5 pulses=1")
+    for name, delivered, said in (("late", drop, f"an answer followed, its RewardDelivered at harpTime {drop[0]}"),
+                                  ("right", (drop[0], 2.5, "right DO2 requested=2.5 pulses=1"), "the board's answer was late or lost")):
+        folder = _command(_experiment(tmp_path / name, trials, [first, delivered]), press, "Left" if name == "late" else "Right")
+        with open(folder / "WorkflowData" / "WorkflowData_Events_2026-11-14T01-00-00.csv", "a", newline="") as f:
+            f.write(f"{press + 1.01},RewardAnswerMissing,left DO1 requested=2.5 pulse=1 pulses=1,\n")
+        problem, = summarise(folder).problems
+        assert said in problem
+
+
 def test_a_late_reward_at_the_next_rewarded_outcome_is_named(tmp_path):
     trials = _chain(3)
     trials[0]["rewarded"] = False
