@@ -266,7 +266,7 @@ def read(experiment: Union[str, Path], repo: Union[str, Path, None] = None, deco
     A file's last line without a newline (still being written) is left out. Raises ValueError naming
     the file, row and column of a cell that is not its column's type, or the file and row of one with more or fewer cells
     than its header. An experiment with no trial log
-    is no rows, without looking for its columns.
+    is no rows, without looking for its columns; an experiment folder that is not there, or cannot be read, raises OSError.
 
     A log with trialCombinationId also gets its combination's values from the combinations table
     (Settings/Settings_Combinations_<time>.json), each as a column `task.<dotted path>`, once `check` passes. Each value is
