@@ -3576,13 +3576,13 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// The copy of the display a controller's window shows; left out, on at 10 a second and 480 pixels wide.
+        /// The copies of the display and the scene a controller's window shows; left out, on at 10 a second and 480 pixels wide.
         /// </summary>
         [System.Xml.Serialization.XmlIgnoreAttribute()]
         [Newtonsoft.Json.JsonPropertyAttribute("liveView")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="liveView")]
-        [System.ComponentModel.DescriptionAttribute("The copy of the display a controller\'s window shows; left out, on at 10 a second " +
-            "and 480 pixels wide.")]
+        [System.ComponentModel.DescriptionAttribute("The copies of the display and the scene a controller\'s window shows; left out, on" +
+            " at 10 a second and 480 pixels wide.")]
         public ProjectorLiveView LiveView
         {
             get
@@ -3630,13 +3630,14 @@ namespace CoenRigs.Rigs
 
 
     /// <summary>
-    /// A small copy of what the projector shows, after mesh mapping and gamma correction, for a controller's live view
-    ///(CoenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video); view only, never recorded.
+    /// Two small copies for a controller's live view: what the projector shows, after mesh mapping and gamma correction
+    ///(CoenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video), and the scene before them
+    ///(CopyScene, Projector-Scene.video); view only, never recorded.
     /// </summary>
     [System.CodeDom.Compiler.GeneratedCodeAttribute("Bonsai.Sgen", "0.9.0.0 (Newtonsoft.Json v13.0.0.0, YamlDotNet v16.0.0.0)")]
-    [System.ComponentModel.DescriptionAttribute("A small copy of what the projector shows, after mesh mapping and gamma correction" +
-        ", for a controller\'s live view\n(CoenRigs.Vision CopyDisplay in ProjectorDisplay," +
-        " streamed as Projector-Display.video); view only, never recorded.")]
+    [System.ComponentModel.DescriptionAttribute(@"Two small copies for a controller's live view: what the projector shows, after mesh mapping and gamma correction
+    (CoenRigs.Vision CopyDisplay in ProjectorDisplay, streamed as Projector-Display.video), and the scene before them
+    (CopyScene, Projector-Scene.video); view only, never recorded.")]
     [Bonsai.WorkflowElementCategoryAttribute(Bonsai.ElementCategory.Source)]
     [Bonsai.CombinatorAttribute(MethodName="Generate")]
     public partial class ProjectorLiveView
@@ -3663,11 +3664,11 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// False: no copy is taken and the display is not streamed.
+        /// False: no copy is taken and neither is streamed.
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("enabled")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="enabled")]
-        [System.ComponentModel.DescriptionAttribute("False: no copy is taken and the display is not streamed.")]
+        [System.ComponentModel.DescriptionAttribute("False: no copy is taken and neither is streamed.")]
         public bool Enabled
         {
             get
@@ -3699,12 +3700,13 @@ namespace CoenRigs.Rigs
         }
     
         /// <summary>
-        /// Width of the copy, in pixels, shrunk to the display's if wider (never enlarged); its height keeps the display's shape.
+        /// Width of each copy, in pixels, shrunk to the display's if wider (never enlarged); the display's height keeps its shape, and the scene's is the one its 270 by 105 degrees give (187 for 480).
         /// </summary>
         [Newtonsoft.Json.JsonPropertyAttribute("width")]
         [YamlDotNet.Serialization.YamlMemberAttribute(Alias="width")]
-        [System.ComponentModel.DescriptionAttribute("Width of the copy, in pixels, shrunk to the display\'s if wider (never enlarged); " +
-            "its height keeps the display\'s shape.")]
+        [System.ComponentModel.DescriptionAttribute("Width of each copy, in pixels, shrunk to the display\'s if wider (never enlarged);" +
+            " the display\'s height keeps its shape, and the scene\'s is the one its 270 by 105" +
+            " degrees give (187 for 480).")]
         public int Width
         {
             get

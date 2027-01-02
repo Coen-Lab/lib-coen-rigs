@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The projector's display: each copy ProjectorDisplay takes (CoenRigs.Vision CopyDisplay), already at its rate and
-     size, JPEG-encoded whole on the video port. The data's end is not passed on (IgnoreCompletion), as it would close
+<!-- The projector's display or its scene: each copy ProjectorDisplay takes (CoenRigs.Vision CopyDisplay, CopyScene), already
+     at its rate and size, JPEG-encoded whole on the video port. The data's end is not passed on (IgnoreCompletion), as it would close
      VideoMessage for every camera. -->
 <WorkflowBuilder Version="2.9.0"
                  xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
