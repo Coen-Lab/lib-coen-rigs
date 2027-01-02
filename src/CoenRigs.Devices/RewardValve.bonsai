@@ -6,7 +6,7 @@
                  xmlns:dev="clr-namespace:CoenRigs.Devices;assembly=CoenRigs.Devices"
                  xmlns:orcl="clr-namespace:CoenRigs.Control;assembly=CoenRigs.Control"
                  xmlns="https://bonsai-rx.org/2018/workflow">
-  <Description>One reward valve, Name (RewardValve-Left for the RewardValve rig.yml's wiring names left), on its Behavior board, Board, included once per valve after Rewards. Loads the valve's line and calibration once at start (LoadRewardLine: the line wiring gives it on Board, its CalibratedPulse and that calibration's linearFit), so a valve with no calibration stops the workflow at start, and publishes it as the AsyncSubject Name; announces the valve's rig.yml name into RewardValves. Each reward for it on RewardRequests ((left, microlitres): a reward asks for its valve by that name) is planned (PlanReward; one above MaxRewardUl, 20 ul by default, or one that is not a number or infinite, stops the workflow) and fired with FirePulses on the Harp clock (Timestamp) at the calibration's pulseGapMs, a reward that comes while one fires starting pulseGapMs after its last pulse closes, into the board's Board.TriggerCalibratedPulse (BoardTriggerCalibratedPulseSubjectName, PulseOutputs). The plan is multicast into RewardDelivered only when the board answers the write that opens the valve (RewardsFired on Board.Data, BoardDataSubjectName), so a reward a stop cut off between the plan and the board is never RewardDelivered. Declares its manual drop, Name.Reward (DeclareDeviceControls), a 2.5 ul reward through its calibration, before and during a run, planned as Manual straight into this valve (not through RewardRequests), so RewardedAsDelivered never counts it for a trial. Writes its calibration file into the experiment under Name\ (LogDataSchema).</Description>
+  <Description>One reward valve, Name (RewardValve-Left for the RewardValve rig.yml's wiring names left), on its Behavior board, Board, included once per valve after Rewards. Loads the valve's line and calibration once at start (LoadRewardLine: the line wiring gives it on Board, its CalibratedPulse and that calibration's linearFit), so a valve with no calibration stops the workflow at start, and publishes it as the AsyncSubject Name; announces the valve's rig.yml name into RewardValves. Each reward for it on RewardRequests ((left, microlitres): a reward asks for its valve by that name) is planned (PlanReward; one above MaxRewardUl, 20 ul by default, or one that is not a number or infinite, stops the workflow) and fired with FirePulses on the Harp clock (Timestamp) at the calibration's pulseGapMs, a reward that comes while one fires starting pulseGapMs after its last pulse closes, into the board's Board.TriggerCalibratedPulse (BoardTriggerCalibratedPulseSubjectName, PulseOutputs). The plan is multicast into RewardDelivered only when the board answers the write that opens the valve (RewardsFired on Board.Data, BoardDataSubjectName), so a reward a stop cut off between the plan and the board is never RewardDelivered; an answer that has not come 1 s after it was due is a warning and one RewardAnswerMissing row into Events (MissingRewardAnswers), and the valve's next reward then stops the workflow. Declares its manual drop, Name.Reward (DeclareDeviceControls), a 2.5 ul reward through its calibration, before and during a run, planned as Manual straight into this valve (not through RewardRequests), so RewardedAsDelivered never counts it for a trial. Writes its calibration file into the experiment under Name\ (LogDataSchema).</Description>
   <Workflow>
     <Nodes>
       <Expression xsi:type="ExternalizedMapping">
@@ -164,6 +164,18 @@
       <Expression xsi:type="Combinator">
         <Combinator xsi:type="rx:Merge" />
       </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:DeliveredRewards" />
+      </Expression>
+      <Expression xsi:type="Combinator">
+        <Combinator xsi:type="dev:MissingRewardAnswers" />
+      </Expression>
+      <Expression xsi:type="IncludeWorkflow" Path="Bonsai.Harp:WithLatestTimestamp.bonsai">
+        <Name>Timestamp</Name>
+      </Expression>
+      <Expression xsi:type="MulticastSubject">
+        <Name>Events</Name>
+      </Expression>
     </Nodes>
     <Edges>
       <Edge From="3" To="4" Label="Source1" />
@@ -202,7 +214,11 @@
       <Edge From="0" To="31" Label="Source2" />
       <Edge From="32" To="33" Label="Source1" />
       <Edge From="33" To="34" Label="Source2" />
-      <Edge From="34" To="15" Label="Source1" />
+      <Edge From="34" To="40" Label="Source1" />
+      <Edge From="34" To="41" Label="Source1" />
+      <Edge From="40" To="15" Label="Source1" />
+      <Edge From="41" To="42" Label="Source1" />
+      <Edge From="42" To="43" Label="Source1" />
       <Edge From="14" To="39" Label="Source1" />
       <Edge From="38" To="39" Label="Source2" />
       <Edge From="0" To="35" Label="Source1" />
