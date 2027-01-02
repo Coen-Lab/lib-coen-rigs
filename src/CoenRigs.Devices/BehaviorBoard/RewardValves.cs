@@ -132,10 +132,11 @@ namespace CoenRigs.Devices
     /// plan, so a lost one would leave every later answer to the plan before it. An answer AnswerLimit past when it was due is
     /// said then, once, as a warning and a missing answer (MissingRewardAnswers' row), so a valve's last one of a run is too;
     /// a plan that comes while it is still missing stops the workflow. Due is when FirePulses opens the valve: as
-    /// the plan comes, or a pulse's width and gap after the answer before. A stop ends the wait, so it is never said at one.
+    /// the plan comes, or a pulse's width and gap after the answer before. The wait ends as a stop
+    /// takes this operator down; when the board's path goes over 1 s before it, a warning and a row can come at a stop.
     /// </summary>
     [Combinator]
-    [Description("Each reward plan as an answer (DeliveredRewards, for RewardDelivered) when its board's messages (second input, Board.Data) carry the Write reply to OutputSet with its line set: the valve opened. An answer that has not come 1 s after it was due is a warning and a missing answer (MissingRewardAnswers), once; the next plan, while it is still missing, stops the workflow. At a stop neither comes.")]
+    [Description("Each reward plan as an answer (DeliveredRewards, for RewardDelivered) when its board's messages (second input, Board.Data) carry the Write reply to OutputSet with its line set: the valve opened. An answer that has not come 1 s after it was due is a warning and a missing answer (MissingRewardAnswers), once; the next plan, while it is still missing, stops the workflow. A stop that ends the board's path over 1 s before this operator can give one too.")]
     [WorkflowElementCategory(ElementCategory.Combinator)]
     public class RewardsFired
     {
